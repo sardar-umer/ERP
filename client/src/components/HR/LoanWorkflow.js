@@ -15,8 +15,8 @@ import { formatPKR } from '../../utils/currency';
 import LoanAttachments from './LoanAttachments';
 
 /**
- * Employee loan approval chain (same as Final Settlement):
- * HR forwards → GM HR → AVP → CEO. The CEO's approval is final (loan → Approved); nothing goes to Finance.
+ * Employee loan approval chain: HR forwards → GM HR → CEO. The CEO's approval is final (loan → Approved);
+ * nothing goes to Finance. AVP removed 2026-11-30 — shown only on older loans that went to the AVP.
  */
 
 export const LOAN_WORKFLOW_COLORS = {
@@ -55,17 +55,21 @@ const approvalSteps = (l) => {
   const ws = l.workflowStatus || 'Draft';
   if (l.directApproval) {
     return [{
-      label: 'Loan – Direct Approval (no GM HR / AVP / CEO)',
+      label: 'Loan – Direct Approval (no GM HR / CEO)',
       by: personName(l.directApprovedBy),
       at: l.directApprovedAt,
       done: ws === 'Direct Approved',
       current: ws !== 'Direct Approved'
     }];
   }
+  // AVP step removed 2026-11-30 — shown only on older loans that went to the AVP
+  const hadAvp = Boolean(l.avpApprovedAt) || ws === 'Pending AVP';
   return [
     { label: 'Forwarded by HR', by: personName(l.forwardedBy), at: l.forwardedAt, done: Boolean(l.forwardedAt), current: ['Draft', 'Returned'].includes(ws) },
     { label: 'GM HR', by: personName(l.hodApprovedBy) || personName(l.assignedHod), at: l.hodApprovedAt, done: Boolean(l.hodApprovedAt), current: ws === 'Pending HOD HR', note: l.hodComments },
-    { label: 'AVP', by: personName(l.avpApprovedBy) || personName(l.assignedAvp), at: l.avpApprovedAt, done: Boolean(l.avpApprovedAt), current: ws === 'Pending AVP', note: l.avpComments },
+    ...(hadAvp
+      ? [{ label: 'AVP', by: personName(l.avpApprovedBy) || personName(l.assignedAvp), at: l.avpApprovedAt, done: Boolean(l.avpApprovedAt), current: ws === 'Pending AVP', note: l.avpComments }]
+      : []),
     {
       label: ws === 'Rejected by CEO' ? 'CEO (rejected)' : 'CEO — final approval',
       by: personName(l.ceoApprovedBy),
@@ -76,6 +80,9 @@ const approvalSteps = (l) => {
     }
   ];
 };
+
+/** Approval trail steps for read-only views (e.g. Finance → Approved Employee Loans) */
+export const loanApprovalSteps = (l) => approvalSteps(l);
 
 /** Activate a Loan – Direct Approval draft: loan becomes Active and payroll deductions start. */
 export const ActivateDirectLoanDialog = ({ loan, onClose, onDone }) => {
@@ -102,7 +109,7 @@ export const ActivateDirectLoanDialog = ({ loan, onClose, onDone }) => {
       <DialogTitle>Activate loan — {[emp.firstName, emp.lastName].filter(Boolean).join(' ')}</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Loan – Direct Approval: this loan skips GM HR → AVP → CEO. Once activated it becomes <strong>Active</strong> and
+          Loan – Direct Approval: this loan skips GM HR → CEO. Once activated it becomes <strong>Active</strong> and
           its installments are deducted from payroll like any approved loan.
         </Typography>
         <Grid container spacing={1.5} sx={{ mb: 2 }}>
@@ -133,11 +140,10 @@ export const ActivateDirectLoanDialog = ({ loan, onClose, onDone }) => {
   );
 };
 
-/** Forward dialog: choose the GM HR and AVP (defaults found like Manual Salary / Final Settlement). */
+/** Forward dialog: choose the GM HR (then it goes to the CEO, the final approver). */
 export const ForwardLoanDialog = ({ loan, onClose, onDone }) => {
   const [users, setUsers] = useState([]);
   const [hod, setHod] = useState('');
-  const [avp, setAvp] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -151,21 +157,16 @@ export const ForwardLoanDialog = ({ loan, onClose, onDone }) => {
         const idOf = (u) => (u ? u.id || u._id : '');
         const gmHr = list.find((u) => String(u.department || '').toLowerCase() === 'human resource'
           && String(u.position || '').toLowerCase() === 'general manager');
-        const avpUser = list.find((u) => {
-          const full = `${u.firstName || ''} ${u.lastName || ''}`.trim().toLowerCase();
-          return String(u.position || '').toLowerCase() === 'assistant vice president' || (full.includes('fahad') && full.includes('farid'));
-        });
         setHod(loan.assignedHod?._id || loan.assignedHod || idOf(gmHr));
-        setAvp(loan.assignedAvp?._id || loan.assignedAvp || idOf(avpUser));
       })
       .catch(() => setError('Could not load users'));
   }, [loan]);
 
   const submit = async () => {
-    if (!hod || !avp) { setError('Select both the GM HR and the AVP'); return; }
+    if (!hod) { setError('Select the GM HR'); return; }
     try {
       setSaving(true);
-      const res = await loanService.forwardLoan(loan._id, { assignedHod: hod, assignedAvp: avp });
+      const res = await loanService.forwardLoan(loan._id, { assignedHod: hod });
       onDone(res.message || 'Loan forwarded');
     } catch (e) {
       setError(e.message || 'Could not forward the loan');
@@ -180,7 +181,7 @@ export const ForwardLoanDialog = ({ loan, onClose, onDone }) => {
       <DialogTitle>Forward loan for approval — {[emp.firstName, emp.lastName].filter(Boolean).join(' ')}</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Approval: GM HR → AVP → CEO. The CEO&apos;s approval is final — then the loan can be disbursed.
+          Approval: GM HR → CEO. The CEO&apos;s approval is final — then the loan can be disbursed.
           Loan amount: <strong>{formatPKR(loan?.loanAmount || 0)}</strong>
         </Typography>
         {loan?.workflowStatus === 'Returned' && loan?.returnComments ? (
@@ -193,12 +194,6 @@ export const ForwardLoanDialog = ({ loan, onClose, onDone }) => {
           <FormControl fullWidth size="small">
             <InputLabel>GM HR</InputLabel>
             <Select label="GM HR" value={hod} onChange={(e) => setHod(e.target.value)}>
-              {users.map((u) => <MenuItem key={u.id || u._id} value={u.id || u._id}>{userLabel(u)}{u.position ? ` — ${u.position}` : ''}</MenuItem>)}
-            </Select>
-          </FormControl>
-          <FormControl fullWidth size="small">
-            <InputLabel>AVP</InputLabel>
-            <Select label="AVP" value={avp} onChange={(e) => setAvp(e.target.value)}>
               {users.map((u) => <MenuItem key={u.id || u._id} value={u.id || u._id}>{userLabel(u)}{u.position ? ` — ${u.position}` : ''}</MenuItem>)}
             </Select>
           </FormControl>

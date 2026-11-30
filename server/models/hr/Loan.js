@@ -103,8 +103,9 @@ const loanSchema = new mongoose.Schema({
     trim: true,
     maxlength: [500, 'Rejection reason cannot exceed 500 characters']
   },
-  // Approval chain (same as Final Settlement): HR forwards → GM HR → AVP → CEO. CEO approval is final
-  // (status → Approved); nothing goes to Finance. Loans created before the chain have no workflowStatus.
+  // Approval chain: HR forwards → GM HR → CEO. CEO approval is final (status → Approved); nothing goes to Finance.
+  // AVP removed 2026-11-30 — an older loan still at 'Pending AVP' is approved by that AVP and then goes to the CEO.
+  // Loans created before the chain have no workflowStatus.
   workflowStatus: {
     type: String,
     enum: ['Draft', 'Pending HOD HR', 'Pending AVP', 'Forwarded to CEO', 'Approved by CEO', 'Returned', 'Rejected by CEO', 'Direct Approved']

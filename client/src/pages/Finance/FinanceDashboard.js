@@ -242,6 +242,7 @@ export default function FinanceDashboard() {
               { label: 'Credit Notes',         path: '/finance/credit-notes'        },
               { label: 'Aged Receivables',     path: '/finance/aged-receivables'    },
               { label: 'Employee Loan Receipts', path: '/finance/loan-receipts'     },
+              { label: 'Approved Employee Loans', path: '/finance/approved-loans'   },
             ],
           },
           {

@@ -32,7 +32,7 @@ import CeoAuditFeedbackPanel from '../Audit/CeoAuditFeedbackPanel';
 
 /**
  * Final settlement approval workflow:
- * HR forwards → GM HR → Audit (Pre-Audit, then Audit Director) → CEO → Finance (paid from Payables) → Paid.
+ * HR forwards → GM HR → Audit (Pre-Audit, then Audit Director) → Finance (paid from Payables) → Paid.
  * AVP was removed on 2026-11-24; older records that went through AVP still show that step.
  */
 
@@ -44,6 +44,7 @@ export const WORKFLOW_COLORS = {
   'Forwarded to Audit Director': 'info',
   'Forwarded to CEO': 'secondary',
   'Approved by CEO': 'success',
+  'Approved by Audit Director': 'success',
   'Pending Finance': 'primary',
   Paid: 'success',
   Returned: 'error',
@@ -53,7 +54,7 @@ export const WORKFLOW_COLORS = {
 export const workflowLabel = (s) => (s?.workflowStatus === 'Pending HOD HR' ? 'Pending GM HR' : (s?.workflowStatus || 'Draft'));
 export const IN_APPROVAL = ['Pending HOD HR', 'Pending AVP', 'Pending Audit', 'Forwarded to Audit Director', 'Forwarded to CEO'];
 /** CEO-approved but not yet in Finance (e.g. the hand-off failed or the Finance bill was voided) */
-export const canSendToFinance = (s) => s?.status === 'approved' && s?.workflowStatus === 'Approved by CEO' && !s?.financeApBillId;
+export const canSendToFinance = (s) => s?.status === 'approved' && ['Approved by CEO', 'Approved by Audit Director'].includes(s?.workflowStatus) && !s?.financeApBillId;
 export const inFinance = (s) => Boolean(s?.financeApBillId) || ['Pending Finance', 'Paid'].includes(s?.workflowStatus);
 export const canForward = (s) => s?.status === 'pending' && ['Draft', 'Returned', 'Rejected by CEO'].includes(s?.workflowStatus || 'Draft');
 
@@ -90,7 +91,10 @@ const approvalSteps = (s) => {
       current: ws === 'Forwarded to Audit Director',
       note: s.auditComments
     },
-    { label: 'CEO', by: personName(s.ceoApprovedBy), at: s.ceoApprovedAt, done: Boolean(s.ceoApprovedAt), current: ws === 'Forwarded to CEO', note: s.ceoComments },
+    // CEO step removed 2026-11-30 — shown only on older settlements that went to the CEO
+    ...(s.ceoApprovedAt || ws === 'Forwarded to CEO'
+      ? [{ label: 'CEO', by: personName(s.ceoApprovedBy), at: s.ceoApprovedAt, done: Boolean(s.ceoApprovedAt), current: ws === 'Forwarded to CEO', note: s.ceoComments }]
+      : []),
     {
       label: 'Finance',
       by: s.financeApBillNumber ? `Bill ${s.financeApBillNumber}${s.companyName ? ` · ${s.companyName}` : ''}` : '',
@@ -144,7 +148,7 @@ export const ForwardSettlementDialog = ({ settlement, onClose, onDone }) => {
       <DialogTitle>Forward for approval — {settlement?.employeeName}</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Approval: GM HR → Audit (Pre-Audit, then Audit Director) → CEO. After the CEO approves, it goes to Finance and is paid from Payables.
+          Approval: GM HR → Audit (Pre-Audit, then Audit Director). After the Audit Director approves, it goes straight to Finance and is paid from Payables.
           Net settlement: <strong>{formatPKR(settlement?.netSettlementAmount || 0)}</strong>
         </Typography>
         {settlement?.returnComments && settlement?.workflowStatus === 'Returned' ? (

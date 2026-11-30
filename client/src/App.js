@@ -97,6 +97,7 @@ const CustomerStatement = lazyWithReload(() => import('./pages/Finance/CustomerS
 const AgedReceivables = lazyWithReload(() => import('./pages/Finance/AgedReceivables'));
 const CustomerPayments = lazyWithReload(() => import('./pages/Finance/CustomerPayments'));
 const LoanReceipts = lazyWithReload(() => import('./pages/Finance/LoanReceipts'));
+const ApprovedLoans = lazyWithReload(() => import('./pages/Finance/ApprovedLoans'));
 const CreditNotes = lazyWithReload(() => import('./pages/Finance/CreditNotes'));
 const VendorPayments = lazyWithReload(() => import('./pages/Finance/VendorPayments'));
 const VendorAdvance = lazyWithReload(() => import('./pages/Finance/VendorAdvance'));
@@ -1383,6 +1384,7 @@ function App() {
                     <Route path="/finance/aged-receivables" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager"]}><AgedReceivables /></ProtectedRoute>} />
                     <Route path="/finance/customer-payments" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager"]}><CustomerPayments /></ProtectedRoute>} />
                     <Route path="/finance/loan-receipts" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager"]}><LoanReceipts /></ProtectedRoute>} />
+                    <Route path="/finance/approved-loans" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager"]}><ApprovedLoans /></ProtectedRoute>} />
                     <Route path="/finance/credit-notes" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager"]}><CreditNotes /></ProtectedRoute>} />
                     <Route path="/finance/vendor-advance" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager"]}><VendorAdvance /></ProtectedRoute>} />
                     <Route

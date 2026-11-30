@@ -46,7 +46,8 @@ const handleLoanUpload = (req, res, next) => {
 };
 const removeUploadedFiles = (files = []) => files.forEach((f) => fs.unlink(f.path, () => {}));
 
-// ─── Approval chain (same as Final Settlement): HR forwards → GM HR → AVP → CEO → Approved (final) ───
+// ─── Approval chain: HR forwards → GM HR → CEO → Approved (final). AVP removed 2026-11-30; an older loan
+// still at 'Pending AVP' is approved by that AVP and then goes to the CEO. ───
 const ADMIN_ROLES = ['super_admin', 'admin', 'developer'];
 const isAdminUser = (user) => ADMIN_ROLES.includes(user?.role);
 const IN_APPROVAL = ['Pending HOD HR', 'Pending AVP', 'Forwarded to CEO'];
@@ -299,7 +300,7 @@ router.get('/workflow/me', authMiddleware, (req, res) => {
   });
 });
 
-// @route   PUT /api/loans/:id/forward — HR forwards to GM HR → AVP → CEO
+// @route   PUT /api/loans/:id/forward — HR forwards to GM HR → CEO (final)
 router.put('/:id/forward', authMiddleware, async (req, res) => {
   try {
     const loan = await Loan.findById(req.params.id);
@@ -310,13 +311,13 @@ router.put('/:id/forward', authMiddleware, async (req, res) => {
     if (loan.directApproval) {
       return res.status(400).json({ message: 'This is a Direct Approval loan — activate it instead, or edit it and turn Direct Approval off to send it for approval.' });
     }
-    const { assignedHod, assignedAvp } = req.body || {};
-    if (!assignedHod || !assignedAvp) {
-      return res.status(400).json({ message: 'Select the GM HR and the AVP who will approve this loan.' });
+    const { assignedHod } = req.body || {};
+    if (!assignedHod) {
+      return res.status(400).json({ message: 'Select the GM HR who will approve this loan.' });
     }
     Object.assign(loan, {
       assignedHod,
-      assignedAvp,
+      assignedAvp: undefined,
       forwardedBy: req.user.id,
       forwardedAt: new Date(),
       workflowStatus: 'Pending HOD HR',
@@ -379,6 +380,7 @@ router.put('/:id/activate-direct', authMiddleware, async (req, res) => {
       addedBy: uid
     });
     await loan.save();
+    require('../utils/loanFinanceView').notifyFinanceLoanApproved(loan._id, uid, 'Direct Approval');
     const data = await Loan.findById(loan._id).populate(approverPopulate)
       .populate('employee', 'employeeId firstName lastName').lean();
     res.json({ message: 'Loan activated — installments will be deducted from payroll', loan: data });
@@ -429,8 +431,9 @@ router.put('/:id/workflow', authMiddleware, async (req, res) => {
       });
       message = 'Loan rejected by CEO';
     } else if (role === 'HOD') {
-      Object.assign(loan, { workflowStatus: 'Pending AVP', hodApprovedBy: uid, hodApprovedAt: now, hodComments: comments });
-      message = 'Loan approved by GM HR — sent to AVP';
+      // GM HR → CEO (AVP step removed)
+      Object.assign(loan, { workflowStatus: 'Forwarded to CEO', hodApprovedBy: uid, hodApprovedAt: now, hodComments: comments });
+      message = 'Loan approved by GM HR — forwarded to CEO';
     } else if (role === 'AVP') {
       Object.assign(loan, { workflowStatus: 'Forwarded to CEO', avpApprovedBy: uid, avpApprovedAt: now, avpComments: comments });
       message = 'Loan approved by AVP — forwarded to CEO';
@@ -449,6 +452,9 @@ router.put('/:id/workflow', authMiddleware, async (req, res) => {
     }
     loan.updatedBy = uid;
     await loan.save();
+    if (loan.workflowStatus === 'Approved by CEO') {
+      require('../utils/loanFinanceView').notifyFinanceLoanApproved(loan._id, uid, 'CEO approval');
+    }
     const data = await Loan.findById(loan._id).populate(approverPopulate).populate('employee', 'employeeId firstName lastName').lean();
     res.json({ message, loan: data });
   } catch (error) {
@@ -784,9 +790,9 @@ router.patch('/:id/approve', authMiddleware, checkPermission('hr.loan.approve'),
         message: 'Loan can only be approved if it is in pending status'
       });
     }
-    // Approval goes through Forward → GM HR → AVP → CEO; direct approval is for admins only
+    // Approval goes through Forward → GM HR → CEO; direct approval is for admins only
     if (!isAdminUser(req.user)) {
-      return res.status(400).json({ message: 'Forward the loan for approval (GM HR → AVP → CEO). The CEO gives the final approval.' });
+      return res.status(400).json({ message: 'Forward the loan for approval (GM HR → CEO). The CEO gives the final approval.' });
     }
     loan.workflowStatus = 'Approved by CEO';
 

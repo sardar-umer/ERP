@@ -975,7 +975,7 @@ const LoanDetail = () => {
   const renderActionButtons = () => {
     const buttons = [];
 
-    // Approval chain: HR forwards → GM HR → AVP → CEO (final)
+    // Approval chain: HR forwards → GM HR → CEO (final)
     if (loan.status === 'Pending' && !loan.isOngoingLoan) {
       buttons.push(
         <Chip key="wf" label={loanWorkflowLabel(loan)} color={LOAN_WORKFLOW_COLORS[loan.workflowStatus || 'Draft']} sx={{ mr: 1 }} />

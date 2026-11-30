@@ -237,7 +237,7 @@ const finalSettlementSchema = new mongoose.Schema({
   // AVP was removed on 2026-11-24; 'Pending AVP' stays only so older records still load.
   workflowStatus: {
     type: String,
-    enum: ['Draft', 'Pending HOD HR', 'Pending AVP', 'Pending Audit', 'Forwarded to Audit Director', 'Forwarded to CEO', 'Approved by CEO', 'Pending Finance', 'Paid', 'Returned', 'Rejected by CEO'],
+    enum: ['Draft', 'Pending HOD HR', 'Pending AVP', 'Pending Audit', 'Forwarded to Audit Director', 'Forwarded to CEO', 'Approved by CEO', 'Approved by Audit Director', 'Pending Finance', 'Paid', 'Returned', 'Rejected by CEO'],
     default: 'Draft',
     index: true
   },

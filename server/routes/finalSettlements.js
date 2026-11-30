@@ -61,7 +61,8 @@ const resolveSettlementCompany = async (companyId) => {
   return { companyId: company._id, companyName: company.name };
 };
 
-// ─── Approval workflow: HR forwards → GM HR → Audit (Pre-Audit, then Audit Director) → CEO → "approved" ───
+// ─── Approval workflow: HR forwards → GM HR → Audit (Pre-Audit, then Audit Director) → Finance ───
+// CEO removed 2026-11-30: Audit Director approval is final. An older record still 'Forwarded to CEO' can be finished by the CEO.
 // AVP removed 2026-11-24; an older record still at 'Pending AVP' can be approved by that AVP and then goes to Audit.
 const ADMIN_ROLES = ['super_admin', 'admin', 'developer'];
 const isAdminUser = (user) => ADMIN_ROLES.includes(user?.role);
@@ -345,7 +346,7 @@ router.put('/:id/workflow', authMiddleware, async (req, res) => {
         : ` — could not send to Finance: ${fin.error}`;
     }
     const data = await FinalSettlement.findById(settlement._id).populate(approverPopulate).lean();
-    const next = { 'Pending Audit': 'sent to Audit', 'Pending AVP': 'sent to AVP', 'Forwarded to CEO': 'forwarded to CEO', 'Approved by CEO': 'approved by CEO', 'Pending Finance': 'approved by CEO', Returned: 'returned to HR' };
+    const next = { 'Pending Audit': 'sent to Audit', 'Pending AVP': 'sent to AVP', 'Forwarded to CEO': 'forwarded to CEO', 'Approved by CEO': 'approved by CEO', 'Approved by Audit Director': 'approved by Audit Director', 'Pending Finance': 'approved by CEO', Returned: 'returned to HR' };
     res.json({ success: true, message: `Settlement ${next[settlement.workflowStatus] || 'updated'}${financeNote}`, data });
   } catch (error) {
     console.error('Error in settlement workflow:', error);
@@ -805,7 +806,7 @@ router.patch('/:id/approve', authMiddleware, checkPermission('settlement_approva
     if (!isAdminUser(req.user)) {
       return res.status(400).json({
         success: false,
-        message: 'Forward the settlement for approval (GM HR → AVP → CEO).'
+        message: 'Forward the settlement for approval (GM HR → Audit → Finance).'
       });
     }
 

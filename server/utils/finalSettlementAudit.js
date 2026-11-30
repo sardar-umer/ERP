@@ -1,8 +1,9 @@
 /**
- * Final Settlement audit step (since 2026-11-24, replaces AVP): HR → GM HR → Audit → CEO → Finance.
+ * Final Settlement audit step (since 2026-11-24, replaces AVP): HR → GM HR → Audit → Finance.
+ * CEO removed 2026-11-30: the Audit Director's approval is final and sends it straight to Finance.
  * Same lifecycle as Manual Salary / Project IPCs in the Pre-Audit screen:
  *   Pending Audit → (pre-audit staff) initial approval → forward → Forwarded to Audit Director
- *   → (Audit Director) final approval → Forwarded to CEO
+ *   → (Audit Director) final approval → Approved by Audit Director → Pending Finance (AP bill created)
  * Audit can return it to HR at either level (→ Returned; HR edits and forwards again).
  */
 const FinalSettlement = require('../models/hr/FinalSettlement');
@@ -93,14 +94,26 @@ const auditApprove = async (id, user, comments = '') => {
     throw fail(`Final settlement is ${record.workflowStatus}, not with Audit`);
   }
   if (!canActAsAuditDirector(user)) throw fail('Only the Audit Director can give final audit approval', 403);
-  record.workflowStatus = 'Forwarded to CEO';
+  // Final approval (no CEO step): settlement is approved and goes to Finance as a bill payable to the employee
+  const now = new Date();
+  record.workflowStatus = 'Approved by Audit Director';
   record.auditApprovedBy = uid;
-  record.auditApprovedAt = new Date();
+  record.auditApprovedAt = now;
   record.auditComments = comments;
-  pushHistory(record, 'Forwarded to Audit Director', 'Forwarded to CEO', uid, comments || 'Audit Director approved — sent to CEO');
+  record.status = 'approved';
+  record.approvedBy = uid;
+  record.approvalDate = now;
+  pushHistory(record, 'Forwarded to Audit Director', 'Approved by Audit Director', uid, comments || 'Audit Director approved — sent to Finance');
   record.updatedBy = uid;
   await record.save();
-  return { record, message: 'Audit approved — sent to CEO for approval' };
+  const { postFinalSettlementToFinance } = require('./finalSettlementFinance');
+  const fin = await postFinalSettlementToFinance(record, user);
+  return {
+    record,
+    message: fin.posted
+      ? `Audit Director approved — sent to Finance (bill ${fin.billNumber})`
+      : `Audit Director approved — could not send to Finance: ${fin.error}. HR can send it from the settlement.`
+  };
 };
 
 const forwardToAuditDirector = async (id, user, comments = '') => {

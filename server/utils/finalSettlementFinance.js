@@ -79,8 +79,8 @@ const postFinalSettlementToFinance = async (settlement, user) => {
     if (!settlement.companyId) {
       throw Object.assign(new Error('Select the company for this settlement before sending it to Finance'), { statusCode: 400 });
     }
-    if (settlement.workflowStatus !== 'Approved by CEO' && settlement.workflowStatus !== 'Pending Finance') {
-      throw Object.assign(new Error(`Only CEO-approved settlements go to Finance (status: ${settlement.workflowStatus})`), { statusCode: 400 });
+    if (!['Approved by CEO', 'Approved by Audit Director', 'Pending Finance'].includes(settlement.workflowStatus)) {
+      throw Object.assign(new Error(`Only approved settlements go to Finance (status: ${settlement.workflowStatus})`), { statusCode: 400 });
     }
 
     let bill = settlement.financeApBillId ? await AccountsPayable.findById(settlement.financeApBillId) : null;
@@ -263,7 +263,7 @@ const syncFinalSettlementPayments = async (settlements = []) => {
     let set = null;
     let unset = null;
     if (!bill || bill.status === 'cancelled') {
-      set = { workflowStatus: 'Approved by CEO', financePostError: 'Finance bill was voided — send to Finance again' };
+      set = { workflowStatus: s.ceoApprovedAt ? 'Approved by CEO' : 'Approved by Audit Director', financePostError: 'Finance bill was voided — send to Finance again' };
       unset = { financeApBillId: 1, financeApBillNumber: 1, financePostedAt: 1 };
     } else if (getBillPayState(bill).balance <= 0.01) {
       set = { workflowStatus: 'Paid', status: 'paid', paidAt: bill.updatedAt || new Date(), processedDate: s.processedDate || bill.updatedAt || new Date() };

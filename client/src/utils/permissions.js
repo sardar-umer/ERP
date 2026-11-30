@@ -635,6 +635,7 @@ export const MODULES = {
           { name: 'Credit Notes',         path: '/finance/credit-notes'        },
           { name: 'Aged Receivables',     path: '/finance/aged-receivables'    },
           { name: 'Employee Loan Receipts', path: '/finance/loan-receipts'     },
+          { name: 'Approved Employee Loans', path: '/finance/approved-loans'   },
         ]
       },
 
@@ -1192,6 +1193,7 @@ const CATALOG_PATH_OVERRIDES = {
   '/finance/billed-not-received': 'accounts_payable',
   '/finance/payroll-queue': 'payroll_management',
   '/finance/loan-receipts': 'customer_payments',
+  '/finance/approved-loans': 'customer_payments',
   '/finance/recurring-journals': 'journal_entries',
   '/finance/deferred-entries': 'journal_entries',
   '/finance/bank-statement-import': 'banking',
@@ -1623,6 +1625,7 @@ export const isRouteAccessible = (userRole, path, userSubRoles = [], userRoleRef
       '/finance/credit-notes': 'credit_notes',
       '/finance/customer-payments': 'customer_payments',
       '/finance/loan-receipts': 'customer_payments',
+      '/finance/approved-loans': 'customer_payments',
       '/finance/vendors': 'accounts_payable',
       '/finance/accounts-payable': 'accounts_payable',
       '/finance/accounts-payable/new': 'accounts_payable',

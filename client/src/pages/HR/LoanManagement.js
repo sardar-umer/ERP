@@ -540,7 +540,7 @@ const LoanManagement = () => {
                         )}
 
                         {canForwardLoan(loan) && (
-                          <Tooltip title="Forward for approval (GM HR → AVP → CEO)">
+                          <Tooltip title="Forward for approval (GM HR → CEO)">
                             <IconButton size="small" color="primary" onClick={() => setForwardFor(loan)}>
                               <ForwardIcon />
                             </IconButton>

@@ -765,7 +765,7 @@ const LoanForm = () => {
                           Loan – Direct Approval
                         </Typography>
                         <Typography variant="body2" color="text.secondary">
-                          Skip the approval authority (GM HR → AVP → CEO). The loan is saved in Draft and you activate it from there.
+                          Skip the approval authority (GM HR → CEO). The loan is saved in Draft and you activate it from there.
                         </Typography>
                       </Box>
                       <FormControlLabel

@@ -598,6 +598,7 @@ app.use('/api/finance/recovery-campaigns', authMiddleware, activityLogger, recov
 app.use('/api/finance/companies', authMiddleware, activityLogger, financeCompaniesRoutes);
 app.use('/api/finance/my-approvals', authMiddleware, financeMyApprovalsRoutes);
 app.use('/api/finance/loan-receipts', authMiddleware, activityLogger, require('./routes/financeLoanReceipts'));
+app.use('/api/finance/approved-loans', authMiddleware, activityLogger, require('./routes/financeApprovedLoans'));
 app.use('/api/finance', authMiddleware, activityLogger, financeAdvancedRoutes);
 app.use('/api/finance/cost-centers', authMiddleware, activityLogger, financeCostCentersRoutes);
 app.use('/api/finance/journals', authMiddleware, activityLogger, financeJournalsRoutes);
