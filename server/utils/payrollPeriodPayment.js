@@ -150,7 +150,12 @@ const finalizeApplication = async (app, userId) => {
   }
 
   const je = await JournalEntry.findById(app.journalEntryId);
+  const payingJe = app.payingJournalEntryId ? await JournalEntry.findById(app.payingJournalEntryId) : null;
+  if (app.payingJournalEntryId && !payingJe) {
+    throw new Error('The paying company voucher of this intercompany payroll payment is missing');
+  }
   await postDraftJournal(je, userId);
+  if (payingJe) await postDraftJournal(payingJe, userId);
 
   const paymentMethodLabel =
     app.paymentMeta?.paymentMethod === 'cash' ? 'Cash' : 'Bank Transfer';
@@ -174,11 +179,8 @@ const rejectApplication = async (app, user, comments) => {
   app.rejectionObservation = String(comments || '').trim();
   await app.save();
 
-  const je = app.journalEntryId ? await JournalEntry.findById(app.journalEntryId) : null;
-  if (je && je.status === 'draft') {
-    je.status = 'cancelled';
-    await je.save();
-  }
+  await cancelDraftJournal(app.journalEntryId);
+  await cancelDraftJournal(app.payingJournalEntryId);
 
   return app;
 };
@@ -478,68 +480,61 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
     companyName: label
   });
 
+  // Intercompany: the payroll company and the paying company each get their own voucher, like AP intercompany payments.
+  // 1) Payroll company JV: DR salary + EOBI, CR deductions, CR Payable to Related Parties → paying company (net pay)
+  // 2) Paying company BPV/CPV: DR Payable to Related Parties → payroll company, CR bank (net pay)
+  // Both related-party accounts must already exist in the Chart of Accounts; nothing is auto-created.
+  let payingLines = null;
+  let payingCostCenter = null;
+  let payingCompanyName = '';
   if (isIntercompany) {
-    const { acct } = require('./financePosting');
-    const AccountModel = mongoose.model('Account');
-    const A_target = acct(companyId);
-    const A_paying = acct(payingCompanyId);
+    const { findExistingRelatedPartyAccount } = require('./financePosting');
+    const PlacementCompany = mongoose.model('PlacementCompany');
+    const [targetCo, payingCo] = await Promise.all([
+      PlacementCompany.findById(companyId).select('name').lean(),
+      PlacementCompany.findById(payingCompanyId).select('name').lean()
+    ]);
+    const targetName = targetCo?.name || normalizedCompany;
+    payingCompanyName = payingCo?.name || 'Paying company';
 
-    // Find/Create target intercompany account
-    let icTargetAcc = await A_target.resolve('2301') || await AccountModel.findOne({ companyId, type: 'Liability', name: /intercompany/i });
-    if (!icTargetAcc) {
-      icTargetAcc = await AccountModel.create({
-        accountNumber: '2301',
-        name: 'Intercompany Payable / Loan Account',
-        type: 'Liability',
-        category: 'Current Liabilities',
-        detailType: 'Intercompany Payable',
-        companyId,
-        createdBy: options.createdBy
-      });
+    const [targetRelatedParty, payingRelatedParty] = await Promise.all([
+      findExistingRelatedPartyAccount(companyId, payingCompanyName),
+      findExistingRelatedPartyAccount(payingCompanyId, targetName)
+    ]);
+    if (!targetRelatedParty) {
+      const err = new Error(`${targetName} needs a Payable to Related Parties account for ${payingCompanyName}. Set it up in Chart of Accounts — nothing is auto-created.`);
+      err.statusCode = 400;
+      throw err;
+    }
+    if (!payingRelatedParty) {
+      const err = new Error(`${payingCompanyName} needs a Payable to Related Parties account for ${targetName}. Set it up in Chart of Accounts — nothing is auto-created.`);
+      err.statusCode = 400;
+      throw err;
     }
 
-    // Find/Create paying intercompany account
-    let icPayingAcc = await A_paying.resolve('1130') || await A_paying.resolve('2301') || await AccountModel.findOne({ companyId: payingCompanyId, name: /intercompany/i });
-    if (!icPayingAcc) {
-      icPayingAcc = await AccountModel.create({
-        accountNumber: '1130',
-        name: 'Intercompany Receivable / Due From Subsidiary',
-        type: 'Asset',
-        category: 'Current Asset',
-        detailType: 'Other Current Assets',
-        companyId: payingCompanyId,
-        createdBy: options.createdBy
-      });
-    }
+    // Net pay no longer leaves the payroll company's bank: it becomes owed to the paying company
+    journalLines = journalLines.map((line) => (String(line.account) === String(bankAccount._id)
+      ? { ...line, account: targetRelatedParty._id, description: `Due to ${payingCompanyName} — payroll ${periodLabel} paid on our behalf` }
+      : line));
 
-    // Adjust lines: replace Bank Credit on target company with Intercompany Payable Credit, and add Paying Bank Credit + Intercompany Receivable Debit
-    journalLines = journalLines.map((line) => {
-      if (String(line.account) === String(bankAccount._id)) {
-        return {
-          ...line,
-          account: icTargetAcc._id,
-          description: `Intercompany Settlement via paying company bank`
-        };
+    payingCostCenter = await require('./costCenterLink').mapFinanceCostCenterToCompany(costCenter, payingCompanyId);
+    payingLines = [
+      {
+        account: payingRelatedParty._id,
+        description: `Due from ${targetName} — payroll ${periodLabel} paid on their behalf`,
+        debit: amount,
+        department: 'hr'
+      },
+      {
+        account: bankAccount._id,
+        description: `Payroll ${periodLabel} — ${label} (${payrolls.length} employees)`,
+        credit: amount,
+        department: 'hr'
       }
-      return line;
-    });
-
-    journalLines.push({
-      account: icPayingAcc._id,
-      description: `Intercompany Receivable for payroll disbursement paid on behalf of ${normalizedCompany}`,
-      debit: amount,
-      department: 'hr'
-    });
-
-    journalLines.push({
-      account: bankAccount._id,
-      description: `Bank disbursement – Payroll ${periodLabel} for ${normalizedCompany}`,
-      credit: amount,
-      department: 'hr'
-    });
+    ].map((line) => ({ ...line, costCenter: payingCostCenter }));
   }
 
-  // Every BPV line (including intercompany ones) carries the picked cost center
+  // Every line of the payroll company's voucher carries the picked cost center
   journalLines = journalLines.map((line) => ({ ...line, costCenter }));
 
   return {
@@ -549,6 +544,9 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
     normalizedCompany,
     costCenter,
     payingCompanyId: isIntercompany ? payingCompanyId : null,
+    payingCompanyName,
+    payingCostCenter,
+    payingLines,
     projectId: projectId || null,
     projectName,
     label,
@@ -567,11 +565,17 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
 };
 
 const buildJournalPayloadFromContext = (ctx, { createdBy, submitted = false }) => {
-  const defaultDescription = submitted
-    ? `Payroll payment — ${ctx.periodLabel} — ${ctx.label} (${ctx.payrolls.length} employees, gross ${ctx.paymentBreakdown.grossSalary.toLocaleString('en-PK')}, net bank ${ctx.amount.toLocaleString('en-PK')}, pending GM Finance approval)`
-    : `Payroll payment draft — ${ctx.periodLabel} — ${ctx.label} (${ctx.payrolls.length} employees, gross ${ctx.paymentBreakdown.grossSalary.toLocaleString('en-PK')}, net bank ${ctx.amount.toLocaleString('en-PK')})`;
+  const isIntercompany = Boolean(ctx.payingLines);
+  const stage = submitted ? 'pending GM Finance approval' : 'draft';
+  const counts = `${ctx.payrolls.length} employees, gross ${ctx.paymentBreakdown.grossSalary.toLocaleString('en-PK')}, net ${ctx.amount.toLocaleString('en-PK')}`;
+  const defaultDescription = isIntercompany
+    ? `Payroll ${ctx.periodLabel} — ${ctx.label} (${counts}), paid by ${ctx.payingCompanyName} — ${stage}`
+    : submitted
+      ? `Payroll payment — ${ctx.periodLabel} — ${ctx.label} (${ctx.payrolls.length} employees, gross ${ctx.paymentBreakdown.grossSalary.toLocaleString('en-PK')}, net bank ${ctx.amount.toLocaleString('en-PK')}, pending GM Finance approval)`
+      : `Payroll payment draft — ${ctx.periodLabel} — ${ctx.label} (${ctx.payrolls.length} employees, gross ${ctx.paymentBreakdown.grossSalary.toLocaleString('en-PK')}, net bank ${ctx.amount.toLocaleString('en-PK')})`;
 
-  return withVoucherNarration({
+  const paymentSeries = ctx.isCash ? 'CPV' : 'BPV';
+  const main = withVoucherNarration({
     companyId: ctx.companyId,
     date: ctx.postingDate,
     reference: ctx.payRef,
@@ -580,11 +584,33 @@ const buildJournalPayloadFromContext = (ctx, { createdBy, submitted = false }) =
     module: 'payroll',
     referenceType: 'payment',
     journalCode: 'BANK',
-    voucherSeries: ctx.isCash ? 'CPV' : 'BPV',
+    // The payroll company's bank is not used when another company pays, so its side is a JV
+    voucherSeries: isIntercompany ? 'JV' : paymentSeries,
+    payingCompanyId: isIntercompany ? ctx.payingCompanyId : null,
     costCenter: ctx.costCenter,
     createdBy,
     lines: ctx.journalLines
   }, ctx.narrationText);
+
+  const paying = isIntercompany
+    ? withVoucherNarration({
+      companyId: ctx.payingCompanyId,
+      date: ctx.postingDate,
+      reference: ctx.payRef,
+      description: `Payroll ${ctx.periodLabel} paid on behalf of ${ctx.label} (${ctx.payrolls.length} employees, net ${ctx.amount.toLocaleString('en-PK')}) — ${stage}`,
+      department: 'hr',
+      module: 'payroll',
+      referenceType: 'payment',
+      journalCode: 'BANK',
+      voucherSeries: paymentSeries,
+      payingCompanyId: null,
+      costCenter: ctx.payingCostCenter || null,
+      createdBy,
+      lines: ctx.payingLines
+    }, ctx.narrationText)
+    : null;
+
+  return { main, paying };
 };
 
 const applyJournalPayload = async (journalEntry, payload) => {
@@ -597,9 +623,69 @@ const applyJournalPayload = async (journalEntry, payload) => {
   journalEntry.referenceType = payload.referenceType;
   journalEntry.voucherSeries = payload.voucherSeries;
   journalEntry.costCenter = payload.costCenter || null;
+  journalEntry.payingCompanyId = payload.payingCompanyId || null;
   journalEntry.lines = payload.lines;
   await journalEntry.save();
   return journalEntry;
+};
+
+const createJournalFromPayload = async (payload) => {
+  const je = await FinanceHelper.createDraftJournalEntry(payload);
+  if (String(je.companyId || '') !== String(payload.companyId || '')) {
+    je.companyId = payload.companyId;
+    await je.save();
+  }
+  return je;
+};
+
+const cancelDraftJournal = async (id) => {
+  if (!id) return;
+  const je = await JournalEntry.findById(id);
+  if (je && je.status === 'draft') {
+    je.status = 'cancelled';
+    await je.save();
+  }
+};
+
+/**
+ * Bring a draft payment's vouchers in line with its payloads: the payroll company's voucher (journalEntryId) and,
+ * for an intercompany payment, the paying company's BPV/CPV (payingJournalEntryId). A voucher whose series or
+ * company changes (e.g. BPV -> JV when another company starts paying) is cancelled and made again, since the
+ * voucher number belongs to its series. Caller saves the application.
+ */
+const syncPaymentVouchers = async (app, { main, paying }) => {
+  let je = app.journalEntryId ? await JournalEntry.findById(app.journalEntryId) : null;
+  if (!je || je.status !== 'draft') {
+    const err = new Error('Linked payroll voucher draft is missing or no longer editable');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (String(je.voucherSeries || '') !== String(main.voucherSeries || '')
+    || String(je.companyId || '') !== String(main.companyId || '')) {
+    await cancelDraftJournal(je._id);
+    je = await createJournalFromPayload(main);
+    app.journalEntryId = je._id;
+  } else {
+    await applyJournalPayload(je, main);
+  }
+
+  let payingJe = app.payingJournalEntryId ? await JournalEntry.findById(app.payingJournalEntryId) : null;
+  if (paying) {
+    if (payingJe && payingJe.status === 'draft'
+      && String(payingJe.voucherSeries || '') === String(paying.voucherSeries || '')
+      && String(payingJe.companyId || '') === String(paying.companyId || '')) {
+      await applyJournalPayload(payingJe, paying);
+    } else {
+      if (payingJe) await cancelDraftJournal(payingJe._id);
+      payingJe = await createJournalFromPayload(paying);
+      app.payingJournalEntryId = payingJe._id;
+    }
+  } else {
+    if (payingJe) await cancelDraftJournal(payingJe._id);
+    payingJe = null;
+    app.payingJournalEntryId = null;
+  }
+  return { journalEntry: je, payingJournalEntry: payingJe };
 };
 
 const savePayrollPeriodPaymentDraft = async (month, year, options = {}) => {
@@ -631,14 +717,10 @@ const savePayrollPeriodPaymentDraft = async (month, year, options = {}) => {
 
     await assertNoConflictingPaymentApplication(ctx.month, ctx.year, ctx.normalizedCompany, { excludeId: app._id, projectId: ctx.projectId, projectName: ctx.projectName });
 
-    const journalPayload = buildJournalPayloadFromContext(ctx, { createdBy, submitted: false });
-    const je = await JournalEntry.findById(app.journalEntryId);
-    if (!je || je.status !== 'draft') {
-      const err = new Error('Linked BPV draft is missing or no longer editable');
-      err.statusCode = 400;
-      throw err;
-    }
-    await applyJournalPayload(je, journalPayload);
+    const { journalEntry: je, payingJournalEntry } = await syncPaymentVouchers(
+      app,
+      buildJournalPayloadFromContext(ctx, { createdBy, submitted: false })
+    );
 
     app.amount = ctx.amount;
     app.employeeCount = ctx.payrolls.length;
@@ -659,6 +741,7 @@ const savePayrollPeriodPaymentDraft = async (month, year, options = {}) => {
     return {
       application: app,
       journalEntry: je,
+      payingJournalEntry,
       pendingAmount: ctx.amount,
       grossSalary: ctx.paymentBreakdown.grossSalary,
       paymentBreakdown: ctx.paymentBreakdown,
@@ -669,8 +752,9 @@ const savePayrollPeriodPaymentDraft = async (month, year, options = {}) => {
 
   await assertNoConflictingPaymentApplication(ctx.month, ctx.year, ctx.normalizedCompany, { projectId: ctx.projectId, projectName: ctx.projectName });
 
-  const journalPayload = buildJournalPayloadFromContext(ctx, { createdBy, submitted: false });
-  const journalEntry = await FinanceHelper.createDraftJournalEntry(journalPayload);
+  const payloads = buildJournalPayloadFromContext(ctx, { createdBy, submitted: false });
+  const journalEntry = await createJournalFromPayload(payloads.main);
+  const payingJournalEntry = payloads.paying ? await createJournalFromPayload(payloads.paying) : null;
 
   const app = await PayrollPeriodPaymentApplication.create({
     month: ctx.month,
@@ -695,6 +779,7 @@ const savePayrollPeriodPaymentDraft = async (month, year, options = {}) => {
       breakdown: ctx.paymentBreakdown
     },
     journalEntryId: journalEntry._id,
+    payingJournalEntryId: payingJournalEntry?._id || null,
     workflowStatus: 'draft',
     financeApprovalAuthorities: {},
     financeAuthorityApprovals: [],
@@ -704,6 +789,7 @@ const savePayrollPeriodPaymentDraft = async (month, year, options = {}) => {
   return {
     application: app,
     journalEntry,
+    payingJournalEntry,
     pendingAmount: ctx.amount,
     grossSalary: ctx.paymentBreakdown.grossSalary,
     paymentBreakdown: ctx.paymentBreakdown,
@@ -753,18 +839,10 @@ const submitPayrollPeriodPaymentDraft = async (draftId, options = {}) => {
   });
 
   const authorities = await resolvePayrollFinanceAuthorities({ financeControllerUser });
-  const journalPayload = buildJournalPayloadFromContext(ctx, {
-    createdBy: actorId || app.createdBy,
-    submitted: true
-  });
-
-  const je = await JournalEntry.findById(app.journalEntryId);
-  if (!je || je.status !== 'draft') {
-    const err = new Error('Linked BPV draft is missing or no longer editable');
-    err.statusCode = 400;
-    throw err;
-  }
-  await applyJournalPayload(je, journalPayload);
+  const { journalEntry: je, payingJournalEntry } = await syncPaymentVouchers(
+    app,
+    buildJournalPayloadFromContext(ctx, { createdBy: actorId || app.createdBy, submitted: true })
+  );
 
   app.amount = ctx.amount;
   app.employeeCount = ctx.payrolls.length;
@@ -791,6 +869,7 @@ const submitPayrollPeriodPaymentDraft = async (draftId, options = {}) => {
   return {
     application: app,
     journalEntry: je,
+    payingJournalEntry,
     pendingAmount: ctx.amount,
     grossSalary: ctx.paymentBreakdown.grossSalary,
     paymentBreakdown: ctx.paymentBreakdown,
@@ -840,10 +919,8 @@ const deletePayrollPeriodPaymentDraft = async (draftId) => {
   }
 
   const je = app.journalEntryId ? await JournalEntry.findById(app.journalEntryId) : null;
-  if (je && je.status === 'draft') {
-    je.status = 'cancelled';
-    await je.save();
-  }
+  await cancelDraftJournal(app.journalEntryId);
+  await cancelDraftJournal(app.payingJournalEntryId);
 
   await PayrollPeriodPaymentApplication.deleteOne({ _id: app._id });
 

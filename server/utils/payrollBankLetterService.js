@@ -28,9 +28,10 @@ const buildLetterRef = (globalProfile = {}, app = {}) => {
   return `SGC-S-${String(app.month || new Date().getMonth() + 1).padStart(2, '0')}`;
 };
 
-const buildCompanyLetterContext = (app, companyBank, globalProfile = {}) => ({
-  name: app.companyName,
-  legalName: app.companyName,
+const buildCompanyLetterContext = (app, companyBank, globalProfile = {}, payingCompanyName = '') => ({
+  // Intercompany: the salaries leave the paying company's bank, so the letter is that company's
+  name: payingCompanyName || app.companyName,
+  legalName: payingCompanyName || app.companyName,
   bankName: companyBank?.bankName || globalProfile.bankName || '',
   bankAccount: companyBank?.accountNumber || globalProfile.bankAccount || '',
   bankIBAN: companyBank?.iban || globalProfile.bankIBAN || '',
@@ -65,8 +66,14 @@ const buildLetterPayload = async (app) => {
     throw err;
   }
 
+  const payingCompanyId = app.payingCompanyId?._id || app.payingCompanyId || null;
+  let payingCompanyName = '';
+  if (payingCompanyId) {
+    const PlacementCompany = require('mongoose').model('PlacementCompany');
+    payingCompanyName = (await PlacementCompany.findById(payingCompanyId).select('name').lean())?.name || '';
+  }
   let [companyBank, globalProfile] = await Promise.all([
-    resolveCompanyBank(app.companyId),
+    resolveCompanyBank(payingCompanyId || app.companyId),
     loadGlobalCompanyProfile()
   ]);
 
@@ -82,9 +89,14 @@ const buildLetterPayload = async (app) => {
     }
   }
 
-  const je = app.journalEntryId && typeof app.journalEntryId === 'object'
+  // The bank payment voucher: the paying company's BPV for an intercompany payment, else the payroll BPV
+  let je = app.journalEntryId && typeof app.journalEntryId === 'object'
     ? app.journalEntryId
     : null;
+  if (app.payingJournalEntryId) {
+    const JournalEntry = require('../models/finance/JournalEntry');
+    je = await JournalEntry.findById(app.payingJournalEntryId?._id || app.payingJournalEntryId).lean() || je;
+  }
   const chequeNumber = String(
     app.paymentMeta?.reference || je?.reference || ''
   ).trim();
@@ -114,7 +126,7 @@ const buildLetterPayload = async (app) => {
 
   return {
     letter,
-    company: buildCompanyLetterContext(app, companyBank, globalProfile),
+    company: buildCompanyLetterContext(app, companyBank, globalProfile, payingCompanyName),
     payment: {
       _id: app._id,
       companyName: app.companyName,

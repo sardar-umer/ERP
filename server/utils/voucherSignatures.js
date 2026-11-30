@@ -66,7 +66,7 @@ const attachVoucherSignatures = async (entries) => {
 
   const sources = [
     [optionalModel('ApPaymentApplication', '../models/finance/ApPaymentApplication'), { $or: [{ journalEntryId: { $in: ids } }, { payingJournalEntryId: { $in: ids } }] }],
-    [optionalModel('PayrollPeriodPaymentApplication', '../models/finance/PayrollPeriodPaymentApplication'), { journalEntryId: { $in: ids } }],
+    [optionalModel('PayrollPeriodPaymentApplication', '../models/finance/PayrollPeriodPaymentApplication'), { $or: [{ journalEntryId: { $in: ids } }, { payingJournalEntryId: { $in: ids } }] }],
     [optionalModel('ManualSalaryPaymentApplication', '../models/finance/ManualSalaryPaymentApplication'), { journalEntryId: { $in: ids } }],
     [optionalModel('VendorAdvance', '../models/finance/VendorAdvance'), { $or: [{ journalEntryId: { $in: ids } }, { payingJournalEntryId: { $in: ids } }] }],
     [optionalModel('CashApproval', '../models/procurement/CashApproval'), { $or: [{ voucherEntryId: { $in: ids } }, { _id: { $in: caIds } }] }]

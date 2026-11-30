@@ -2960,9 +2960,11 @@ router.post('/accounts-receivable/batch-payment',
 
       res.json({
         success: true,
-        message: result.entryNumber
-          ? `Payment recorded — one receipt voucher ${result.entryNumber} for ${result.lineCount} part(s)`
-          : 'Payment recorded successfully',
+        message: result.receivingEntryNumber
+          ? `Intercompany receipt recorded — ${result.entryNumber} (invoice company) and ${result.receivingEntryNumber} (receiving company) for ${result.lineCount} part(s)`
+          : result.entryNumber
+            ? `Payment recorded — one receipt voucher ${result.entryNumber} for ${result.lineCount} part(s)`
+            : 'Payment recorded successfully',
         data: result
       });
     } catch (error) {
@@ -12710,7 +12712,9 @@ router.post('/payroll-queue/:month/:year/mark-paid',
 router.get('/payroll-period-payments/by-journal-entry/:journalEntryId',
   authorize('super_admin', 'admin', 'finance_manager'),
   asyncHandler(async (req, res) => {
-    const doc = await PayrollPeriodPaymentHelper.populateApplication({ journalEntryId: req.params.journalEntryId });
+    const doc = await PayrollPeriodPaymentHelper.populateApplication({
+      $or: [{ journalEntryId: req.params.journalEntryId }, { payingJournalEntryId: req.params.journalEntryId }]
+    });
     if (!doc) {
       return res.status(404).json({ success: false, message: 'Payroll payment not found for this voucher' });
     }

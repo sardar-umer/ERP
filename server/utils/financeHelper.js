@@ -549,7 +549,7 @@ const FinanceHelper = {
    * Reverse a posted journal entry with a mirror entry (debit ↔ credit) and mark the original reversed.
    * Posted entries are never deleted — this keeps the ledger, balances and audit trail consistent.
    */
-  reverseJournalEntry: async (entryOrId, { reason = '', createdBy, date } = {}) => {
+  reverseJournalEntry: async (entryOrId, { reason = '', createdBy, date, _skipPartner = false } = {}) => {
     const original = entryOrId && entryOrId.lines
       ? entryOrId
       : await JournalEntry.findById(entryOrId);
@@ -582,6 +582,22 @@ const FinanceHelper = {
     original.isReversed = true;
     original.reversalEntry = reversal._id;
     await original.save();
+
+    // Intercompany AR receipt: reverse the other voucher of the pair as well (invoice company JV <-> receiving RV)
+    if (!_skipPartner) {
+      const inv = await AccountsReceivable.findOne({
+        $or: [{ 'payments.journalEntry': original._id }, { 'payments.receivingJournalEntry': original._id }]
+      }).select('payments.journalEntry payments.receivingJournalEntry').lean();
+      const pay = (inv?.payments || []).find((p) => p.receivingJournalEntry
+        && (String(p.journalEntry || '') === String(original._id) || String(p.receivingJournalEntry) === String(original._id)));
+      if (pay) {
+        const partnerId = String(pay.journalEntry) === String(original._id) ? pay.receivingJournalEntry : pay.journalEntry;
+        const partner = await JournalEntry.findById(partnerId);
+        if (partner && partner.status === 'posted' && !partner.isReversed) {
+          await FinanceHelper.reverseJournalEntry(partner, { reason, createdBy, date, _skipPartner: true });
+        }
+      }
+    }
     return reversal;
   },
 
@@ -1433,43 +1449,48 @@ const FinanceHelper = {
       : {};
     const department = invoices[0].department;
 
+    const arLines = applied.map((row) => {
+      const label = row.installment
+        ? `${row.invoice.invoiceNumber} Inst #${row.installment.sequence || ''}`
+        : row.invoice.invoiceNumber;
+      return {
+        account: arAccount._id,
+        description: `Clear AR – ${label}`,
+        credit: row.amount,
+        department,
+        ...customerParty
+      };
+    });
+
+    // Intercompany: another company's bank received the money, so each company gets its own voucher
+    // (same basis as AP / payroll intercompany payments):
+    //  1) invoice company JV: DR Payable to Related Parties → receiving company, CR AR
+    //  2) receiving company RV: DR bank, CR Payable to Related Parties → invoice company
+    let icTargetAcc = null;
+    let icReceivingAcc = null;
+    let receivingName = '';
+    let invoiceCompanyName = '';
     if (isIntercompany) {
       const { resolveIntercompanyAccounts } = require('./financePosting');
-      const { icTargetAcc, icPayingAcc: icReceivingAcc } = await resolveIntercompanyAccounts({
+      ({ icTargetAcc, icPayingAcc: icReceivingAcc } = await resolveIntercompanyAccounts({
         targetCompanyId: companyId,
         payingCompanyId: receivingCompanyId,
         createdBy
-      });
+      }));
+      const PlacementCompany = mongoose.model('PlacementCompany');
+      const [invoiceCo, receivingCo] = await Promise.all([
+        PlacementCompany.findById(companyId).select('name').lean(),
+        PlacementCompany.findById(receivingCompanyId).select('name').lean()
+      ]);
+      invoiceCompanyName = invoiceCo?.name || 'the invoice company';
+      receivingName = receivingCo?.name || 'the receiving company';
       jeLines.push({
         account: icTargetAcc._id,
-        description: 'Intercompany Receipt via receiving bank account',
+        description: `Due from ${receivingName} — received ${invoiceLabels}${instSuffix} on our behalf`,
         debit: totalAmount,
         department
       });
-      for (const row of applied) {
-        const label = row.installment
-          ? `${row.invoice.invoiceNumber} Inst #${row.installment.sequence || ''}`
-          : row.invoice.invoiceNumber;
-        jeLines.push({
-          account: arAccount._id,
-          description: `Clear AR – ${label}`,
-          credit: row.amount,
-          department,
-          ...customerParty
-        });
-      }
-      jeLines.push({
-        account: bankAccount._id,
-        description: `Receipt – ${invoiceLabels}${instSuffix}`,
-        debit: totalAmount,
-        department
-      });
-      jeLines.push({
-        account: icReceivingAcc._id,
-        description: 'Intercompany Payable for receipt collected on behalf of subsidiary',
-        credit: totalAmount,
-        department
-      });
+      jeLines.push(...arLines);
     } else {
       jeLines.push({
         account: bankAccount._id,
@@ -1477,18 +1498,7 @@ const FinanceHelper = {
         debit: totalAmount,
         department
       });
-      for (const row of applied) {
-        const label = row.installment
-          ? `${row.invoice.invoiceNumber} Inst #${row.installment.sequence || ''}`
-          : row.invoice.invoiceNumber;
-        jeLines.push({
-          account: arAccount._id,
-          description: `Clear AR – ${label}`,
-          credit: row.amount,
-          department,
-          ...customerParty
-        });
-      }
+      jeLines.push(...arLines);
     }
 
     const firstDue = applied.find((a) => a.installment?.dueDate)?.installment?.dueDate
@@ -1507,11 +1517,65 @@ const FinanceHelper = {
         referenceId: invoices.length === 1 ? invoices[0]._id : null,
         referenceType: 'receipt',
         journalCode: 'BANK',
-        voucherSeries: 'RV',
+        voucherSeries: isIntercompany ? 'JV' : 'RV',
+        ...(isIntercompany ? { payingCompanyId: receivingCompanyId } : {}),
         createdBy,
         lines: jeLines
       }, companyId), voucherNarration)
     );
+
+    let receivingJe = null;
+    if (isIntercompany && je?._id) {
+      const invoiceCostCenter = costCenter || invoices[0].costCenter?._id || invoices[0].costCenter || null;
+      const receivingCostCenter = await require('./costCenterLink')
+        .mapFinanceCostCenterToCompany(invoiceCostCenter, receivingCompanyId);
+      try {
+        receivingJe = await FinanceHelper.createAndPostJournalEntry(
+          withVoucherNarration({
+            companyId: receivingCompanyId,
+            date: paymentDate || firstDue,
+            reference: reference || '',
+            description: `${voucherNarration} — received for ${invoiceCompanyName}`,
+            department,
+            costCenter: receivingCostCenter,
+            vendorOrEmployeeName: customerName,
+            module: invoices[0].module || 'finance',
+            // No referenceId: the invoice's payment row links this voucher (receivingJournalEntry)
+            referenceType: 'receipt',
+            journalCode: 'BANK',
+            voucherSeries: 'RV',
+            createdBy,
+            lines: [
+              {
+                account: bankAccount._id,
+                description: `Receipt – ${invoiceLabels}${instSuffix} (${customerName})`,
+                debit: totalAmount,
+                department,
+                costCenter: receivingCostCenter
+              },
+              {
+                account: icReceivingAcc._id,
+                description: `Due to ${invoiceCompanyName} — received ${invoiceLabels}${instSuffix} on their behalf`,
+                credit: totalAmount,
+                department,
+                costCenter: receivingCostCenter
+              }
+            ]
+          }, voucherNarration)
+        );
+        if (String(receivingJe.companyId || '') !== String(receivingCompanyId)) {
+          receivingJe.companyId = receivingCompanyId;
+          await receivingJe.save();
+        }
+      } catch (rvErr) {
+        // Never leave the invoice company's JV posted alone: reverse it, the invoice is not updated
+        await FinanceHelper.reverseJournalEntry(je, {
+          reason: `Reversal of ${je.entryNumber || ''}: receiving company voucher failed (${rvErr.message})`,
+          createdBy
+        }).catch((revErr) => console.error('[recordARPaymentBatch] JV reversal failed:', revErr.message));
+        throw new Error(`Receiving company voucher could not be created: ${rvErr.message}`);
+      }
+    }
 
     if (!je?._id) {
       throw new Error('Failed to create receipt voucher — invoice was not updated');
@@ -1528,7 +1592,8 @@ const FinanceHelper = {
         reference: reference || '',
         createdBy,
         installmentId: row.installment?._id || null,
-        journalEntry: je._id
+        journalEntry: je._id,
+        receivingJournalEntry: receivingJe?._id || null
       });
 
       if (row.installment) {
@@ -1563,6 +1628,8 @@ const FinanceHelper = {
     return {
       journalEntryId: je._id,
       entryNumber: je.entryNumber || null,
+      receivingJournalEntryId: receivingJe?._id || null,
+      receivingEntryNumber: receivingJe?.entryNumber || null,
       totalAmount,
       invoiceCount: invoices.length,
       lineCount: applied.length,

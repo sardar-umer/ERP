@@ -237,6 +237,12 @@ const accountsReceivableSchema = new mongoose.Schema({
       type: mongoose.Schema.Types.ObjectId,
       ref: 'JournalEntry'
     },
+    /** Intercompany receipt: the receiving company's RV (journalEntry is then this company's JV clearing AR) */
+    receivingJournalEntry: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'JournalEntry',
+      default: null
+    },
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',

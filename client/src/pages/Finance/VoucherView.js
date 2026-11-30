@@ -115,10 +115,17 @@ const resolveVoucherHeaderDetails = (entry, { apPaymentApp, vendorAdvanceDoc, ca
   // Bank / cash paid from: the linked document's bank, else the asset account credited
   const bankFromDoc = accountText(vendorAdvanceDoc?.bankAccountId) || accountText(apPaymentApp?.paymentMeta?.bankAccountId)
     || accountText(cashApproval?.advanceBankAccount);
+  // Payroll: salary deductions such as Employee Loan Receivable are credited assets too, so only the paying bank counts
+  const payrollBankId = String(payrollPeriodPaymentApp?.paymentMeta?.bankAccountId?._id || payrollPeriodPaymentApp?.paymentMeta?.bankAccountId || '');
   const creditedAssets = lines
     .filter((l) => Number(l.credit) > 0 && String(l.account?.type || '').toLowerCase() === 'asset')
+    .filter((l) => !payrollBankId || String(l.account?._id || l.account || '') === payrollBankId)
     .map((l) => accountText(l.account));
-  const paidFrom = bankFromDoc || [...new Set(creditedAssets)].join(', ');
+  // Intercompany payroll JV: no bank on this company, the other company paid
+  const paidByOtherCompany = payrollPeriodPaymentApp && !creditedAssets.length && entry.payingCompanyId?.name
+    ? `Paid by ${entry.payingCompanyId.name}`
+    : '';
+  const paidFrom = bankFromDoc || [...new Set(creditedAssets)].join(', ') || paidByOtherCompany;
 
   const method = methodText(apPaymentApp?.paymentMeta?.paymentMethod || vendorAdvanceDoc?.paymentMethod || cashApproval?.advancePaymentMethod);
   const reference = [
@@ -489,7 +496,7 @@ const VoucherView = () => {
 
   const isPayrollBpv = useMemo(() => {
     const series = String(entry?.voucherSeries || '').trim().toUpperCase();
-    return entry?.module === 'payroll' && (series === 'BPV' || series === 'CPV');
+    return entry?.module === 'payroll' && (series === 'BPV' || series === 'CPV' || series === 'JV');
   }, [entry]);
 
   const payrollPeriodLabel =
@@ -649,7 +656,12 @@ const VoucherView = () => {
         </Typography>
         {isPayrollBpv ? (
           <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 0.5, '@media print': { display: 'none' } }}>
-            Gross salary expense, EOBI employer expense, and each deduction post to their chart of accounts; bank is credited for net pay.
+            {payrollPeriodPaymentApp?.payingJournalEntryId
+              && String(payrollPeriodPaymentApp.payingJournalEntryId?._id || payrollPeriodPaymentApp.payingJournalEntryId) === String(entry._id)
+              ? `Paid on behalf of ${payrollPeriodPaymentApp.companyName || 'the payroll company'}: the amount due from it is debited and bank is credited for net pay.`
+              : String(entry.voucherSeries || '').toUpperCase() === 'JV'
+                ? `Gross salary expense, EOBI employer expense, and each deduction post to their chart of accounts; net pay is owed to ${entry.payingCompanyId?.name || 'the paying company'}, which paid it from its bank.`
+                : 'Gross salary expense, EOBI employer expense, and each deduction post to their chart of accounts; bank is credited for net pay.'}
           </Typography>
         ) : null}
         <Table size="small" sx={{ mb: 1.5 }}>

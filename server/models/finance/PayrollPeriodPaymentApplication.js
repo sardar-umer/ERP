@@ -26,6 +26,8 @@ const payrollPeriodPaymentApplicationSchema = new mongoose.Schema({
     breakdown: { type: mongoose.Schema.Types.Mixed, default: null }
   },
   journalEntryId: { type: mongoose.Schema.Types.ObjectId, ref: 'JournalEntry', required: true, index: true },
+  /** Intercompany only: the paying company's BPV/CPV (journalEntryId is then the payroll company's JV) */
+  payingJournalEntryId: { type: mongoose.Schema.Types.ObjectId, ref: 'JournalEntry', default: null, index: true },
   workflowStatus: {
     type: String,
     enum: ['draft', 'pending_authority', 'fully_approved', 'rejected'],

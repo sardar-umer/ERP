@@ -220,6 +220,14 @@ const buildAttachmentTableHtml = (letter) => {
   `;
 };
 
+/** Repeating top/bottom spacer rows give every printed page its margin (see @page in the letter styles) */
+const pageFrame = (inner, extraClass = '') => `
+  <table class="page-frame ${extraClass}">
+    <thead><tr><td></td></tr></thead>
+    <tfoot><tr><td></td></tr></tfoot>
+    <tbody><tr><td>${inner}</td></tr></tbody>
+  </table>`;
+
 const buildPayrollBankLetterHtml = ({ letter, company = {} }) => {
   const meta = buildLetterMeta({ letter, company });
   const bodyText = buildLetterBodyText(meta);
@@ -230,13 +238,15 @@ const buildPayrollBankLetterHtml = ({ letter, company = {} }) => {
   <meta charset="utf-8" />
   <title>Salary Transfer Letter — ${esc(letter.periodLabel)}</title>
   <style>
-    @page { size: A4 portrait; margin: 18mm 16mm 16mm 22mm; }
+    /* No page margin = no room for the browser's own header/footer (URL, page x/y, date). The margins are made
+       instead by body side padding and the page-frame spacer rows, which repeat at the top and bottom of every page. */
+    @page { size: A4 portrait; margin: 0; }
     * { box-sizing: border-box; }
     body {
       font-family: 'Times New Roman', Times, serif;
       color: #000;
       margin: 0;
-      padding: 0;
+      padding: 0 16mm 0 22mm;
       background: #fff;
       font-size: 12pt;
       line-height: 1.45;
@@ -280,8 +290,27 @@ const buildPayrollBankLetterHtml = ({ letter, company = {} }) => {
     .signatory {
       margin-top: 6px;
     }
-    .attachment {
+    table.page-frame {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: 'Times New Roman', Times, serif;
+      font-size: 12pt;
+    }
+    table.page-frame > thead > tr > td,
+    table.page-frame > tfoot > tr > td,
+    table.page-frame > tbody > tr > td {
+      border: 0;
+      padding: 0;
+      vertical-align: top;
+      text-align: left;
+    }
+    table.page-frame > thead > tr > td { height: 18mm; }
+    table.page-frame > tfoot > tr > td { height: 16mm; }
+    table.page-frame.attachment-frame {
+      break-before: page;
       page-break-before: always;
+    }
+    .attachment {
       padding-top: 8px;
     }
     .attachment-title {
@@ -316,7 +345,7 @@ const buildPayrollBankLetterHtml = ({ letter, company = {} }) => {
   </style>
 </head>
 <body>
-  <div class="letter-page">
+  ${pageFrame(`<div class="letter-page">
     <div class="ref-line">
       <span>${esc(meta.letterRef)}</span>
       <span class="date">${esc(meta.letterDate)}</span>
@@ -350,9 +379,9 @@ const buildPayrollBankLetterHtml = ({ letter, company = {} }) => {
 
     <p class="signature-line">----------------------------</p>
     <p class="signatory">Authorized Signatory</p>
-  </div>
+  </div>`)}
 
-  ${buildAttachmentTableHtml(letter)}
+  ${pageFrame(buildAttachmentTableHtml(letter), 'attachment-frame')}
 </body>
 </html>`;
 };

@@ -64,8 +64,22 @@ const isRelatedPartyPayFromAccount = async (account) => {
 
 const normalizeName = (value) => String(value || '')
   .toLowerCase()
+  .replace(/\bprivate\b/g, 'pvt')
+  .replace(/\blimited\b/g, 'ltd')
   .replace(/[^a-z0-9]+/g, ' ')
   .trim();
+
+const NAME_STOPWORDS = new Set(['pvt', 'ltd', 'the', 'of', 'and', 'co']);
+const coreTokens = (value) => normalizeName(value).split(' ').filter((t) => t && !NAME_STOPWORDS.has(t));
+
+/** Shared meaningful words between two company names, e.g. "CICON - Country Health" ~ "Country Health Complex ..." */
+const nameOverlap = (a, b) => {
+  const ta = new Set(coreTokens(a));
+  const tb = new Set(coreTokens(b));
+  if (!ta.size || !tb.size) return { shared: 0, ratio: 0 };
+  const shared = [...ta].filter((t) => tb.has(t)).length;
+  return { shared, ratio: shared / new Set([...ta, ...tb]).size };
+};
 
 /**
  * Find an existing Payable to Related Parties subaccount (or parent) on companyId
@@ -97,6 +111,12 @@ const findExistingRelatedPartyAccount = async (companyId, counterpartyName) => {
       return n.includes(targetNorm) || targetNorm.includes(n);
     });
     if (partial) return partial;
+    // Word overlap: two shared words, or every word of the shorter name (e.g. "TAJ Projects" ~ "Taj Projects (Private) Limited")
+    const scored = children
+      .map((c) => ({ c, ...nameOverlap(c.name, counterpartyName), size: Math.min(coreTokens(c.name).length, coreTokens(counterpartyName).length) }))
+      .filter((x) => x.shared >= 2 || (x.shared >= 1 && x.shared === x.size && x.size >= 2))
+      .sort((x, y) => y.shared - x.shared || y.ratio - x.ratio);
+    if (scored.length) return scored[0].c;
   }
 
   // Fall back to parent head if no named child matches
@@ -104,59 +124,36 @@ const findExistingRelatedPartyAccount = async (companyId, counterpartyName) => {
 };
 
 /**
- * Resolve or create intercompany accounts (2301 Payable / 1130 Receivable) for intercompany transactions.
- * Pass createIfMissing: false to only use existing accounts (never invent COA on either company).
+ * Intercompany accounts for a payment one company makes on behalf of another, on the same basis as AP intercompany
+ * payments: each company's "Payable to Related Parties" sub-account named after the other company (else the head).
+ *  - target company (whose expense / bill it is): CR its account for the paying company (amount due to it)
+ *  - paying company: DR its account for the target company (amount due from it)
+ * Account numbers such as 1130 / 2301 are not used: they mean different things in different charts (1130 is Advances
+ * to Employees). Nothing is auto-created; a missing account is an error the user fixes in Chart of Accounts.
+ * `createIfMissing` is kept for older callers and ignored.
  */
-const resolveIntercompanyAccounts = async ({
-  targetCompanyId,
-  payingCompanyId,
-  createdBy,
-  createIfMissing = true
-}) => {
-  const Account = mongoose.model('Account');
-  const A_target = acct(targetCompanyId);
-  const A_paying = acct(payingCompanyId);
-
-  // Prefer existing Payable to Related Parties trees (no invent) when createIfMissing is false
-  if (!createIfMissing) {
-    const PlacementCompany = mongoose.model('PlacementCompany');
-    const [targetCo, payingCo] = await Promise.all([
-      PlacementCompany.findById(targetCompanyId).select('name').lean(),
-      PlacementCompany.findById(payingCompanyId).select('name').lean()
-    ]);
-    const icTargetAcc = await findExistingRelatedPartyAccount(targetCompanyId, payingCo?.name);
-    const icPayingAcc = await findExistingRelatedPartyAccount(payingCompanyId, targetCo?.name);
-    return { icTargetAcc, icPayingAcc };
+// eslint-disable-next-line no-unused-vars
+const resolveIntercompanyAccounts = async ({ targetCompanyId, payingCompanyId, createdBy, createIfMissing = false }) => {
+  const PlacementCompany = mongoose.model('PlacementCompany');
+  const [targetCo, payingCo] = await Promise.all([
+    PlacementCompany.findById(targetCompanyId).select('name').lean(),
+    PlacementCompany.findById(payingCompanyId).select('name').lean()
+  ]);
+  const targetName = targetCo?.name || 'the original company';
+  const payingName = payingCo?.name || 'the paying company';
+  const [icTargetAcc, icPayingAcc] = await Promise.all([
+    findExistingRelatedPartyAccount(targetCompanyId, payingCo?.name),
+    findExistingRelatedPartyAccount(payingCompanyId, targetCo?.name)
+  ]);
+  const missing = [
+    !icTargetAcc && `${targetName} needs a Payable to Related Parties account for ${payingName}`,
+    !icPayingAcc && `${payingName} needs a Payable to Related Parties account for ${targetName}`
+  ].filter(Boolean);
+  if (missing.length) {
+    const err = new Error(`${missing.join('; ')}. Set it up in Chart of Accounts — nothing is auto-created.`);
+    err.statusCode = 400;
+    throw err;
   }
-
-  // Target Company Intercompany Payable
-  let icTargetAcc = await A_target.resolve('2301') || await Account.findOne({ companyId: targetCompanyId, type: 'Liability', name: /intercompany/i });
-  if (!icTargetAcc && createIfMissing) {
-    icTargetAcc = await Account.create({
-      accountNumber: '2301',
-      name: 'Intercompany Payable / Loan Account',
-      type: 'Liability',
-      category: 'Current Liabilities',
-      detailType: 'Intercompany Payable',
-      companyId: targetCompanyId,
-      createdBy
-    });
-  }
-
-  // Paying Company Intercompany Receivable
-  let icPayingAcc = await A_paying.resolve('1130') || await A_paying.resolve('2301') || await Account.findOne({ companyId: payingCompanyId, name: /intercompany/i });
-  if (!icPayingAcc && createIfMissing) {
-    icPayingAcc = await Account.create({
-      accountNumber: '1130',
-      name: 'Intercompany Receivable / Due From Subsidiary',
-      type: 'Asset',
-      category: 'Current Asset',
-      detailType: 'Other Current Assets',
-      companyId: payingCompanyId,
-      createdBy
-    });
-  }
-
   return { icTargetAcc, icPayingAcc };
 };
 

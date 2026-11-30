@@ -154,7 +154,9 @@ const unwindAccountsReceivable = async (entry) => {
     invoice = await AccountsReceivable.findById(entry.referenceId);
   }
   if (!invoice) {
-    invoice = await AccountsReceivable.findOne({ 'payments.journalEntry': entry._id });
+    invoice = await AccountsReceivable.findOne({
+      $or: [{ 'payments.journalEntry': entry._id }, { 'payments.receivingJournalEntry': entry._id }]
+    });
   }
   if (!invoice) {
     invoice = await AccountsReceivable.findOne({ 'installments.lastJournalEntry': entry._id });
@@ -165,7 +167,8 @@ const unwindAccountsReceivable = async (entry) => {
   if (!Array.isArray(invoice.installments)) invoice.installments = [];
 
   let paymentIndex = invoice.payments.findIndex(
-    (p) => p.journalEntry && String(p.journalEntry) === String(entry._id)
+    (p) => (p.journalEntry && String(p.journalEntry) === String(entry._id))
+      || (p.receivingJournalEntry && String(p.receivingJournalEntry) === String(entry._id))
   );
 
   if (paymentIndex < 0 && isReceiptType) {
@@ -336,7 +339,7 @@ const unwindBankingTransactions = async (entryId) => {
 
 const unwindPayrollApplications = async (entryId) => {
   const PayrollPeriodPaymentApplication = require('../models/finance/PayrollPeriodPaymentApplication');
-  await PayrollPeriodPaymentApplication.deleteMany({ journalEntryId: entryId });
+  await PayrollPeriodPaymentApplication.deleteMany({ $or: [{ journalEntryId: entryId }, { payingJournalEntryId: entryId }] });
 };
 
 const unwindPayrollBankLetters = async (entryId) => {
@@ -405,9 +408,23 @@ const unwindGoodsReceiveLinks = async (entryId) => {
  * @param {import('mongoose').Document} entry - JournalEntry document (not yet deleted)
  * @returns {Promise<{ entryId: string }>}
  */
-const unwindJournalEntryOnDelete = async (entry) => {
+/** Intercompany AR receipt: the other voucher of the pair (invoice company JV <-> receiving company RV) */
+const findArReceiptPartnerId = async (entryId) => {
+  const AccountsReceivable = require('../models/finance/AccountsReceivable');
+  const inv = await AccountsReceivable.findOne({
+    $or: [{ 'payments.journalEntry': entryId }, { 'payments.receivingJournalEntry': entryId }]
+  }).select('payments.journalEntry payments.receivingJournalEntry').lean();
+  const pay = (inv?.payments || []).find((p) => String(p.journalEntry || '') === String(entryId)
+    || String(p.receivingJournalEntry || '') === String(entryId));
+  if (!pay?.receivingJournalEntry) return null;
+  return String(pay.journalEntry) === String(entryId) ? pay.receivingJournalEntry : pay.journalEntry;
+};
+
+const unwindJournalEntryOnDelete = async (entry, { skipAccountsReceivable = false } = {}) => {
   if (!entry?._id) throw new Error('Journal entry required');
   const entryId = entry._id;
+  // Read before the invoice's payment row (which holds the link) is removed below
+  const arPartnerId = skipAccountsReceivable ? null : await findArReceiptPartnerId(entryId);
 
   // 0) Loan lump-sum receipt: restore the loan first — throws (and blocks the delete) if the loan moved on
   const { undoLumpSumForJournalEntry } = require('./loanLumpSumFinance');
@@ -416,7 +433,7 @@ const unwindJournalEntryOnDelete = async (entry) => {
   // 1) Operational reverse (before JE/GL gone)
   await unwindApPaymentApplications(entryId);
   await unwindLegacyApPayments(entryId);
-  await unwindAccountsReceivable(entry);
+  if (!skipAccountsReceivable) await unwindAccountsReceivable(entry);
   await unwindCashApprovals(entryId);
   await unwindVendorAdvances(entryId);
   await unwindBankingTransactions(entryId);
@@ -435,7 +452,13 @@ const unwindJournalEntryOnDelete = async (entry) => {
   const JournalEntry = mongoose.model('JournalEntry');
   await JournalEntry.findByIdAndDelete(entryId);
 
-  return { entryId: String(entryId) };
+  // The pair's other voucher goes too; its invoice payment row is already removed above
+  if (arPartnerId) {
+    const partner = await JournalEntry.findById(arPartnerId);
+    if (partner) await unwindJournalEntryOnDelete(partner, { skipAccountsReceivable: true });
+  }
+
+  return { entryId: String(entryId), partnerEntryId: arPartnerId ? String(arPartnerId) : null };
 };
 
 module.exports = {

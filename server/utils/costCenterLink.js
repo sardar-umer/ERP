@@ -124,4 +124,36 @@ const ensureFinanceCopiesForCompany = async (companyId) => {
   }
 };
 
-module.exports = { resolveFinanceCostCenter, syncFinanceCopies, deactivateFinanceCopies, ensureFinanceCopiesForCompany };
+/**
+ * The other company's copy of a Finance cost center: through the Store cost center it was made from, else the
+ * other company's cost center with the same code or name. Null when there is none.
+ */
+const mapFinanceCostCenterToCompany = async (financeCostCenterId, targetCompanyId) => {
+  if (!financeCostCenterId || !targetCompanyId) return null;
+  try {
+    const FinanceCostCenter = require('../models/finance/CostCenter');
+    const source = await FinanceCostCenter.findById(financeCostCenterId).select('name code companyId').lean();
+    if (!source) return null;
+    if (String(source.companyId) === String(targetCompanyId)) return source._id;
+    const StoreCostCenter = mongoose.model('CostCenter');
+    const store = await StoreCostCenter.findOne({ 'financeLinks.financeCostCenter': source._id }).select('_id').lean();
+    if (store) {
+      const mapped = await resolveFinanceCostCenter(store._id, targetCompanyId);
+      if (mapped) return mapped;
+    }
+    const escape = (v) => String(v || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const match = await FinanceCostCenter.findOne({
+      companyId: targetCompanyId,
+      $or: [
+        ...(source.code ? [{ code: source.code }] : []),
+        { name: { $regex: `^${escape(source.name)}$`, $options: 'i' } }
+      ]
+    }).select('_id').lean();
+    return match?._id || null;
+  } catch (err) {
+    console.warn('[costCenterLink] paying company cost center mapping failed:', err.message);
+    return null;
+  }
+};
+
+module.exports = { resolveFinanceCostCenter, syncFinanceCopies, deactivateFinanceCopies, ensureFinanceCopiesForCompany, mapFinanceCostCenterToCompany };
