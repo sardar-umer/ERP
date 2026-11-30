@@ -257,17 +257,42 @@ export default function FinancePayroll() {
     return () => { cancelled = true; };
   }, [paymentDialogOpen, effectivePayingCompanyId]);
 
-  const companyPendingPayrolls = useMemo(() => {
-    if (!companyFilter) return [];
-    return (detail?.payrolls || []).filter(
-      (row) => row.status !== 'Paid' && row.employee?.company === companyFilter
-    );
-  }, [detail, companyFilter]);
+  // Project-wise payment: the project picked under the company ('' = the company's remaining employees)
+  const scopeProjectId = companyFilter ? projectFilter : '';
+  const scopeProjectName = useMemo(() => {
+    if (!scopeProjectId) return '';
+    const row = (detail?.payrolls || []).find((r) => r.employee?.projectId === scopeProjectId);
+    return row?.employee?.project || '';
+  }, [detail, scopeProjectId]);
+  const scopeLabel = scopeProjectName ? `${companyFilter} — ${scopeProjectName}` : companyFilter;
 
   const selectedCompanyPaymentMeta = useMemo(() => {
     if (!companyFilter || !detail?.companyPayments?.length) return null;
-    return detail.companyPayments.find((row) => row.companyName === companyFilter) || null;
-  }, [detail, companyFilter]);
+    return detail.companyPayments.find(
+      (row) => row.companyName === companyFilter && String(row.projectId || '') === String(scopeProjectId || '')
+    ) || null;
+  }, [detail, companyFilter, scopeProjectId]);
+
+  // Pending payrolls of this company / project that are not already in another open payment
+  const ownOpenPaymentIds = useMemo(() => new Set([
+    selectedCompanyPaymentMeta?.draftPayment?._id,
+    selectedCompanyPaymentMeta?.pendingPayment?._id
+  ].filter(Boolean).map(String)), [selectedCompanyPaymentMeta]);
+  const scopePayrolls = useMemo(() => {
+    if (!companyFilter) return [];
+    return (detail?.payrolls || []).filter((row) => row.status !== 'Paid'
+      && row.employee?.company === companyFilter
+      && (!scopeProjectId || row.employee?.projectId === scopeProjectId));
+  }, [detail, companyFilter, scopeProjectId]);
+  const companyPendingPayrolls = useMemo(
+    () => scopePayrolls.filter((row) => !row.openPayment || ownOpenPaymentIds.has(String(row.openPayment._id))),
+    [scopePayrolls, ownOpenPaymentIds]
+  );
+  // Employees of this scope sitting in another open payment (e.g. their project's own BPV)
+  const elsewhereCount = scopePayrolls.length - companyPendingPayrolls.length;
+  const elsewhereLabels = useMemo(() => [...new Set(scopePayrolls
+    .filter((row) => row.openPayment && !ownOpenPaymentIds.has(String(row.openPayment._id)))
+    .map((row) => (row.openPayment.projectName ? `${row.openPayment.projectName} BPV` : 'company BPV')))], [scopePayrolls, ownOpenPaymentIds]);
 
   const approvedCompanyPayment = selectedCompanyPaymentMeta?.latestApproval || null;
   const companyDraftPayment = selectedCompanyPaymentMeta?.draftPayment || null;
@@ -277,8 +302,9 @@ export default function FinancePayroll() {
   const companyBankLetters = useMemo(() => {
     const letters = detail?.bankLetters || [];
     if (!companyFilter) return letters;
-    return letters.filter((row) => row.companyName === companyFilter);
-  }, [detail, companyFilter]);
+    return letters.filter((row) => row.companyName === companyFilter
+      && (!scopeProjectId || String(row.projectId || '') === String(scopeProjectId)));
+  }, [detail, companyFilter, scopeProjectId]);
 
   const companyHasPendingPayment = Boolean(selectedCompanyPaymentMeta?.pendingPayment);
   const companyHasDraftPayment = Boolean(companyDraftPayment);
@@ -287,9 +313,9 @@ export default function FinancePayroll() {
     if (!companyFilter || !companyPendingPayrolls.length) return null;
     return buildPayrollBpvPreviewLines(companyPendingPayrolls, {
       periodLabel: detail?.periodLabel || selected?.periodLabel || '',
-      companyName: companyFilter
+      companyName: scopeLabel
     });
-  }, [companyFilter, companyPendingPayrolls, detail?.periodLabel, selected?.periodLabel]);
+  }, [companyFilter, scopeLabel, companyPendingPayrolls, detail?.periodLabel, selected?.periodLabel]);
 
   const applyDraftToPaymentForm = (draft) => {
     const meta = draft?.paymentMeta || {};
@@ -329,7 +355,7 @@ export default function FinancePayroll() {
       amount: pendingAmount,
       grossAmount: pendingGross,
       paymentMethod: 'bank_transfer',
-      reference: selected?.periodLabel ? `PAYROLL-${selected.month}-${selected.year}-${companyFilter.replace(/\s+/g, '-').toUpperCase()}` : '',
+      reference: selected?.periodLabel ? `PAYROLL-${selected.month}-${selected.year}-${scopeLabel.replace(/[\s—]+/g, '-').replace(/-+/g, '-').toUpperCase()}` : '',
       narration: '',
       paymentDate: new Date().toISOString().split('T')[0],
       bankAccountId: ''
@@ -340,6 +366,7 @@ export default function FinancePayroll() {
 
   const buildPaymentPayload = () => ({
     companyName: companyFilter,
+    projectId: scopeProjectId || null,
     paymentMethod: paymentData.paymentMethod,
     reference: paymentData.reference,
     narration: paymentData.narration,
@@ -457,19 +484,27 @@ export default function FinancePayroll() {
       .sort((a, b) => a.localeCompare(b));
   }, [detail]);
 
+  // Projects of the chosen company (all projects when no company is chosen)
   const projectOptions = useMemo(() => {
     if (!detail?.payrolls?.length) return [];
-    return [...new Set(detail.payrolls.map((row) => row.employee?.project).filter(Boolean))]
-      .sort((a, b) => a.localeCompare(b));
-  }, [detail]);
+    const byId = new Map();
+    detail.payrolls.forEach((row) => {
+      if (companyFilter && row.employee?.company !== companyFilter) return;
+      if (row.employee?.projectId) byId.set(row.employee.projectId, row.employee.project || 'Project');
+    });
+    return [...byId].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [detail, companyFilter]);
 
   const filteredPayrolls = useMemo(() => {
     if (!detail?.payrolls?.length) return [];
     let rows = detail.payrolls;
     if (companyFilter) rows = rows.filter((row) => row.employee?.company === companyFilter);
-    if (projectFilter) rows = rows.filter((row) => row.employee?.project === projectFilter);
+    if (projectFilter) rows = rows.filter((row) => row.employee?.projectId === projectFilter);
     return rows;
   }, [detail, companyFilter, projectFilter]);
+
+  const projectName = projectOptions.find((p) => p.id === projectFilter)?.name
+    || (detail?.payrolls || []).find((r) => r.employee?.projectId === projectFilter)?.employee?.project || '';
 
   const filteredSummary = useMemo(() => {
     const totalNetSalary = filteredPayrolls.reduce(
@@ -514,10 +549,10 @@ export default function FinancePayroll() {
     }
     const res = await api.post(
       `/finance/payroll-queue/${selected.month}/${selected.year}/bank-letter/generate`,
-      { companyName: companyFilter, format }
+      { companyName: companyFilter, projectId: scopeProjectId || null, format }
     );
     return res.data?.data || {};
-  }, [selected, companyFilter]);
+  }, [selected, companyFilter, scopeProjectId]);
 
   const previewBankLetterFromPayment = useCallback(async (paymentApplicationId) => {
     const res = await api.get(`/finance/payroll-period-payments/${paymentApplicationId}/bank-letter/preview`);
@@ -733,7 +768,7 @@ export default function FinancePayroll() {
                   <Typography variant="h6">{detail.periodLabel}</Typography>
                   <Typography variant="body2" color="text.secondary">
                     {filteredSummary.employeeCount} employees
-                    {companyFilter || projectFilter ? ` in ${[companyFilter, projectFilter].filter(Boolean).join(' / ')}` : ''}
+                    {companyFilter || projectFilter ? ` in ${[companyFilter, projectName].filter(Boolean).join(' / ')}` : ''}
                     {' · '}Net {fmt(filteredSummary.totalNetSalary)}
                     {' · '}Gross {fmt(filteredSummary.totalGrossSalary)}
                     {companyFilter || projectFilter ? ` (filtered from ${detail.summary.employeeCount})` : ''}
@@ -793,12 +828,30 @@ export default function FinancePayroll() {
                 <Alert severity="info" sx={{ mb: 2 }}>
                   Select a company to prepare a draft BPV, submit for GM Finance approval, or generate a bank letter after approval.
                 </Alert>
-              ) : null}
+              ) : (
+                <Alert severity="info" sx={{ mb: 2 }}>
+                  {scopeProjectId
+                    ? `Project-wise payment: the BPV covers only ${scopeProjectName || 'this project'}'s employees of ${companyFilter}.`
+                    : `Company payment: the BPV covers ${companyFilter}'s employees not already in a project payment. Pick a project to pay one project on its own.`}
+                  {elsewhereCount > 0 ? ` ${elsewhereCount} employee(s) here are already in ${elsewhereLabels.join(', ')} and are left out.` : ''}
+                </Alert>
+              )}
 
               {companyFilter && companyHasDraftPayment ? (
-                <Alert severity="warning" sx={{ mb: 2 }}>
-                  {companyFilter} has a draft BPV for {fmt(companyDraftPayment.amount)}.
-                  {' '}Review it before submitting to GM Finance.
+                <Alert severity={companyDraftPayment.returnedAt ? 'error' : 'warning'} sx={{ mb: 2 }}>
+                  {companyDraftPayment.returnedAt ? (
+                    <>
+                      <strong>Returned by GM Finance</strong> on {fmtDateTime(companyDraftPayment.returnedAt)}
+                      {companyDraftPayment.journalEntryId?.entryNumber ? ` (${companyDraftPayment.journalEntryId.entryNumber})` : ''}:
+                      {' '}&ldquo;{companyDraftPayment.rejectionObservation || 'No observation'}&rdquo;.
+                      {' '}Sr Manager Accounts: open the draft, correct it and submit again — or delete it and make a new payment.
+                    </>
+                  ) : (
+                    <>
+                      {scopeLabel} has a draft BPV for {fmt(companyDraftPayment.amount)}.
+                      {' '}Review it before submitting to GM Finance.
+                    </>
+                  )}
                   {companyDraftPayment.journalEntryId?._id ? (
                     <>
                       {' '}
@@ -824,13 +877,13 @@ export default function FinancePayroll() {
 
               {companyFilter && !canGenerateBankLetter ? (
                 <Alert severity="warning" sx={{ mb: 2 }}>
-                  Bank letter for {companyFilter} will be available after the company payment is fully approved on the BPV.
+                  Bank letter for {scopeLabel} will be available after its payment is fully approved on the BPV.
                 </Alert>
               ) : null}
 
               {companyFilter && approvedCompanyPayment ? (
                 <Alert severity="success" sx={{ mb: 2 }}>
-                  Approved payment for {companyFilter}: {fmt(approvedCompanyPayment.amount)}
+                  Approved payment for {scopeLabel}: {fmt(approvedCompanyPayment.amount)}
                   {' · '}Cheque/Ref: {approvedCompanyPayment.paymentMeta?.reference || '—'}
                   {approvedCompanyPayment.journalEntryId?.entryNumber ? (
                     <>
@@ -854,7 +907,7 @@ export default function FinancePayroll() {
 
               {selectedCompanyPaymentMeta?.pendingPayment ? (
                 <Alert severity="info" sx={{ mb: 2 }}>
-                  {companyFilter} payment of {fmt(selectedCompanyPaymentMeta.pendingPayment.amount)} is pending GM Finance approval on the BPV.
+                  {scopeLabel} payment of {fmt(selectedCompanyPaymentMeta.pendingPayment.amount)} is pending GM Finance approval on the BPV.
                   {selectedCompanyPaymentMeta.pendingPayment.journalEntryId?._id ? (
                     <>
                       {' '}Open the{' '}
@@ -873,7 +926,7 @@ export default function FinancePayroll() {
 
               {selectedCompanyPaymentMeta?.latestRejection?.rejectionObservation ? (
                 <Alert severity="warning" sx={{ mb: 2 }}>
-                  Last payment for {companyFilter} was rejected: {selectedCompanyPaymentMeta.latestRejection.rejectionObservation}
+                  Last payment for {scopeLabel} was rejected: {selectedCompanyPaymentMeta.latestRejection.rejectionObservation}
                   {' '}Correct and submit a new payment when ready.
                 </Alert>
               ) : null}
@@ -890,7 +943,7 @@ export default function FinancePayroll() {
                   <Select
                     value={companyFilter}
                     label="Company"
-                    onChange={(e) => setCompanyFilter(e.target.value)}
+                    onChange={(e) => { setCompanyFilter(e.target.value); setProjectFilter(''); }}
                   >
                     <MenuItem value="">All Companies</MenuItem>
                     {companyOptions.map((company) => (
@@ -908,10 +961,10 @@ export default function FinancePayroll() {
                     label="Project"
                     onChange={(e) => setProjectFilter(e.target.value)}
                   >
-                    <MenuItem value="">All Projects</MenuItem>
+                    <MenuItem value="">{companyFilter ? 'All projects (whole company)' : 'All Projects'}</MenuItem>
                     {projectOptions.map((project) => (
-                      <MenuItem key={project} value={project}>
-                        {project}
+                      <MenuItem key={project.id} value={project.id}>
+                        {project.name}
                       </MenuItem>
                     ))}
                   </Select>
@@ -930,7 +983,7 @@ export default function FinancePayroll() {
                     <DescriptionIcon fontSize="small" color="action" />
                     <Typography variant="subtitle1">Generated Bank Letters</Typography>
                     {companyFilter ? (
-                      <Chip size="small" label={companyFilter} />
+                      <Chip size="small" label={scopeLabel} />
                     ) : (
                       <Chip size="small" label={`${(detail.bankLetters || []).length} total`} />
                     )}
@@ -961,7 +1014,7 @@ export default function FinancePayroll() {
                         ) : companyBankLetters.map((row) => (
                           <TableRow key={row._id}>
                             <TableCell>{fmtDateTime(row.generatedAt)}</TableCell>
-                            <TableCell>{row.companyName}</TableCell>
+                            <TableCell>{row.companyName}{row.projectName ? ` — ${row.projectName}` : ''}</TableCell>
                             <TableCell>
                               {row.voucherNumber || row.journalEntryId?.entryNumber || '—'}
                             </TableCell>
@@ -1004,7 +1057,7 @@ export default function FinancePayroll() {
 
               <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1 }}>
                 Employee Salary Detail
-                {companyFilter || projectFilter ? ` — ${[companyFilter, projectFilter].filter(Boolean).join(' / ')}` : ''}
+                {companyFilter || projectFilter ? ` — ${[companyFilter, projectName].filter(Boolean).join(' / ')}` : ''}
               </Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
                 Full salary breakdown per employee (same columns as Company-Wise Summary Report).
@@ -1230,11 +1283,17 @@ export default function FinancePayroll() {
           </Typography>
         </DialogTitle>
         <DialogContent dividers>
+          {activeDraftId && companyDraftPayment?.returnedAt && String(companyDraftPayment._id) === String(activeDraftId) ? (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              <strong>Returned by GM Finance:</strong> {companyDraftPayment.rejectionObservation || 'No observation'}
+              {' '}— correct the payment below, save, and submit again.
+            </Alert>
+          ) : null}
           <Grid container spacing={2} sx={{ mt: 0.5 }}>
             <Grid item xs={12}>
               <Paper variant="outlined" sx={{ p: 1.5, bgcolor: 'grey.50' }}>
                 <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Company payment</Typography>
-                <Typography fontWeight={700}>{companyFilter}</Typography>
+                <Typography fontWeight={700}>{scopeLabel}</Typography>
                 <Typography variant="body2" color="text.secondary">
                   {detail?.periodLabel || selected?.periodLabel}
                   {' · '}{companyPendingPayrolls.length} employees pending payment

@@ -2476,6 +2476,7 @@ router.get('/projects',
 
     const projects = await Project.find(query)
       .populate('projectManager', 'firstName lastName employeeId')
+      .populate('placementCompany', 'name')
       .sort({ name: 1 });
 
     res.json({
@@ -2519,6 +2520,7 @@ router.post('/projects', [
         createdBy: req.user.id,
         projectManager: req.user.id, // Default to current user
         ...(req.body.description?.trim() && { description: req.body.description.trim() }),
+        ...(mongoose.Types.ObjectId.isValid(String(req.body.placementCompany || '')) && { placementCompany: req.body.placementCompany }),
         ...(req.body.client?.trim() && { client: req.body.client.trim() }),
         ...(req.body.startDate && { startDate: new Date(req.body.startDate) }),
         ...(req.body.budget && { budget: parseFloat(req.body.budget) })
@@ -2565,6 +2567,27 @@ router.post('/projects', [
         message: error.message || 'Error creating project'
       });
     }
+  })
+);
+
+// @route   PUT /api/hr/projects/:id/company — set the company a project belongs to
+router.put('/projects/:id/company',
+  authorize('super_admin', 'admin', 'hr_manager'),
+  asyncHandler(async (req, res) => {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid project ID' });
+    }
+    const companyId = req.body.placementCompany;
+    if (companyId && !mongoose.Types.ObjectId.isValid(String(companyId))) {
+      return res.status(400).json({ success: false, message: 'Invalid company' });
+    }
+    const project = await Project.findByIdAndUpdate(
+      req.params.id,
+      { $set: { placementCompany: companyId || null } },
+      { new: true }
+    ).populate('placementCompany', 'name').populate('projectManager', 'firstName lastName employeeId');
+    if (!project) return res.status(404).json({ success: false, message: 'Project not found' });
+    res.json({ success: true, message: 'Project company updated', data: project });
   })
 );
 

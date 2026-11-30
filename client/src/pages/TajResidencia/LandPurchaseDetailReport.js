@@ -91,40 +91,47 @@ export const buildLandPurchaseDetailHtml = (data, f) => {
     Payments: `<b>Unapproved / Approved Amount - Reversed Amount</b><br/><b>${money(t.unapproved)} / ${money(t.approved)} - ${money(t.reversed)}</b><br/><b>Total Net Received Amount: ${money(t.netReceived)}</b>`
   };
 
-  const body = rows.map((r, i) => `<tr>
-      <td class="c">${i + 1}</td><td class="c">${day(r.date)}</td><td class="c">${r.dealNo}</td><td class="wrap">${esc(r.sellerName)}</td>
-      <td class="c">${esc(r.moza)}</td><td class="c wrap">${esc(r.khasra)}</td><td class="c">${r.area.kanal}</td><td class="c">${r.area.marla}</td>
+  // Portrait A4: each deal = its land row, with its Transfers / Installments / Payments underneath
+  const blockHtml = (r) => blocks.map((b) => `<div class="block ${b.title.toLowerCase()}"><div class="bt">${b.title}</div>${b.cell(r)}</div>`).join('');
+  const body = rows.map((r, i) => `<tbody class="deal">
+    <tr class="land">
+      <td class="c">${i + 1}</td><td class="c nw">${day(r.date)}</td><td class="c">${r.dealNo}</td><td>${esc(r.sellerName)}</td>
+      <td class="c">${esc(r.moza)}</td><td class="c">${esc(r.khasra)}</td><td class="c">${r.area.kanal}</td><td class="c">${r.area.marla}</td>
       <td class="c">${r.area.sarsai}</td><td class="r">${money(r.ratePerKanal)}</td><td class="r">${money(r.amount)}</td>
-      ${blocks.map((b) => `<td class="blk">${b.cell(r)}</td>`).join('')}
-    </tr>`).join('');
+    </tr>
+    ${blocks.length ? `<tr><td colspan="11" class="blkrow"><div class="blocks">${blockHtml(r)}</div></td></tr>` : ''}
+  </tbody>`).join('');
 
   return `<!DOCTYPE html>
 <html><head><meta charset="utf-8" /><title>Land Purchase Detail Report</title>
 <style>
   * { box-sizing: border-box; }
-  body { font-family: Calibri, Arial, Helvetica, sans-serif; color: #111; font-size: 11px; }
+  body { font-family: Calibri, Arial, Helvetica, sans-serif; color: #111; font-size: 12.5px; }
   ${tovusPrintCss({ pageSize: 'A4', footerSpaceMm: 36 })}
-  .bar { display: flex; justify-content: space-between; font-weight: 700; font-size: 12.5px; margin: 6px 0 4px; }
+  .bar { display: flex; justify-content: space-between; font-weight: 700; font-size: 13px; margin: 6px 0 4px; }
   table.rep { width: 100%; border-collapse: collapse; }
   table.rep > thead > tr > th, table.rep > tbody > tr > td { border: 1px solid #333; padding: 3px 4px; vertical-align: middle; }
-  table.rep th { background: #e6e6e6; font-weight: 700; text-align: center; white-space: normal !important; }
-  table.rep td.blk { padding: 2px; vertical-align: top; }
+  table.rep th { background: #e6e6e6; font-weight: 700; text-align: center; }
+  table.rep tr.land td { background: #fafafa; font-weight: 600; }
+  table.rep td.blkrow { padding: 4px 4px 6px; }
+  tbody.deal { page-break-inside: avoid; break-inside: avoid; }
+  .blocks { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
+  /* Full width each (Transfers, then Payments) so the text prints at full size on portrait */
+  .block { flex: 1 1 100%; min-width: 0; }
+  .bt { font-weight: 700; font-size: 12px; color: #10546c; margin: 0 0 2px; }
   table.sub { width: 100%; border-collapse: collapse; }
-  table.sub th, table.sub td { border: 1px solid #555; padding: 1px 2px; font-size: 10px; }
+  table.sub th, table.sub td { border: 1px solid #555; padding: 2px 3px; font-size: 11.5px; }
   table.sub th { background: #f2f2f2; }
   table.sub tr.tot td { font-weight: 700; }
   table.sub tr.rev td { color: #b91c1c; text-decoration: line-through; }
-  /* Laid out wide, then the whole report is shrunk evenly to the A4 portrait width (never broken letter by letter) */
-  table.rep { min-width: 1080px; }
-  table.rep th, table.rep td, table.sub th, table.sub td { white-space: nowrap; }
-  table.rep td.wrap, table.sub td.payee, table.sub th.payee { white-space: normal; }
-  td.wrap { min-width: 70px; max-width: 110px; }
-  .payee { min-width: 150px; max-width: 220px; }
+  .payee { min-width: 120px; }
+  .nw { white-space: nowrap; }
   .tag { font-size: 9px; font-weight: 700; color: #b45309; text-decoration: none; }
-  .none { color: #888; text-align: center; padding: 6px; font-style: italic; }
+  .none { color: #888; text-align: center; padding: 4px; font-style: italic; border: 1px dashed #ccc; }
   .c { text-align: center; } .r { text-align: right; white-space: nowrap; }
-  table.rep tr.grand td { background: #f2f2f2; font-weight: 700; text-align: center; }
-  tr { page-break-inside: avoid; }
+  table.rep tr.grand td { background: #e6e6e6; font-weight: 700; text-align: center; }
+  .gfoot { display: flex; flex-wrap: wrap; gap: 6px; }
+  .gfoot > div { flex: 1 1 200px; border: 1px solid #999; background: #fff; padding: 4px; line-height: 1.5; }
 </style></head>
 <body class="tovus-doc">
   <div class="tv-fit">
@@ -132,14 +139,16 @@ export const buildLandPurchaseDetailHtml = (data, f) => {
   <div class="bar"><span>Agent: ${esc(agentName || 'All agents')}</span><span>Date: ${day(new Date())}</span></div>
   <table class="rep">
     <thead>
-      <tr><th rowspan="2">#</th><th colspan="10">Land Purchase</th>${blocks.map((b) => `<th rowspan="2">${b.title}</th>`).join('')}</tr>
+      <tr><th rowspan="2">#</th><th colspan="10">Land Purchase</th></tr>
       <tr><th>Date</th><th>Deal No</th><th>Seller Name</th><th>Moza</th><th>Khasra</th><th>Kanal</th><th>Marla</th><th>Sarsai</th><th>Rate / Kanal</th><th>Land Purchase</th></tr>
     </thead>
-    <tbody>${body || `<tr><td colspan="${11 + blocks.length}" class="c">No land purchase matches these filters</td></tr>`}</tbody>
-    <tbody><tr class="grand">
-      <td colspan="6">Total (${rows.length} deal${rows.length === 1 ? '' : 's'})</td><td>${t.area.kanal}</td><td>${t.area.marla}</td><td>${t.area.sarsai}</td><td></td><td class="r">${money(t.purchaseAmount)}</td>
-      ${blocks.map((b) => `<td>${footerOf[b.title]}</td>`).join('')}
-    </tr></tbody>
+    ${body || '<tbody><tr><td colspan="11" class="c">No land purchase matches these filters</td></tr></tbody>'}
+    <tbody class="deal">
+      <tr class="grand">
+        <td colspan="6">Total (${rows.length} deal${rows.length === 1 ? '' : 's'})</td><td>${t.area.kanal}</td><td>${t.area.marla}</td><td>${t.area.sarsai}</td><td></td><td class="r">${money(t.purchaseAmount)}</td>
+      </tr>
+      ${blocks.length ? `<tr class="grand"><td colspan="11"><div class="gfoot">${blocks.map((b) => `<div>${footerOf[b.title]}</div>`).join('')}</div></td></tr>` : ''}
+    </tbody>
   </table>
   </div>
   ${tovusPrintFooterHtml({ docRef: 'Land Purchase Detail Report' })}

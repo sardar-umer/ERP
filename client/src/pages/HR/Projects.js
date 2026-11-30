@@ -14,7 +14,9 @@ import {
   IconButton,
   Tooltip,
   Snackbar,
-  Alert
+  Alert,
+  MenuItem,
+  Select
 } from '@mui/material';
 import { Delete as DeleteIcon } from '@mui/icons-material';
 import api from '../../services/authService';
@@ -26,6 +28,26 @@ const Projects = () => {
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
+  const [companies, setCompanies] = useState([]);
+  const [savingCompanyId, setSavingCompanyId] = useState(null);
+
+  useEffect(() => {
+    api.get('/indents/companies').then((r) => setCompanies(r.data?.data || [])).catch(() => setCompanies([]));
+  }, []);
+
+  // Company a project belongs to — Finance Payroll pays salaries company → project
+  const handleCompanyChange = async (project, companyId) => {
+    try {
+      setSavingCompanyId(project._id);
+      const res = await api.put(`/hr/projects/${project._id}/company`, { placementCompany: companyId || null });
+      setProjects((list) => list.map((p) => (p._id === project._id ? res.data.data : p)));
+      setSnackbar({ open: true, message: 'Project company updated', severity: 'success' });
+    } catch (error) {
+      setSnackbar({ open: true, message: error.response?.data?.message || 'Failed to update company', severity: 'error' });
+    } finally {
+      setSavingCompanyId(null);
+    }
+  };
 
   const fetchProjects = useCallback(async () => {
     try {
@@ -94,6 +116,7 @@ const Projects = () => {
           <TableHead>
             <TableRow>
               <TableCell>Project</TableCell>
+              <TableCell>Company</TableCell>
               <TableCell>Project ID</TableCell>
               <TableCell>Code</TableCell>
               <TableCell>Manager</TableCell>
@@ -106,7 +129,7 @@ const Projects = () => {
           <TableBody>
             {projects.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={8} align="center">
+                <TableCell colSpan={9} align="center">
                   No projects found.
                 </TableCell>
               </TableRow>
@@ -120,6 +143,19 @@ const Projects = () => {
                         {project.description}
                       </Typography>
                     )}
+                  </TableCell>
+                  <TableCell sx={{ minWidth: 220 }}>
+                    <Select
+                      size="small"
+                      fullWidth
+                      displayEmpty
+                      value={String(project.placementCompany?._id || project.placementCompany || '')}
+                      disabled={savingCompanyId === project._id}
+                      onChange={(e) => handleCompanyChange(project, e.target.value)}
+                    >
+                      <MenuItem value=""><em>Not set</em></MenuItem>
+                      {companies.map((c) => <MenuItem key={c._id} value={String(c._id)}>{c.name}</MenuItem>)}
+                    </Select>
                   </TableCell>
                   <TableCell>{project.projectId || '—'}</TableCell>
                   <TableCell>{project.code || '—'}</TableCell>

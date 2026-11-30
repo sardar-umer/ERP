@@ -12478,6 +12478,7 @@ router.post('/payroll-queue/:month/:year/bank-letter/generate',
       req.params.year,
       req.body.companyName,
       {
+        projectId: mongoose.Types.ObjectId.isValid(String(req.body.projectId || '')) ? req.body.projectId : null,
         format: req.body.format || 'print',
         generatedBy: req.user._id || req.user.id
       }
@@ -12561,6 +12562,7 @@ router.post('/payroll-queue/:month/:year/save-draft',
         paymentDate: req.body.paymentDate,
         bankAccountId: req.body.bankAccountId || null,
         draftId: req.body.draftId || null,
+        projectId: mongoose.Types.ObjectId.isValid(String(req.body.projectId || '')) ? req.body.projectId : null,
         createdBy: req.user._id
       }
     );
@@ -12649,6 +12651,7 @@ router.post('/payroll-queue/:month/:year/make-payment',
         paymentDate: req.body.paymentDate,
         bankAccountId: req.body.bankAccountId || null,
         draftId: req.body.draftId || null,
+        projectId: mongoose.Types.ObjectId.isValid(String(req.body.projectId || '')) ? req.body.projectId : null,
         createdBy: req.user._id
       }
     );
@@ -12738,7 +12741,7 @@ router.put('/payroll-period-payments/:id/finance-reject',
     const fresh = await PayrollPeriodPaymentHelper.populateApplication({ _id: app._id });
     res.json({
       success: true,
-      message: 'Payroll payment rejected with observation. Draft BPV cancelled; company payroll remains unpaid. Sr Manager Accounts can correct and resubmit.',
+      message: 'Payroll payment returned to Sr Manager Accounts with your observation. The BPV is back in draft; payroll remains unpaid until it is corrected, resubmitted and approved.',
       data: fresh?.toObject ? fresh.toObject() : fresh
     });
   })

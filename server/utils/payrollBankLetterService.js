@@ -101,7 +101,7 @@ const buildLetterPayload = async (app) => {
     paymentApplicationId: app._id,
     journalEntryId: je?._id || app.journalEntryId,
     voucherNumber: je?.entryNumber || '',
-    periodLabel: `${app.periodLabel || ''} — ${app.companyName}`.trim(),
+    periodLabel: `${app.periodLabel || ''} — ${app.companyName}${app.projectName ? ` — ${app.projectName}` : ''}`.trim(),
     companyName: app.companyName,
     chequeNumber,
     reference: chequeNumber,
@@ -138,6 +138,8 @@ const recordBankLetterGeneration = async (app, { format = 'print', generatedBy, 
     periodLabel: app.periodLabel,
     companyName: app.companyName,
     companyId: app.companyId || null,
+    projectId: app.projectId || null,
+    projectName: app.projectName || '',
     voucherNumber: letter.voucherNumber,
     chequeNumber: letter.chequeNumber,
     companyAccountNumber: company.bankAccount || '',
@@ -193,11 +195,12 @@ const generateBankLetterForCompanyPayment = async (month, year, companyName, opt
     month: m,
     year: y,
     companyName: normalized,
+    projectId: options.projectId || null,
     workflowStatus: 'fully_approved'
   }).sort({ finalizedAt: -1, updatedAt: -1 });
 
   if (!latest) {
-    const err = new Error(`No fully approved payment found for ${normalized}`);
+    const err = new Error(`No fully approved payment found for ${normalized}${options.projectId ? ' (this project)' : ''}`);
     err.statusCode = 404;
     throw err;
   }

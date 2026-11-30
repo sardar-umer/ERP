@@ -97,6 +97,7 @@ const mapFinancePayrollEmployee = (employee, projectByEmployeeId) => {
     || '';
 
   const company = resolvePlacementCompanyName(employee.placementCompany) || '';
+  const projectId = employee.placementProject ? String(employee.placementProject._id || employee.placementProject) : '';
 
   return {
     _id: employee._id,
@@ -107,6 +108,7 @@ const mapFinancePayrollEmployee = (employee, projectByEmployeeId) => {
     accountNumber: employee.bankAccountNumber || employee.accountNumber || '',
     bankName: employee.bankName?.name || (typeof employee.bankName === 'object' ? employee.bankName?.name : '') || '',
     project,
+    projectId,
     company
   };
 };
@@ -132,15 +134,18 @@ const listCompanyPaymentStatus = async (month, year) => {
     .populate('journalEntryId', 'reference status entryNumber')
     .lean();
 
+  // One entry per company + project (projectId '' = company-level payment)
   const byCompany = new Map();
   apps.forEach((app) => {
-    const key = normalizeCompanyName(app.companyName);
+    const key = `${normalizeCompanyName(app.companyName)}|${app.projectId ? String(app.projectId) : ''}`;
     if (!byCompany.has(key)) byCompany.set(key, []);
     byCompany.get(key).push(app);
   });
 
-  return [...byCompany.entries()].map(([companyName, companyApps]) => ({
-    companyName,
+  return [...byCompany.entries()].map(([key, companyApps]) => ({
+    companyName: key.split('|')[0],
+    projectId: key.split('|')[1] || '',
+    projectName: companyApps[0]?.projectName || '',
     draftPayment: companyApps.find((app) => app.workflowStatus === 'draft') || null,
     pendingPayment: companyApps.find((app) => app.workflowStatus === 'pending_authority') || null,
     latestRejection: companyApps.find((app) => app.workflowStatus === 'rejected') || null,
@@ -293,6 +298,14 @@ const getFinancePayrollPeriodDetail = async (month, year) => {
       .lean()
   ]);
 
+  const openPaymentByPayroll = new Map();
+  [...draftPayments, ...pendingPayments].forEach((app) => (app.payrollIds || []).forEach((id) => openPaymentByPayroll.set(String(id), {
+    _id: app._id,
+    workflowStatus: app.workflowStatus,
+    projectId: app.projectId ? String(app.projectId) : '',
+    projectName: app.projectName || ''
+  })));
+
   return {
     month: m,
     year: y,
@@ -319,6 +332,8 @@ const getFinancePayrollPeriodDetail = async (month, year) => {
     payrolls: payrolls.map((row) => ({
       _id: row._id,
       status: row.status,
+      // In an open (draft / pending approval) payment already — company-wide or project-wise
+      openPayment: openPaymentByPayroll.get(String(row._id)) || null,
       netSalary: row.netSalary,
       grossSalary: row.grossSalary,
       isCashSalary: Boolean(row.isCashSalary),

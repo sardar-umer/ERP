@@ -22,6 +22,13 @@ const projectSchema = new mongoose.Schema({
     type: String,
     trim: true
   },
+  /** Company this project belongs to (Finance pays salaries company → project) */
+  placementCompany: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'PlacementCompany',
+    default: null,
+    index: true
+  },
   client: {
     type: String,
     trim: true,

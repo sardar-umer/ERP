@@ -6,6 +6,9 @@ const payrollPeriodPaymentApplicationSchema = new mongoose.Schema({
   periodLabel: { type: String, trim: true },
   companyName: { type: String, required: true, trim: true, index: true },
   companyId: { type: mongoose.Schema.Types.ObjectId, ref: 'PlacementCompany', default: null },
+  /** Project-wise payment: only this project's employees of the company. null = the company's remaining employees */
+  projectId: { type: mongoose.Schema.Types.ObjectId, ref: 'Project', default: null },
+  projectName: { type: String, trim: true, default: '' },
   amount: { type: Number, required: true, min: 0.01 },
   employeeCount: { type: Number, default: 0 },
   payrollIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Payroll' }],
@@ -39,6 +42,14 @@ const payrollPeriodPaymentApplicationSchema = new mongoose.Schema({
     comments: { type: String, trim: true }
   }],
   rejectionObservation: { type: String, trim: true, default: '' },
+  /** GM Finance rejected it: back to draft with Sr Manager Accounts to correct and resubmit (or delete and redo) */
+  returnedAt: { type: Date, default: null },
+  returnedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  returnHistory: [{
+    observation: { type: String, trim: true },
+    by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    at: { type: Date, default: Date.now }
+  }],
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   finalizedAt: { type: Date, default: null }
 }, { timestamps: true });

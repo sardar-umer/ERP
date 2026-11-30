@@ -17,6 +17,8 @@ const payrollBankLetterSchema = new mongoose.Schema({
   year: { type: Number, required: true },
   periodLabel: { type: String, trim: true },
   companyName: { type: String, required: true, trim: true, index: true },
+  projectId: { type: mongoose.Schema.Types.ObjectId, ref: 'Project', default: null },
+  projectName: { type: String, trim: true, default: '' },
   companyId: { type: mongoose.Schema.Types.ObjectId, ref: 'PlacementCompany', default: null },
   voucherNumber: { type: String, trim: true },
   chequeNumber: { type: String, trim: true },
