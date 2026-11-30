@@ -404,6 +404,12 @@ const FinanceHelper = {
 
       if (dept) return dept._id;
 
+      // HR is named "Human Resource" (singular) in some databases — payroll BPVs post with 'hr'
+      if (['hr', 'human resources', 'human resource'].includes(inputStr.toLowerCase())) {
+        const hrDept = await Department.findOne({ name: { $regex: /^(human resources?|hr)$/i } }).select('_id').lean();
+        if (hrDept) return hrDept._id;
+      }
+
       const anyDept = await Department.findOne({
         name: { $regex: new RegExp(`^${inputStr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }
       }).select('_id').lean();
@@ -431,6 +437,7 @@ const FinanceHelper = {
         'finance': 'finance',
         'procurement': 'procurement',
         'human resources': 'hr',
+        'human resource': 'hr',
         'hr': 'hr',
         'administration': 'admin',
         'admin': 'admin',

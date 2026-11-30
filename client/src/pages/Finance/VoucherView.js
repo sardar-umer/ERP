@@ -78,7 +78,7 @@ const METHOD_TEXT = {
 const methodText = (m) => METHOD_TEXT[m] || (m ? String(m).replace(/_/g, ' ') : '');
 
 /**
- * Key facts for the voucher header: who was paid (vendor / employee), cost center, project, department, bank,
+ * Key facts for the voucher header: who was paid (vendor / employee), cost center, project, bank,
  * method / cheque, documents it settles, amount, status and preparer — from the voucher and its linked document.
  */
 const resolveVoucherHeaderDetails = (entry, { apPaymentApp, vendorAdvanceDoc, cashApproval, linkedPo, payrollPeriodPaymentApp, manualSalaryPaymentApp }) => {
@@ -105,14 +105,12 @@ const resolveVoucherHeaderDetails = (entry, { apPaymentApp, vendorAdvanceDoc, ca
     if (partyLine) { payee = personName(partyLine.party); payeeType = partyLine.partyType || ''; }
   }
 
-  // Cost center / project / department
+  // Cost center / project (department is not shown on vouchers)
   const lineCostCenters = [...new Set(lines.map((l) => personName(l.costCenter) || '').filter(Boolean))];
   const costCenter = entry.costCenter?.name
     ? `${entry.costCenter.name}${entry.costCenter.code ? ` (${entry.costCenter.code})` : ''}`
     : (lineCostCenters.join(', ') || personName(vendorAdvanceDoc?.costCenter));
   const project = entry.project?.name || entry.customProject || '';
-  const department = (entry.department && typeof entry.department === 'object' ? entry.department.name : entry.department)
-    || cashApproval?.requestingDepartment || '';
 
   // Bank / cash paid from: the linked document's bank, else the asset account credited
   const bankFromDoc = accountText(vendorAdvanceDoc?.bankAccountId) || accountText(apPaymentApp?.paymentMeta?.bankAccountId)
@@ -146,7 +144,6 @@ const resolveVoucherHeaderDetails = (entry, { apPaymentApp, vendorAdvanceDoc, ca
     { label: payeeType ? `Payee (${payeeType})` : 'Payee', value: payee || '—' },
     { label: 'Cost Center', value: costCenter || '—' },
     ...(project ? [{ label: 'Project', value: project }] : []),
-    ...(department ? [{ label: 'Department', value: department }] : []),
     ...(paidFrom ? [{ label: 'Paid From', value: paidFrom }] : []),
     ...(method || reference ? [{ label: 'Method / Ref.', value: [method, reference].filter(Boolean).join(' · ') }] : []),
     ...(against.length ? [{ label: 'Against', value: against.join(', ') }] : []),
