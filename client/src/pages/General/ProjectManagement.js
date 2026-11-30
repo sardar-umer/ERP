@@ -1036,9 +1036,14 @@ const ProjectManagement = () => {
   const [hierarchyProjects, setHierarchyProjects] = useState([]);
 
   const pagination = usePagination({
-    defaultRowsPerPage: 20,
+    defaultRowsPerPage: 100,
     resetDependencies: [search, statusFilter, typeFilter]
   });
+  // Project Registry tree: paged on screen, 100 rows per page by default
+  const [registryPage, setRegistryPage] = useState(0);
+  const [registryRowsPerPage, setRegistryRowsPerPage] = useState(100);
+  useEffect(() => { setRegistryPage(0); }, [search, statusFilter, typeFilter]);
+  let registryTotal = 0;
 
   const loadProjects = useCallback(async () => {
     try {
@@ -1072,7 +1077,8 @@ const ProjectManagement = () => {
 
   const loadHierarchyOptions = useCallback(async () => {
     try {
-      const res = await getProjects({ page: 1, limit: 500 });
+      // Whole registry for the Main → Sub tree (paged on screen)
+      const res = await getProjects({ page: 1, limit: 5000 });
       setHierarchyProjects(res.data?.data?.projects || []);
     } catch {
       // parent dropdown can fall back to current page list
@@ -1578,13 +1584,30 @@ const ProjectManagement = () => {
                     };
                     walk(roots, 0);
 
-                    return rows;
+                    registryTotal = rows.length;
+                    const start = registryPage * registryRowsPerPage;
+                    // Page past the end (e.g. after filtering) → show the last page
+                    if (start >= rows.length && rows.length) {
+                      const last = Math.max(0, Math.ceil(rows.length / registryRowsPerPage) - 1);
+                      return rows.slice(last * registryRowsPerPage, last * registryRowsPerPage + registryRowsPerPage);
+                    }
+                    return rows.slice(start, start + registryRowsPerPage);
                   })()
                 )}
               </TableBody>
             </Table>
           </TableContainer>
 
+          {!loading && hierarchyProjects.length > 0 && registryTotal > 0 && (
+            <TablePaginationWrapper
+              page={Math.min(registryPage, Math.max(0, Math.ceil(registryTotal / registryRowsPerPage) - 1))}
+              rowsPerPage={registryRowsPerPage}
+              total={registryTotal}
+              onPageChange={(_e, p) => setRegistryPage(p)}
+              onRowsPerPageChange={(e) => { setRegistryRowsPerPage(parseInt(e.target.value, 10)); setRegistryPage(0); }}
+              rowsPerPageOptions={[100, 250, 500]}
+            />
+          )}
           {!loading && !hierarchyProjects.length && projects.length > 0 && (
             <TablePaginationWrapper
               page={pagination.page}
@@ -1592,7 +1615,7 @@ const ProjectManagement = () => {
               total={pagination.total}
               onPageChange={pagination.handleChangePage}
               onRowsPerPageChange={pagination.handleChangeRowsPerPage}
-              rowsPerPageOptions={[10, 20, 50]}
+              rowsPerPageOptions={[100, 250, 500]}
             />
           )}
         </CardContent>
