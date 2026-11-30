@@ -47,7 +47,8 @@ const SOURCES = [
   ['po_advance', 'PO advances'],
   ['ipc', 'Subcontractor IPCs'],
   ['utility', 'Utility / store bills'],
-  ['final_settlement', 'Final settlements (HR)']
+  ['final_settlement', 'Final settlements (HR)'],
+  ['death_assistance', 'Death assistance (HR)']
 ];
 const ACTION_LABEL = { pay_bill: 'Pay', cash_approval: 'Process', po_advance: 'Pay advance' };
 

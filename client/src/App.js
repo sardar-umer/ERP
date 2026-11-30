@@ -98,6 +98,7 @@ const AgedReceivables = lazyWithReload(() => import('./pages/Finance/AgedReceiva
 const CustomerPayments = lazyWithReload(() => import('./pages/Finance/CustomerPayments'));
 const LoanReceipts = lazyWithReload(() => import('./pages/Finance/LoanReceipts'));
 const ApprovedLoans = lazyWithReload(() => import('./pages/Finance/ApprovedLoans'));
+const FinanceDeathAssistance = lazyWithReload(() => import('./pages/Finance/FinanceDeathAssistance'));
 const CreditNotes = lazyWithReload(() => import('./pages/Finance/CreditNotes'));
 const VendorPayments = lazyWithReload(() => import('./pages/Finance/VendorPayments'));
 const VendorAdvance = lazyWithReload(() => import('./pages/Finance/VendorAdvance'));
@@ -278,6 +279,7 @@ const LoanForm = lazyWithReload(() => import('./pages/HR/LoanForm'));
 const LoanDetail = lazyWithReload(() => import('./pages/HR/LoanDetail'));
 const LoanStatistics = lazyWithReload(() => import('./pages/HR/LoanStatistics'));
 const FinalSettlementManagement = lazyWithReload(() => import('./pages/HR/FinalSettlementManagement'));
+const DeathAssistance = lazyWithReload(() => import('./pages/HR/DeathAssistance'));
 const FinalSettlementForm = lazyWithReload(() => import('./pages/HR/FinalSettlementForm'));
 const FinalSettlementStatistics = lazyWithReload(() => import('./pages/HR/FinalSettlementStatistics'));
 const FinalSettlementDetail = lazyWithReload(() => import('./pages/HR/FinalSettlementDetail'));
@@ -1034,6 +1036,10 @@ function App() {
                       element={<ProtectedRoute><LoanForm /></ProtectedRoute>}
                     />
 
+                    <Route
+                      path="/hr/death-assistance"
+                      element={<ProtectedRoute><DeathAssistance /></ProtectedRoute>}
+                    />
                     {/* Final Settlement Routes */}
                     <Route
                       path="/hr/settlements"
@@ -1385,6 +1391,7 @@ function App() {
                     <Route path="/finance/customer-payments" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager"]}><CustomerPayments /></ProtectedRoute>} />
                     <Route path="/finance/loan-receipts" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager"]}><LoanReceipts /></ProtectedRoute>} />
                     <Route path="/finance/approved-loans" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager"]}><ApprovedLoans /></ProtectedRoute>} />
+                    <Route path="/finance/death-assistance" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager"]}><FinanceDeathAssistance /></ProtectedRoute>} />
                     <Route path="/finance/credit-notes" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager"]}><CreditNotes /></ProtectedRoute>} />
                     <Route path="/finance/vendor-advance" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager"]}><VendorAdvance /></ProtectedRoute>} />
                     <Route

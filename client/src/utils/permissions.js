@@ -246,6 +246,7 @@ export const SUBMODULES = {
     'loan_management',
     'loan_direct_approval', // Loan – Direct Approval: skip GM HR → AVP → CEO
     'settlement_management',
+    'death_assistance', // Death Assistance: family of a late employee, sent to Finance
     'talent_acquisition',
     'learning_development',
     'organizational_development',
@@ -531,6 +532,7 @@ export const MODULES = {
       { name: 'Payroll Taxes', path: '/hr/payroll-taxes' },
       { name: 'Loan Management', path: '/hr/loans' },
       { name: 'Final Settlement', path: '/hr/settlements' },
+      { name: 'Death Assistance', path: '/hr/death-assistance' },
       { 
         name: 'Increment Management', 
         path: '/hr/increments',
@@ -636,6 +638,7 @@ export const MODULES = {
           { name: 'Aged Receivables',     path: '/finance/aged-receivables'    },
           { name: 'Employee Loan Receipts', path: '/finance/loan-receipts'     },
           { name: 'Approved Employee Loans', path: '/finance/approved-loans'   },
+          { name: 'Death Assistance',     path: '/finance/death-assistance'    },
         ]
       },
 
@@ -1176,6 +1179,7 @@ export const MODULES = {
  * Used by getCatalogSubmodules so Role/User Management stays in sync with the menu.
  */
 const CATALOG_PATH_OVERRIDES = {
+  '/hr/death-assistance': 'death_assistance',
   '/finance': 'finance_dashboard',
   '/finance/approvals': 'finance_dashboard',
   '/finance/accounts': 'chart_of_accounts',
@@ -1194,6 +1198,7 @@ const CATALOG_PATH_OVERRIDES = {
   '/finance/payroll-queue': 'payroll_management',
   '/finance/loan-receipts': 'customer_payments',
   '/finance/approved-loans': 'customer_payments',
+  '/finance/death-assistance': 'customer_payments',
   '/finance/recurring-journals': 'journal_entries',
   '/finance/deferred-entries': 'journal_entries',
   '/finance/bank-statement-import': 'banking',
@@ -1546,6 +1551,7 @@ export const isRouteAccessible = (userRole, path, userSubRoles = [], userRoleRef
       '/hr/payroll-taxes': 'payroll_management',
       '/hr/loans': 'loan_management',
       '/hr/settlements': 'settlement_management',
+      '/hr/death-assistance': 'death_assistance',
       '/hr/increments': 'employee_management',
       '/hr/leaves': 'leave_management',
       '/hr/talent-acquisition': 'talent_acquisition',
@@ -1626,6 +1632,7 @@ export const isRouteAccessible = (userRole, path, userSubRoles = [], userRoleRef
       '/finance/customer-payments': 'customer_payments',
       '/finance/loan-receipts': 'customer_payments',
       '/finance/approved-loans': 'customer_payments',
+      '/finance/death-assistance': 'customer_payments',
       '/finance/vendors': 'accounts_payable',
       '/finance/accounts-payable': 'accounts_payable',
       '/finance/accounts-payable/new': 'accounts_payable',

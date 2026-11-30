@@ -192,6 +192,7 @@ const Sidebar = () => {
       '/hr/payroll-taxes': 'payroll_management',
       '/hr/loans': 'loan_management',
       '/hr/settlements': 'settlement_management',
+      '/hr/death-assistance': 'death_assistance',
       '/hr/increments': 'employee_management',
       '/hr/leaves': 'leave_management',
       '/hr/talent-acquisition': 'talent_acquisition',

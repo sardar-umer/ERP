@@ -70,6 +70,7 @@ const SUBMODULES = {
     'loan_management',
     'loan_direct_approval', // Loan – Direct Approval: skip GM HR → AVP → CEO
     'settlement_management',
+    'death_assistance',
     'talent_acquisition',
     'learning_development',
     'organizational_development',

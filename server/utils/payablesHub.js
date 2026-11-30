@@ -27,6 +27,7 @@ const AP_SOURCE = {
   utility_bill: { key: 'utility', label: 'Utility / store bill' },
   project_ipc: { key: 'ipc', label: 'Subcontractor IPC' },
   final_settlement: { key: 'final_settlement', label: 'Final settlement' },
+  death_assistance: { key: 'death_assistance', label: 'Death assistance (HR)' },
   manual: { key: 'vendor_bill', label: 'Vendor bill' },
   bill: { key: 'vendor_bill', label: 'Vendor bill' },
   service: { key: 'vendor_bill', label: 'Vendor bill' },

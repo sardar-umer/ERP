@@ -585,6 +585,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/hr', authMiddleware, activityLogger, hrRoutes);
 app.use('/api/hr/manual-salary', authMiddleware, activityLogger, manualSalaryRoutes);
 app.use('/api/hr/non-employees', authMiddleware, activityLogger, nonEmployeeRoutes);
+app.use('/api/hr/death-assistance', authMiddleware, activityLogger, require('./routes/deathAssistance'));
 app.use('/api/payroll', authMiddleware, activityLogger, payrollRoutes);
 app.use('/api/hr/salary-advances', authMiddleware, activityLogger, salaryAdvancesRoutes);
 app.use('/api/hr/payroll-taxes', authMiddleware, activityLogger, payrollTaxSettingsRoutes);
@@ -599,6 +600,7 @@ app.use('/api/finance/companies', authMiddleware, activityLogger, financeCompani
 app.use('/api/finance/my-approvals', authMiddleware, financeMyApprovalsRoutes);
 app.use('/api/finance/loan-receipts', authMiddleware, activityLogger, require('./routes/financeLoanReceipts'));
 app.use('/api/finance/approved-loans', authMiddleware, activityLogger, require('./routes/financeApprovedLoans'));
+app.use('/api/finance/death-assistance', authMiddleware, activityLogger, require('./routes/financeDeathAssistance'));
 app.use('/api/finance', authMiddleware, activityLogger, financeAdvancedRoutes);
 app.use('/api/finance/cost-centers', authMiddleware, activityLogger, financeCostCentersRoutes);
 app.use('/api/finance/journals', authMiddleware, activityLogger, financeJournalsRoutes);

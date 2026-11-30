@@ -266,7 +266,7 @@ const accountsPayableSchema = new mongoose.Schema({
   },
   referenceType: {
     type: String,
-    enum: ['purchase_order', 'grn', 'sin', 'receipt', 'service', 'product', 'bill', 'manual', 'utility_bill', 'project_ipc', 'final_settlement'],
+    enum: ['purchase_order', 'grn', 'sin', 'receipt', 'service', 'product', 'bill', 'manual', 'utility_bill', 'project_ipc', 'final_settlement', 'death_assistance'],
     default: 'manual'
   },
   preAuditInitialApprovedAt: { type: Date },

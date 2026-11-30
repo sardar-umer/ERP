@@ -243,6 +243,7 @@ export default function FinanceDashboard() {
               { label: 'Aged Receivables',     path: '/finance/aged-receivables'    },
               { label: 'Employee Loan Receipts', path: '/finance/loan-receipts'     },
               { label: 'Approved Employee Loans', path: '/finance/approved-loans'   },
+              { label: 'Death Assistance', path: '/finance/death-assistance'   },
             ],
           },
           {
