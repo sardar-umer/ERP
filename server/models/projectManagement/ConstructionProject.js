@@ -172,10 +172,15 @@ const constructionProjectSchema = new mongoose.Schema({
   companyId: { type: mongoose.Schema.Types.ObjectId, ref: 'PlacementCompany', default: null },
   society: { type: String, trim: true },
   sector: { type: String, trim: true },
+  /**
+   * Infrastructure Sub Projects can run through several sectors / blocks. The list is kept here and
+   * `sector` holds the same names joined with ", " so every screen and search keeps working.
+   */
+  sectors: { type: [String], default: undefined },
   plotNumber: { type: String, trim: true },
-  // Sub Project location within the sector
+  // Sub Project location within the sector ('Both' = both sides of the road; Infrastructure only)
   street: { type: String, trim: true, default: '' },
-  side: { type: String, enum: ['', 'Left', 'Right'], default: '' },
+  side: { type: String, enum: ['', 'Left', 'Right', 'Both'], default: '' },
   /**
    * Sub Project size, in the unit its type uses: plot size in Marla / Kanal for villas, covered
    * area for commercial, length or area for infrastructure.

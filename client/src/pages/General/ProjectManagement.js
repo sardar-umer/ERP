@@ -1,9 +1,9 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, CircularProgress, Dialog,
+  Alert, Box, Button, Card, CardContent, Checkbox, Chip, CircularProgress, Dialog,
   DialogActions, DialogContent, DialogTitle, Divider, FormControl, FormHelperText, Grid,
-  IconButton, InputLabel, LinearProgress, MenuItem, Paper, Select,
+  IconButton, InputLabel, LinearProgress, ListItemText, MenuItem, Paper, Select,
   Skeleton, Stack, Table, TableBody, TableCell, TableContainer, TableHead,
   TableRow, TextField, Tooltip, Typography
 } from '@mui/material';
@@ -41,6 +41,16 @@ const TAJ_SECTORS = [
   'Lotus (Exec)', 'Cosmos-II', 'Daffodils', 'Lotus', 'Lavender', 'Tulip',
   'Lily', 'Jasmine', 'Sun Flower', 'Marigold', 'Daisy', 'Orchid'
 ];
+/** Infrastructure Sub Projects can span several sectors / blocks and both sides of the road */
+const isInfraType = (type) => ['INFRASTRUCTURE DEVELOPMENT', 'Infrastructure'].includes(type);
+const sideLabel = (side) => (side === 'Both' ? 'Both sides' : side ? `${side} side` : '');
+/** Sectors of an Infrastructure Sub Project (list, or the joined text of older ones); null when just one */
+const multiSectorsOf = (p) => {
+  const list = p?.sectors?.length
+    ? p.sectors
+    : isInfraType(p?.projectType) ? String(p?.sector || '').split(',').map((x) => x.trim()).filter(Boolean) : [];
+  return list.length > 1 ? list : null;
+};
 const SECTORS_BY_TYPE = {
   'INFRASTRUCTURE DEVELOPMENT': TAJ_SECTORS,
   COMMERCIAL: [...TAJ_SECTORS, 'Boulevard Tower', 'Commercial Hub'],
@@ -104,6 +114,7 @@ const defaultForm = {
   description: '',
   society: DEFAULT_SOCIETY,
   sector: '',
+  sectors: [],
   sizeValue: '',
   sizeUnit: '',
   street: '',
@@ -300,6 +311,10 @@ const ProjectFormDialog = ({
             ? { sector: '', sizeValue: legacy.value, sizeUnit: legacy.unit }
             : { sector: editing.sector || '', sizeValue: editing.sizeValue || '', sizeUnit: editing.sizeUnit || '' };
         })(),
+        // Infrastructure: several sectors / blocks (older ones had a single sector)
+        sectors: editing.sectors?.length
+          ? editing.sectors
+          : String(editing.sector || '').split(',').map((s) => s.trim()).filter(Boolean),
         street: editing.street || '',
         side: editing.side || '',
         address: editing.address || '',
@@ -357,7 +372,15 @@ const ProjectFormDialog = ({
       const options = sectorsFor(type);
       const spec = sizeSpecFor(type);
       const sizeUnit = spec?.units.includes(prev.sizeUnit) ? prev.sizeUnit : spec?.units[0] || '';
-      return { ...prev, parentProject: e.target.value, projectType: type, sector: options.includes(prev.sector) ? prev.sector : '', sizeUnit };
+      return {
+        ...prev,
+        parentProject: e.target.value,
+        projectType: type,
+        sector: options.includes(prev.sector) ? prev.sector : '',
+        sectors: (prev.sectors || []).filter((s) => options.includes(s)),
+        side: prev.side === 'Both' && !isInfraType(type) ? '' : prev.side,
+        sizeUnit
+      };
     });
   };
 
@@ -381,7 +404,12 @@ const ProjectFormDialog = ({
       setCustomSectors((prev) => (prev.some((s) => s.toLowerCase() === saved.toLowerCase()) ? prev : [...prev, saved]));
       // Pick the built-in spelling if it already exists there
       const existing = (SECTORS_BY_TYPE[form.projectType] || []).find((s) => s.toLowerCase() === saved.toLowerCase());
-      handleSectorChange(existing || saved);
+      if (form.hierarchyLevel === 'sub' && isInfraType(form.projectType)) {
+        const pick = existing || saved;
+        handleSectorsChange([...(form.sectors || []).filter((s) => s.toLowerCase() !== pick.toLowerCase()), pick]);
+      } else {
+        handleSectorChange(existing || saved);
+      }
       setNewSectorOpen(false);
       setNewSectorName('');
     } catch (err) {
@@ -404,6 +432,28 @@ const ProjectFormDialog = ({
       // Prefill name from sector when empty or still matching previous sector
       name: !prev.name.trim() || prev.name === prev.sector ? sector : prev.name
     }));
+  };
+
+  // Infrastructure Sub Project: pick several sectors / blocks
+  const handleSectorsChange = (values) => {
+    const list = typeof values === 'string' ? values.split(',') : values;
+    if (list.includes('__add_new__')) {
+      setNewSectorName('');
+      setSectorError('');
+      setNewSectorOpen(true);
+      return;
+    }
+    setForm((prev) => {
+      const joined = list.join(', ');
+      const prevJoined = (prev.sectors || []).join(', ');
+      return {
+        ...prev,
+        sectors: list,
+        sector: joined,
+        // Prefill name from the sectors when empty or still matching the previous pick
+        name: !prev.name.trim() || prev.name === prevJoined ? joined : prev.name
+      };
+    });
   };
 
   const handleSave = async () => {
@@ -432,7 +482,11 @@ const ProjectFormDialog = ({
       setError('Select the Contract Type');
       return;
     }
-    if (form.hierarchyLevel === 'sub' && !form.sector) {
+    if (form.hierarchyLevel === 'sub' && isInfraType(form.projectType) && !(form.sectors || []).length) {
+      setError('Select at least one Sector / Block');
+      return;
+    }
+    if (form.hierarchyLevel === 'sub' && !isInfraType(form.projectType) && !form.sector) {
       setError('Select a Sector / Block');
       return;
     }
@@ -468,7 +522,11 @@ const ProjectFormDialog = ({
       if (!isMain) {
         payload.projectManagerEmployee = form.projectManagerEmployee?._id || null;
         payload.street = (form.street || '').trim();
-        payload.side = form.side || '';
+        payload.side = form.side === 'Both' && !isInfraType(form.projectType) ? '' : form.side || '';
+        if (isInfraType(form.projectType)) {
+          payload.sectors = form.sectors || [];
+          payload.sector = (form.sectors || []).join(', ');
+        }
         // Contract Type is for Villa Sub Projects only
         payload.contractType = form.projectType === 'VILLAS' ? form.contractType : '';
         payload.sizeValue = Number(form.sizeValue) > 0 ? Number(form.sizeValue) : null;
@@ -723,7 +781,46 @@ const ProjectFormDialog = ({
             </Grid>
           )}
 
-          {form.hierarchyLevel === 'sub' && (
+          {form.hierarchyLevel === 'sub' && isInfraType(form.projectType) && (
+            <Grid item xs={12} md={6}>
+              <FormControl fullWidth required>
+                <InputLabel>Sectors / Blocks</InputLabel>
+                <Select
+                  multiple
+                  value={form.sectors || []}
+                  label="Sectors / Blocks"
+                  onChange={(e) => handleSectorsChange(e.target.value)}
+                  renderValue={(selected) => (
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                      {selected.map((s) => <Chip key={s} size="small" label={s} />)}
+                    </Box>
+                  )}
+                  MenuProps={{ PaperProps: { sx: { maxHeight: 360 } } }}
+                >
+                  {sectorOptions.map((s) => (
+                    <MenuItem key={s} value={s}>
+                      <Checkbox size="small" checked={(form.sectors || []).includes(s)} />
+                      <ListItemText primary={s} />
+                    </MenuItem>
+                  ))}
+                  {/* Keep sectors no longer in the list visible when editing */}
+                  {(form.sectors || []).filter((s) => !sectorOptions.includes(s)).map((s) => (
+                    <MenuItem key={s} value={s}>
+                      <Checkbox size="small" checked />
+                      <ListItemText primary={`${s} (legacy)`} />
+                    </MenuItem>
+                  ))}
+                  <Divider />
+                  <MenuItem value="__add_new__" sx={{ color: 'primary.main', fontWeight: 600 }}>
+                    <AddIcon fontSize="small" sx={{ mr: 1 }} /> Add new sector
+                  </MenuItem>
+                </Select>
+                <FormHelperText>Select every sector / block this work runs through</FormHelperText>
+              </FormControl>
+            </Grid>
+          )}
+
+          {form.hierarchyLevel === 'sub' && !isInfraType(form.projectType) && (
             <Grid item xs={12} md={6}>
               <FormControl fullWidth required>
                 <InputLabel>Sector / Block</InputLabel>
@@ -750,30 +847,32 @@ const ProjectFormDialog = ({
                   )}
                 </Select>
               </FormControl>
-              <Dialog open={newSectorOpen} onClose={() => !addingSector && setNewSectorOpen(false)} maxWidth="xs" fullWidth>
-                <DialogTitle>Add new sector / block</DialogTitle>
-                <DialogContent>
-                  <TextField
-                    autoFocus
-                    fullWidth
-                    margin="dense"
-                    label="Sector / Block name"
-                    value={newSectorName}
-                    onChange={(e) => setNewSectorName(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddSector(); } }}
-                    error={!!sectorError}
-                    helperText={sectorError || 'It will be available in the Sector list for all projects'}
-                  />
-                </DialogContent>
-                <DialogActions>
-                  <Button onClick={() => setNewSectorOpen(false)} disabled={addingSector}>Cancel</Button>
-                  <Button variant="contained" onClick={handleAddSector} disabled={addingSector}>
-                    {addingSector ? 'Adding…' : 'Add'}
-                  </Button>
-                </DialogActions>
-              </Dialog>
             </Grid>
           )}
+
+          {/* Shared by the single and multi sector pickers */}
+          <Dialog open={newSectorOpen} onClose={() => !addingSector && setNewSectorOpen(false)} maxWidth="xs" fullWidth>
+            <DialogTitle>Add new sector / block</DialogTitle>
+            <DialogContent>
+              <TextField
+                autoFocus
+                fullWidth
+                margin="dense"
+                label="Sector / Block name"
+                value={newSectorName}
+                onChange={(e) => setNewSectorName(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddSector(); } }}
+                error={!!sectorError}
+                helperText={sectorError || 'It will be available in the Sector list for all projects'}
+              />
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={() => setNewSectorOpen(false)} disabled={addingSector}>Cancel</Button>
+              <Button variant="contained" onClick={handleAddSector} disabled={addingSector}>
+                {addingSector ? 'Adding…' : 'Add'}
+              </Button>
+            </DialogActions>
+          </Dialog>
 
           {form.hierarchyLevel === 'sub' && (
             <>
@@ -793,6 +892,7 @@ const ProjectFormDialog = ({
                     <MenuItem value="">— Not set —</MenuItem>
                     <MenuItem value="Left">Left</MenuItem>
                     <MenuItem value="Right">Right</MenuItem>
+                    {isInfraType(form.projectType) && <MenuItem value="Both">Both</MenuItem>}
                   </Select>
                 </FormControl>
               </Grid>
@@ -1309,12 +1409,20 @@ const ProjectManagement = () => {
                               {(project.sector || project.society || project.street || project.side) && (
                                 <Typography variant="caption" color="text.secondary" display="block" sx={{ pl: depth > 0 ? 2.5 : 0 }}>
                                   {[
-                                    [project.society, project.sector].filter(Boolean).join(' — '),
+                                    [project.society, multiSectorsOf(project) ? '' : project.sector].filter(Boolean).join(' — '),
                                     sizeText(project),
                                     project.street,
-                                    project.side && `${project.side} side`
+                                    sideLabel(project.side)
                                   ].filter(Boolean).join(' · ')}
                                 </Typography>
+                              )}
+                              {multiSectorsOf(project) && (
+                                <Stack direction="row" gap={0.5} flexWrap="wrap" sx={{ pl: depth > 0 ? 2.5 : 0, mt: 0.5 }}>
+                                  {multiSectorsOf(project).map((sec) => (
+                                    <Chip key={sec} label={sec} size="small" variant="outlined"
+                                      sx={{ height: 20, fontSize: '0.7rem', borderRadius: 1 }} />
+                                  ))}
+                                </Stack>
                               )}
                             </Box>
                           </TableCell>

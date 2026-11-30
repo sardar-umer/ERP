@@ -46,7 +46,7 @@ const writeStored = (key, value) => {
 const parentIdOf = (p) => (p?.parentProject ? String(p.parentProject._id || p.parentProject) : null);
 
 const projectSubtitle = (p) =>
-  [p.projectNumber, p.sector, p.street, p.side && `${p.side} side`, p.projectType].filter(Boolean).join(' · ');
+  [p.projectNumber, p.sector, p.street, p.side && (p.side === "Both" ? "Both sides" : `${p.side} side`), p.projectType].filter(Boolean).join(' · ');
 
 /**
  * Sidebar workspace shortcut (/general/project-management/workspace/:section).

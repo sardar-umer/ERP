@@ -1621,7 +1621,7 @@ const SubProjectOverview = ({ project, onGoToTab }) => {
               <DetailField label="Society">{project.society}</DetailField>
               <DetailField label="Sector / Block">{project.sector}</DetailField>
               <DetailField label="Street">{project.street}</DetailField>
-              <DetailField label="Side">{project.side && `${project.side} side`}</DetailField>
+              <DetailField label="Side">{project.side && (project.side === "Both" ? "Both sides" : `${project.side} side`)}</DetailField>
               <DetailField label="Address" span={2}>{project.address}</DetailField>
             </DetailSection>
 
@@ -1976,7 +1976,7 @@ const ProjectDetail = () => {
                   {project.society && ` · ${project.society}`}
                   {project.sector && `, ${project.sector}`}
                   {!isMainProject && project.street && ` · ${project.street}`}
-                  {!isMainProject && project.side && ` (${project.side} side)`}
+                  {!isMainProject && project.side && ` (${project.side === "Both" ? "Both sides" : `${project.side} side`})`}
                 </Typography>
                 {!isMainProject && project.projectManagerEmployee && (
                   <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.25 }}>

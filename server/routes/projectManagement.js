@@ -1468,6 +1468,17 @@ router.put('/projects/:id/budget-allocations', asyncHandler(async (req, res) => 
 )));
 
 
+// Infrastructure Sub Projects: several sectors / blocks and a 'Both' side
+const INFRA_TYPES = ['INFRASTRUCTURE DEVELOPMENT', 'Infrastructure'];
+const isInfraType = (type) => INFRA_TYPES.includes(type);
+const cleanSectorList = (list) => {
+  const seen = new Set();
+  return (Array.isArray(list) ? list : [list])
+    .map((s) => String(s || '').trim())
+    .filter((s) => s && !seen.has(s.toLowerCase()) && seen.add(s.toLowerCase()));
+};
+const sideFor = (side, type) => (['Left', 'Right'].includes(side) || (side === 'Both' && isInfraType(type)) ? side : '');
+
 // POST /api/project-management/projects — create
 router.post('/projects', asyncHandler(async (req, res) => {
   const { name, projectType, description, society, sector, street, side, plotNumber, address, sizeValue, sizeUnit,
@@ -1505,14 +1516,23 @@ router.post('/projects', asyncHandler(async (req, res) => {
     }
   }
 
+  // Infrastructure Sub Project: list of sectors / blocks; `sector` keeps them joined for display and search
+  let sectorText = sector;
+  let sectorList;
+  if (parentProject && isInfraType(type)) {
+    sectorList = cleanSectorList(req.body.sectors !== undefined ? req.body.sectors : sector);
+    sectorText = sectorList.join(', ');
+  }
+
   const project = new ConstructionProject({
     name: name.trim(),
-    projectType: type, contractBasis, paymentMode, description, society, sector, plotNumber, address,
+    projectType: type, contractBasis, paymentMode, description, society, sector: sectorText, plotNumber, address,
+    sectors: sectorList,
     contractType: parentProject && type === 'VILLAS' ? req.body.contractType : '',
     street: street || '',
     sizeValue: parentProject && Number(sizeValue) > 0 ? Number(sizeValue) : null,
     sizeUnit: parentProject && Number(sizeValue) > 0 ? String(sizeUnit || '').trim() : '',
-    side: ['Left', 'Right'].includes(side) ? side : '',
+    side: parentProject ? sideFor(side, type) : '',
     clientName, clientContact, notes, tags,
     companyId: !parentProject && companyId && isValidId(companyId) ? companyId : null,
     projectManager: projectManager || null,
@@ -1587,6 +1607,17 @@ router.put('/projects/:id', asyncHandler(async (req, res) => {
     .select('name parentProject overallProgress allocatedBudget companyId projectType contractBasis paymentMode status actualEndDate')
     .lean();
   if (!oldProject) return notFound(res, 'Project');
+
+  // Infrastructure Sub Projects: several sectors / blocks and a 'Both' side
+  {
+    const subType = oldProject.parentProject ? oldProject.projectType : null;
+    if (subType && isInfraType(subType) && (req.body.sectors !== undefined || updates.sector !== undefined)) {
+      const list = cleanSectorList(req.body.sectors !== undefined ? req.body.sectors : updates.sector);
+      updates.sectors = list;
+      updates.sector = list.join(', ');
+    }
+    if (updates.side !== undefined) updates.side = sideFor(updates.side, subType);
+  }
 
   // Project type and contract basis live on the Main Project and flow down to its Sub Projects
   const nextParent = updates.parentProject !== undefined ? updates.parentProject : oldProject.parentProject;
