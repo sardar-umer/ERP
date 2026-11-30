@@ -829,7 +829,6 @@ const Vouchers = () => {
                 <TableCell>Company</TableCell>
                 <TableCell>Vendor/Customer/Employee</TableCell>
                 <TableCell>Cost Center</TableCell>
-                <TableCell>Department</TableCell>
                 <TableCell>Cheque Number</TableCell>
                 <TableCell>Description</TableCell>
                 <TableCell align="right">Amount</TableCell>
@@ -840,9 +839,9 @@ const Vouchers = () => {
             </TableHead>
             <TableBody>
               {loading ? (
-                <TableRow><TableCell colSpan={13} align="center"><CircularProgress size={24} /></TableCell></TableRow>
+                <TableRow><TableCell colSpan={12} align="center"><CircularProgress size={24} /></TableCell></TableRow>
               ) : voucherRows.length === 0 ? (
-                <TableRow><TableCell colSpan={13} align="center">No vouchers found</TableCell></TableRow>
+                <TableRow><TableCell colSpan={12} align="center">No vouchers found</TableCell></TableRow>
               ) : voucherRows.map((row) => {
                 return (
                 <TableRow key={row._id} hover>
@@ -852,7 +851,6 @@ const Vouchers = () => {
                     <TableCell>{row.companyId?.name || row.customCompany || '—'}</TableCell>
                     <TableCell>{row.vendorOrEmployeeName || '—'}</TableCell>
                     <TableCell>{row.costCenter?.name || row.costCenter || '—'}</TableCell>
-                    <TableCell>{row.department?.name || (typeof row.department === 'string' ? row.department : '—')}</TableCell>
                     <TableCell>{row.reference || '—'}</TableCell>
                   <TableCell>{row.description}</TableCell>
                   <TableCell align="right">{formatPKR(row.totalDebits || 0)}</TableCell>
@@ -1406,10 +1404,6 @@ const Vouchers = () => {
                         </Box>
                       </Box>
                       <Box sx={{ mb: 1.5, fontSize: '0.9rem', display: 'flex', flexWrap: 'wrap', gap: 4, '@media print': { fontSize: '0.78rem', mb: 1, gap: 2 } }}>
-                        <Box>
-                          <Typography component="span" fontWeight={600}>Department:</Typography>
-                          <Typography component="span" sx={{ ml: 1 }}>{viewDialog.po.indent.department?.name || viewDialog.po.indent.department || '—'}</Typography>
-                        </Box>
                         <Box>
                           <Typography component="span" fontWeight={600}>Originator:</Typography>
                           <Typography component="span" sx={{ ml: 1 }}>
