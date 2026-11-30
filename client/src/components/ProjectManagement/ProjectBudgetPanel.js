@@ -1,6 +1,6 @@
 /**
  * Main Project budget: the project team writes the budget request (purpose, amount per Sub Project, approvers),
- * sends it to COO → AVP Taj → CEO one after another, and on the last approval each line becomes that Sub Project's
+ * sends it to the CEO for approval, and on the last approval each line becomes that Sub Project's
  * budget. Sub Projects can only make sublet contracts inside their budget.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -365,8 +365,11 @@ const formFromView = (view) => {
       amount: saved ? String(saved.amount || '') : (s.allocatedBudget ? String(s.allocatedBudget) : '')
     };
   });
-  const approvers = r?.approvers?.length
-    ? r.approvers.map((a) => ({ role: a.role, user: String(a.user || '') }))
+  // COO / AVP Taj no longer approve budgets: drop them from older drafts
+  const removed = /chief operating officer|\bcoo\b|^assistant vice president|^avp\b|avp.*taj/i;
+  const saved = (r?.approvers || []).filter((a) => !removed.test(String(a.role || '').trim()));
+  const approvers = saved.length
+    ? saved.map((a) => ({ role: a.role, user: String(a.user || '') }))
     : (view.suggestedApprovers || []).map((a) => ({ role: a.role, user: a.user || '' }));
   return { purpose: r?.purpose || '', notes: r?.notes || '', lines, approvers };
 };

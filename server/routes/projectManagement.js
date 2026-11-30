@@ -1743,7 +1743,7 @@ router.put('/projects/:id/budget-status', asyncHandler(async (req, res) => {
 
   const isMain = !project.parentProject;
   if (isMain && action !== 'reset') {
-    return badRequest(res, 'Main Project budgets go through the budget request (details + COO, AVP Taj and CEO approval)');
+    return badRequest(res, 'Main Project budgets go through the budget request (details + CEO approval)');
   }
   if (isMain && ['approve', 'reset'].includes(action) && !isDesignatedCeoApprover(req.user)) {
     return res.status(403).json({ success: false, message: 'Only the CEO can approve or reopen a Main Project budget' });
@@ -1842,12 +1842,13 @@ router.put('/projects/:id/budget-status', asyncHandler(async (req, res) => {
 // ─── MAIN PROJECT BUDGET REQUEST (details + approval chain) ───────────────────
 
 /** Default approval chain, in order; people are found by their designation and can be changed before sending */
+// Main Project budgets are approved by the CEO only (COO and AVP Taj removed from the chain)
 const DEFAULT_BUDGET_APPROVERS = [
-  // "COO" as a whole word, so "COO & GM Procurement" matches but "Coordinator" does not
-  { role: 'Chief Operating Officer', match: /chief operating officer|\bcoo\b/i },
-  { role: 'AVP Taj', match: /^assistant vice president$|^avp$|avp.*taj|assistant vice president.*taj/i },
   { role: 'Chief Executive Officer', match: /^ceo$|chief executive/i }
 ];
+/** COO / AVP Taj rows from older drafts are dropped — they no longer sign budgets */
+const REMOVED_BUDGET_ROLE = /chief operating officer|\bcoo\b|^assistant vice president|^avp\b|avp.*taj/i;
+const isRemovedBudgetApprover = (a) => REMOVED_BUDGET_ROLE.test(String(a?.role || '').trim());
 const personName = (u) => (u ? `${u.firstName || ''} ${u.lastName || ''}`.trim() : '');
 
 const suggestBudgetApprovers = async () => {
@@ -1906,7 +1907,7 @@ const buildBudgetRequestView = async (project, user) => {
     approvedUtilized: Number(project.approvedBudget?.utilized) || 0,
     approvedDocumentNo: project.approvedBudget?.revision
       ? `BUD-${project.projectNumber || String(project._id).slice(-6).toUpperCase()}-R${project.approvedBudget.revision}` : null,
-    suggestedApprovers: req?.approvers?.length ? null : await suggestBudgetApprovers(),
+    suggestedApprovers: await suggestBudgetApprovers(),
     subProjects: subs.map((s) => ({
       _id: s._id, name: s.name, projectNumber: s.projectNumber, sector: s.sector, status: s.status,
       allocatedBudget: Number(s.allocatedBudget) || 0,
@@ -1968,7 +1969,7 @@ router.put('/projects/:id/budget-request', asyncHandler(async (req, res) => {
     }));
   const approvers = [];
   for (const a of Array.isArray(req.body.approvers) ? req.body.approvers : []) {
-    if (!a.user || !isValidId(a.user)) continue;
+    if (!a.user || !isValidId(a.user) || isRemovedBudgetApprover(a)) continue;
     const u = await User.findById(a.user).select('firstName lastName position').lean();
     if (u) approvers.push({ role: String(a.role || u.position || 'Approver').trim(), user: u._id, name: personName(u), designation: u.position || '' });
   }
@@ -2011,6 +2012,8 @@ router.post('/projects/:id/budget-request/submit', asyncHandler(async (req, res)
   if (String(br.purpose || '').trim().length < 10) return badRequest(res, 'Describe what the budget is for (purpose and scope)');
   const total = round2((br.lines || []).reduce((t, l) => t + (Number(l.amount) || 0), 0));
   if (total <= 0) return badRequest(res, 'Enter the budget for at least one sub project');
+  // Older drafts may still list COO / AVP Taj — the budget goes to the CEO only
+  if (br.approvers?.some(isRemovedBudgetApprover)) br.approvers = br.approvers.filter((a) => !isRemovedBudgetApprover(a));
   if (!br.approvers?.length) return badRequest(res, 'Choose who approves the budget');
   const userIds = br.approvers.map((a) => String(a.user));
   if (new Set(userIds).size !== userIds.length) return badRequest(res, 'The same person is listed twice as an approver');

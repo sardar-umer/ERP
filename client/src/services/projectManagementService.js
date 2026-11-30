@@ -315,7 +315,7 @@ export const getPortfolio = () =>
 export const getProjectCostDetail = (id) =>
   api.get(`${BASE}/projects/${id}/cost-detail`);
 
-// ─── Main Project budget request (details + COO → AVP Taj → CEO approval) ─────
+// ─── Main Project budget request (details + CEO approval) ─────
 export const getBudgetRequest = (id) =>
   api.get(`${BASE}/projects/${id}/budget-request`);
 
