@@ -29,6 +29,7 @@ import RegistryViewer from './RegistryViewer';
 import PossessionViewer from './PossessionViewer';
 import KhasraSummaryViewer from './KhasraSummaryViewer';
 import PendingPossessionRegistryViewer from './PendingPossessionRegistryViewer';
+import LandPurchaseDetailReport from './LandPurchaseDetailReport';
 import useClientPagination from '../../hooks/useClientPagination';
 
 const TABLE_HEAD_SX = {
@@ -481,11 +482,21 @@ const LandAcquisitionReports = () => {
         >
           Pending Possession Registries
         </Button>
+        <Button
+          variant={reportType === 'purchase-detail' ? 'contained' : 'text'}
+          color="primary"
+          onClick={() => setReportType('purchase-detail')}
+          sx={{ borderRadius: 1.5, px: 2.5, fontWeight: 700 }}
+        >
+          Land Purchase Detail Report
+        </Button>
       </Paper>
 
       {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>{error}</Alert>}
 
-      {listLoading ? (
+      {reportType === 'purchase-detail' ? (
+        <LandPurchaseDetailReport />
+      ) : listLoading ? (
         <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
           <CircularProgress />
         </Box>
