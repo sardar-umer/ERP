@@ -353,6 +353,7 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
     narration = '',
     paymentDate,
     bankAccountId = null,
+    costCenterId = null,
     projectId = null,
     excludeApplicationId = null
   } = options;
@@ -414,7 +415,17 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
     throw err;
   }
 
-  const payingCompanyId = options.payingCompanyId ? co({ companyId: options.payingCompanyId }) : companyId;
+  // Another company may pay this payroll from its own bank (intercompany); default is the payroll's own company
+  let payingCompanyId = companyId;
+  if (options.payingCompanyId && String(options.payingCompanyId) !== String(companyId)) {
+    if (!mongoose.Types.ObjectId.isValid(String(options.payingCompanyId))
+      || !(await mongoose.model('PlacementCompany').exists({ _id: options.payingCompanyId }))) {
+      const err = new Error('Paying company not found');
+      err.statusCode = 400;
+      throw err;
+    }
+    payingCompanyId = new mongoose.Types.ObjectId(String(options.payingCompanyId));
+  }
   const isIntercompany = payingCompanyId && companyId && String(payingCompanyId) !== String(companyId);
 
   const AccountResolver = require('./accountResolver');
@@ -437,6 +448,21 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
     err.statusCode = 400;
     throw err;
   }
+
+  // Finance rule: every payable carries a cost center. It must be one of this company's active Finance cost centers.
+  if (!costCenterId || !mongoose.Types.ObjectId.isValid(String(costCenterId))) {
+    const err = new Error('Select a cost center for this payroll payment');
+    err.statusCode = 400;
+    throw err;
+  }
+  const FinanceCostCenter = require('../models/finance/CostCenter');
+  const costCenterDoc = await FinanceCostCenter.findOne({ _id: costCenterId, companyId }).select('_id isActive').lean();
+  if (!costCenterDoc || costCenterDoc.isActive === false) {
+    const err = new Error('Selected cost center is not an active cost center of this company');
+    err.statusCode = 400;
+    throw err;
+  }
+  const costCenter = costCenterDoc._id;
 
   const periodLabel = `${MONTH_NAMES[m]} ${y}`;
   const isCash = paymentMethod === 'cash';
@@ -513,11 +539,16 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
     });
   }
 
+  // Every BPV line (including intercompany ones) carries the picked cost center
+  journalLines = journalLines.map((line) => ({ ...line, costCenter }));
+
   return {
     month: m,
     year: y,
     periodLabel,
     normalizedCompany,
+    costCenter,
+    payingCompanyId: isIntercompany ? payingCompanyId : null,
     projectId: projectId || null,
     projectName,
     label,
@@ -550,6 +581,7 @@ const buildJournalPayloadFromContext = (ctx, { createdBy, submitted = false }) =
     referenceType: 'payment',
     journalCode: 'BANK',
     voucherSeries: ctx.isCash ? 'CPV' : 'BPV',
+    costCenter: ctx.costCenter,
     createdBy,
     lines: ctx.journalLines
   }, ctx.narrationText);
@@ -564,6 +596,7 @@ const applyJournalPayload = async (journalEntry, payload) => {
   journalEntry.module = payload.module;
   journalEntry.referenceType = payload.referenceType;
   journalEntry.voucherSeries = payload.voucherSeries;
+  journalEntry.costCenter = payload.costCenter || null;
   journalEntry.lines = payload.lines;
   await journalEntry.save();
   return journalEntry;
@@ -610,12 +643,14 @@ const savePayrollPeriodPaymentDraft = async (month, year, options = {}) => {
     app.amount = ctx.amount;
     app.employeeCount = ctx.payrolls.length;
     app.payrollIds = ctx.payrolls.map((row) => row._id);
+    app.payingCompanyId = ctx.payingCompanyId;
     app.paymentMeta = {
       paymentMethod: ctx.paymentMethod,
       reference: ctx.payRef,
       narration: ctx.narrationText || undefined,
       paymentDate: ctx.postingDate,
       bankAccountId: ctx.bankAccount._id,
+      costCenter: ctx.costCenter,
       grossSalary: ctx.paymentBreakdown.grossSalary,
       breakdown: ctx.paymentBreakdown
     };
@@ -645,6 +680,7 @@ const savePayrollPeriodPaymentDraft = async (month, year, options = {}) => {
     companyId: ctx.companyId || null,
     projectId: ctx.projectId || null,
     projectName: ctx.projectName || '',
+    payingCompanyId: ctx.payingCompanyId,
     amount: ctx.amount,
     employeeCount: ctx.payrolls.length,
     payrollIds: ctx.payrolls.map((row) => row._id),
@@ -654,6 +690,7 @@ const savePayrollPeriodPaymentDraft = async (month, year, options = {}) => {
       narration: ctx.narrationText || undefined,
       paymentDate: ctx.postingDate,
       bankAccountId: ctx.bankAccount._id,
+      costCenter: ctx.costCenter,
       grossSalary: ctx.paymentBreakdown.grossSalary,
       breakdown: ctx.paymentBreakdown
     },
@@ -683,6 +720,8 @@ const submitPayrollPeriodPaymentDraft = async (draftId, options = {}) => {
     narration,
     paymentDate,
     bankAccountId,
+    costCenterId,
+    payingCompanyId,
     actorId
   } = options;
 
@@ -706,7 +745,11 @@ const submitPayrollPeriodPaymentDraft = async (draftId, options = {}) => {
     reference: reference || app.paymentMeta?.reference || '',
     narration: narration ?? app.paymentMeta?.narration ?? '',
     paymentDate: paymentDate || app.paymentMeta?.paymentDate,
-    bankAccountId: bankAccountId || app.paymentMeta?.bankAccountId || null
+    bankAccountId: bankAccountId || app.paymentMeta?.bankAccountId || null,
+    costCenterId: costCenterId || app.paymentMeta?.costCenter || null,
+    // undefined = keep the draft's paying company; '' / null = the payroll's own company
+    payingCompanyId: payingCompanyId === undefined ? (app.payingCompanyId || null) : (payingCompanyId || null),
+    createdBy: actorId || app.createdBy
   });
 
   const authorities = await resolvePayrollFinanceAuthorities({ financeControllerUser });
@@ -726,6 +769,7 @@ const submitPayrollPeriodPaymentDraft = async (draftId, options = {}) => {
   app.amount = ctx.amount;
   app.employeeCount = ctx.payrolls.length;
   app.payrollIds = ctx.payrolls.map((row) => row._id);
+  app.payingCompanyId = ctx.payingCompanyId;
   app.paymentMeta = {
     paymentMethod: ctx.paymentMethod,
     reference: ctx.payRef,

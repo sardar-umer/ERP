@@ -12,12 +12,16 @@ const payrollPeriodPaymentApplicationSchema = new mongoose.Schema({
   amount: { type: Number, required: true, min: 0.01 },
   employeeCount: { type: Number, default: 0 },
   payrollIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Payroll' }],
+  /** Set when another company pays this payroll from its own bank (intercompany BPV); null = the payroll's own company */
+  payingCompanyId: { type: mongoose.Schema.Types.ObjectId, ref: 'PlacementCompany', default: null },
   paymentMeta: {
     paymentMethod: { type: String },
     reference: { type: String, trim: true },
     narration: { type: String, trim: true, maxlength: 500 },
     paymentDate: { type: Date },
     bankAccountId: { type: mongoose.Schema.Types.ObjectId, ref: 'Account' },
+    /** Finance cost center picked on Make Payment; stamped on the BPV header and every line */
+    costCenter: { type: mongoose.Schema.Types.ObjectId, ref: 'FinanceCostCenter', default: null },
     grossSalary: { type: Number, default: 0 },
     breakdown: { type: mongoose.Schema.Types.Mixed, default: null }
   },

@@ -38,7 +38,8 @@ import {
   Download as DownloadIcon,
   Assessment as AssessmentIcon,
   Description as DescriptionIcon,
-  Delete as DeleteIcon
+  Delete as DeleteIcon,
+  Add as AddIcon
 } from '@mui/icons-material';
 import { useSearchParams, Link as RouterLink } from 'react-router-dom';
 import api from '../../services/api';
@@ -152,6 +153,9 @@ export default function FinancePayroll() {
   const [activeDraftId, setActiveDraftId] = useState(null);
   const [financeAuthorityCandidates, setFinanceAuthorityCandidates] = useState([]);
   const [bankAccounts, setBankAccounts] = useState([]);
+  const [costCenters, setCostCenters] = useState([]);
+  const emptyNewCostCenter = { open: false, name: '', description: '', saving: false, error: '' };
+  const [newCostCenter, setNewCostCenter] = useState(emptyNewCostCenter);
   const [paymentFinAuth, setPaymentFinAuth] = useState({
     financeControllerUser: null
   });
@@ -162,7 +166,8 @@ export default function FinancePayroll() {
     reference: '',
     narration: '',
     paymentDate: new Date().toISOString().split('T')[0],
-    bankAccountId: ''
+    bankAccountId: '',
+    costCenterId: ''
   });
 
   const loadQueue = useCallback(async () => {
@@ -257,6 +262,20 @@ export default function FinancePayroll() {
     return () => { cancelled = true; };
   }, [paymentDialogOpen, effectivePayingCompanyId]);
 
+  // Cost centers belong to the company whose payroll this BPV is (the voucher's company), not the paying company
+  useEffect(() => {
+    if (!paymentDialogOpen || !payFromCompanyId) return;
+    let cancelled = false;
+    api.get('/finance/cost-centers', { params: { companyId: payFromCompanyId } })
+      .then((res) => {
+        if (!cancelled) setCostCenters((res.data?.data || []).filter((cc) => cc.isActive !== false));
+      })
+      .catch(() => {
+        if (!cancelled) setCostCenters([]);
+      });
+    return () => { cancelled = true; };
+  }, [paymentDialogOpen, payFromCompanyId]);
+
   // Project-wise payment: the project picked under the company ('' = the company's remaining employees)
   const scopeProjectId = companyFilter ? projectFilter : '';
   const scopeProjectName = useMemo(() => {
@@ -330,8 +349,10 @@ export default function FinancePayroll() {
       reference: meta.reference || '',
       narration: meta.narration || '',
       paymentDate,
-      bankAccountId: meta.bankAccountId ? String(meta.bankAccountId) : ''
+      bankAccountId: meta.bankAccountId ? String(meta.bankAccountId) : '',
+      costCenterId: meta.costCenter ? String(meta.costCenter?._id || meta.costCenter) : ''
     });
+    setPayingCompanyId(draft?.payingCompanyId ? String(draft.payingCompanyId?._id || draft.payingCompanyId) : '');
     setActiveDraftId(draft?._id || null);
   };
 
@@ -358,10 +379,49 @@ export default function FinancePayroll() {
       reference: selected?.periodLabel ? `PAYROLL-${selected.month}-${selected.year}-${scopeLabel.replace(/[\s—]+/g, '-').replace(/-+/g, '-').toUpperCase()}` : '',
       narration: '',
       paymentDate: new Date().toISOString().split('T')[0],
-      bankAccountId: ''
+      bankAccountId: '',
+      costCenterId: ''
     });
+    setPayingCompanyId('');
     setActiveDraftId(null);
     setPaymentDialogOpen(true);
+  };
+
+  /**
+   * Store → Cost Center is the master list: create it there for this payroll's company (and project, when the BPV is
+   * project-wise). Store makes the company's Finance copy with the same code, which is what the BPV uses.
+   */
+  const handleCreateCostCenter = async () => {
+    const name = newCostCenter.name.trim();
+    if (!name || !payFromCompanyId) return;
+    try {
+      setNewCostCenter((prev) => ({ ...prev, saving: true, error: '' }));
+      const codeRes = await api.get('/procurement/cost-centers/next-code');
+      const code = codeRes.data?.data?.code || codeRes.data?.code;
+      if (!code) throw new Error('Could not generate a cost center code');
+      await api.post('/procurement/cost-centers', {
+        code,
+        name,
+        description: newCostCenter.description.trim(),
+        company: String(payFromCompanyId),
+        companies: [String(payFromCompanyId)],
+        project: scopeProjectId ? String(scopeProjectId) : ''
+      });
+      const listRes = await api.get('/finance/cost-centers', { params: { companyId: payFromCompanyId } });
+      const list = (listRes.data?.data || []).filter((cc) => cc.isActive !== false);
+      setCostCenters(list);
+      const created = list.find((cc) => String(cc.code || '').toUpperCase() === String(code).toUpperCase())
+        || list.find((cc) => String(cc.name || '').trim().toLowerCase() === name.toLowerCase());
+      if (created) setPaymentData((prev) => ({ ...prev, costCenterId: String(created._id) }));
+      setNewCostCenter(emptyNewCostCenter);
+      setSnackbar({ open: true, severity: 'success', message: `Cost center "${name}" (${code}) created and selected` });
+    } catch (err) {
+      setNewCostCenter((prev) => ({
+        ...prev,
+        saving: false,
+        error: err.response?.data?.message || err.response?.data?.errors?.[0]?.msg || err.message || 'Failed to create cost center'
+      }));
+    }
   };
 
   const buildPaymentPayload = () => ({
@@ -372,12 +432,17 @@ export default function FinancePayroll() {
     narration: paymentData.narration,
     paymentDate: paymentData.paymentDate,
     bankAccountId: paymentData.bankAccountId || null,
+    costCenterId: paymentData.costCenterId || null,
     payingCompanyId: payingCompanyId || null,
     draftId: activeDraftId || null
   });
 
   const handleSaveDraft = async () => {
     if (!selected || !companyFilter) return;
+    if (!paymentData.costCenterId) {
+      setSnackbar({ open: true, severity: 'warning', message: 'Select a cost center for the BPV.' });
+      return;
+    }
 
     try {
       setProcessingPayment(true);
@@ -409,6 +474,11 @@ export default function FinancePayroll() {
 
     if (!activeDraftId) {
       setSnackbar({ open: true, severity: 'warning', message: 'Save a draft first, then submit for GM Finance approval.' });
+      return;
+    }
+
+    if (!paymentData.costCenterId) {
+      setSnackbar({ open: true, severity: 'warning', message: 'Select a cost center for the BPV.' });
       return;
     }
 
@@ -1361,7 +1431,11 @@ export default function FinancePayroll() {
                 <Select
                   value={payingCompanyId}
                   label="Paying Company"
-                  onChange={(e) => setPayingCompanyId(e.target.value)}
+                  onChange={(e) => {
+                    setPayingCompanyId(e.target.value);
+                    // Bank accounts belong to the paying company, so a pick from the old list no longer applies
+                    setPaymentData((prev) => ({ ...prev, bankAccountId: '' }));
+                  }}
                 >
                   <MenuItem value=""><em>-- Target Company ({companyFilter || 'Same'}) --</em></MenuItem>
                   {financeCompanies.map((c) => (
@@ -1417,6 +1491,82 @@ export default function FinancePayroll() {
                 onChange={(e) => setPaymentData((prev) => ({ ...prev, paymentDate: e.target.value }))}
                 InputLabelProps={{ shrink: true }}
               />
+            </Grid>
+            <Grid item xs={12} sm={6}>
+              <FormControl fullWidth size="small" required error={!paymentData.costCenterId}>
+                <InputLabel>Cost Center</InputLabel>
+                <Select
+                  value={paymentData.costCenterId || ''}
+                  label="Cost Center"
+                  onChange={(e) => {
+                    if (e.target.value === '__new__') {
+                      setNewCostCenter({ ...emptyNewCostCenter, open: true, name: scopeProjectName || '' });
+                      return;
+                    }
+                    setPaymentData((prev) => ({ ...prev, costCenterId: e.target.value }));
+                  }}
+                >
+                  <MenuItem value="__new__" sx={{ color: 'primary.main', fontWeight: 600 }}>
+                    <AddIcon fontSize="small" sx={{ mr: 1 }} /> Create new cost center
+                  </MenuItem>
+                  <MenuItem value=""><em>— Select cost center —</em></MenuItem>
+                  {costCenters.map((cc) => (
+                    <MenuItem key={cc._id} value={String(cc._id)}>
+                      {cc.code ? `${cc.code} — ${cc.name}` : cc.name}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+              <Dialog
+                open={newCostCenter.open}
+                onClose={() => !newCostCenter.saving && setNewCostCenter(emptyNewCostCenter)}
+                maxWidth="xs"
+                fullWidth
+              >
+                <DialogTitle>New Cost Center</DialogTitle>
+                <DialogContent>
+                  <Stack spacing={2} sx={{ mt: 1 }}>
+                    {newCostCenter.error ? <Alert severity="error">{newCostCenter.error}</Alert> : null}
+                    <TextField
+                      autoFocus
+                      fullWidth
+                      size="small"
+                      label="Name"
+                      required
+                      value={newCostCenter.name}
+                      onChange={(e) => setNewCostCenter((prev) => ({ ...prev, name: e.target.value }))}
+                      inputProps={{ maxLength: 100 }}
+                    />
+                    <TextField
+                      fullWidth
+                      size="small"
+                      label="Description"
+                      value={newCostCenter.description}
+                      onChange={(e) => setNewCostCenter((prev) => ({ ...prev, description: e.target.value }))}
+                      multiline
+                      minRows={2}
+                      inputProps={{ maxLength: 500 }}
+                    />
+                    <Typography variant="caption" color="text.secondary">
+                      Created in Store → Cost Center for {companyFilter || 'this company'}
+                      {scopeProjectName ? `, linked to project ${scopeProjectName}` : ''}. The code is assigned automatically.
+                    </Typography>
+                  </Stack>
+                </DialogContent>
+                <DialogActions>
+                  <Button onClick={() => setNewCostCenter(emptyNewCostCenter)} disabled={newCostCenter.saving}>
+                    Cancel
+                  </Button>
+                  <Button
+                    variant="contained"
+                    onClick={handleCreateCostCenter}
+                    startIcon={newCostCenter.saving ? <CircularProgress size={16} color="inherit" /> : <AddIcon />}
+                    disabled={newCostCenter.saving || !newCostCenter.name.trim()}
+                  >
+                    Create
+                  </Button>
+                </DialogActions>
+              </Dialog>
             </Grid>
             <Grid item xs={12}>
               <TextField
