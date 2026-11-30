@@ -98,6 +98,7 @@ import {
 } from '../../utils/newHiringEmployees';
 import { scopeComparativeToDocumentLot } from '../../utils/comparativeQuoteItemMatch';
 import { brandPrintHtml } from '../../utils/tovusPrintBrand';
+import JobDescriptions from '../../pages/HR/NonEmployeeOnboarding/JobDescriptions';
 
 /** `showIpcTab`: give contractor IPCs their own tab (President Dashboard) */
 const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
@@ -2958,6 +2959,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
                         </TableBody>
                       </Table>
                     </TableContainer>
+                    <JobDescriptions employees={getNewHiringEmployees(viewDialog.settlement)} sx={{ mt: 3 }} />
                                 </Box>
 
                   <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 2 }}>

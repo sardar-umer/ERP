@@ -826,7 +826,15 @@ const Sidebar = () => {
       ['2197', '5898'].includes(String(user.employeeId))
     );
 
+    // Recovery officer / recovery manager: no Approvals, Customers, Configuration or Taj Utilities in Finance
+    const isRecoveryUser = user?.role === 'recovery_manager'
+      || /recover/i.test(String(user?.roleRef?.name || user?.roleRef?.displayName || ''));
+    const RECOVERY_HIDDEN_FINANCE = ['/finance/approvals', '/finance/customers', '/finance/accounts', '/finance/taj-utilities-charges'];
+
     return items.map(module => {
+      if (isRecoveryUser && module.path === '/finance' && module.subItems) {
+        module = { ...module, subItems: module.subItems.filter((sub) => !RECOVERY_HIDDEN_FINANCE.includes(sub.path)) };
+      }
       if (module.path === '/finance' && module.subItems && !canSeeFinancePayroll) {
         return {
           ...module,

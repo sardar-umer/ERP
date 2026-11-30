@@ -30,6 +30,7 @@ import { alpha, useTheme } from '@mui/material/styles';
 import nonEmployeeService from '../../../services/nonEmployeeService';
 import NonEmployeeForm from './NonEmployeeForm';
 import ResubmissionHistory from './ResubmissionHistory';
+import JobDescriptions from './JobDescriptions';
 import { useAuth } from '../../../contexts/AuthContext';
 import toast from 'react-hot-toast';
 import { getImageUrl } from '../../../utils/imageService';
@@ -100,7 +101,8 @@ const NonEmployeeOnboarding = () => {
       location: String(e.location || '').trim(),
       currentPackageMonthly: String(e.currentPackageMonthly ?? e.expectedWages ?? '').trim(),
       tentativeDoj: String(e.tentativeDoj ?? '').trim(),
-      remark: String(e.remark || e.justification || '').trim()
+      remark: String(e.remark || e.justification || '').trim(),
+      jobDescription: String(e.jobDescription || '').trim()
     }));
     const inferredResubmitStatus =
       (record.returnedFromStatus === 'Pending AVP' ? 'Pending Chairman' : record.returnedFromStatus)
@@ -849,6 +851,7 @@ const NonEmployeeOnboarding = () => {
                 </TableBody>
               </Table>
             </TableContainer>
+            <JobDescriptions employees={getNewHiringEmployees(viewDialog.record)} sx={{ mt: 3 }} />
           </Box>
 
           <ResubmissionHistory record={viewDialog.record} sx={{ mb: 4 }} />

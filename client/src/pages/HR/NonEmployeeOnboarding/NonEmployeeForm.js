@@ -46,6 +46,7 @@ const emptyCandidate = () => ({
   currentPackageMonthly: '',
   tentativeDoj: '',
   remark: '',
+  jobDescription: '',
   attachments: [],
   newFiles: []
 });
@@ -76,6 +77,7 @@ const normalizeFromEdit = (emp = {}) => ({
   currentPackageMonthly: emp.currentPackageMonthly ?? emp.expectedWages ?? '',
   tentativeDoj: toDojInput(emp.tentativeDoj),
   remark: emp.remark || emp.justification || '',
+  jobDescription: emp.jobDescription || '',
   attachments: Array.isArray(emp.attachments) ? emp.attachments : [],
   newFiles: []
 });
@@ -266,6 +268,7 @@ const NonEmployeeForm = ({
         currentPackageMonthly: String(r.currentPackageMonthly ?? '').trim(),
         tentativeDoj: String(r.tentativeDoj ?? '').trim(),
         remark: String(r.remark || '').trim(),
+        jobDescription: String(r.jobDescription || '').trim(),
         attachments: Array.isArray(r.attachments) ? r.attachments : [],
         newFiles: Array.isArray(r.newFiles) ? r.newFiles : []
       }));
@@ -420,7 +423,8 @@ const NonEmployeeForm = ({
               </TableHead>
               <TableBody>
                 {records.map((record, index) => (
-                  <TableRow key={index}>
+                  <React.Fragment key={index}>
+                  <TableRow>
                     <TableCell sx={cellSx} align="center">
                       {index + 1}
                     </TableCell>
@@ -562,6 +566,22 @@ const NonEmployeeForm = ({
                       )}
                     </TableCell>
                   </TableRow>
+                  <TableRow>
+                    <TableCell sx={{ ...cellSx, borderBottom: '2px solid', borderBottomColor: 'divider' }} />
+                    <TableCell sx={{ ...cellSx, borderBottom: '2px solid', borderBottomColor: 'divider' }} colSpan={11}>
+                      <TextField
+                        size="small"
+                        fullWidth
+                        multiline
+                        minRows={3}
+                        label={`Job Description${record.designation ? ` — ${record.designation}` : ''}`}
+                        placeholder="Duties and responsibilities, reporting line, qualifications and experience required…"
+                        value={record.jobDescription}
+                        onChange={(e) => handleRecordChange(index, 'jobDescription', e.target.value)}
+                      />
+                    </TableCell>
+                  </TableRow>
+                  </React.Fragment>
                 ))}
                 <TableRow sx={{ bgcolor: 'grey.100' }}>
                   <TableCell sx={cellSx} colSpan={7} align="right">

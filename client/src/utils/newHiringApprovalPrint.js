@@ -190,6 +190,16 @@ export const buildNewHiringApprovalPrintHtml = async (record) => {
     })
     .join('');
 
+  const jobDescriptions = employees
+    .map((emp, index) => ({ emp, index }))
+    .filter(({ emp }) => String(emp.jobDescription || '').trim())
+    .map(({ emp, index }) => {
+      const name = emp.name || [emp.firstName, emp.lastName].filter(Boolean).join(' ').trim();
+      const title = [name, emp.designation || emp.role].filter(Boolean).join(' — ') || `Candidate ${index + 1}`;
+      return `<div class="jd-card"><div class="jd-title">${index + 1}. ${escapeHtml(title)}</div><div class="jd-text">${escapeHtml(emp.jobDescription)}</div></div>`;
+    })
+    .join('');
+
   const authorities = getNewHiringAuthorityCards(record);
   const signatureSources = await Promise.all(
     authorities.map((a) => (a.sig ? toProminentSignatureSrc(a.sig) : Promise.resolve(null)))
@@ -225,6 +235,9 @@ export const buildNewHiringApprovalPrintHtml = async (record) => {
     td.right { text-align: right; }
     tr.total-row td { background: #f0f0f0; font-weight: 700; }
     td.center { text-align: center; }
+    .jd-card { border: 1px solid #ccc; border-radius: 4px; padding: 8px 10px; margin-bottom: 8px; }
+    .jd-title { font-weight: 700; margin-bottom: 4px; }
+    .jd-text { white-space: pre-wrap; word-break: break-word; line-height: 1.6; }
     .auth-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 8px; }
     .auth-card { border: 1px solid #ccc; border-radius: 4px; padding: 10px 12px; min-height: 110px; page-break-inside: avoid; }
     .auth-label { font-size: 11px; color: #666; font-weight: 700; margin-bottom: 4px; }
@@ -284,6 +297,8 @@ export const buildNewHiringApprovalPrintHtml = async (record) => {
       </tr>` : ''}
     </tbody>
   </table>
+
+  ${jobDescriptions ? `<h2>Job Description</h2>${jobDescriptions}` : ''}
 
   <h2>Approval Authorities</h2>
   <div class="auth-grid">

@@ -15,6 +15,8 @@ const employeeLineSchema = new mongoose.Schema({
   /** Tentative Date of Joining — free text (date and/or words, e.g. "15 Mar 2026" or "Immediate") */
   tentativeDoj: { type: String, trim: true, default: '' },
   remark: { type: String, trim: true, default: '' },
+  /** Job description for the position — long free text, shown in full on the approval and print */
+  jobDescription: { type: String, trim: true, default: '' },
   /** Per-candidate files (CNIC, CV, photo, etc.) — travel with the approval batch */
   attachments: [{
     filename: String,
@@ -203,6 +205,7 @@ nonEmployeeRecordSchema.statics.normalizeEmployeeLine = (raw = {}) => {
     currentPackageMonthly: packageRaw,
     tentativeDoj,
     remark: String(raw.remark || raw.justification || '').trim(),
+    jobDescription: String(raw.jobDescription || '').trim(),
     attachments
   };
 };
