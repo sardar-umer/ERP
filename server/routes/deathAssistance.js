@@ -12,17 +12,17 @@ const { sendDeathAssistanceToFinance, syncDeathAssistancePayments, notifyFinance
 
 const router = express.Router();
 
-// ─── Who can use it: admins / HR managers, or a role with HR → "death_assistance" ───
-const SUBMODULE = 'death_assistance';
+// ─── Who can use it: admins / HR managers, or any role with HR access ───
 const ALWAYS = ['super_admin', 'developer', 'admin', 'hr_manager'];
 const roleGrants = (roleDoc) => {
   if (!roleDoc || typeof roleDoc !== 'object' || roleDoc.isActive === false) return false;
   return (Array.isArray(roleDoc.permissions) ? roleDoc.permissions : []).some((p) => {
+    // Every HR user can use it: any action on the HR module or on any HR submodule
     if (!p || String(p.module || '').toLowerCase() !== 'hr') return false;
-    if (String(p.submodule || '').toLowerCase() === SUBMODULE) return (p.actions || []).length > 0;
+    if ((p.actions || []).length > 0) return true;
     return (Array.isArray(p.submodules) ? p.submodules : []).some((sm) => (typeof sm === 'string'
-      ? sm === SUBMODULE
-      : sm?.submodule === SUBMODULE && Array.isArray(sm.actions) && sm.actions.length > 0));
+      ? true
+      : Array.isArray(sm?.actions) && sm.actions.length > 0));
   });
 };
 const canUse = (user) => Boolean(user) && (ALWAYS.includes(user.role)

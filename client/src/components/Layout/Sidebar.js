@@ -51,7 +51,7 @@ import {
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { canSeePresidentDashboard } from '../../utils/presidentAccess';
-import { getModuleMenuItems, MODULES, isHigherManagementRestricted, isCeoSecretariatPsUser } from '../../utils/permissions';
+import { getModuleMenuItems, MODULES, isHigherManagementRestricted, isCeoSecretariatPsUser, hasAnyHrRead } from '../../utils/permissions';
 import NotificationService from '../../services/notificationService';
 import { useNotifications } from '../../contexts/NotificationContext';
 import { getImageUrl, handleImageError } from '../../utils/imageService';
@@ -457,6 +457,9 @@ const Sidebar = () => {
     
     const modulePermission = rolePermissions.find(p => p.module === moduleName);
     if (!modulePermission) return false;
+
+    // Death Assistance: shown to every HR user
+    if (moduleName === 'hr' && submoduleName === 'death_assistance' && hasAnyHrRead(modulePermission)) return true;
 
     const namesToMatch =
       moduleName === 'general' && submoduleName === 'centralized_store'

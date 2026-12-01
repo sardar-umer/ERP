@@ -1451,6 +1451,18 @@ export const isCeoSecretariatPsUser = (userRoleRef = null, userRoles = null, use
     .some((l) => l === 'ps' || l.includes('personal secretary') || l.includes('ceo secretariat'));
 };
 
+// Any read access in an HR permission entry (module-level or any submodule) — used to open
+// Death Assistance to every HR user without a separate tick.
+export const hasAnyHrRead = (modulePermission) => {
+  if (!modulePermission) return false;
+  if (Array.isArray(modulePermission.actions) && modulePermission.actions.includes('read')) return true;
+  return Array.isArray(modulePermission.submodules) && modulePermission.submodules.some((sm) => {
+    if (!sm) return false;
+    if (typeof sm === 'string') return true;
+    return Array.isArray(sm.actions) && sm.actions.includes('read');
+  });
+};
+
 export const isRouteAccessible = (userRole, path, userSubRoles = [], userRoleRef = null, userRoles = null) => {
   if (!path) return false;
 
@@ -1853,6 +1865,12 @@ export const isRouteAccessible = (userRole, path, userSubRoles = [], userRoleRef
       return false;
     }
     
+    // Death Assistance: open to every HR user (any readable HR submodule or HR module-level read)
+    if (moduleName === 'hr' && submoduleName === 'death_assistance' && hasAnyHrRead(modulePermission)) {
+      if (isDev) console.log(`🔒 [${roleName}] ✅ Access granted (Death Assistance: HR user)`);
+      return true;
+    }
+
     // Check submodule-level permissions
     if (modulePermission.submodules && Array.isArray(modulePermission.submodules) && modulePermission.submodules.length > 0) {
       const namesToMatch =
