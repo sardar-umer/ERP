@@ -4,40 +4,40 @@
     "designation": "Office Boy",
     "items": [
       {
-        "kpi": "Visitor & Guest Assistance",
+        "kpi": "Office Cleanliness & Housekeeping",
         "weight": 20,
-        "details": "Attend to visitors professionally and provide tea, water and refreshments on time.",
-        "target": "95% timely service."
+        "details": "Maintain cleanliness of offices, workstations, meeting rooms, reception, kitchen and common areas.",
+        "target": "Minimum 95% cleanliness inspection score."
       },
       {
-        "kpi": "Drinking Water & Refreshments",
-        "weight": 15,
-        "details": "Ensure availability of drinking water, tea and refreshments for management, employees and visitors.",
-        "target": "100% availability during working hours."
-      },
-      {
-        "kpi": "Office Support & Assigned Tasks",
-        "weight": 15,
-        "details": "Complete photocopying, document movement, file delivery and other administrative support tasks accurately.",
-        "target": "95% task completion."
-      },
-      {
-        "kpi": "Office Dusting, Room & Meeting Arrangements",
+        "kpi": "Refreshment & Hospitality Services",
         "weight": 20,
-        "details": "Ensure daily dusting of office furniture, tables, chairs and equipment, maintain proper room arrangements and prepare meeting rooms with water, stationery and refreshments.",
-        "target": "95% inspection score and 100% meeting readiness."
+        "details": "Provide timely tea, coffee, water and refreshments to management, employees and visitors.",
+        "target": "100% timely service and minimum valid complaints."
       },
       {
-        "kpi": "Additional Duties & Event Support",
+        "kpi": "Daily & Weekly Checklist Maintenance",
+        "weight": 25,
+        "details": "Complete and maintain daily and weekly checklists covering office cleaning, kitchen hygiene, meeting room arrangements  and refreshment services. Record completed and pending activities and submit checklists to the Admin Supervisor.",
+        "target": "100% timely completion and submission of checklists."
+      },
+      {
+        "kpi": "Meeting, Administrative & Supplies Support",
+        "weight": 15,
+        "details": "Prepare meeting rooms, arrange refreshments, assist with printing, photocopying, scanning, document delivery and monitor stationery, kitchen and cleaning supplies.",
+        "target": "100% timely completion of assigned tasks and reporting of stock shortages."
+      },
+      {
+        "kpi": "Attendance, Discipline & Professional Conduct",
         "weight": 10,
-        "details": "Assist during official functions, training sessions and special events, including seating arrangements, refreshments, venue setup and other assigned duties.",
-        "target": "100% completion of assigned duties."
+        "details": "Maintain punctuality, follow supervisor instructions, demonstrate professional behaviour, maintain confidentiality and comply with workplace hygiene and safety requirements.",
+        "target": "100% compliance with attendance and company policies."
       },
       {
-        "kpi": "Complaint Management, Attendance & Discipline",
-        "weight": 20,
-        "details": "Maintain punctuality, follow duty schedules and supervisor instructions, minimize valid service-related complaints and resolve reported issues within the assigned timeframe.",
-        "target": "Maximum 2 valid complaints per month and 95% timely resolution and compliance."
+        "kpi": "Additional Duties, Complaint Management, Attendance & Discipline",
+        "weight": 10,
+        "details": "Assist during official functions, training sessions and special events. Maintain punctuality, follow supervisor instructions, minimize valid complaints and resolve reported issues within the assigned timeframe.",
+        "target": "100% completion of assigned duties,  0 valid complaints per month and 95% timely resolution."
       }
     ],
     "totalWeight": 100
@@ -409,40 +409,40 @@
     "designation": "Janitor",
     "items": [
       {
-        "kpi": "Office & Floor Cleaning",
+        "kpi": "Office Cleaning & Housekeeping",
         "weight": 20,
-        "details": "Ensure proper sweeping, mopping, dusting and cleaning of offices, cabins, corridors, staircases and common areas.",
-        "target": "95% cleanliness inspection score."
+        "details": "Ensure daily cleaning of office floors, corridors, workstations, furniture, doors, windows, reception and common areas.",
+        "target": "Minimum 95% cleanliness inspection score."
       },
       {
         "kpi": "Washroom Cleaning & Hygiene",
         "weight": 20,
-        "details": "Clean and disinfect washrooms regularly and maintain availability of soap, tissue and other hygiene supplies.",
-        "target": "100% completion of scheduled cleaning."
+        "details": "Ensure regular cleaning and sanitization of toilets, washbasins, washrooms and related facilities. Refill tissue paper, hand wash and other hygiene supplies.",
+        "target": "100% compliance with washroom cleaning schedules."
       },
       {
-        "kpi": "Waste Management",
+        "kpi": "Waste Management & Disposal",
         "weight": 15,
-        "details": "Empty dustbins regularly, prevent overflowing and ensure proper waste collection and disposal.",
-        "target": "95% compliance."
+        "details": "Collect, segregate and dispose of waste properly, maintain clean dustbins and ensure timely removal of garbage from assigned areas.",
+        "target": "100% compliance with waste management procedures."
       },
       {
-        "kpi": "Furniture, Pantry & Surface Cleaning",
+        "kpi": "Cleaning Materials & Equipment Management",
         "weight": 15,
-        "details": "Maintain cleanliness of furniture, desks, doors, windows, pantry floors, sinks and countertops.",
-        "target": "95% cleanliness inspection score."
+        "details": "Ensure proper use, handling and storage of cleaning chemicals, tools and equipment. Monitor cleaning supplies and report shortages or damaged equipment.",
+        "target": "100% proper handling and timely reporting."
       },
       {
-        "kpi": "Complaint Management",
+        "kpi": "Daily & Weekly Checklist Maintenance",
         "weight": 15,
-        "details": "Minimize valid cleanliness and hygiene-related complaints, respond promptly and resolve reported issues within the timeframe assigned by the supervisor.",
-        "target": "Maximum 2 valid complaints per month and 95% timely resolution."
+        "details": "Maintain and submit daily and weekly cleaning checklists covering office cleaning, washroom sanitation, waste disposal, dusting, floor mopping, replenishment of hygiene supplies and final area inspections.",
+        "target": "100% timely completion and submission of checklists."
       },
       {
-        "kpi": "Additional Duties & Event Management",
+        "kpi": "Attendance, Discipline & Safety Compliance",
         "weight": 15,
-        "details": "Provide housekeeping support during official functions, meetings, training sessions and special events, including venue preparation, seating area cleaning, waste management and post-event cleaning.",
-        "target": "100% completion of assigned event duties."
+        "details": "Maintain punctuality, follow assigned cleaning schedules, use appropriate PPE, follow safety procedures and comply with supervisor instructions.",
+        "target": "100% compliance with attendance and workplace safety policies."
       }
     ],
     "totalWeight": 100
