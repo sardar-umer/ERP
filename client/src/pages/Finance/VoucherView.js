@@ -14,7 +14,7 @@ import {
   Chip,
   Alert
 } from '@mui/material';
-import { ArrowBack as BackIcon, Print as PrintIcon, Edit as EditIcon } from '@mui/icons-material';
+import { ArrowBack as BackIcon, Print as PrintIcon, Edit as EditIcon, Link as LinkIcon } from '@mui/icons-material';
 import api from '../../services/api';
 import { formatPKR } from '../../utils/currency';
 import { DigitalSignatureImage } from '../../components/common/DigitalSignatureImage';
@@ -182,6 +182,18 @@ const VoucherView = () => {
   const [manualSalaryPaymentApp, setManualSalaryPaymentApp] = useState(null);
   const [approvalMsg, setApprovalMsg] = useState('');
   const [loadError, setLoadError] = useState('');
+  // Intercompany: the other voucher of the pair (other company's JV / BPV / RV)
+  const [partnerVoucher, setPartnerVoucher] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setPartnerVoucher(null);
+    if (!id) return undefined;
+    api.get(`/finance/journal-entries/${id}/intercompany-partner`)
+      .then((res) => { if (!cancelled) setPartnerVoucher(res?.data?.data || null); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [id]);
 
   useEffect(() => {
     const load = async () => {
@@ -551,6 +563,25 @@ const VoucherView = () => {
         </Box>
       </Box>
 
+      {partnerVoucher && (
+        <Alert
+          className="app-print-hide"
+          severity="info"
+          icon={<LinkIcon />}
+          sx={{ maxWidth: '1200px', mx: 'auto', mb: 2, alignItems: 'center' }}
+          action={(
+            <Button size="small" variant="outlined" onClick={() => navigate(`/finance/vouchers/${partnerVoucher._id}`)}>
+              Open {partnerVoucher.entryNumber}
+            </Button>
+          )}
+        >
+          <strong>Intercompany pair</strong> ({partnerVoucher.kind}) — this is {voucherCompanyName && voucherCompanyName !== '—' ? <strong>{voucherCompanyName}</strong> : 'this company'}&apos;s
+          {' '}voucher. Other voucher: <strong>{partnerVoucher.entryNumber}</strong>
+          {partnerVoucher.companyName ? ` (${partnerVoucher.companyName})` : ''}
+          {partnerVoucher.status === 'reversed' ? ' — reversed' : ''}
+        </Alert>
+      )}
+
       <Paper
         className="voucher-print-doc"
         sx={{
@@ -610,6 +641,12 @@ const VoucherView = () => {
             <Typography variant="body2"><strong>Voucher Type:</strong> {voucherType}</Typography>
             <Typography variant="body2"><strong>Voucher No:</strong> {entry.entryNumber}</Typography>
             <Typography variant="body2"><strong>Month:</strong> {payrollPeriodLabel}</Typography>
+            {partnerVoucher ? (
+              <Typography variant="body2">
+                <strong>Linked Voucher:</strong> {partnerVoucher.entryNumber}
+                {partnerVoucher.companyName ? ` (${partnerVoucher.companyName})` : ''} — intercompany
+              </Typography>
+            ) : null}
           </Box>
           <Box sx={{ textAlign: 'right' }}>
             <Typography variant="body2"><strong>Date:</strong> {formatDateForPrint(entry.date)}</Typography>

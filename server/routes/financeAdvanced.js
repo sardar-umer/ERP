@@ -1111,6 +1111,16 @@ router.get('/journal-entries/by-bill/:billIdOrNumber',
 // @route   GET /api/finance/journal-entries/:id
 // @desc    Get single journal entry with populated lines
 // @access  Private (Finance and Admin)
+// @route   GET /api/finance/journal-entries/:id/intercompany-partner
+// @desc    The other voucher of an intercompany pair (null when this voucher is not part of one)
+router.get('/journal-entries/:id/intercompany-partner',
+  authorize('super_admin', 'admin', 'finance_manager'),
+  asyncHandler(async (req, res) => {
+    const { findIntercompanyPartnerVoucher } = require('../utils/intercompanyVoucherPair');
+    res.json({ success: true, data: await findIntercompanyPartnerVoucher(req.params.id) });
+  })
+);
+
 router.get('/journal-entries/:id',
   authorize('super_admin', 'admin', 'finance_manager'),
   asyncHandler(async (req, res) => {
