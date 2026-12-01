@@ -10,6 +10,7 @@ const NonEmployeeRecord = require('../models/hr/NonEmployeeRecord');
 const ManualSalary = require('../models/hr/ManualSalary');
 const FinalSettlement = require('../models/hr/FinalSettlement');
 const Loan = require('../models/hr/Loan');
+const DeathAssistance = require('../models/hr/DeathAssistance');
 const Indent = require('../models/general/Indent');
 const UtilityBill = require('../models/hr/UtilityBill');
 const AccountsPayable = require('../models/finance/AccountsPayable');
@@ -81,6 +82,7 @@ const card = (partial) => ({
   isManualSalary: partial.type === 'manual_salary',
   isFinalSettlement: partial.type === 'final_settlement',
   isLoan: partial.type === 'loan',
+  isDeathAssistance: partial.type === 'death_assistance',
   isIndent: partial.type === 'indent',
   isUtilityBill: partial.type === 'utility_bill',
   isVendorBill: partial.type === 'vendor_bill',
@@ -604,6 +606,34 @@ async function fetchLoansForUser(user) {
   }).filter(Boolean);
 }
 
+/** Death assistance cases waiting on this user as GM HR */
+async function fetchDeathAssistanceForUser(user) {
+  const uid = String(user._id || user.id || '');
+  if (!uid) return [];
+  const docs = await DeathAssistance.find({ status: 'Pending GM HR', assignedGmHr: uid })
+    .sort({ forwardedAt: -1 })
+    .limit(100)
+    .lean();
+  return docs.map((r) => card({
+    id: r._id,
+    type: 'death_assistance',
+    itemType: 'Death Assistance',
+    number: r.caseNumber,
+    status: 'Pending GM HR',
+    date: r.forwardedAt || r.updatedAt || r.createdAt,
+    amount: r.amount,
+    party: r.caseType === 'relative' ? r.employeeName : (r.recipientName || `Family of late ${r.employeeName}`),
+    company: r.companyName || null,
+    subtitle: r.caseType === 'relative'
+      ? `Relative death · ${r.deceasedRelation || 'relative'}${r.deceasedName ? ` ${r.deceasedName}` : ''} of ${r.employeeName}`
+      : `Employee death · late ${r.employeeName}${r.employeeCode ? ` (${r.employeeCode})` : ''}`,
+    department: 'HR',
+    path: `/hr/death-assistance?open=${r._id}`,
+    canAct: true,
+    raw: r
+  }));
+}
+
 async function fetchManualSalariesForUser(user) {
   const uid = String(user._id || user.id || '');
   const isCeo = isDesignatedCeoApprover(user);
@@ -984,7 +1014,8 @@ async function buildExecutiveMyApprovals(user) {
     vendorBills,
     projectIpcs,
     finalSettlements,
-    loans
+    loans,
+    deathAssistance
   ] = await Promise.all([
     fetchPurchaseOrdersForUser(user).catch((e) => {
       console.error('[executiveMyApprovals] PO', e.message);
@@ -1029,6 +1060,10 @@ async function buildExecutiveMyApprovals(user) {
     fetchLoansForUser(user).catch((e) => {
       console.error('[executiveMyApprovals] Loan', e.message);
       return [];
+    }),
+    fetchDeathAssistanceForUser(user).catch((e) => {
+      console.error('[executiveMyApprovals] DeathAssistance', e.message);
+      return [];
     })
   ]);
 
@@ -1043,7 +1078,8 @@ async function buildExecutiveMyApprovals(user) {
     ...vendorBills,
     ...projectIpcs,
     ...finalSettlements,
-    ...loans
+    ...loans,
+    ...deathAssistance
   ].sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
 
   const counts = {
@@ -1058,6 +1094,7 @@ async function buildExecutiveMyApprovals(user) {
     project_ipc: projectIpcs.length,
     final_settlement: finalSettlements.length,
     loan: loans.length,
+    death_assistance: deathAssistance.length,
     total: items.length
   };
 

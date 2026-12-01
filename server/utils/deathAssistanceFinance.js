@@ -1,5 +1,6 @@
 /**
- * Death Assistance → Finance: payable bill for the family member, and Paid when the bill is paid.
+ * Death Assistance → Finance (after GM HR approval): payable bill for the family member (employee death)
+ * or the employee (relative death), and Paid when the bill is paid.
  */
 const mongoose = require('mongoose');
 const AccountsPayable = require('../models/finance/AccountsPayable');
@@ -11,8 +12,17 @@ const EXPENSE_ACCOUNT = FinanceHelper.ACCOUNTS.EXPENSE_SALARIES;
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const actorId = (u) => (u && typeof u === 'object' ? (u._id || u.id) : u) || null;
 
-/** Family member's name, or "Family of late …" when HR left it blank */
-const payeeOf = (c) => c.recipientName || `Family of late ${c.employeeName}`;
+const isRelative = (c) => c.caseType === 'relative';
+/** Relative death → the employee; employee death → family member's name, or "Family of late …" when HR left it blank */
+const payeeOf = (c) => (isRelative(c) ? c.employeeName : (c.recipientName || `Family of late ${c.employeeName}`));
+/** "family of late X (code)" / "death of father Y of employee X (code)" */
+const caseLine = (c) => {
+  const emp = `${c.employeeName}${c.employeeCode ? ` (${c.employeeCode})` : ''}`;
+  if (!isRelative(c)) return `family of late ${emp}`;
+  const rel = c.deceasedRelation ? String(c.deceasedRelation).toLowerCase() : 'relative';
+  return `death of ${rel}${c.deceasedName ? ` ${c.deceasedName}` : ''} of employee ${emp}`;
+};
+const payeeLine = (c) => (isRelative(c) ? payeeOf(c) : `${payeeOf(c)}${c.recipientRelation ? ` (${c.recipientRelation})` : ''}`);
 
 const billNumberOf = (c) => `DA-${c.employeeCode || 'EMP'}-${String(c._id).slice(-6).toUpperCase()}`;
 
@@ -35,8 +45,8 @@ const notifyFinance = async (c, bill, createdBy) => {
     await createAndEmitNotification({
       recipientIds: users.map((u) => String(u._id)),
       title: 'Death assistance ready for payment',
-      message: `${c.caseNumber}: PKR ${Number(c.amount || 0).toLocaleString()} to ${payeeOf(c)}${c.recipientRelation ? ` (${c.recipientRelation})` : ''}, `
-        + `family of late ${c.employeeName}${c.employeeCode ? ` (${c.employeeCode})` : ''}. Bill ${bill.billNumber} is in Payables.`,
+      message: `${c.caseNumber}: PKR ${Number(c.amount || 0).toLocaleString()} to ${payeeLine(c)}, `
+        + `${caseLine(c)}. Approved by GM HR. Bill ${bill.billNumber} is in Payables.`,
       type: 'info',
       category: 'approval',
       priority: 'medium',
@@ -61,8 +71,8 @@ const notifyFinanceCaseCreated = async (c, createdBy) => {
     await createAndEmitNotification({
       recipientIds: ids,
       title: 'Death assistance created',
-      message: `${c.caseNumber}: PKR ${Number(c.amount || 0).toLocaleString()} for ${payeeOf(c)}${c.recipientRelation ? ` (${c.recipientRelation})` : ''}, `
-        + `family of late ${c.employeeName}${c.employeeCode ? ` (${c.employeeCode})` : ''}. HR will send it to Finance for payment.`,
+      message: `${c.caseNumber}: PKR ${Number(c.amount || 0).toLocaleString()} for ${payeeLine(c)}, `
+        + `${caseLine(c)}. It comes to Finance for payment after GM HR approval.`,
       type: 'info',
       category: 'approval',
       priority: 'medium',
@@ -93,9 +103,10 @@ const sendDeathAssistanceToFinance = async (c, user) => {
     const today = new Date();
     const due = new Date(today); due.setHours(23, 59, 59, 999);
     const notes = [
-      `Death assistance ${c.caseNumber} — family of late ${c.employeeName}${c.employeeCode ? ` (${c.employeeCode})` : ''}`,
+      `Death assistance ${c.caseNumber} — ${caseLine(c)}`,
       c.designation ? `Designation: ${c.designation}` : null,
-      `Paid to: ${payeeOf(c)}${c.recipientRelation ? ` (${c.recipientRelation})` : ''}${c.recipientCnic ? `, CNIC ${c.recipientCnic}` : ''}`,
+      `Paid to: ${payeeLine(c)}${c.recipientCnic ? `, CNIC ${c.recipientCnic}` : ''}`,
+      c.gmHrApprovedAt ? `Approved by GM HR on ${new Date(c.gmHrApprovedAt).toLocaleDateString('en-GB')}` : 'Direct Approval (signed memo)',
       `Payment method: ${c.paymentMethod}`,
       c.bankName || c.accountNumber ? `Bank: ${[c.bankName, c.accountTitle, c.accountNumber].filter(Boolean).join(' / ')}` : null
     ].filter(Boolean).join('. ');
@@ -115,7 +126,7 @@ const sendDeathAssistanceToFinance = async (c, user) => {
       module: 'hr',
       referenceId: c._id,
       referenceType: 'death_assistance',
-      lineDescription: `Death assistance — family of late ${c.employeeName}${c.employeeCode ? ` (${c.employeeCode})` : ''}`,
+      lineDescription: `Death assistance — ${caseLine(c)}`,
       notes,
       createdBy,
       debitAccountNumber: EXPENSE_ACCOUNT,
@@ -137,7 +148,7 @@ const sendDeathAssistanceToFinance = async (c, user) => {
   return bill;
 };
 
-/** Bring cases in Finance up to date with their bill: paid → Paid; voided → back to Draft. */
+/** Bring cases in Finance up to date with their bill: paid → Paid; voided → back to Approved (GM HR-approved) or Draft (older Direct Approval cases). */
 const syncDeathAssistancePayments = async (cases = []) => {
   const list = cases.filter((c) => c && c.financeApBillId && c.status === 'Pending Finance');
   if (!list.length) return;
@@ -151,7 +162,7 @@ const syncDeathAssistancePayments = async (cases = []) => {
     let set = null;
     let unset = null;
     if (!bill || bill.status === 'cancelled') {
-      set = { status: 'Draft', financePostError: 'Finance bill was voided — send to Finance again' };
+      set = { status: c.gmHrApprovedAt ? 'Approved' : 'Draft', financePostError: 'Finance bill was voided — send to Finance again' };
       unset = { financeApBillId: 1, financeApBillNumber: 1, financePostedAt: 1 };
     } else if (getBillPayState(bill).balance <= 0.01) {
       set = { status: 'Paid', paidAt: bill.updatedAt || new Date() };

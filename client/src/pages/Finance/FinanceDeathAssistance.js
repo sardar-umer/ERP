@@ -17,16 +17,20 @@ import { printDeathAssistance } from '../../utils/deathAssistancePrint';
 
 /**
  * Finance → Death Assistance (read-only): every case HR records, from the moment it is created.
- * HR sends it to Finance, which creates the payable bill; Finance pays it from Payables.
+ * Two types: employee death (paid to the family) and relative death (paid to the employee).
+ * HR → GM HR approval → payable bill in Finance; Finance pays it from Payables.
  */
 
-const STATUS_COLOR = { Draft: 'default', 'Pending Finance': 'warning', Paid: 'success' };
+const STATUS_COLOR = { Draft: 'default', 'Pending GM HR': 'info', Returned: 'default', Approved: 'warning', 'Pending Finance': 'warning', Paid: 'success' };
+const WITH_HR = ['Draft', 'Pending GM HR', 'Returned', 'Approved'];
+const statusLabel = (s) => (s === 'Pending GM HR' ? 'With GM HR' : WITH_HR.includes(s) ? 'With HR' : s);
 const TABS = [
   { value: 'all', label: 'All' },
-  { value: 'Draft', label: 'Draft (with HR)' },
+  { value: 'hr', label: 'With HR / GM HR' },
   { value: 'Pending Finance', label: 'Pending Finance' },
   { value: 'Paid', label: 'Paid' }
 ];
+const inTab = (r, tab) => tab === 'all' || (tab === 'hr' ? WITH_HR.includes(r.status) : r.status === tab);
 const pkr = (n) => `PKR ${(Number(n) || 0).toLocaleString('en-PK')}`;
 const fmtDate = (d) => {
   if (!d) return '—';
@@ -34,8 +38,23 @@ const fmtDate = (d) => {
   return Number.isNaN(x.getTime()) ? '—' : x.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 };
 const person = (u) => (u && typeof u === 'object' ? [u.firstName, u.lastName].filter(Boolean).join(' ') : '');
-const payee = (c) => `${c.recipientName || 'Family'}${c.recipientRelation ? ` (${c.recipientRelation})` : ''}`;
-const DirectChip = () => <Chip size="small" color="info" label="Direct Approval" />;
+const isRelative = (c) => c.caseType === 'relative';
+const payee = (c) => (isRelative(c)
+  ? `${c.employeeName} (employee)`
+  : `${c.recipientName || 'Family'}${c.recipientRelation ? ` (${c.recipientRelation})` : ''}`);
+const headline = (c) => (isRelative(c)
+  ? `${c.deceasedRelation || 'Relative'}${c.deceasedName ? ` (${c.deceasedName})` : ''} of ${c.employeeName}`
+  : `late ${c.employeeName}`);
+const approval = (c) => {
+  if (c.gmHrApprovedAt) return `GM HR approved${person(c.gmHrApprovedBy) ? ` · ${person(c.gmHrApprovedBy)}` : ''}`;
+  if (!c.forwardedAt && ['Pending Finance', 'Paid'].includes(c.status)) return 'Direct Approval';
+  if (c.status === 'Pending GM HR') return `With GM HR${person(c.assignedGmHr) ? ` · ${person(c.assignedGmHr)}` : ''}`;
+  return 'Not approved yet';
+};
+const TypeChip = ({ type }) => (
+  <Chip size="small" variant="outlined" color={type === 'relative' ? 'secondary' : 'primary'}
+    label={type === 'relative' ? 'Relative death' : 'Employee death'} />
+);
 
 const Field = ({ label, children }) => (
   <Grid item xs={6} md={4}>
@@ -61,10 +80,10 @@ const CaseDialog = ({ id, onClose }) => {
   return (
     <Dialog open={Boolean(id)} onClose={onClose} maxWidth="md" fullWidth>
       <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
-        <span>{c ? `${c.caseNumber} — late ${c.employeeName}` : 'Death Assistance'}</span>
+        <span>{c ? `${c.caseNumber} — ${headline(c)}` : 'Death Assistance'}</span>
         <Stack direction="row" alignItems="center" gap={1}>
-          {c && <DirectChip />}
-          {c && <Chip label={c.status} color={STATUS_COLOR[c.status] || 'default'} />}
+          {c && <TypeChip type={c.caseType} />}
+          {c && <Chip label={statusLabel(c.status)} color={STATUS_COLOR[c.status] || 'default'} />}
           <IconButton size="small" onClick={onClose}><CloseIcon fontSize="small" /></IconButton>
         </Stack>
       </DialogTitle>
@@ -73,23 +92,37 @@ const CaseDialog = ({ id, onClose }) => {
         {!c && !error && <Box p={4} textAlign="center"><CircularProgress size={28} /></Box>}
         {c && (
           <>
-            {c.status === 'Draft' && (
-              <Alert severity="info" sx={{ mb: 2 }}>With HR — the payable bill is created when HR sends it to Finance.</Alert>
+            {WITH_HR.includes(c.status) && (
+              <Alert severity="info" sx={{ mb: 2 }}>
+                {c.status === 'Pending GM HR' ? 'Waiting for GM HR approval' : 'With HR'} — the payable bill is created when GM HR approves it.
+              </Alert>
             )}
-            <Typography variant="subtitle2" sx={{ mb: 1 }}>Late employee</Typography>
+            <Typography variant="subtitle2" sx={{ mb: 1 }}>{isRelative(c) ? 'Employee' : 'Late employee'}</Typography>
             <Grid container spacing={1.5}>
               <Field label="Name">{c.employeeName}</Field>
               <Field label="Employee #">{c.employeeCode}</Field>
-              <Field label="Date of death">{fmtDate(c.dateOfDeath)}</Field>
+              <Field label="CNIC">{c.employeeCnic || (isRelative(c) ? c.recipientCnic : '')}</Field>
+              {!isRelative(c) && <Field label="Date of death">{fmtDate(c.dateOfDeath)}</Field>}
               <Field label="Designation">{c.designation}</Field>
               <Field label="Department">{c.department}</Field>
               <Field label="Location">{c.location}</Field>
             </Grid>
+            {isRelative(c) && (
+              <>
+                <Divider sx={{ my: 2 }} />
+                <Typography variant="subtitle2" sx={{ mb: 1 }}>Relative who passed away</Typography>
+                <Grid container spacing={1.5}>
+                  <Field label="Name">{c.deceasedName}</Field>
+                  <Field label="Relation to employee">{c.deceasedRelation}</Field>
+                  <Field label="Date of death">{fmtDate(c.dateOfDeath)}</Field>
+                </Grid>
+              </>
+            )}
             <Divider sx={{ my: 2 }} />
             <Typography variant="subtitle2" sx={{ mb: 1 }}>Paid to</Typography>
             <Grid container spacing={1.5}>
-              <Field label="Family member">{payee(c)}</Field>
-              <Field label="CNIC">{c.recipientCnic}</Field>
+              <Field label={isRelative(c) ? 'Employee' : 'Family member'}>{payee(c)}</Field>
+              {!isRelative(c) && <Field label="Family member CNIC">{c.recipientCnic}</Field>}
               <Field label="Phone">{c.recipientPhone}</Field>
               <Field label="Amount">{pkr(c.amount)}</Field>
               <Field label="Payment method">{c.paymentMethod}</Field>
@@ -100,6 +133,7 @@ const CaseDialog = ({ id, onClose }) => {
             <Typography variant="subtitle2" sx={{ mb: 1 }}>Finance</Typography>
             <Grid container spacing={1.5}>
               <Field label="Created by HR">{`${fmtDate(c.createdAt)}${person(c.createdBy) ? ` · ${person(c.createdBy)}` : ''}`}</Field>
+              <Field label="Approval">{approval(c)}{c.gmHrApprovedAt ? ` · ${fmtDate(c.gmHrApprovedAt)}` : ''}</Field>
               <Field label="Sent to Finance">{c.financePostedAt ? `${fmtDate(c.financePostedAt)}${person(c.financePostedBy) ? ` · ${person(c.financePostedBy)}` : ''}` : ''}</Field>
               <Field label="Finance bill">{c.financeApBillNumber}</Field>
               <Field label="Paid">{fmtDate(c.paidAt)}</Field>
@@ -182,8 +216,8 @@ const FinanceDeathAssistance = () => {
     const fromD = from ? new Date(`${from}T00:00:00`) : null;
     const toD = to ? new Date(`${to}T23:59:59`) : null;
     return rows.filter((r) => {
-      if (tab !== 'all' && r.status !== tab) return false;
-      if (q && !`${r.caseNumber} ${r.employeeName} ${r.employeeCode} ${r.recipientName}`.toLowerCase().includes(q)) return false;
+      if (!inTab(r, tab)) return false;
+      if (q && !`${r.caseNumber} ${r.employeeName} ${r.employeeCode} ${r.recipientName} ${r.deceasedName}`.toLowerCase().includes(q)) return false;
       const at = r.createdAt ? new Date(r.createdAt) : null;
       if (fromD && (!at || at < fromD)) return false;
       if (toD && (!at || at > toD)) return false;
@@ -195,7 +229,7 @@ const FinanceDeathAssistance = () => {
     amount: t.amount + (Number(r.amount) || 0),
     unpaid: t.unpaid + (r.status === 'Paid' ? 0 : Number(r.amount) || 0)
   }), { amount: 0, unpaid: 0 }), [filtered]);
-  const countOf = (v) => (v === 'all' ? rows.length : rows.filter((r) => r.status === v).length);
+  const countOf = (v) => rows.filter((r) => inTab(r, v)).length;
 
   return (
     <Box sx={{ p: { xs: 1, md: 3 } }}>
@@ -204,8 +238,8 @@ const FinanceDeathAssistance = () => {
       </FinanceCompanyPageHeader>
 
       <Alert severity="info" sx={{ mb: 2 }}>
-        Financial assistance to the families of employees who passed away (Direct Approval). View only — HR records the
-        cases and sends them to Finance; pay the bill from Payables.
+        Death assistance: <b>employee death</b> (paid to the family) and <b>relative death</b> (paid to the employee). View
+        only — HR records the case, GM HR approves it and the payable bill comes to Finance; pay the bill from Payables.
       </Alert>
       {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>{error}</Alert>}
 
@@ -235,11 +269,12 @@ const FinanceDeathAssistance = () => {
           <Box p={4} textAlign="center"><Typography color="text.secondary">No cases here.</Typography></Box>
         ) : (
           <TableContainer sx={{ overflowX: 'auto' }}>
-            <Table size="small" sx={{ minWidth: 1000 }}>
+            <Table size="small" sx={{ minWidth: 1100 }}>
               <TableHead>
                 <TableRow sx={{ '& th': { fontWeight: 700, bgcolor: 'grey.50' } }}>
                   <TableCell>Case #</TableCell>
-                  <TableCell>Late employee</TableCell>
+                  <TableCell>Type</TableCell>
+                  <TableCell>Employee</TableCell>
                   <TableCell>Paid to</TableCell>
                   <TableCell align="right">Amount</TableCell>
                   <TableCell>Approval</TableCell>
@@ -254,20 +289,28 @@ const FinanceDeathAssistance = () => {
                   <TableRow key={r._id} hover sx={{ cursor: 'pointer' }} onClick={() => setOpenId(r._id)}>
                     <TableCell sx={{ fontWeight: 600 }}>{r.caseNumber}</TableCell>
                     <TableCell>
-                      <Typography variant="body2" fontWeight={600}>{r.employeeName}</Typography>
+                      <TypeChip type={r.caseType} />
+                      {isRelative(r) && (
+                        <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.25 }}>
+                          {r.deceasedRelation}{r.deceasedName ? ` · ${r.deceasedName}` : ''}
+                        </Typography>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Typography variant="body2" fontWeight={600}>{isRelative(r) ? r.employeeName : `Late ${r.employeeName}`}</Typography>
                       <Typography variant="caption" color="text.secondary">{[r.employeeCode, r.designation].filter(Boolean).join(' · ')}</Typography>
                     </TableCell>
                     <TableCell>{payee(r)}</TableCell>
                     <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{pkr(r.amount)}</TableCell>
-                    <TableCell><DirectChip /></TableCell>
+                    <TableCell><Typography variant="body2">{approval(r)}</Typography></TableCell>
                     <TableCell>
                       <Typography variant="body2">{fmtDate(r.createdAt)}</Typography>
                       <Typography variant="caption" color="text.secondary">{person(r.createdBy)}</Typography>
                     </TableCell>
                     <TableCell>{r.financeApBillNumber || '—'}</TableCell>
-                    <TableCell><Chip size="small" label={r.status === 'Draft' ? 'With HR' : r.status} color={STATUS_COLOR[r.status] || 'default'} /></TableCell>
+                    <TableCell><Chip size="small" label={statusLabel(r.status)} color={STATUS_COLOR[r.status] || 'default'} /></TableCell>
                     <TableCell align="right" onClick={(e) => e.stopPropagation()}>
-                      <Tooltip title="Print"><IconButton size="small" onClick={() => printDeathAssistance(r)}><PrintIcon fontSize="small" /></IconButton></Tooltip>
+                      <Tooltip title="Print"><IconButton size="small" onClick={() => api.get(`/finance/death-assistance/${r._id}`).then((res) => printDeathAssistance(res.data?.data || r)).catch(() => printDeathAssistance(r))}><PrintIcon fontSize="small" /></IconButton></Tooltip>
                     </TableCell>
                   </TableRow>
                 ))}

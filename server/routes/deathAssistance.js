@@ -32,6 +32,48 @@ const canUse = (user) => Boolean(user) && (ALWAYS.includes(user.role)
 const guard = (req, res, next) => (canUse(req.user)
   ? next()
   : res.status(403).json({ success: false, message: 'You do not have access to Death Assistance' }));
+// The GM HR a case is assigned to can always open and act on it, even without HR access
+const guardOrApprover = async (req, res, next) => {
+  if (canUse(req.user)) return next();
+  if (isId(req.params.id)) {
+    const hit = await DeathAssistance.exists({ _id: req.params.id, assignedGmHr: uid(req) }).catch(() => null);
+    if (hit) return next();
+  }
+  return res.status(403).json({ success: false, message: 'You do not have access to Death Assistance' });
+};
+const ADMIN_ROLES = ['super_admin', 'developer', 'admin'];
+const sameId = (a, b) => Boolean(a && b) && String(a._id || a) === String(b._id || b);
+/** The assigned GM HR (or an admin) can approve / return / reject a case waiting on GM HR */
+const canGmHrAct = (doc, user) => doc.status === 'Pending GM HR'
+  && (sameId(doc.assignedGmHr, user?._id || user?.id) || ADMIN_ROLES.includes(user?.role));
+
+const TYPE_LABEL = { employee: 'Employee death', relative: 'Relative death' };
+const describe = (c) => (c.caseType === 'relative'
+  ? `death of ${c.deceasedRelation ? `${String(c.deceasedRelation).toLowerCase()} ` : 'relative '}${c.deceasedName ? `${c.deceasedName} ` : ''}of ${c.employeeName}`
+  : `family of late ${c.employeeName}`);
+
+/** In-app notification; never fails the request */
+const notify = async (recipientIds, title, message, c, createdBy) => {
+  try {
+    const ids = [...new Set(recipientIds.filter(Boolean).map(String))].filter((id) => id !== String(createdBy || ''));
+    if (!ids.length) return;
+    const { createAndEmitNotification } = require('../services/realtimeNotificationService');
+    await createAndEmitNotification({
+      recipientIds: ids,
+      title,
+      message,
+      type: 'info',
+      category: 'approval',
+      priority: 'medium',
+      actionUrl: `/hr/death-assistance?open=${c._id}`,
+      createdBy,
+      excludeUserId: createdBy,
+      metadata: { module: 'hr', entityId: c._id, entityType: 'DeathAssistance' }
+    });
+  } catch (err) {
+    console.error('Death assistance notification failed:', err.message);
+  }
+};
 
 // ─── Attachments (signed memo, death certificate, CNIC…) ───
 const uploadDir = path.join(__dirname, '../uploads/death-assistance');
@@ -78,17 +120,24 @@ const dateOrNull = (v) => {
 /** Fields HR fills in (everything typed by hand; picking an employee only links the record) */
 const fieldsFrom = async (body) => {
   const t = (v) => String(v ?? '').trim();
+  const caseType = body.caseType === 'relative' ? 'relative' : 'employee';
   const out = {
+    caseType,
     employee: isId(body.employee) ? body.employee : null,
     employeeName: t(body.employeeName),
     employeeCode: t(body.employeeCode),
+    employeeCnic: t(body.employeeCnic),
     designation: t(body.designation),
     department: t(body.department),
     location: t(body.location),
     dateOfDeath: dateOrNull(body.dateOfDeath),
-    recipientName: t(body.recipientName),
-    recipientRelation: t(body.recipientRelation),
-    recipientCnic: t(body.recipientCnic),
+    deceasedName: caseType === 'relative' ? t(body.deceasedName) : '',
+    deceasedRelation: caseType === 'relative' ? t(body.deceasedRelation) : '',
+    // Relative death is paid to the employee
+    recipientName: caseType === 'relative' ? t(body.employeeName) : t(body.recipientName),
+    recipientRelation: caseType === 'relative' ? 'Employee' : t(body.recipientRelation),
+    // Relative death is paid to the employee, so the payee CNIC is the employee's own
+    recipientCnic: caseType === 'relative' ? (t(body.employeeCnic) || t(body.recipientCnic)) : t(body.recipientCnic),
     recipientPhone: t(body.recipientPhone),
     amount: Math.round((Number(body.amount) || 0) * 100) / 100,
     paymentMethod: ['Cash', 'Bank Transfer', 'Cheque'].includes(body.paymentMethod) ? body.paymentMethod : 'Cash',
@@ -122,6 +171,9 @@ const attachFiles = (doc, req) => {
 const POPULATE = [
   { path: 'createdBy', select: 'firstName lastName' },
   { path: 'financePostedBy', select: 'firstName lastName' },
+  { path: 'assignedGmHr', select: 'firstName lastName' },
+  { path: 'forwardedBy', select: 'firstName lastName' },
+  { path: 'gmHrApprovedBy', select: 'firstName lastName digitalSignature' },
   { path: 'history.by', select: 'firstName lastName' }
 ];
 const loadOne = async (id) => {
@@ -130,23 +182,47 @@ const loadOne = async (id) => {
   if (!doc) throw Object.assign(new Error('Case not found'), { statusCode: 404 });
   return doc;
 };
+const EDITABLE = ['Draft', 'Returned'];
 const draftOnly = (doc) => {
-  if (doc.status !== 'Draft') throw Object.assign(new Error(`This case is ${doc.status} and can no longer be changed`), { statusCode: 400 });
+  if (!EDITABLE.includes(doc.status)) throw Object.assign(new Error(`This case is ${doc.status} and can no longer be changed`), { statusCode: 400 });
+};
+const fail = (msg, code = 400) => { throw Object.assign(new Error(msg), { statusCode: code }); };
+
+/** Everything that must be filled in before GM HR sees the case */
+const checkReady = async (doc) => {
+  if (!doc.employeeName) fail('Enter the employee name');
+  if (doc.caseType === 'relative' && !doc.deceasedName) fail('Enter the name of the relative who passed away');
+  if (doc.caseType === 'relative' && !doc.deceasedRelation) fail('Select the relation of the deceased to the employee');
+  if (!(doc.amount > 0)) fail('Enter the assistance amount');
+  if (!doc.companyId) fail('Select the company that pays this assistance');
+  if (!doc.documents.length) fail('Attach the death certificate / supporting documents before forwarding');
+  if (doc.caseType === 'employee' && doc.employee) {
+    const dup = await DeathAssistance.findOne({
+      _id: { $ne: doc._id }, caseType: 'employee', employee: doc.employee, status: { $nin: ['Cancelled', 'Rejected'] }
+    }).select('caseNumber').lean();
+    if (dup) fail(`${dup.caseNumber} already exists for the death of this employee`);
+  }
 };
 
 // GET /api/hr/death-assistance — list (paid status kept in step with Finance)
 router.get('/', guard, handle(async (req, res) => {
-  const rows = await DeathAssistance.find(req.query.status && req.query.status !== 'all' ? { status: req.query.status } : {})
-    .sort({ createdAt: -1 }).limit(1000).populate('createdBy', 'firstName lastName').lean();
+  const q = {};
+  if (req.query.status && req.query.status !== 'all') q.status = req.query.status;
+  if (['employee', 'relative'].includes(req.query.caseType)) q.caseType = req.query.caseType;
+  const rows = await DeathAssistance.find(q)
+    .sort({ createdAt: -1 }).limit(1000)
+    .populate('createdBy', 'firstName lastName').populate('assignedGmHr', 'firstName lastName').lean();
   await syncDeathAssistancePayments(rows);
   res.json({ success: true, data: rows });
 }));
 
 // GET /api/hr/death-assistance/:id
-router.get('/:id', guard, handle(async (req, res) => {
+router.get('/:id', guardOrApprover, handle(async (req, res) => {
   const doc = await loadOne(req.params.id);
   const data = await DeathAssistance.findById(doc._id).populate(POPULATE).lean();
   await syncDeathAssistancePayments([data]);
+  data.canGmHrAct = canGmHrAct(data, req.user);
+  data.canManage = canUse(req.user);
   res.json({ success: true, data });
 }));
 
@@ -154,7 +230,7 @@ router.get('/:id', guard, handle(async (req, res) => {
 router.post('/', guard, handleUpload, handle(async (req, res) => {
   const doc = new DeathAssistance({ ...(await fieldsFrom(req.body)), status: 'Draft', createdBy: uid(req), updatedBy: uid(req) });
   attachFiles(doc, req);
-  doc.history.push({ action: 'Created', by: uid(req) });
+  doc.history.push({ action: `Created (${TYPE_LABEL[doc.caseType]})`, by: uid(req) });
   await doc.save();
   notifyFinanceCaseCreated(doc, uid(req));
   res.status(201).json({ success: true, message: `${doc.caseNumber} saved`, data: doc });
@@ -180,18 +256,87 @@ router.delete('/:id/documents/:docId', guard, handle(async (req, res) => {
   res.json({ success: true, data: doc.documents });
 }));
 
-// POST /api/hr/death-assistance/:id/send-to-finance — approved on the memo → payable bill in Finance
-router.post('/:id/send-to-finance', guard, handle(async (req, res) => {
+// POST /api/hr/death-assistance/:id/forward — HR → GM HR { assignedGmHr }
+router.post('/:id/forward', guard, handle(async (req, res) => {
   const doc = await loadOne(req.params.id);
   draftOnly(doc);
-  if (!doc.documents.length) {
-    return res.status(400).json({ success: false, message: 'Attach the signed memo before sending to Finance' });
+  const gm = req.body?.assignedGmHr;
+  if (!isId(gm)) fail('Select the GM HR who will approve this case');
+  const gmUser = await mongoose.model('User').findOne({ _id: gm, isActive: { $ne: false } }).select('firstName lastName').lean();
+  if (!gmUser) fail('The selected GM HR was not found or is inactive');
+  await checkReady(doc);
+  Object.assign(doc, {
+    status: 'Pending GM HR',
+    assignedGmHr: gm,
+    forwardedBy: uid(req),
+    forwardedAt: new Date(),
+    gmHrApprovedBy: undefined,
+    gmHrApprovedAt: undefined,
+    gmHrComments: undefined,
+    financePostError: undefined,
+    updatedBy: uid(req)
+  });
+  doc.history.push({ action: `Forwarded to GM HR (${[gmUser.firstName, gmUser.lastName].filter(Boolean).join(' ')})`, by: uid(req) });
+  await doc.save();
+  notify([gm], 'Death assistance waiting for your approval',
+    `${doc.caseNumber} (${TYPE_LABEL[doc.caseType]}): PKR ${Number(doc.amount || 0).toLocaleString()} — ${describe(doc)}.`, doc, uid(req));
+  res.json({ success: true, message: `${doc.caseNumber} forwarded to GM HR`, data: doc });
+}));
+
+// POST /api/hr/death-assistance/:id/gm-hr — GM HR { action: approve | return | reject, comments }
+// Approve sends it straight to Finance (payable bill).
+router.post('/:id/gm-hr', guardOrApprover, handle(async (req, res) => {
+  const doc = await loadOne(req.params.id);
+  const action = String(req.body?.action || '');
+  const comments = String(req.body?.comments || '').trim();
+  if (!['approve', 'return', 'reject'].includes(action)) fail('Action must be approve, return or reject');
+  if (action !== 'approve' && !comments) fail(`Write comments to ${action} this case`);
+  if (!canGmHrAct(doc, req.user)) fail(doc.status === 'Pending GM HR' ? 'This case is waiting on another GM HR' : `This case is ${doc.status}`, 403);
+  const by = uid(req);
+  const notifyHr = [doc.createdBy, doc.forwardedBy];
+
+  if (action === 'return') {
+    Object.assign(doc, { status: 'Returned', returnComments: comments, gmHrComments: comments, updatedBy: by });
+    doc.history.push({ action: 'Returned by GM HR', by, comments });
+    await doc.save();
+    notify(notifyHr, 'Death assistance returned', `${doc.caseNumber} was returned by GM HR: ${comments}`, doc, by);
+    return res.json({ success: true, message: `${doc.caseNumber} returned to HR`, data: doc });
   }
+  if (action === 'reject') {
+    Object.assign(doc, { status: 'Rejected', gmHrComments: comments, updatedBy: by });
+    doc.history.push({ action: 'Rejected by GM HR', by, comments });
+    await doc.save();
+    notify(notifyHr, 'Death assistance rejected', `${doc.caseNumber} was rejected by GM HR: ${comments}`, doc, by);
+    return res.json({ success: true, message: `${doc.caseNumber} rejected`, data: doc });
+  }
+
+  Object.assign(doc, { status: 'Approved', gmHrApprovedBy: by, gmHrApprovedAt: new Date(), gmHrComments: comments, returnComments: undefined, updatedBy: by });
+  doc.history.push({ action: 'Approved by GM HR', by, comments });
+  await doc.save();
+  let message;
+  try {
+    const bill = await sendDeathAssistanceToFinance(doc, req.user);
+    message = `${doc.caseNumber} approved and sent to Finance (bill ${bill.billNumber})`;
+  } catch (err) {
+    doc.financePostError = `Approved, but could not reach Finance: ${err.message}. HR can send it again.`;
+    await doc.save();
+    message = `${doc.caseNumber} approved — Finance hand-off failed: ${err.message}`;
+  }
+  notify(notifyHr, 'Death assistance approved', `${doc.caseNumber} was approved by GM HR${doc.financeApBillNumber ? ` and sent to Finance (bill ${doc.financeApBillNumber})` : ''}.`, doc, by);
+  return res.json({ success: true, message, data: doc });
+}));
+
+// POST /api/hr/death-assistance/:id/send-to-finance — retry the Finance hand-off for a GM HR-approved case
+router.post('/:id/send-to-finance', guard, handle(async (req, res) => {
+  const doc = await loadOne(req.params.id);
+  if (doc.status !== 'Approved') fail(doc.status === 'Draft' || doc.status === 'Returned'
+    ? 'Forward the case to GM HR first — it goes to Finance after GM HR approval'
+    : `This case is ${doc.status}`);
   const bill = await sendDeathAssistanceToFinance(doc, req.user);
   res.json({ success: true, message: `${doc.caseNumber} sent to Finance (bill ${bill.billNumber})`, data: doc });
 }));
 
-// POST /api/hr/death-assistance/:id/cancel — Draft only
+// POST /api/hr/death-assistance/:id/cancel — Draft / Returned only
 router.post('/:id/cancel', guard, handle(async (req, res) => {
   const doc = await loadOne(req.params.id);
   draftOnly(doc);

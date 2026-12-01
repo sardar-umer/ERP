@@ -217,6 +217,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
           isManualSalary: Boolean(item.isManualSalary),
           isFinalSettlement: Boolean(item.isFinalSettlement),
           isLoan: Boolean(item.isLoan),
+          isDeathAssistance: Boolean(item.isDeathAssistance),
           isIndent: Boolean(item.isIndent),
           isUtilityBill: Boolean(item.isUtilityBill),
           isProjectIpc: Boolean(item.isProjectIpc),
@@ -261,7 +262,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
   const poItems = payments.filter((p) => p.isPurchaseOrder);
   const caItems = payments.filter((p) => p.isCashApproval);
   const settlementItems = payments.filter((p) => p.isPaymentSettlement);
-  const onboardingItems = payments.filter((p) => p.isOnboarding || p.isManualSalary || p.isFinalSettlement || p.isLoan);
+  const onboardingItems = payments.filter((p) => p.isOnboarding || p.isManualSalary || p.isFinalSettlement || p.isLoan || p.isDeathAssistance);
   const otherItems = payments.filter((p) => p.isIndent || p.isUtilityBill || p.isVendorBill);
   const ipcItems = payments.filter((p) => p.isProjectIpc);
 
@@ -275,7 +276,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
     if (filterTab === 1 && !p.isPurchaseOrder) return false;
     if (filterTab === 2 && !p.isCashApproval) return false;
     if (filterTab === 3 && !p.isPaymentSettlement) return false;
-    if (filterTab === 4 && !(p.isOnboarding || p.isManualSalary || p.isFinalSettlement || p.isLoan)) return false;
+    if (filterTab === 4 && !(p.isOnboarding || p.isManualSalary || p.isFinalSettlement || p.isLoan || p.isDeathAssistance)) return false;
     if (filterTab === 5 && !(p.isIndent || p.isUtilityBill || p.isVendorBill)) return false;
     if (filterTab === 6 && !p.isProjectIpc) return false;
     return true;
@@ -407,6 +408,10 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
     }
     if (settlement.isLoan) {
       openLoan(settlement);
+      return;
+    }
+    if (settlement.isDeathAssistance) {
+      openDeathAssistance(settlement);
       return;
     }
     if (settlement.isProjectIpc) {
@@ -777,7 +782,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
     const isPaymentSettlement =
       Boolean(flags.isPaymentSettlement) ||
       Boolean(doc.isPaymentSettlement) ||
-      (!isPurchaseOrder && !isCashApproval && !isOnboarding && !isManualSalary && !isIndent && !isUtilityBill && !isVendorBill && !isProjectIpc && !doc.isFinalSettlement && !doc.isLoan);
+      (!isPurchaseOrder && !isCashApproval && !isOnboarding && !isManualSalary && !isIndent && !isUtilityBill && !isVendorBill && !isProjectIpc && !doc.isFinalSettlement && !doc.isLoan && !doc.isDeathAssistance);
 
     return {
       ...doc,
@@ -839,10 +844,14 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
     }
   };
 
+  // Death assistance: GM HR approves on the case itself (HR → Death Assistance page)
+  const openDeathAssistance = (item) => navigate(item.path || `/hr/death-assistance?open=${item._id}`);
+
   // Action Dialog Openers
   const openApprove = (item, flags = {}) => {
     if (item?.isFinalSettlement) { openFinalSettlement(item); return; }
     if (item?.isLoan) { openLoan(item); return; }
+    if (item?.isDeathAssistance) { openDeathAssistance(item); return; }
     setApproveDialog({ open: true, settlement: withCeoDocTypeFlags(item, flags) });
     setApprovalComments('');
     setApprovalAgree(false);
@@ -851,6 +860,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
   const openReject = (item, flags = {}) => {
     if (item?.isFinalSettlement) { openFinalSettlement(item); return; }
     if (item?.isLoan) { openLoan(item); return; }
+    if (item?.isDeathAssistance) { openDeathAssistance(item); return; }
     setRejectDialog({ open: true, settlement: withCeoDocTypeFlags(item, flags) });
     setRejectionComments('');
     setRejectionAgree(false);
@@ -860,6 +870,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
   const openReturn = (item, flags = {}) => {
     if (item?.isFinalSettlement) { openFinalSettlement(item); return; }
     if (item?.isLoan) { openLoan(item); return; }
+    if (item?.isDeathAssistance) { openDeathAssistance(item); return; }
     setReturnDialog({ open: true, settlement: withCeoDocTypeFlags(item, flags) });
     setReturnComments('');
     setReturnAgree(false);

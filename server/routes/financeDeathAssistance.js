@@ -25,11 +25,12 @@ const handle = (fn) => async (req, res) => {
 // GET /api/finance/death-assistance — all cases except cancelled ones
 router.get('/', financeOnly, handle(async (req, res) => {
   const companyId = await companyOf(req);
-  const q = { status: { $ne: 'Cancelled' } };
+  const q = { status: { $nin: ['Cancelled', 'Rejected'] } };
   // Cases without a company show under every company
   if (companyId) q.$or = [{ companyId }, { companyId: null }];
   const rows = await DeathAssistance.find(q).sort({ createdAt: -1 }).limit(2000)
-    .populate('createdBy', 'firstName lastName').select('-history').lean();
+    .populate('createdBy', 'firstName lastName').populate('gmHrApprovedBy', 'firstName lastName')
+    .populate('assignedGmHr', 'firstName lastName').select('-history').lean();
   await syncDeathAssistancePayments(rows);
   res.json({ success: true, data: rows });
 }));
@@ -40,6 +41,9 @@ router.get('/:id', financeOnly, handle(async (req, res) => {
   const c = await DeathAssistance.findById(req.params.id)
     .populate('createdBy', 'firstName lastName')
     .populate('financePostedBy', 'firstName lastName')
+    .populate('gmHrApprovedBy', 'firstName lastName digitalSignature')
+    .populate('assignedGmHr', 'firstName lastName')
+    .populate('forwardedBy', 'firstName lastName')
     .populate('history.by', 'firstName lastName')
     .lean();
   if (!c) throw Object.assign(new Error('Case not found'), { statusCode: 404 });

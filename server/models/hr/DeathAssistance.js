@@ -1,25 +1,36 @@
 const mongoose = require('mongoose');
 
 /**
- * Death Assistance: financial assistance paid to the family of an employee who passed away.
- * Direct Approval: approved offline on the signed memo, so there is no approval step in the ERP. HR records the case and
- * sends it to Finance, which gets a payable bill for the family member.
+ * Death Assistance — two types:
+ *  - employee: the employee passed away; paid to a family member.
+ *  - relative: a close relative of the employee passed away; paid to the employee.
  *
- * Draft → Pending Finance (bill created) → Paid · Draft → Cancelled
+ * HR creates → forwards to GM HR → GM HR approves → Finance gets a payable bill → Paid.
+ * Draft / Returned → Pending GM HR → Pending Finance → Paid
+ * GM HR can Return (back to HR to edit) or Reject. HR can cancel a Draft / Returned case.
+ * 'Approved' only when GM HR approved but the Finance hand-off failed (HR sends it again).
+ * Cases created before 2026-12-01 were Direct Approval (signed memo) and have no GM HR step.
  */
 const deathAssistanceSchema = new mongoose.Schema({
   caseNumber: { type: String, trim: true, unique: true, sparse: true },
 
-  // The employee who passed away (picked from the list; details typed by HR)
+  caseType: { type: String, enum: ['employee', 'relative'], default: 'employee', index: true },
+
+  // The employee (late employee, or the employee whose relative passed away)
   employee: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee', default: null },
   employeeName: { type: String, trim: true, required: [true, 'Employee name is required'] },
   employeeCode: { type: String, trim: true, default: '' },
+  employeeCnic: { type: String, trim: true, default: '' },
   designation: { type: String, trim: true, default: '' },
   department: { type: String, trim: true, default: '' },
   location: { type: String, trim: true, default: '' },
   dateOfDeath: { type: Date },
 
-  // Family member who receives the assistance
+  // Relative who passed away (caseType 'relative' only)
+  deceasedName: { type: String, trim: true, default: '' },
+  deceasedRelation: { type: String, trim: true, default: '' }, // relation to the employee
+
+  // Who receives the assistance: a family member (employee death) or the employee (relative death)
   recipientName: { type: String, trim: true, default: '' }, // optional
   recipientRelation: { type: String, trim: true, default: '' },
   recipientCnic: { type: String, trim: true, default: '' },
@@ -46,7 +57,22 @@ const deathAssistanceSchema = new mongoose.Schema({
     uploadedAt: { type: Date, default: Date.now }
   }],
 
-  status: { type: String, enum: ['Draft', 'Pending Finance', 'Paid', 'Cancelled'], default: 'Draft', index: true },
+  status: {
+    type: String,
+    enum: ['Draft', 'Pending GM HR', 'Returned', 'Approved', 'Pending Finance', 'Paid', 'Rejected', 'Cancelled'],
+    default: 'Draft',
+    index: true
+  },
+
+  // GM HR approval
+  assignedGmHr: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null, index: true },
+  forwardedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  forwardedAt: { type: Date },
+  gmHrApprovedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  gmHrApprovedAt: { type: Date },
+  gmHrComments: { type: String, trim: true },
+  returnComments: { type: String, trim: true },
+
   financeApBillId: { type: mongoose.Schema.Types.ObjectId, ref: 'AccountsPayable', default: null },
   financeApBillNumber: { type: String, trim: true },
   financePostedAt: { type: Date },
