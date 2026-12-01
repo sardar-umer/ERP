@@ -99,6 +99,10 @@ import {
 import { scopeComparativeToDocumentLot } from '../../utils/comparativeQuoteItemMatch';
 import { brandPrintHtml } from '../../utils/tovusPrintBrand';
 import JobDescriptions from '../../pages/HR/NonEmployeeOnboarding/JobDescriptions';
+import CeoSalaryPaymentsTab from './CeoSalaryPaymentsTab';
+
+/** Tab value of the view-only Payroll tab (GM Finance-approved payroll + manual salary), CEO only */
+const CEO_PAYROLL_TAB = 7;
 
 /** `showIpcTab`: give contractor IPCs their own tab (President Dashboard) */
 const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
@@ -1991,11 +1995,14 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
             <Tab label={isMobile ? `Onboard (${onboardingItems.length})` : `Onboardings (${onboardingItems.length})`} />
             <Tab label={`Other (${otherItems.length})`} />
             {showIpcTab && <Tab value={6} label={isMobile ? `IPC (${ipcItems.length})` : `Contractor IPCs (${ipcItems.length})`} />}
+            {canApproveAsCeo && <Tab value={CEO_PAYROLL_TAB} label="Payroll" />}
           </Tabs>
         </Box>
 
         {/* Content Table or Empty State */}
-        {loading ? (
+        {filterTab === CEO_PAYROLL_TAB ? (
+          <CeoSalaryPaymentsTab />
+        ) : loading ? (
           <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', py: 6, gap: 2 }}>
             <CircularProgress size={36} thickness={4} />
             <Typography variant="body2" color="text.secondary">

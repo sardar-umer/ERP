@@ -434,5 +434,7 @@ module.exports = {
   getFinancePayrollPeriodDetail,
   getFinancePayrollBankLetter,
   markFinancePayrollPeriodPaid,
-  mapBankLetterRow
+  mapBankLetterRow,
+  buildEmployeeProjectNameMap,
+  mapFinancePayrollEmployee
 };

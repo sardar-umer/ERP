@@ -1,7 +1,13 @@
 const express = require('express');
 const router = express.Router();
 const { asyncHandler } = require('../middleware/errorHandler');
+const mongoose = require('mongoose');
 const { buildExecutiveMyApprovals } = require('../utils/executiveMyApprovals');
+const {
+  listApprovedSalaryMonths,
+  listCeoSalaryPayments,
+  getCeoSalaryPaymentDetail
+} = require('../utils/ceoSalaryPayments');
 const {
   isDesignatedCeoApprover,
   isCeoSecretariatPsRole,
@@ -50,6 +56,36 @@ router.get('/me', asyncHandler(async (req, res) => {
       role: req.user?.role || null
     }
   });
+}));
+
+/** CEO Dashboard → Payroll tab: CEO (and admin overrides) only, view only */
+const requireCeo = (req, res, next) => {
+  if (isDesignatedCeoApprover(req.user)) return next();
+  return res.status(403).json({ success: false, message: 'Only the CEO can view approved salary payments here' });
+};
+
+/**
+ * GET /api/executive/salary-payments?month=&year=
+ * GM Finance-approved monthly payroll and manual salary payments, plus the months that have any.
+ */
+router.get('/salary-payments', requireCeo, asyncHandler(async (req, res) => {
+  const [months, payments] = await Promise.all([
+    listApprovedSalaryMonths(),
+    listCeoSalaryPayments({ month: req.query.month, year: req.query.year })
+  ]);
+  res.json({ success: true, data: { months, ...payments } });
+}));
+
+/**
+ * GET /api/executive/salary-payments/:kind/:id   (kind: payroll | manual)
+ * One approved payment with its employees.
+ */
+router.get('/salary-payments/:kind/:id', requireCeo, asyncHandler(async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    return res.status(400).json({ success: false, message: 'Invalid payment id' });
+  }
+  const detail = await getCeoSalaryPaymentDetail(req.params.kind, req.params.id);
+  res.json({ success: true, data: detail });
 }));
 
 module.exports = router;
