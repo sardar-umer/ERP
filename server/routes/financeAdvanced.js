@@ -12811,18 +12811,14 @@ router.get('/manual-salary-queue/:month/:year',
   })
 );
 
-const resolveManualSalaryPaymentCompany = async (req) => {
-  let companyId = req.body.payingCompanyId || req.body.companyId || null;
-  let companyName = req.body.companyName || '';
-  try {
-    const scoped = await requireCompanyFromRequest(req);
-    if (scoped?._id && !companyId) companyId = scoped._id;
-    if (scoped?.name && !companyName) companyName = scoped.name;
-  } catch (_e) {
-    /* company optional */
-  }
-  return { companyId, companyName };
-};
+/** Manual salary payment scope: the records' company (required) and optionally one project; plus its cost center */
+const manualSalaryPaymentScope = (req) => ({
+  companyId: req.body.companyId || null,
+  projectName: String(req.body.projectName || '').trim(),
+  costCenterId: req.body.costCenterId || null,
+  // Intercompany: another company pays from its bank (omitted = keep what the draft has)
+  ...(req.body.payingCompanyId !== undefined ? { payingCompanyId: req.body.payingCompanyId || null } : {})
+});
 
 // @route   POST /api/finance/manual-salary-queue/:month/:year/save-draft
 router.post('/manual-salary-queue/:month/:year/save-draft',
@@ -12836,22 +12832,20 @@ router.post('/manual-salary-queue/:month/:year/save-draft',
     if (!errors.isEmpty()) {
       return res.status(400).json({ success: false, message: 'Validation failed', errors: errors.array() });
     }
-    const { companyId, companyName } = await resolveManualSalaryPaymentCompany(req);
     const result = await saveManualSalaryPaymentDraft(req.params.month, req.params.year, {
       paymentMethod: req.body.paymentMethod || 'bank_transfer',
       reference: req.body.reference || '',
       narration: req.body.narration || '',
       paymentDate: req.body.paymentDate,
       bankAccountId: req.body.bankAccountId || null,
-      companyId,
-      companyName,
+      ...manualSalaryPaymentScope(req),
       draftId: req.body.draftId || null,
       createdBy: req.user._id || req.user.id,
       actorId: req.user._id || req.user.id
     });
     res.json({
       success: true,
-      message: `Manual salary payment draft saved for ${result.periodLabel}. Review the BPV, then submit for GM Finance approval when ready.`,
+      message: `Manual salary payment draft saved for ${result.scopeLabel} — ${result.periodLabel} (${result.employeeCount} employees). Review the BPV, then submit for GM Finance approval when ready.`,
       data: result
     });
   })
@@ -12872,7 +12866,6 @@ router.post('/manual-salary-payments/:id/submit',
     const financeControllerUser =
       req.body.financeControllerUser
       || req.body.financeApprovalAuthorities?.financeControllerUser;
-    const { companyId, companyName } = await resolveManualSalaryPaymentCompany(req);
     const result = await submitManualSalaryPaymentDraft(req.params.id, {
       financeControllerUser,
       paymentMethod: req.body.paymentMethod,
@@ -12880,13 +12873,12 @@ router.post('/manual-salary-payments/:id/submit',
       narration: req.body.narration,
       paymentDate: req.body.paymentDate,
       bankAccountId: req.body.bankAccountId || null,
-      companyId,
-      companyName,
+      ...manualSalaryPaymentScope(req),
       actorId: req.user._id || req.user.id
     });
     res.json({
       success: true,
-      message: `Manual salary payment for ${result.periodLabel} submitted (gross ${Number(result.grossSalary || 0).toLocaleString('en-PK')}, net ${Number(result.pendingAmount || 0).toLocaleString('en-PK')}). BPV is pending GM Finance approval.`,
+      message: `Manual salary payment for ${result.scopeLabel} — ${result.periodLabel} submitted (gross ${Number(result.grossSalary || 0).toLocaleString('en-PK')}, net ${Number(result.pendingAmount || 0).toLocaleString('en-PK')}). BPV is pending GM Finance approval.`,
       data: result
     });
   })
@@ -12920,7 +12912,6 @@ router.post('/manual-salary-queue/:month/:year/make-payment',
     const financeControllerUser =
       req.body.financeControllerUser
       || req.body.financeApprovalAuthorities?.financeControllerUser;
-    const { companyId, companyName } = await resolveManualSalaryPaymentCompany(req);
     const result = await submitManualSalaryPayment(req.params.month, req.params.year, {
       financeControllerUser,
       paymentMethod: req.body.paymentMethod || 'bank_transfer',
@@ -12928,8 +12919,7 @@ router.post('/manual-salary-queue/:month/:year/make-payment',
       narration: req.body.narration || '',
       paymentDate: req.body.paymentDate,
       bankAccountId: req.body.bankAccountId || null,
-      companyId,
-      companyName,
+      ...manualSalaryPaymentScope(req),
       actorId: req.user._id || req.user.id,
       createdBy: req.user._id || req.user.id,
       draftId: req.body.draftId || null
@@ -12942,11 +12932,38 @@ router.post('/manual-salary-queue/:month/:year/make-payment',
   })
 );
 
+// @route   PUT /api/finance/manual-salary-payments/:id/mark-paid
+// @desc    After GM Finance approval: Finance confirms the manual salaries were paid → Paid
+router.put('/manual-salary-payments/:id/mark-paid',
+  authorize('super_admin', 'admin', 'finance_manager'),
+  asyncHandler(async (req, res) => {
+    const ManualSalaryPaymentApplication = require('../models/finance/ManualSalaryPaymentApplication');
+    const { markManualSalaryPaymentPaid } = require('../utils/manualSalaryFinancePayment');
+    const app = await ManualSalaryPaymentApplication.findById(req.params.id);
+    if (!app) return res.status(404).json({ success: false, message: 'Manual salary payment not found' });
+    try {
+      const result = await markManualSalaryPaymentPaid(app, req.user._id || req.user.id);
+      const scope = app.projectName ? `${app.companyName} — ${app.projectName}` : app.companyName;
+      res.json({
+        success: true,
+        message: `${result.paid} manual salar${result.paid === 1 ? 'y' : 'ies'} of ${scope || app.periodLabel} marked as paid`,
+        data: { _id: app._id, paidAt: app.paidAt, paid: result.paid }
+      });
+    } catch (err) {
+      if (err.statusCode) return res.status(err.statusCode).json({ success: false, message: err.message });
+      throw err;
+    }
+  })
+);
+
 // @route   GET /api/finance/manual-salary-payments/by-journal-entry/:journalEntryId
 router.get('/manual-salary-payments/by-journal-entry/:journalEntryId',
   authorize('super_admin', 'admin', 'finance_manager'),
   asyncHandler(async (req, res) => {
-    const doc = await populateManualSalaryPaymentApp({ journalEntryId: req.params.journalEntryId });
+    // The salary company's voucher, or (intercompany) the paying company's BPV/CPV
+    const doc = await populateManualSalaryPaymentApp({
+      $or: [{ journalEntryId: req.params.journalEntryId }, { payingJournalEntryId: req.params.journalEntryId }]
+    });
     if (!doc) {
       return res.status(404).json({ success: false, message: 'Manual salary payment not found for this voucher' });
     }
@@ -12974,8 +12991,8 @@ router.put('/manual-salary-payments/:id/finance-approve',
     );
     const fresh = await populateManualSalaryPaymentApp({ _id: app._id });
     const message = finalized
-      ? `All finance authorities approved. BPV posted and manual salary marked Paid.`
-      : `Finance authority recorded. ${remaining} approval(s) remaining before manual salary is marked paid.`;
+      ? `All finance authorities approved. Voucher posted — manual salaries are GM Finance Approved. Click "Mark as Paid" once they are paid.`
+      : `Finance authority recorded. ${remaining} approval(s) remaining.`;
     res.json({ success: true, message, data: fresh?.toObject ? fresh.toObject() : fresh });
   })
 );

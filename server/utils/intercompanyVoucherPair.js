@@ -5,6 +5,7 @@
  *   Vendor bill payment  ApPaymentApplication             journalEntryId  ↔ payingJournalEntryId
  *   Vendor advance       VendorAdvance                    journalEntryId  ↔ payingJournalEntryId
  *   Payroll payment      PayrollPeriodPaymentApplication  journalEntryId  ↔ payingJournalEntryId
+ *   Manual salary        ManualSalaryPaymentApplication   journalEntryId  ↔ payingJournalEntryId
  *   Customer receipt     AccountsReceivable.payments[]    journalEntry    ↔ receivingJournalEntry
  */
 const mongoose = require('mongoose');
@@ -14,7 +15,8 @@ const idStr = (v) => String((v && typeof v === 'object' ? v._id : v) || '');
 const PAIRED_DOCS = [
   { kind: 'Vendor bill payment', model: () => require('../models/finance/ApPaymentApplication') },
   { kind: 'Vendor advance', model: () => require('../models/finance/VendorAdvance') },
-  { kind: 'Payroll payment', model: () => require('../models/finance/PayrollPeriodPaymentApplication') }
+  { kind: 'Payroll payment', model: () => require('../models/finance/PayrollPeriodPaymentApplication') },
+  { kind: 'Manual salary payment', model: () => require('../models/finance/ManualSalaryPaymentApplication') }
 ];
 
 /** { partnerId, kind, side } — side: 'own' (this is the owning company's voucher) or 'paying' */

@@ -40,6 +40,7 @@ const statusColor = (status) => {
     case 'Forwarded to Audit Director': return 'secondary';
     case 'Pending Finance': return 'warning';
     case 'Payment Pending': return 'info';
+    case 'GM Finance Approved': return 'primary';
     case 'Paid': return 'success';
     case 'Rejected by CEO':
     case 'Returned': return 'error';
@@ -58,7 +59,7 @@ const fmtDateTime = (d) => (d ? new Date(d).toLocaleString('en-GB', {
 }) : '');
 
 /** Statuses after HR where the record can no longer be edited / deleted */
-const LOCKED_STATUSES = ['Pending AVP', 'Forwarded to CEO', 'Approved by CEO', 'Pending Audit', 'Forwarded to Audit Director', 'Pending Finance', 'Payment Pending', 'Paid'];
+const LOCKED_STATUSES = ['Pending AVP', 'Forwarded to CEO', 'Approved by CEO', 'Pending Audit', 'Forwarded to Audit Director', 'Pending Finance', 'Payment Pending', 'GM Finance Approved', 'Paid'];
 
 const AMOUNT_FIELDS = [
   ['Basic Salary', 'basicSalary'],
@@ -129,7 +130,7 @@ const approvalSteps = (r) => {
       by: personName(r.paidBy),
       at: r.paidAt,
       done: status === 'Paid',
-      current: ['Pending Finance', 'Payment Pending'].includes(status),
+      current: ['Pending Finance', 'Payment Pending', 'GM Finance Approved'].includes(status),
       note: ''
     }
   ];

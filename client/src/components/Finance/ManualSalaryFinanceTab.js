@@ -28,6 +28,7 @@ import {
 } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
 import {
+  Add as AddIcon,
   Delete as DeleteIcon,
   Payments as PaymentsIcon,
   Refresh as RefreshIcon,
@@ -45,9 +46,14 @@ import { useFinanceCompany } from '../../context/FinanceCompanyContext';
 const SR_MANAGER_ACCOUNTS_NAME = 'Muhammad Iftikhar Rashid';
 
 const fmt = (n) => `Rs. ${Math.round(Number(n) || 0).toLocaleString('en-PK')}`;
+// Manual salary projects are typed by HR, so compare them loosely ("SGC Head Office" = "sgc-head office")
+const normProject = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const idStr = (v) => String((v && typeof v === 'object' ? v._id : v) || '');
+const emptyNewCostCenter = { open: false, name: '', description: '', saving: false, error: '' };
 
 const statusChip = (status) => {
   if (status === 'paid') return <Chip size="small" color="success" label="Paid" />;
+  if (status === 'finance_approved') return <Chip size="small" color="primary" label="GM Finance Approved" />;
   if (status === 'payment_pending') return <Chip size="small" color="info" label="Payment Pending Approval" />;
   if (status === 'draft_payment') return <Chip size="small" color="default" label="Draft BPV" />;
   if (status === 'pending_payment') return <Chip size="small" color="warning" label="Pending Payment" />;
@@ -58,13 +64,14 @@ const recordStatusChip = (status) => {
   const s = String(status || '');
   let color = 'default';
   if (s === 'Paid') color = 'success';
+  else if (s === 'GM Finance Approved') color = 'primary';
   else if (s === 'Payment Pending') color = 'info';
   else if (s === 'Pending Finance' || s === 'Approved by CEO') color = 'warning';
   return <Chip size="small" label={s || '—'} color={color} variant={s === 'Paid' ? 'filled' : 'outlined'} />;
 };
 
 export default function ManualSalaryFinanceTab({ onSnackbar }) {
-  const { selectedCompanyId, companies: financeCompanies } = useFinanceCompany();
+  const { companies: financeCompanies } = useFinanceCompany();
   const [queue, setQueue] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -73,11 +80,18 @@ export default function ManualSalaryFinanceTab({ onSnackbar }) {
   const [detailLoading, setDetailLoading] = useState(false);
   const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
   const [processingPayment, setProcessingPayment] = useState(false);
+  const [markingPaid, setMarkingPaid] = useState(false);
   const [activeDraftId, setActiveDraftId] = useState(null);
   const [financeAuthorityCandidates, setFinanceAuthorityCandidates] = useState([]);
   const [bankAccounts, setBankAccounts] = useState([]);
   const [paymentFinAuth, setPaymentFinAuth] = useState({ financeControllerUser: null });
+  // Payment scope (like Monthly Payroll): the records' company, optionally one project
+  const [companyFilter, setCompanyFilter] = useState('');
+  const [projectFilter, setProjectFilter] = useState('');
+  const [costCenters, setCostCenters] = useState([]);
+  // Intercompany: another company pays from its own bank ('' = the salaries' own company)
   const [payingCompanyId, setPayingCompanyId] = useState('');
+  const [newCostCenter, setNewCostCenter] = useState(emptyNewCostCenter);
   const [paymentData, setPaymentData] = useState({
     amount: 0,
     grossAmount: 0,
@@ -85,7 +99,8 @@ export default function ManualSalaryFinanceTab({ onSnackbar }) {
     reference: '',
     narration: '',
     paymentDate: new Date().toISOString().split('T')[0],
-    bankAccountId: ''
+    bankAccountId: '',
+    costCenterId: ''
   });
 
   const notify = useCallback((message, severity = 'success') => {
@@ -122,10 +137,42 @@ export default function ManualSalaryFinanceTab({ onSnackbar }) {
     loadQueue();
   }, [loadQueue]);
 
-  const effectivePayingCompanyId = useMemo(
-    () => payingCompanyId || selectedCompanyId,
-    [payingCompanyId, selectedCompanyId]
+  // Companies / projects on this period's manual salaries
+  const companyOptions = useMemo(() => {
+    const map = new Map();
+    (detail?.records || []).forEach((r) => {
+      const id = idStr(r.companyId);
+      if (id && !map.has(id)) map.set(id, r.companyName || 'Company');
+    });
+    return [...map.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [detail]);
+  const projectOptions = useMemo(() => {
+    if (!companyFilter) return [];
+    const map = new Map();
+    (detail?.records || []).filter((r) => idStr(r.companyId) === companyFilter).forEach((r) => {
+      const key = normProject(r.project);
+      if (key && !map.has(key)) map.set(key, String(r.project).trim());
+    });
+    return [...map.values()].sort((a, b) => a.localeCompare(b));
+  }, [detail, companyFilter]);
+  const companyName = companyOptions.find((c) => c.id === companyFilter)?.name || '';
+  const scopeLabel = projectFilter ? `${companyName} — ${projectFilter}` : companyName;
+  const recordsWithoutCompany = useMemo(
+    () => (detail?.records || []).filter((r) => !idStr(r.companyId) && r.workflowStatus === 'Pending Finance'),
+    [detail]
   );
+
+  // This company / project's own payments (draft, pending GM Finance, approved)
+  const scopeMeta = useMemo(() => {
+    if (!companyFilter) return null;
+    return (detail?.companyPayments || []).find((row) => row.companyId === companyFilter
+      && normProject(row.projectName) === normProject(projectFilter)) || null;
+  }, [detail, companyFilter, projectFilter]);
+
+  // Bank accounts come from the paying company; cost centers from the salaries' own company
+  const effectivePayingCompanyId = payingCompanyId || companyFilter;
+  const isIntercompany = Boolean(payingCompanyId) && payingCompanyId !== companyFilter;
+  const payingCompanyName = (financeCompanies || []).find((c) => String(c._id) === String(payingCompanyId))?.name || '';
 
   useEffect(() => {
     if (!paymentDialogOpen) return;
@@ -155,18 +202,29 @@ export default function ManualSalaryFinanceTab({ onSnackbar }) {
       .catch(() => {
         if (!cancelled) setBankAccounts([]);
       });
+    // Cost centers of the company whose salaries these are (the voucher's company)
+    api.get('/finance/cost-centers', { params: { companyId: companyFilter } })
+      .then((res) => {
+        if (!cancelled) setCostCenters((res.data?.data || []).filter((cc) => cc.isActive !== false));
+      })
+      .catch(() => {
+        if (!cancelled) setCostCenters([]);
+      });
     return () => { cancelled = true; };
-  }, [paymentDialogOpen, effectivePayingCompanyId]);
+  }, [paymentDialogOpen, effectivePayingCompanyId, companyFilter]);
 
-  const pendingRecords = useMemo(
-    () => (detail?.records || []).filter((r) =>
-      r.workflowStatus === 'Pending Finance'
-    ),
-    [detail]
-  );
+  const draftPayment = scopeMeta?.draftPayment || null;
+  const pendingPayment = scopeMeta?.pendingPayment || null;
+  const approvedPayment = scopeMeta?.latestApproval || null;
 
-  const draftPayment = detail?.draftPayment || null;
-  const pendingPayment = detail?.pendingPayment || null;
+  // Records shown: the selected company / project (all when no company is picked)
+  const scopeRecords = useMemo(() => (detail?.records || []).filter((r) => (!companyFilter || idStr(r.companyId) === companyFilter)
+    && (!projectFilter || normProject(r.project) === normProject(projectFilter))), [detail, companyFilter, projectFilter]);
+  // Waiting for payment and not on another open payment (this scope's own draft is fine)
+  const pendingRecords = useMemo(() => (companyFilter ? scopeRecords : []).filter((r) => r.workflowStatus === 'Pending Finance'
+    && (!r.openPayment || String(r.openPayment._id) === String(draftPayment?._id || ''))), [scopeRecords, companyFilter, draftPayment]);
+  const elsewhereRecords = (companyFilter ? scopeRecords : []).filter((r) => r.workflowStatus === 'Pending Finance'
+    && r.openPayment && String(r.openPayment._id) !== String(draftPayment?._id || ''));
 
   const applyDraftToPaymentForm = (draft) => {
     const meta = draft?.paymentMeta || {};
@@ -181,10 +239,11 @@ export default function ManualSalaryFinanceTab({ onSnackbar }) {
       reference: meta.reference || '',
       narration: meta.narration || '',
       paymentDate,
-      bankAccountId: meta.bankAccountId ? String(meta.bankAccountId) : ''
+      bankAccountId: meta.bankAccountId ? String(meta.bankAccountId) : '',
+      costCenterId: meta.costCenter ? idStr(meta.costCenter) : ''
     });
+    setPayingCompanyId(draft?.payingCompanyId ? idStr(draft.payingCompanyId) : '');
     setActiveDraftId(draft?._id || null);
-    if (draft?.companyId) setPayingCompanyId(String(draft.companyId));
   };
 
   const openPaymentDialog = (draft = draftPayment) => {
@@ -194,7 +253,7 @@ export default function ManualSalaryFinanceTab({ onSnackbar }) {
       setPaymentDialogOpen(true);
       return;
     }
-    if (!pendingRecords.length) return;
+    if (!companyFilter || !pendingRecords.length) return;
     const pendingAmount = pendingRecords.reduce((s, r) => s + Math.round(Number(r.netPayable) || 0), 0);
     const pendingGross = pendingRecords.reduce((s, r) => s + Math.round(Number(r.grossSalary) || 0), 0);
     setPaymentFinAuth({ financeControllerUser: null });
@@ -202,35 +261,69 @@ export default function ManualSalaryFinanceTab({ onSnackbar }) {
       amount: pendingAmount,
       grossAmount: pendingGross,
       paymentMethod: 'bank_transfer',
-      reference: selected ? `MSAL-${selected.month}-${selected.year}` : '',
-      narration: selected?.periodLabel ? `Manual salary payment — ${selected.periodLabel}` : '',
+      reference: '',
+      narration: selected?.periodLabel ? `Manual salary payment — ${selected.periodLabel} — ${scopeLabel}` : '',
       paymentDate: new Date().toISOString().split('T')[0],
-      bankAccountId: ''
+      bankAccountId: '',
+      costCenterId: ''
     });
+    setPayingCompanyId('');
     setActiveDraftId(null);
-    // Default to the company HR chose on the records when they share one
-    const recordCompanies = [...new Set(pendingRecords.map((r) => String(r.companyId?._id || r.companyId || '')).filter(Boolean))];
-    setPayingCompanyId(recordCompanies.length === 1 ? recordCompanies[0] : (selectedCompanyId || ''));
     setPaymentDialogOpen(true);
   };
 
-  const buildPaymentPayload = () => {
-    const company = financeCompanies.find((c) => String(c._id) === String(effectivePayingCompanyId));
-    return {
-      paymentMethod: paymentData.paymentMethod,
-      reference: paymentData.reference,
-      narration: paymentData.narration,
-      paymentDate: paymentData.paymentDate,
-      bankAccountId: paymentData.bankAccountId || null,
-      companyId: effectivePayingCompanyId || null,
-      payingCompanyId: effectivePayingCompanyId || null,
-      companyName: company?.name || '',
-      draftId: activeDraftId || null
-    };
+  const buildPaymentPayload = () => ({
+    paymentMethod: paymentData.paymentMethod,
+    reference: paymentData.reference,
+    narration: paymentData.narration,
+    paymentDate: paymentData.paymentDate,
+    bankAccountId: paymentData.bankAccountId || null,
+    companyId: companyFilter || null,
+    projectName: projectFilter || '',
+    costCenterId: paymentData.costCenterId || null,
+    payingCompanyId: isIntercompany ? payingCompanyId : null,
+    draftId: activeDraftId || null
+  });
+
+  /** "Create new cost center": made in Store → Cost Center for this company; its Finance copy is what the BPV uses */
+  const handleCreateCostCenter = async () => {
+    const name = newCostCenter.name.trim();
+    if (!name || !companyFilter) return;
+    try {
+      setNewCostCenter((prev) => ({ ...prev, saving: true, error: '' }));
+      const codeRes = await api.get('/procurement/cost-centers/next-code');
+      const code = codeRes.data?.data?.code || codeRes.data?.code;
+      if (!code) throw new Error('Could not generate a cost center code');
+      await api.post('/procurement/cost-centers', {
+        code,
+        name,
+        description: newCostCenter.description.trim(),
+        company: companyFilter,
+        companies: [companyFilter]
+      });
+      const listRes = await api.get('/finance/cost-centers', { params: { companyId: companyFilter } });
+      const list = (listRes.data?.data || []).filter((cc) => cc.isActive !== false);
+      setCostCenters(list);
+      const created = list.find((cc) => String(cc.code || '').toUpperCase() === String(code).toUpperCase())
+        || list.find((cc) => String(cc.name || '').trim().toLowerCase() === name.toLowerCase());
+      if (created) setPaymentData((prev) => ({ ...prev, costCenterId: String(created._id) }));
+      setNewCostCenter(emptyNewCostCenter);
+      notify(`Cost center "${name}" (${code}) created and selected`);
+    } catch (err) {
+      setNewCostCenter((prev) => ({
+        ...prev,
+        saving: false,
+        error: err.response?.data?.message || err.response?.data?.errors?.[0]?.msg || err.message || 'Failed to create cost center'
+      }));
+    }
   };
 
   const handleSaveDraft = async () => {
     if (!selected) return;
+    if (!paymentData.costCenterId) {
+      notify('Select a cost center for this payment.', 'warning');
+      return;
+    }
     try {
       setProcessingPayment(true);
       const res = await api.post(
@@ -307,7 +400,7 @@ export default function ManualSalaryFinanceTab({ onSnackbar }) {
     <Box>
       <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
         <Typography variant="body2" color="text.secondary">
-          CEO-approved manual salary sheets — same payment flow as Monthly Payroll (Save Draft BPV → Submit for GM Finance).
+          GM HR-approved manual salary sheets — paid like Monthly Payroll: pick the company (and project), Save Draft BPV → Submit for GM Finance.
         </Typography>
         <Button startIcon={<RefreshIcon />} onClick={loadQueue} disabled={loading} size="small">
           Refresh
@@ -353,7 +446,12 @@ export default function ManualSalaryFinanceTab({ onSnackbar }) {
                     <TableCell align="right">{row.pendingFinance + row.paymentPending}</TableCell>
                     <TableCell align="right">{row.paid}</TableCell>
                     <TableCell align="right">
-                      <Button size="small" onClick={() => loadDetail(row.month, row.year)}>Open</Button>
+                      <Button
+                        size="small"
+                        onClick={() => { setCompanyFilter(''); setProjectFilter(''); loadDetail(row.month, row.year); }}
+                      >
+                        Open
+                      </Button>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -393,18 +491,97 @@ export default function ManualSalaryFinanceTab({ onSnackbar }) {
                       variant="contained"
                       color="success"
                       startIcon={<PaymentsIcon />}
-                      disabled={!pendingRecords.length || processingPayment || Boolean(pendingPayment)}
+                      disabled={!companyFilter || !pendingRecords.length || processingPayment || Boolean(pendingPayment)}
                       onClick={() => openPaymentDialog()}
                     >
-                      New Payment ({pendingRecords.length})
+                      New Payment{companyFilter ? ` (${pendingRecords.length})` : ''}
                     </Button>
                   )}
                 </Stack>
               </Stack>
 
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 2 }}>
+                <FormControl size="small" sx={{ minWidth: 260 }}>
+                  <InputLabel>Company</InputLabel>
+                  <Select
+                    value={companyFilter}
+                    label="Company"
+                    onChange={(e) => { setCompanyFilter(e.target.value); setProjectFilter(''); }}
+                  >
+                    <MenuItem value="">All Companies</MenuItem>
+                    {companyOptions.map((c) => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
+                  </Select>
+                </FormControl>
+                <FormControl size="small" sx={{ minWidth: 220 }} disabled={!companyFilter}>
+                  <InputLabel>Project</InputLabel>
+                  <Select value={projectFilter} label="Project" onChange={(e) => setProjectFilter(e.target.value)}>
+                    <MenuItem value="">All Projects (company-wide payment)</MenuItem>
+                    {projectOptions.map((p) => <MenuItem key={p} value={p}>{p}</MenuItem>)}
+                  </Select>
+                </FormControl>
+                {companyFilter ? (
+                  <Button size="small" onClick={() => { setCompanyFilter(''); setProjectFilter(''); }} sx={{ alignSelf: { sm: 'center' } }}>
+                    Clear
+                  </Button>
+                ) : null}
+              </Stack>
+
+              {!companyFilter ? (
+                <Alert severity="info" sx={{ mb: 2 }}>
+                  Select a company (and optionally a project) to prepare its payment. Each payment is posted in that company&apos;s books.
+                </Alert>
+              ) : null}
+              {recordsWithoutCompany.length ? (
+                <Alert severity="warning" sx={{ mb: 2 }}>
+                  {recordsWithoutCompany.length} manual salar{recordsWithoutCompany.length === 1 ? 'y has' : 'ies have'} no company
+                  ({recordsWithoutCompany.map((r) => r.name).join(', ')}). HR must set the company before Finance can pay {recordsWithoutCompany.length === 1 ? 'it' : 'them'}.
+                </Alert>
+              ) : null}
+              {elsewhereRecords.length ? (
+                <Alert severity="info" sx={{ mb: 2 }}>
+                  {elsewhereRecords.length} of {scopeLabel}&apos;s manual salaries are already on another payment
+                  ({[...new Set(elsewhereRecords.map((r) => r.openPayment.projectName || 'company-wide payment'))].join(', ')}).
+                </Alert>
+              ) : null}
+              {approvedPayment && !pendingPayment && !draftPayment ? (
+                <Alert
+                  severity={approvedPayment.paidAt ? 'success' : 'info'}
+                  sx={{ mb: 2, alignItems: 'center' }}
+                  action={!approvedPayment.paidAt ? (
+                    <Button
+                      variant="contained"
+                      color="success"
+                      size="small"
+                      disabled={markingPaid}
+                      onClick={async () => {
+                        if (!window.confirm(`Mark the manual salaries of ${scopeLabel} (${fmt(approvedPayment.amount)}) as paid? Do this once the money has been sent.`)) return;
+                        try {
+                          setMarkingPaid(true);
+                          const res = await api.put(`/finance/manual-salary-payments/${approvedPayment._id}/mark-paid`);
+                          notify(res.data?.message || 'Marked as paid');
+                          if (selected) await Promise.all([loadQueue(), loadDetail(selected.month, selected.year)]);
+                        } catch (err) {
+                          notify(err.response?.data?.message || 'Could not mark as paid', 'error');
+                        } finally {
+                          setMarkingPaid(false);
+                        }
+                      }}
+                    >
+                      {markingPaid ? 'Marking…' : 'Mark as Paid'}
+                    </Button>
+                  ) : null}
+                >
+                  <strong>{approvedPayment.paidAt
+                    ? `Paid on ${new Date(approvedPayment.paidAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}`
+                    : 'GM Finance Approved — not yet marked as paid'}</strong>
+                  {' · '}Payment for {scopeLabel}{approvedPayment.payingCompanyName ? ` (paid by ${approvedPayment.payingCompanyName})` : ''}: {fmt(approvedPayment.amount)}
+                  {approvedPayment.journalEntryId?.entryNumber ? ` — ${approvedPayment.journalEntryId.entryNumber}` : ''}.
+                </Alert>
+              ) : null}
+
               {draftPayment ? (
                 <Alert severity="warning" sx={{ mb: 2 }}>
-                  Draft BPV saved
+                  {scopeLabel}: Draft BPV saved
                   {draftPayment.journalEntryId?.entryNumber ? ` (${draftPayment.journalEntryId.entryNumber})` : ''}.
                   {' '}Review and submit for GM Finance approval when ready.
                   {draftPayment.journalEntryId?._id || draftPayment.journalEntryId ? (
@@ -425,7 +602,7 @@ export default function ManualSalaryFinanceTab({ onSnackbar }) {
 
               {pendingPayment ? (
                 <Alert severity="info" sx={{ mb: 2 }}>
-                  Payment pending GM Finance approval on the BPV.
+                  {scopeLabel}{pendingPayment.payingCompanyName ? ` (paid by ${pendingPayment.payingCompanyName})` : ''}: payment pending GM Finance approval on the BPV.
                   {pendingPayment.journalEntryId?._id || pendingPayment.journalEntryId ? (
                     <>
                       {' '}
@@ -449,6 +626,7 @@ export default function ManualSalaryFinanceTab({ onSnackbar }) {
                       <TableCell>Emp ID</TableCell>
                       <TableCell>Name</TableCell>
                       <TableCell>Designation</TableCell>
+                      <TableCell>Company</TableCell>
                       <TableCell>Project</TableCell>
                       <TableCell align="right">Gross</TableCell>
                       <TableCell align="right">Tax</TableCell>
@@ -457,15 +635,16 @@ export default function ManualSalaryFinanceTab({ onSnackbar }) {
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {(detail.records || []).length === 0 ? (
+                    {scopeRecords.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={8} align="center">No records for this period.</TableCell>
+                        <TableCell colSpan={9} align="center">No records for this {companyFilter ? 'company / project' : 'period'}.</TableCell>
                       </TableRow>
-                    ) : detail.records.map((row) => (
+                    ) : scopeRecords.map((row) => (
                       <TableRow key={row._id}>
                         <TableCell>{row.empId || '—'}</TableCell>
                         <TableCell>{row.name}</TableCell>
                         <TableCell>{row.designation || '—'}</TableCell>
+                        <TableCell>{row.companyName || '—'}</TableCell>
                         <TableCell>{row.project || '—'}</TableCell>
                         <TableCell align="right">{fmt(row.grossSalary)}</TableCell>
                         <TableCell align="right">{fmt(row.incomeTax)}</TableCell>
@@ -488,7 +667,7 @@ export default function ManualSalaryFinanceTab({ onSnackbar }) {
         fullWidth
       >
         <DialogTitle>
-          {activeDraftId ? 'Draft Manual Salary Payment' : 'New Manual Salary Payment'} — {selected?.periodLabel || ''}
+          {activeDraftId ? 'Draft Manual Salary Payment' : 'New Manual Salary Payment'} — {scopeLabel} — {selected?.periodLabel || ''}
           <Typography variant="body2" color="text.secondary">
             Step 1: Save draft BPV · Step 2: Submit for GM Finance approval
             {' · '}Gross: {fmt(paymentData.grossAmount || 0)} · Net bank: {fmt(paymentData.amount || 0)}
@@ -498,10 +677,13 @@ export default function ManualSalaryFinanceTab({ onSnackbar }) {
           <Grid container spacing={2} sx={{ mt: 0.5 }}>
             <Grid item xs={12}>
               <Paper variant="outlined" sx={{ p: 1.5, bgcolor: 'grey.50' }}>
-                <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Period payment</Typography>
-                <Typography fontWeight={700}>{selected?.periodLabel}</Typography>
+                <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Payment for</Typography>
+                <Typography fontWeight={700}>{scopeLabel} — {selected?.periodLabel}</Typography>
                 <Typography variant="body2" color="text.secondary">
                   {pendingRecords.length || paymentData.amount ? `${pendingRecords.length || '—'} employees pending payment` : '—'}
+                  {isIntercompany
+                    ? <> · Paid by <strong>{payingCompanyName}</strong>: a JV in {companyName}&apos;s books and a BPV in {payingCompanyName}&apos;s.</>
+                    : <> · The BPV is posted in {companyName || 'the company'}&apos;s books.</>}
                 </Typography>
               </Paper>
             </Grid>
@@ -561,16 +743,93 @@ export default function ManualSalaryFinanceTab({ onSnackbar }) {
               />
             </Grid>
             <Grid item xs={12} sm={4}>
+              <FormControl fullWidth size="small" required error={!paymentData.costCenterId}>
+                <InputLabel>Cost Center</InputLabel>
+                <Select
+                  value={paymentData.costCenterId || ''}
+                  label="Cost Center"
+                  onChange={(e) => {
+                    if (e.target.value === '__new__') {
+                      setNewCostCenter({ ...emptyNewCostCenter, open: true, name: projectFilter || '' });
+                      return;
+                    }
+                    setPaymentData((prev) => ({ ...prev, costCenterId: e.target.value }));
+                  }}
+                >
+                  <MenuItem value="__new__" sx={{ color: 'primary.main', fontWeight: 600 }}>
+                    <AddIcon fontSize="small" sx={{ mr: 1 }} /> Create new cost center
+                  </MenuItem>
+                  <MenuItem value=""><em>— Select cost center —</em></MenuItem>
+                  {costCenters.map((cc) => (
+                    <MenuItem key={cc._id} value={String(cc._id)}>
+                      {cc.code ? `${cc.code} — ${cc.name}` : cc.name}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+              <Dialog
+                open={newCostCenter.open}
+                onClose={() => !newCostCenter.saving && setNewCostCenter(emptyNewCostCenter)}
+                maxWidth="xs"
+                fullWidth
+              >
+                <DialogTitle>New Cost Center</DialogTitle>
+                <DialogContent>
+                  <Stack spacing={2} sx={{ mt: 1 }}>
+                    {newCostCenter.error ? <Alert severity="error">{newCostCenter.error}</Alert> : null}
+                    <TextField
+                      autoFocus
+                      fullWidth
+                      size="small"
+                      label="Name"
+                      required
+                      value={newCostCenter.name}
+                      onChange={(e) => setNewCostCenter((prev) => ({ ...prev, name: e.target.value }))}
+                      inputProps={{ maxLength: 100 }}
+                    />
+                    <TextField
+                      fullWidth
+                      size="small"
+                      label="Description"
+                      value={newCostCenter.description}
+                      onChange={(e) => setNewCostCenter((prev) => ({ ...prev, description: e.target.value }))}
+                      multiline
+                      minRows={2}
+                      inputProps={{ maxLength: 500 }}
+                    />
+                    <Typography variant="caption" color="text.secondary">
+                      Created in Store → Cost Center for {companyName || 'this company'}. The code is assigned automatically.
+                    </Typography>
+                  </Stack>
+                </DialogContent>
+                <DialogActions>
+                  <Button onClick={() => setNewCostCenter(emptyNewCostCenter)} disabled={newCostCenter.saving}>Cancel</Button>
+                  <Button
+                    variant="contained"
+                    onClick={handleCreateCostCenter}
+                    startIcon={newCostCenter.saving ? <CircularProgress size={16} color="inherit" /> : <AddIcon />}
+                    disabled={newCostCenter.saving || !newCostCenter.name.trim()}
+                  >
+                    Create
+                  </Button>
+                </DialogActions>
+              </Dialog>
+            </Grid>
+            <Grid item xs={12} sm={4}>
               <FormControl fullWidth size="small">
                 <InputLabel>Paying Company</InputLabel>
                 <Select
-                  value={payingCompanyId}
+                  value={payingCompanyId || companyFilter || ''}
                   label="Paying Company"
-                  onChange={(e) => setPayingCompanyId(e.target.value)}
+                  onChange={(e) => {
+                    const next = e.target.value === companyFilter ? '' : e.target.value;
+                    setPayingCompanyId(next);
+                    setPaymentData((prev) => ({ ...prev, bankAccountId: '' }));
+                  }}
                 >
-                  <MenuItem value=""><em>— Default (context) —</em></MenuItem>
-                  {financeCompanies.map((c) => (
-                    <MenuItem key={c._id} value={c._id}>{c.name}</MenuItem>
+                  {companyFilter ? <MenuItem value={companyFilter}>{companyName} (own company)</MenuItem> : null}
+                  {(financeCompanies || []).filter((c) => String(c._id) !== String(companyFilter)).map((c) => (
+                    <MenuItem key={c._id} value={String(c._id)}>{c.name}</MenuItem>
                   ))}
                 </Select>
               </FormControl>
@@ -664,7 +923,7 @@ export default function ManualSalaryFinanceTab({ onSnackbar }) {
             <Button
               variant="outlined"
               onClick={handleSaveDraft}
-              disabled={processingPayment}
+              disabled={processingPayment || !paymentData.costCenterId}
             >
               {processingPayment ? 'Saving…' : activeDraftId ? 'Update Draft' : 'Save Draft BPV'}
             </Button>

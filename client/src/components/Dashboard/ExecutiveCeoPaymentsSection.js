@@ -387,6 +387,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
       case 'Approved by CEO': return 'success';
       case 'Pending Finance': return 'warning';
       case 'Payment Pending': return 'info';
+      case 'GM Finance Approved': return 'primary';
       case 'Paid': return 'success';
       case 'Rejected by CEO': return 'error';
       case 'Returned':

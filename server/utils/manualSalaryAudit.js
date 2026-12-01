@@ -179,7 +179,7 @@ const auditReturn = async (id, user, { comments = '', observations = [] } = {}) 
 /** Pre-Audit status key for the audit queue tabs */
 const preAuditStatusOf = (r) => {
   if (r.workflowStatus === 'Forwarded to Audit Director') return 'forwarded_to_director';
-  if (['Pending Finance', 'Payment Pending', 'Paid'].includes(r.workflowStatus)) return 'approved';
+  if (['Pending Finance', 'Payment Pending', 'GM Finance Approved', 'Paid'].includes(r.workflowStatus)) return 'approved';
   if (r.workflowStatus === 'Returned' && ['Pending Audit', 'Forwarded to Audit Director', 'Approved by CEO'].includes(r.returnedFromStatus)) {
     return 'returned_with_observations';
   }
@@ -191,7 +191,7 @@ const listManualSalariesForPreAudit = async (search = '') => {
   const query = {
     $or: [
       { workflowStatus: { $in: AUDIT_QUEUE_STATUSES } },
-      { workflowStatus: { $in: ['Pending Finance', 'Payment Pending', 'Paid'] }, auditApprovedAt: { $exists: true } },
+      { workflowStatus: { $in: ['Pending Finance', 'Payment Pending', 'GM Finance Approved', 'Paid'] }, auditApprovedAt: { $exists: true } },
       { workflowStatus: 'Returned', returnedFromStatus: { $in: AUDIT_QUEUE_STATUSES } }
     ]
   };

@@ -136,6 +136,7 @@ router.put('/:id', [
     'Forwarded to Audit Director',
     'Pending Finance',
     'Payment Pending',
+    'GM Finance Approved',
     'Paid'
   ].includes(existing.workflowStatus);
   const isAdmin = ['super_admin', 'admin', 'developer'].includes(req.user.role);
@@ -183,7 +184,7 @@ router.delete('/:id', asyncHandler(async (req, res) => {
   if (!record) {
     return res.status(404).json({ success: false, message: 'Record not found' });
   }
-  if (['Approved by CEO', 'Pending Audit', 'Forwarded to Audit Director', 'Pending Finance', 'Payment Pending', 'Paid', 'Forwarded to CEO', 'Pending AVP'].includes(record.workflowStatus)) {
+  if (['Approved by CEO', 'Pending Audit', 'Forwarded to Audit Director', 'Pending Finance', 'Payment Pending', 'GM Finance Approved', 'Paid', 'Forwarded to CEO', 'Pending AVP'].includes(record.workflowStatus)) {
     return res.status(400).json({
       success: false,
       message: `Cannot delete while status is ${record.workflowStatus}`

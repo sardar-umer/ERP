@@ -114,6 +114,8 @@ const manualSalarySchema = new mongoose.Schema({
       'Forwarded to Audit Director',
       'Pending Finance',
       'Payment Pending',
+      // GM Finance signed the salary voucher; Finance marks it Paid once the money is sent
+      'GM Finance Approved',
       'Paid',
       'Rejected by CEO',
       'Returned'
