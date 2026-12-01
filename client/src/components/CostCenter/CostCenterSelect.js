@@ -76,6 +76,8 @@ export default function CostCenterSelect({
   helperText,
   size = 'medium',
   fullWidth = true,
+  // false: never marked required (filters, shortcuts); default follows the go-live policy
+  required: requiredProp,
   sx
 }) {
   const [options, setOptions] = useState([]);
@@ -163,7 +165,7 @@ export default function CostCenterSelect({
     return selectedId ? { _id: selectedId, code: '…', name: 'loading' } : null;
   }, [options, selectedId, value]);
 
-  const required = isCostCenterRequiredNow(policy);
+  const required = requiredProp === false ? false : isCostCenterRequiredNow(policy);
   const autoHelp = (() => {
     if (helperText) return helperText;
     if (policy?.mandatoryFrom && !required) {

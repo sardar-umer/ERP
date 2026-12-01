@@ -78,6 +78,8 @@ const utilityBillSchema = new mongoose.Schema({
     discount: { type: Number, min: 0, default: 0 },
     expenseAccount: { type: mongoose.Schema.Types.ObjectId, ref: 'Account' },
     expenseAccountNumber: { type: String, trim: true, default: '' },
+    /** Store cost center of this row (centralized store bills); the expense is booked to it in Finance */
+    costCenter: { type: mongoose.Schema.Types.ObjectId, ref: 'CostCenter', default: null },
     dueDate: { type: Date },
     /**
      * Scheduled payment amount for this line (entered after Due Date on Create Utility Bill).
@@ -436,18 +438,31 @@ utilityBillSchema.virtual('paymentPercentage').get(function() {
   return this.amount > 0 ? Math.round((this.paidAmount / this.amount) * 100) : 0;
 });
 
-// Cost center must be active and allowed for the bill's company (worked out from its site, as on posting)
+// Cost centers (header and every item row) must be active and allowed for the bill's company (worked out from its
+// site, as on posting). Store bills with row cost centers: the header becomes the main row cost center.
 utilityBillSchema.pre('save', async function(next) {
   try {
-    if (this.costCenter && (this.isNew || this.isModified('costCenter') || this.isModified('site') || this.isModified('billLines'))) {
+    const changed = this.isNew || this.isModified('costCenter') || this.isModified('site') || this.isModified('billLines');
+    if (!changed) return next();
+    const { applyLineCostCenters, lineCostCenterIds } = require('../../utils/storeBillLineCostCenters');
+    if (this.useCentralizedStore && Array.isArray(this.billLines) && this.billLines.length) {
+      applyLineCostCenters(this);
+    }
+    const ids = [...new Set([
+      ...(this.costCenter ? [String(this.costCenter._id || this.costCenter)] : []),
+      ...lineCostCenterIds(this.billLines)
+    ])];
+    if (ids.length) {
       const { costCenterProblem } = require('../../utils/costCenterPolicy');
       const { resolveUtilityBillCompanyId } = require('../../utils/utilityBillFinance');
       const companyId = await resolveUtilityBillCompanyId(this).catch(() => null);
-      const problem = await costCenterProblem(this.costCenter, companyId);
-      if (problem) {
-        const err = new Error(`Cost center: ${problem}`);
-        err.statusCode = 400;
-        return next(err);
+      for (const id of ids) {
+        const problem = await costCenterProblem(id, companyId);
+        if (problem) {
+          const err = new Error(`Cost center: ${problem}`);
+          err.statusCode = 400;
+          return next(err);
+        }
       }
     }
     next();

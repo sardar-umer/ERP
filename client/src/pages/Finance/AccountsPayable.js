@@ -80,6 +80,7 @@ import QuotationDetailView from '../../components/Procurement/QuotationDetailVie
 import StoreVettingNotice from '../../components/Procurement/StoreVettingNotice';
 import CentralizedStoreBillInvoiceBody from '../../components/UtilityBill/CentralizedStoreBillInvoiceBody';
 import BillCostCenterPanel from '../../components/CostCenter/BillCostCenterPanel';
+import CostCenterSelect from '../../components/CostCenter/CostCenterSelect';
 import { DigitalSignatureImage } from '../../components/common/DigitalSignatureImage';
 import { getApprovalRoleLabel } from '../../utils/utilityBillApprovalSlots';
 import NarrationTableCell from '../../components/common/NarrationTableCell';
@@ -940,6 +941,8 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
       if (filters.endDate) params.append('endDate', filters.endDate);
       if (filters.search) params.append('search', filters.search);
       if (filters.billType) params.append('billType', filters.billType);
+      // Bill's main cost center or any line's (centralized store bills have one per item row)
+      if (filters.costCenter) params.append('costCenter', filters.costCenter);
       params.append('page', pagination.currentPage);
       params.append('limit', pagination.limit);
       params.append('companyId', selectedCompanyId);
@@ -2059,6 +2062,20 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
             </FormControl>
           </Grid>
           <Grid item xs={12} sm={6} md={2}>
+            <CostCenterSelect
+              size="small"
+              label="Cost Center"
+              required={false}
+              value={filters.costCenter || ''}
+              companyId={selectedCompanyId && selectedCompanyId !== 'all' ? selectedCompanyId : undefined}
+              helperText="Bill or any of its lines"
+              onChange={(id) => {
+                setFilters((prev) => ({ ...prev, costCenter: id || '' }));
+                setPagination((prev) => ({ ...prev, currentPage: 1 }));
+              }}
+            />
+          </Grid>
+          <Grid item xs={12} sm={6} md={2}>
             <TextField
               fullWidth
               label="Vendor"
@@ -2602,16 +2619,16 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
           {filteredBills.length === 0 && (
             <Box sx={{ textAlign: 'center', py: 4 }}>
               <Typography variant="h6" color="textSecondary">
-                {searchInput || filters.search || vendorInput || filters.vendor || (filters.status && filters.status !== 'unpaid') || filters.billType
+                {searchInput || filters.search || vendorInput || filters.vendor || (filters.status && filters.status !== 'unpaid') || filters.billType || filters.costCenter
                   ? 'No matching bills found'
                   : 'No bills found'}
               </Typography>
               <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
-                {searchInput || filters.search || vendorInput || filters.vendor || (filters.status && filters.status !== 'unpaid') || filters.billType
+                {searchInput || filters.search || vendorInput || filters.vendor || (filters.status && filters.status !== 'unpaid') || filters.billType || filters.costCenter
                   ? 'Try adjusting your search terms or filters'
                   : 'Create your first bill to get started'}
               </Typography>
-              {searchInput || filters.search || vendorInput || filters.vendor || (filters.status && filters.status !== 'unpaid') || filters.billType ? (
+              {searchInput || filters.search || vendorInput || filters.vendor || (filters.status && filters.status !== 'unpaid') || filters.billType || filters.costCenter ? (
                 <Button
                   variant="outlined"
                   size="small"
@@ -2623,7 +2640,8 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
                       search: '',
                       vendor: '',
                       status: 'unpaid',
-                      billType: ''
+                      billType: '',
+                      costCenter: ''
                     }));
                     setPagination((prev) => ({ ...prev, currentPage: 1 }));
                   }}
@@ -2783,7 +2801,12 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
                       onUpdated={(data, message) => {
                         toast.success(message || 'Cost center updated');
                         setSelectedBill((prev) => (prev && prev._id === data?._id
-                          ? { ...prev, costCenter: data.costCenter, workflowHistory: data.workflowHistory }
+                          ? {
+                            ...prev,
+                            costCenter: data.costCenter,
+                            ...(data.lineItems ? { lineItems: data.lineItems } : {}),
+                            workflowHistory: data.workflowHistory
+                          }
                           : prev));
                         fetchAccountsPayable();
                       }}

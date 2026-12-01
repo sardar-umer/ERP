@@ -1078,7 +1078,9 @@ const FinanceHelper = {
                 account: accRef,
                 description: (row.description || `Expense — ${billNumber}`).slice(0, 200),
                 debit: Math.round(Number(row.debit) * 100) / 100,
-                department
+                department,
+                // Finance cost center of this row (store bills: one per item row); else the journal's own
+                ...(row.costCenter ? { costCenter: row.costCenter } : {})
               });
             }
             const creditAmount = Math.round(Number(amount) * 100) / 100;

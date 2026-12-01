@@ -177,6 +177,31 @@ function mergeLineUploadsIntoBillLines(files, billData) {
   billData.billLines = lines;
 }
 
+/**
+ * Centralized store bills with a cost center per item row: every row is for the bill's one company, and (from the
+ * cost center go-live date) every row has a cost center. Bills that use one cost center for the whole bill (older
+ * bills, the Admin utility form) are left to the header check. Returns an error message or null.
+ */
+async function storeBillLinesProblem(lines, { mandatoryAt }) {
+  if (!Array.isArray(lines) || !lines.length) return null;
+  const { lineCompanies, cleanId, hasLineCostCenters } = require('../utils/storeBillLineCostCenters');
+  if (!hasLineCostCenters(lines)) return null;
+  const companies = lineCompanies(lines);
+  if (companies.length > 1) {
+    return `All items on one bill must be for the same company (found: ${companies.join(', ')}). Make a separate bill for each company.`;
+  }
+  const missing = lines.filter((l) => !cleanId(l.costCenter)).length;
+  if (missing) {
+    const { isCostCenterMandatory } = require('../utils/costCenterPolicy');
+    if (await isCostCenterMandatory(mandatoryAt || new Date())) {
+      return missing === lines.length
+        ? 'Select a cost center on every item row'
+        : `Select a cost center on every item row (${missing} row${missing === 1 ? '' : 's'} missing)`;
+    }
+  }
+  return null;
+}
+
 const populateUtilityBill = (query) => query
   .populate('costCenter', 'code name path')
   .populate('createdBy', 'firstName lastName email employeeId digitalSignature approvalStamp')
@@ -1113,6 +1138,13 @@ router.post('/', upload.any(), requireBillPermission('create'), async (req, res)
       });
     }
 
+    // Store bills: one company per bill, cost center on each item row (the header becomes the main row cost center)
+    if (isStoreBill && Array.isArray(billData.billLines) && billData.billLines.length) {
+      const linesProblem = await storeBillLinesProblem(billData.billLines, { mandatoryAt: new Date() });
+      if (linesProblem) return res.status(400).json({ success: false, message: linesProblem });
+      require('../utils/storeBillLineCostCenters').applyLineCostCenters(billData);
+    }
+
     // Cost center: required on bills created from the go-live date (utils/costCenterPolicy)
     if (!billData.costCenter || billData.costCenter === 'null') billData.costCenter = null;
     if (!billData.costCenter) {
@@ -1291,6 +1323,16 @@ router.put('/:id', upload.any(), requireBillPermission('update'), async (req, re
     delete updateData.confirmDuplicate;
     delete updateData.duplicateReason;
     delete updateData.duplicateConfirmation;
+
+    // Store bills: one company per bill, cost center on each item row (the header becomes the main row cost center)
+    const isStoreBillUpdate = updateData.useCentralizedStore === true || updateData.useCentralizedStore === 'true'
+      || bill.useCentralizedStore === true;
+    if (isStoreBillUpdate && Array.isArray(updateData.billLines) && updateData.billLines.length) {
+      const linesProblem = await storeBillLinesProblem(updateData.billLines, { mandatoryAt: bill.createdAt || new Date() });
+      if (linesProblem) return res.status(400).json({ success: false, message: linesProblem });
+      const { applyLineCostCenters, hasLineCostCenters } = require('../utils/storeBillLineCostCenters');
+      if (hasLineCostCenters(updateData.billLines)) applyLineCostCenters(updateData);
+    }
 
     if (Object.prototype.hasOwnProperty.call(updateData, 'costCenter')) {
       if (!updateData.costCenter || updateData.costCenter === 'null') updateData.costCenter = null;
@@ -1676,6 +1718,7 @@ router.post('/:id/resubmit-to-finance', requireBillPermission('update'), async (
     ap.company = [...new Set((bill.billLines || []).map((l) => l.site).filter(Boolean))].join(', ') || bill.site || ap.company;
     ap.project = [...new Set((bill.billLines || []).map((l) => l.location).filter(Boolean))].join(', ') || bill.location || ap.project;
     ap.lineItems = lineItems.map((li) => ({ ...li, amount: Math.round(li.quantity * li.unitPrice * 100) / 100 }));
+    if (bill.costCenter) ap.costCenter = bill.costCenter;
     ap.totalAmount = amount;
     ap.subtotal = amount;
     const duePay = Math.round((Number(bill.duePaymentAmount) || lineItems.reduce((s, li) => s + (Number(li.duePaymentAmount) || 0), 0)) * 100) / 100;

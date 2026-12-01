@@ -63,6 +63,8 @@ const buildUtilityBillLineItems = (bill) => {
         duePaymentAmount: round2(line.duePaymentAmount),
         expenseAccount: line.expenseAccount,
         expenseAccountNumber: line.expenseAccountNumber,
+        // Row cost center (store); older bills have none on the row and use the bill's
+        costCenter: line.costCenter?._id || line.costCenter || bill.costCenter?._id || bill.costCenter || null,
         company: line.site || '',
         project: line.location || ''
       };
@@ -112,7 +114,8 @@ const buildExpenseJournalLines = (apLineItems) => {
       account: li.expenseAccount || null,
       accountNumber: String(li.expenseAccountNumber || '').trim() || UTILITY_EXPENSE_ACCOUNT,
       debit: Math.round((li.quantity * li.unitPrice) * 100) / 100,
-      description: li.description
+      description: li.description,
+      storeCostCenter: li.costCenter || null
     }));
   return rows.length ? rows : null;
 };
@@ -197,6 +200,8 @@ const postJournalForUtilityAp = async (apEntry, bill, createdByUserId) => {
   const department = apEntry.department || 'admin';
   const module = apEntry.module || 'admin';
   const useSplitDebits = lineItems.length > 1;
+  // Each row's expense goes to its own cost center (Finance copy of the row's store cost center)
+  const toFinanceCc = require('./storeBillLineCostCenters').financeCostCenterMapper(companyId);
 
   let journalLines;
   if (useSplitDebits) {
@@ -204,11 +209,13 @@ const postJournalForUtilityAp = async (apEntry, bill, createdByUserId) => {
       let accObj = li.expenseAccount ? await A.map(li.expenseAccount) : null;
       if (!accObj && li.expenseAccountNumber) accObj = await A.resolve(String(li.expenseAccountNumber));
       const accId = accObj?._id || debitAccount._id;
+      const costCenter = await toFinanceCc(li.costCenter || apEntry.costCenter || bill.costCenter);
       return {
         account: accId,
         description: (li.description || `Utility — ${apEntry.billNumber}`).slice(0, 200),
         debit: Math.round((Number(li.quantity) || 1) * (Number(li.unitPrice) || 0) * 100) / 100,
-        department
+        department,
+        ...(costCenter ? { costCenter } : {})
       };
     }));
     const debitSum = journalLines.reduce((s, l) => s + l.debit, 0);
@@ -392,6 +399,15 @@ const postUtilityBillToFinance = async (bill, createdByUserId) => {
   try {
     const expenseJournalLines = buildExpenseJournalLines(lineItems);
     const companyId = await resolveUtilityBillCompanyId(bill);
+    // Each row's expense goes to its own cost center (Finance copy of the row's store cost center)
+    if (expenseJournalLines) {
+      const toFinanceCc = require('./storeBillLineCostCenters').financeCostCenterMapper(companyId);
+      for (const row of expenseJournalLines) {
+        const costCenter = await toFinanceCc(row.storeCostCenter);
+        if (costCenter) row.costCenter = costCenter;
+        delete row.storeCostCenter;
+      }
+    }
     const companies = [...new Set((bill.billLines || []).map(l => l.site).filter(Boolean))].join(', ') || bill.site || '';
     const projects = [...new Set((bill.billLines || []).map(l => l.location).filter(Boolean))].join(', ') || bill.location || '';
 

@@ -4100,6 +4100,7 @@ router.get('/accounts-payable/:id',
     let bill = await AccountsPayable.findOne(q({ _id: req.params.id }))
       .populate('companyId', 'name companyCode contactInfo')
       .populate('costCenter', 'code name path')
+      .populate('lineItems.costCenter', 'code name path')
       .populate('createdBy', 'firstName lastName email digitalSignature')
       .populate('lastModifiedBy', 'firstName lastName email')
       .populate('payeeEmployee', 'firstName lastName employeeId')
@@ -4945,6 +4946,12 @@ router.get('/accounts-payable',
       }
     }
 
+    // Cost center: the bill's own (main) one or any of its lines' (centralized store bills: one per item row)
+    if (req.query.costCenter && mongoose.Types.ObjectId.isValid(String(req.query.costCenter))) {
+      const ccId = new mongoose.Types.ObjectId(String(req.query.costCenter));
+      baseFilters.$and = [...(baseFilters.$and || []), { $or: [{ costCenter: ccId }, { 'lineItems.costCenter': ccId }] }];
+    }
+
     const filters = companyQuery(baseFilters, company);
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
@@ -4993,6 +5000,7 @@ router.get('/accounts-payable',
       AccountsPayable.find(filters)
         .populate('payeeEmployee', 'firstName lastName employeeId')
         .populate('costCenter', 'code name path')
+        .populate('lineItems.costCenter', 'code name path')
         .sort({ billDate: -1 })
         .skip(skip)
         .limit(parseInt(limit))
@@ -5408,53 +5416,44 @@ router.post('/accounts-payable',
 );
 
 // @route   PUT /api/finance/accounts-payable/:id/cost-center
-// @desc    Finance sets or corrects a bill's cost center (recorded in the bill's history)
+// @desc    Finance sets or corrects a bill's cost center(s) (recorded in the bill's history). Body:
+//          { lineCostCenters: [id per line], reason } — one per bill line (centralized store bills), or
+//          { costCenter, reason } — the same cost center on every line. The posted journal / GL follow.
 // @access  Private (Finance)
 router.put('/accounts-payable/:id/cost-center',
   authorize('super_admin', 'admin', 'finance_manager'),
   asyncHandler(async (req, res) => {
-    const CostCenter = require('../models/procurement/CostCenter');
     const bill = await AccountsPayable.findById(req.params.id);
     if (!bill) return res.status(404).json({ success: false, message: 'Bill not found' });
     if (bill.status === 'cancelled') {
       return res.status(400).json({ success: false, message: `Bill ${bill.billNumber} is voided` });
     }
-    const newId = req.body?.costCenter || null;
-    if (!newId) return res.status(400).json({ success: false, message: 'Pick a cost center' });
-    if (!mongoose.Types.ObjectId.isValid(String(newId))) {
-      return res.status(400).json({ success: false, message: 'Invalid cost center' });
+    const lineCount = Math.max((bill.lineItems || []).length, 1);
+    const rowIds = Array.isArray(req.body?.lineCostCenters)
+      ? req.body.lineCostCenters
+      : Array(lineCount).fill(req.body?.costCenter || null);
+    const { correctBillCostCenters } = require('../utils/apBillCostCenterCorrection');
+    try {
+      const result = await correctBillCostCenters(bill, rowIds, {
+        actorId: req.user._id || req.user.id,
+        reason: req.body?.reason
+      });
+      await bill.populate([
+        { path: 'costCenter', select: 'code name path' },
+        { path: 'lineItems.costCenter', select: 'code name path' }
+      ]);
+      const multiple = new Set((bill.lineItems || []).map((li) => String(li.costCenter?._id || li.costCenter || '')).filter(Boolean)).size > 1;
+      res.json({
+        success: true,
+        message: multiple
+          ? `Cost centers updated (${result.changed.length} line${result.changed.length === 1 ? '' : 's'} changed)${result.journal ? ` — journal ${result.journal.entryNumber} updated` : ''}`
+          : `Cost center set to ${result.mainLabel}${result.journal ? ` — journal ${result.journal.entryNumber} updated` : ''}`,
+        data: { _id: bill._id, costCenter: bill.costCenter, lineItems: bill.lineItems, workflowHistory: bill.workflowHistory }
+      });
+    } catch (err) {
+      if (err.statusCode) return res.status(err.statusCode).json({ success: false, message: err.message });
+      throw err;
     }
-    const next = await CostCenter.findById(newId).select('code name isActive').lean();
-    if (!next) return res.status(404).json({ success: false, message: 'Cost center not found' });
-    const { costCenterProblem } = require('../utils/costCenterPolicy');
-    const problem = await costCenterProblem(newId, bill.companyId);
-    if (problem) return res.status(400).json({ success: false, message: `Cost center: ${problem}` });
-    if (String(bill.costCenter || '') === String(newId)) {
-      return res.status(400).json({ success: false, message: 'The bill already has this cost center' });
-    }
-    const prev = bill.costCenter ? await CostCenter.findById(bill.costCenter).select('code name').lean() : null;
-    const reason = String(req.body?.reason || '').trim();
-    if (prev && !reason) {
-      return res.status(400).json({ success: false, message: 'Give a reason for changing the cost center' });
-    }
-
-    bill.costCenter = newId;
-    bill.workflowHistory = Array.isArray(bill.workflowHistory) ? bill.workflowHistory : [];
-    bill.workflowHistory.push({
-      fromStatus: bill.status,
-      toStatus: bill.status,
-      changedBy: req.user._id || req.user.id,
-      changedAt: new Date(),
-      comments: `Cost center ${prev ? `changed from ${prev.code} — ${prev.name} to` : 'set to'} ${next.code} — ${next.name}${reason ? `. Reason: ${reason}` : ''}`,
-      module: 'Finance'
-    });
-    await bill.save();
-    await bill.populate('costCenter', 'code name path');
-    res.json({
-      success: true,
-      message: `Cost center ${prev ? 'changed' : 'set'} to ${next.code} — ${next.name}`,
-      data: { _id: bill._id, costCenter: bill.costCenter, workflowHistory: bill.workflowHistory }
-    });
   })
 );
 

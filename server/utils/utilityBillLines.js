@@ -83,6 +83,8 @@ const applyBillLinesToPayload = async (billData) => {
       discount,
       expenseAccount: expenseAccount || null,
       expenseAccountNumber,
+      // Store cost center of this row (centralized store bills)
+      costCenter: require('./storeBillLineCostCenters').cleanId(raw.costCenter),
       duePaymentAmount: duePaymentAmount > 0 ? duePaymentAmount : 0,
       ...(lineDue ? { dueDate: lineDue } : {}),
       ...(primaryAttachmentUrl || attachmentUrls.length

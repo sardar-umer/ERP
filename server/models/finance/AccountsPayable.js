@@ -339,6 +339,12 @@ const accountsPayableSchema = new mongoose.Schema({
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Account'
     },
+    /** Store cost center of this line (centralized store bills: one per item row); its expense is booked to it */
+    costCenter: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'CostCenter',
+      default: null
+    },
     company: {
       type: String,
       trim: true,

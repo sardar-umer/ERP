@@ -35,6 +35,10 @@ const buildBillJournalSync = async (bill, linkedJournal) => {
       throw new Error(`Accounts Payable account not found in ${companyLabel}'s chart of accounts`);
     }
     const lines = [];
+    // Expense lines keep their cost center: the row's own (store bills) or else the journal's
+    const toFinanceCc = require('./storeBillLineCostCenters').financeCostCenterMapper(companyId);
+    const billCc = await toFinanceCc(bill.costCenter);
+    const fallbackCc = billCc || linkedJournal.costCenter || null;
     for (const li of bill.lineItems) {
       let lineAcc = li.account ? await A.map(li.account) : null;
       if (!lineAcc && li.expenseAccount) lineAcc = await A.map(li.expenseAccount);
@@ -52,7 +56,8 @@ const buildBillJournalSync = async (bill, linkedJournal) => {
         description: (li.description || `Expense — ${bill.billNumber}`).slice(0, 200),
         debit: round(Number(li.quantity || 1) * Number(li.unitPrice || 0)),
         credit: 0,
-        department: bill.department || linkedJournal.department
+        department: bill.department || linkedJournal.department,
+        costCenter: (await toFinanceCc(li.costCenter)) || fallbackCc
       });
     }
     const totalAmount = round(bill.totalAmount);
@@ -66,9 +71,10 @@ const buildBillJournalSync = async (bill, linkedJournal) => {
       description: `Payable to ${bill.vendor?.name || 'Vendor'}`,
       debit: 0,
       credit: totalAmount,
-      department: bill.department || linkedJournal.department
+      department: bill.department || linkedJournal.department,
+      costCenter: fallbackCc
     });
-    return { companyId, lines, total: totalAmount };
+    return { companyId, lines, total: totalAmount, costCenter: billCc };
   }
 
   // No line items on the bill: keep the journal's amounts, only move its accounts when the company changed
@@ -101,6 +107,7 @@ const applyBillJournalSync = async (linkedJournal, plan, bill) => {
   if (plan.companyId) linkedJournal.companyId = plan.companyId;
   if (bill.company) linkedJournal.customCompany = bill.company;
   linkedJournal.lines = plan.lines;
+  if (plan.costCenter) linkedJournal.costCenter = plan.costCenter;
   linkedJournal.totalDebits = plan.total;
   linkedJournal.totalCredits = plan.total;
   await linkedJournal.save();

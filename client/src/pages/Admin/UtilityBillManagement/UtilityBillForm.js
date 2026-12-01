@@ -9,6 +9,7 @@ import {
   Autocomplete,
   Grid,
   FormControl,
+  FormHelperText,
   InputLabel,
   Select,
   MenuItem,
@@ -316,7 +317,8 @@ const UtilityBillForm = () => {
 
   const [formData, setFormData] = useState({
     accountHead: '',
-    site: 'Head Office',
+    // Centralized store bills: the bill's company, picked by the user
+    site: isCentralizedStoreBill ? '' : 'Head Office',
     utilityType: defaultType,
     provider: '',
     payeeName: '',
@@ -574,13 +576,15 @@ const UtilityBillForm = () => {
 
   const billLinesTotal = billLines.reduce((s, l) => s + (Number(l.amount) || 0), 0);
 
-  // The bill is charged to the company of its site (store bills: the first item row's company). The cost center is
-  // picked after that, from that company's cost centers only.
+  // The bill is charged to one company. Centralized store bills: chosen once at the top, every item row is for it and
+  // each row has its own cost center from that company. Other line bills: the first item row's company.
   const isLineBill = useStoreBill || isCentralizedStoreBill;
   const billCompany = useMemo(() => {
     const norm = (v) => String(v || '').trim().toLowerCase();
     const findCompany = (site) => (companiesList || []).find((c) => norm(c?.name) === norm(site));
-    const sites = isLineBill
+    const sites = isCentralizedStoreBill
+      ? [String(formData.site || '').trim()].filter(Boolean)
+      : isLineBill
       ? [...new Set(billLines.map((l) => String(l.site || '').trim()).filter(Boolean))]
       : [String(formData.site || '').trim()].filter(Boolean);
     const first = sites[0] || '';
@@ -589,7 +593,16 @@ const UtilityBillForm = () => {
       companyId: first ? findCompany(first)?._id : undefined,
       mixed: isLineBill && sites.length > 1
     };
-  }, [isLineBill, billLines, formData.site, companiesList]);
+  }, [isLineBill, isCentralizedStoreBill, billLines, formData.site, companiesList]);
+
+  // Centralized store bill: the bill's one company — every item row follows it
+  const setBillCompany = (name) => {
+    setFormData((prev) => ({ ...prev, site: name }));
+    setBillLines((prev) => prev.map((l) => ({ ...l, site: name })));
+  };
+  // Older bills whose rows were for different companies (before the company moved to the top)
+  const legacyMixedCompanies = isCentralizedStoreBill
+    && new Set(billLines.map((l) => String(l.site || '').trim()).filter(Boolean)).size > 1;
 
   const billCostCenterField = (
     <Grid item xs={12} md={6}>
@@ -686,6 +699,11 @@ const UtilityBillForm = () => {
     if (!storeItem) return;
     setError(null);
 
+    if (isCentralizedStoreBill && !String(formData.site || '').trim()) {
+      setError('Select the company first — every item on the bill is for that company.');
+      return;
+    }
+
     if (isCentralizedStoreBill) {
       const nextKindOk = storeItemMatchesBillKind(storeItem, lockedBillKind || preferredBillKind);
       if (lockedBillKind && !nextKindOk) {
@@ -728,7 +746,9 @@ const UtilityBillForm = () => {
         utilityType: storeItem.utilityType,
         meterNumber: storeItem.meterNumber || '',
         location: storeItem.location || '',
-        site: itemCompanyName || storeItem.site || '',
+        site: isCentralizedStoreBill ? formData.site : (itemCompanyName || storeItem.site || ''),
+        // Centralized store bills: each row has its own cost center; start from the previous row's
+        costCenter: isCentralizedStoreBill ? (prev.length ? (prev[prev.length - 1].costCenter || '') : '') : '',
         quantity: 1,
         unitPrice: storeItem.defaultAmount || 0,
         discount: 0,
@@ -811,6 +831,7 @@ const UtilityBillForm = () => {
           meterNumber: line.meterNumber || '',
           location: line.location || '',
           site: line.site || '',
+          costCenter: line.costCenter?._id || line.costCenter || bill.costCenter?._id || bill.costCenter || '',
           quantity: Number(line.quantity) || 1,
           unitPrice: Number(line.unitPrice) || (line.amount && line.quantity ? Number(line.amount) / Number(line.quantity) : line.amount) || 0,
           discount: Number(line.discount) || 0,
@@ -852,7 +873,7 @@ const UtilityBillForm = () => {
 
       setFormData({
         accountHead: bill.accountHead || '',
-        site: bill.site || '',
+        site: bill.site || (bill.billLines || []).find((l) => l?.site)?.site || '',
         utilityType: bill.utilityType || defaultType,
         provider: bill.provider || '',
         payeeName: bill.provider || '',
@@ -1076,7 +1097,20 @@ const UtilityBillForm = () => {
       }
     }
     
-    if (!isEdit && !formData.costCenter) {
+    if (isCentralizedStoreBill) {
+      if (!String(formData.site || '').trim()) {
+        setError('Select the company of this bill');
+        return;
+      }
+      const missingCc = billLines.filter((l) => !l.costCenter).length;
+      if (missingCc) {
+        const policy = await loadCostCenterPolicy().catch(() => null);
+        if (isCostCenterRequiredNow(policy) || missingCc < billLines.length) {
+          setError(`Select a cost center on every item row (${missingCc} row${missingCc === 1 ? '' : 's'} missing)`);
+          return;
+        }
+      }
+    } else if (!isEdit && !formData.costCenter) {
       const policy = await loadCostCenterPolicy().catch(() => null);
       if (isCostCenterRequiredNow(policy)) {
         setError('Cost center is required');
@@ -1132,7 +1166,8 @@ const UtilityBillForm = () => {
           utilityType: l.utilityType,
           meterNumber: l.meterNumber,
           location: l.location,
-          site: l.site,
+          site: isCentralizedStoreBill ? formData.site : l.site,
+          ...(isCentralizedStoreBill ? { costCenter: l.costCenter || null } : {}),
           quantity: Number(l.quantity) || 1,
           unitPrice: Number(l.unitPrice) || 0,
           discount: Math.max(0, Number(l.discount) || 0),
@@ -1452,7 +1487,9 @@ const UtilityBillForm = () => {
                     </Typography>
                     <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
                       Choose <strong>category</strong>, then <strong>item</strong>, click Add Item.
-                      On each row set due date, attachment (optional), site, location, description, and amount. Set approval authorities before submit.
+                      {isCentralizedStoreBill
+                        ? 'Select the company first. On each row set the cost center, project, due date, attachment (optional), description and amount. Set approval authorities before submit.'
+                        : 'On each row set due date, attachment (optional), site, location, description, and amount. Set approval authorities before submit.'}
                       {isCentralizedStoreBill && (
                         <>
                           {' '}
@@ -1658,6 +1695,31 @@ const UtilityBillForm = () => {
                       </FormControl>
                     </Grid>
                   )}
+                  {isCentralizedStoreBill && (
+                    <Grid item xs={12} md={3}>
+                      <FormControl fullWidth required>
+                        <InputLabel>Company</InputLabel>
+                        <Select
+                          value={formData.site || ''}
+                          label="Company"
+                          onChange={(e) => setBillCompany(e.target.value)}
+                        >
+                          <MenuItem value="" disabled>
+                            <em>Select company</em>
+                          </MenuItem>
+                          {companiesList.map((c) => (
+                            <MenuItem key={c._id} value={c.name}>{c.name}</MenuItem>
+                          ))}
+                          {!!formData.site && !companiesList.some((c) => c.name === formData.site) && (
+                            <MenuItem value={formData.site}>{formData.site}</MenuItem>
+                          )}
+                        </Select>
+                        <FormHelperText>
+                          The whole bill is for this company. Pick a cost center on each item row.
+                        </FormHelperText>
+                      </FormControl>
+                    </Grid>
+                  )}
                   <Grid item xs={12} md={isCentralizedStoreBill ? 3 : 4}>
                     <Grid container spacing={1}>
                       <Grid item xs={12} sm={6}>
@@ -1802,7 +1864,7 @@ const UtilityBillForm = () => {
                           <TableCell>Category</TableCell>
                           <TableCell>Item</TableCell>
                           <TableCell>Description</TableCell>
-                          {isCentralizedStoreBill && <TableCell>Company</TableCell>}
+                          {isCentralizedStoreBill && <TableCell>Cost Center *</TableCell>}
                           {isCentralizedStoreBill && <TableCell>Project</TableCell>}
                           {!isCentralizedStoreBill && <TableCell>Location</TableCell>}
                           <TableCell>{isUtilityBillForm ? 'Due date *' : 'Due date'}</TableCell>
@@ -1824,28 +1886,16 @@ const UtilityBillForm = () => {
                               <TextField size="small" fullWidth value={line.description} onChange={(e) => updateBillLine(idx, 'description', e.target.value)} />
                             </TableCell>
                             {isCentralizedStoreBill && (
-                              <TableCell sx={{ minWidth: 160 }}>
-                                <FormControl size="small" fullWidth>
-                                  <Select
-                                    value={line.site || ''}
-                                    onChange={(e) => updateBillLine(idx, 'site', e.target.value)}
-                                    displayEmpty
-                                  >
-                                    <MenuItem value="" disabled>
-                                      <em>Select Company</em>
-                                    </MenuItem>
-                                    {companiesList.map((c) => (
-                                      <MenuItem key={c._id} value={c.name}>
-                                        {c.name}
-                                      </MenuItem>
-                                    ))}
-                                    {!!line.site && !companiesList.some((c) => c.name === line.site) && (
-                                      <MenuItem value={line.site}>
-                                        {line.site}
-                                      </MenuItem>
-                                    )}
-                                  </Select>
-                                </FormControl>
+                              <TableCell sx={{ minWidth: 240 }}>
+                                <CostCenterSelect
+                                  size="small"
+                                  label=""
+                                  value={line.costCenter || ''}
+                                  companyId={billCompany.companyId}
+                                  disabled={!billCompany.site || workflowLocksEdit}
+                                  helperText={!billCompany.site ? 'Select the company first' : ' '}
+                                  onChange={(id) => updateBillLine(idx, 'costCenter', id)}
+                                />
                               </TableCell>
                             )}
                             {isCentralizedStoreBill ? (
@@ -1964,7 +2014,16 @@ const UtilityBillForm = () => {
                       </Typography>
                     )}
                   </Grid>
-                  {billCostCenterField}
+                  {isCentralizedStoreBill ? (
+                    legacyMixedCompanies && (
+                      <Grid item xs={12}>
+                        <Alert severity="warning">
+                          This older bill has items for different companies. Saving puts every item under {formData.site || 'the company selected above'}.
+                          If some items belong to another company, remove them and make a separate bill for that company.
+                        </Alert>
+                      </Grid>
+                    )
+                  ) : billCostCenterField}
                 </>
               )}
 
