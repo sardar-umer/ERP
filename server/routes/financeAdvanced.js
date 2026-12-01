@@ -12745,9 +12745,32 @@ router.put('/payroll-period-payments/:id/finance-approve',
     );
     const fresh = await PayrollPeriodPaymentHelper.populateApplication({ _id: app._id });
     const message = finalized
-      ? `All finance authorities approved. BPV posted and ${fresh?.companyName || 'company'} payroll marked paid.`
-      : `Finance authority recorded. ${remaining} approval(s) remaining before payroll is marked paid.`;
+      ? `All finance authorities approved. BPV posted — ${fresh?.companyName || 'company'} payroll is GM Finance Approved. Click "Mark as Paid" once the salaries are sent.`
+      : `Finance authority recorded. ${remaining} approval(s) remaining.`;
     res.json({ success: true, message, data: fresh?.toObject ? fresh.toObject() : fresh });
+  })
+);
+
+// @route   PUT /api/finance/payroll-period-payments/:id/mark-paid
+// @desc    After GM Finance approval: Finance confirms the salaries were paid → payrolls Paid (loan recovery, advances)
+router.put('/payroll-period-payments/:id/mark-paid',
+  authorize('super_admin', 'admin', 'finance_manager'),
+  asyncHandler(async (req, res) => {
+    const PayrollPeriodPaymentApplication = require('../models/finance/PayrollPeriodPaymentApplication');
+    const app = await PayrollPeriodPaymentApplication.findById(req.params.id);
+    if (!app) return res.status(404).json({ success: false, message: 'Payroll payment not found' });
+    try {
+      const result = await PayrollPeriodPaymentHelper.markApplicationPaid(app, req.user._id || req.user.id);
+      const scope = app.projectName ? `${app.companyName} — ${app.projectName}` : app.companyName;
+      res.json({
+        success: true,
+        message: `${result.paid} payroll(s) of ${scope} marked as paid${result.failed ? ` — ${result.failed} could not be updated` : ''}`,
+        data: { _id: app._id, paidAt: app.paidAt, paid: result.paid, failed: result.failed, errors: result.errors }
+      });
+    } catch (err) {
+      if (err.statusCode) return res.status(err.statusCode).json({ success: false, message: err.message });
+      throw err;
+    }
   })
 );
 

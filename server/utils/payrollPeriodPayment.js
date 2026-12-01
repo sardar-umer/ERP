@@ -6,7 +6,7 @@ const Employee = require('../models/hr/Employee');
 const PayrollPeriodPaymentApplication = require('../models/finance/PayrollPeriodPaymentApplication');
 const FinanceHelper = require('./financeHelper');
 const { parsePeriod, MONTH_NAMES } = require('./financePayrollQueue');
-const { PAYROLL_FINAL_APPROVED_STATUSES } = require('./payrollAuthorityPayrollStatus');
+const { PAYROLL_FINAL_APPROVED_STATUSES, PAYROLL_FINANCE_APPROVED_STATUS } = require('./payrollAuthorityPayrollStatus');
 const { resolveIftikharAccountsManager } = require('./payrollFinanceAuthorities');
 const {
   aggregatePayrollBreakdown,
@@ -157,21 +157,49 @@ const finalizeApplication = async (app, userId) => {
   await postDraftJournal(je, userId);
   if (payingJe) await postDraftJournal(payingJe, userId);
 
-  const paymentMethodLabel =
-    app.paymentMeta?.paymentMethod === 'cash' ? 'Cash' : 'Bank Transfer';
-
-  let paid = 0;
-  for (const payroll of payrolls) {
-    await payroll.markAsPaid(paymentMethodLabel);
-    paid += 1;
-  }
+  // GM Finance's signature posts the voucher; the payrolls become "GM Finance Approved". They turn Paid (with the
+  // loan recovery / salary advance steps) only when Finance clicks "Mark as Paid" — see markApplicationPaid.
+  const ids = payrolls.map((p) => p._id);
+  await Payroll.updateMany({ _id: { $in: ids } }, { $set: { status: PAYROLL_FINANCE_APPROVED_STATUS } });
+  if (!(app.payrollIds || []).length) app.payrollIds = ids;
 
   app.workflowStatus = 'fully_approved';
   app.finalizedAt = new Date();
   app.rejectionObservation = '';
   await app.save();
 
-  return { app, paid, journalEntry: je };
+  return { app, approved: ids.length, journalEntry: je };
+};
+
+/** Finance confirms the salaries of a GM Finance-approved payment were paid: payrolls → Paid (loans, advances) */
+const markApplicationPaid = async (app, userId) => {
+  if (app.workflowStatus !== 'fully_approved') {
+    throw Object.assign(new Error('Only a payment approved by GM Finance can be marked as paid'), { statusCode: 400 });
+  }
+  if (app.paidAt) {
+    throw Object.assign(new Error('This payment is already marked as paid'), { statusCode: 400 });
+  }
+  const payrolls = await Payroll.find({ _id: { $in: app.payrollIds || [] }, status: PAYROLL_FINANCE_APPROVED_STATUS });
+  if (!payrolls.length) {
+    throw Object.assign(new Error('No GM Finance-approved payrolls left in this payment'), { statusCode: 400 });
+  }
+  const paymentMethodLabel = app.paymentMeta?.paymentMethod === 'cash' ? 'Cash' : 'Bank Transfer';
+  let paid = 0;
+  const errors = [];
+  for (const payroll of payrolls) {
+    try {
+      await payroll.markAsPaid(paymentMethodLabel);
+      paid += 1;
+    } catch (err) {
+      errors.push({ payrollId: String(payroll._id), message: err.message });
+    }
+  }
+  if (paid) {
+    app.paidAt = new Date();
+    app.paidBy = userId;
+    await app.save();
+  }
+  return { app, paid, failed: errors.length, errors };
 };
 
 const rejectApplication = async (app, user, comments) => {
@@ -947,6 +975,7 @@ module.exports = {
   recordAuthorityApproval,
   recordAuthorityRejection,
   finalizeApplication,
+  markApplicationPaid,
   normalizeCompanyName,
   resolveIftikharAccountsManager,
   resolvePayrollVoucherSummaryForJournalEntry

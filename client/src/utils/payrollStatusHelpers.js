@@ -12,11 +12,15 @@ export const isPayrollFinalApprovedStatus = (status) => {
   return s === 'Approved' || s === 'Approved by GM HR' || s === 'Approved by AVP';
 };
 
+/** Finance (GM Finance) signed the salary voucher; Finance marks it Paid once the salaries are sent */
+export const PAYROLL_FINANCE_APPROVED_STATUS = 'GM Finance Approved';
+
 export const getPayrollStatusColor = (status) => {
   const s = String(status || '').toLowerCase();
   if (s === 'draft') return 'default';
   if (s === 'approved by deputy manager payroll hr') return 'info';
   if (s === 'approved by gm hr' || s === 'approved by avp' || s === 'approved') return 'success';
+  if (s === 'gm finance approved') return 'primary';
   if (s === 'paid') return 'success';
   if (s === 'cancelled') return 'error';
   return 'warning';

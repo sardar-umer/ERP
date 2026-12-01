@@ -47,7 +47,8 @@ import PayrollApprovalAuthorityTable from '../../components/HR/PayrollApprovalAu
 import {
   getPayrollStatusColor,
   getPayrollStatusLabel,
-  isPayrollFinalApprovedStatus
+  isPayrollFinalApprovedStatus,
+  PAYROLL_FINANCE_APPROVED_STATUS
 } from '../../utils/payrollStatusHelpers';
 
 const PayrollDetail = () => {
@@ -390,6 +391,8 @@ const PayrollDetail = () => {
 
   const payrollIsFinalApproved = isPayrollFinalApprovedStatus(payroll.status);
   const payrollIsPaid = String(payroll.status || '').toLowerCase() === 'paid';
+  // Salary voucher approved by GM Finance; Finance marks it Paid (Finance → Payroll) once the salary is sent
+  const payrollIsFinanceApproved = payroll.status === PAYROLL_FINANCE_APPROVED_STATUS;
 
   return (
     <Box sx={{ p: 3 }}>
@@ -445,7 +448,16 @@ const PayrollDetail = () => {
           >
             {downloadLoading ? 'Downloading...' : downloadSuccess ? 'Downloaded!' : 'Download Payslip PDF'}
           </Button>
-          {!payrollIsFinalApproved && !payrollIsPaid && (
+          {payrollIsFinanceApproved && (
+            <Chip
+              size="small"
+              variant="outlined"
+              color="primary"
+              label="Salary voucher approved by GM Finance — Finance marks it paid"
+              sx={{ display: { xs: 'none', md: 'inline-flex' } }}
+            />
+          )}
+          {!payrollIsFinalApproved && !payrollIsPaid && !payrollIsFinanceApproved && (
             <Chip
               size="small"
               variant="outlined"

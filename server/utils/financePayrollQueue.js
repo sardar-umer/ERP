@@ -6,7 +6,7 @@ const PayrollMonthlyApproval = require('../models/hr/PayrollMonthlyApproval');
 const PayrollPeriodPaymentApplication = require('../models/finance/PayrollPeriodPaymentApplication');
 const PayrollBankLetter = require('../models/finance/PayrollBankLetter');
 const FinanceHelper = require('./financeHelper');
-const { PAYROLL_FINAL_APPROVED_STATUSES } = require('./payrollAuthorityPayrollStatus');
+const { PAYROLL_FINAL_APPROVED_STATUSES, PAYROLL_FINANCE_APPROVED_STATUS } = require('./payrollAuthorityPayrollStatus');
 const { getPayrollMonthlyComparisonReport } = require('./payrollMonthlyComparisonReport');
 const { extractPayrollBreakdown } = require('./payrollBreakdown');
 
@@ -15,7 +15,8 @@ const MONTH_NAMES = [
   'July', 'August', 'September', 'October', 'November', 'December'
 ];
 
-const AVP_READY_STATUSES = [...PAYROLL_FINAL_APPROVED_STATUSES, 'Paid'];
+// Ready for / handled by Finance: GM HR-approved, GM Finance-approved (voucher posted, not yet paid) and Paid
+const AVP_READY_STATUSES = [...PAYROLL_FINAL_APPROVED_STATUSES, PAYROLL_FINANCE_APPROVED_STATUS, 'Paid'];
 
 const parsePeriod = (month, year) => {
   const m = parseInt(month, 10);
@@ -176,6 +177,11 @@ const listFinancePayrollQueue = async () => {
           $sum: {
             $cond: [{ $eq: ['$status', 'Paid'] }, 1, 0]
           }
+        },
+        financeApprovedCount: {
+          $sum: {
+            $cond: [{ $eq: ['$status', PAYROLL_FINANCE_APPROVED_STATUS] }, 1, 0]
+          }
         }
       }
     },
@@ -203,7 +209,8 @@ const listFinancePayrollQueue = async () => {
 
       const avpApproved = PAYROLL_FINAL_APPROVED_STATUSES.includes(comparisonDoc?.status)
         || row.pendingCount > 0
-        || row.paidCount > 0;
+        || row.paidCount > 0
+        || row.financeApprovedCount > 0;
 
       if (!avpApproved) return null;
 
@@ -213,7 +220,9 @@ const listFinancePayrollQueue = async () => {
           ? 'draft_payment'
           : row.pendingCount > 0
             ? 'pending_payment'
-            : 'paid';
+            : row.financeApprovedCount > 0
+              ? 'finance_approved'
+              : 'paid';
 
       return {
         month,
@@ -224,6 +233,7 @@ const listFinancePayrollQueue = async () => {
         totalGrossSalary: Math.round(row.totalGrossSalary || 0),
         pendingCount: row.pendingCount,
         paidCount: row.paidCount,
+        financeApprovedCount: row.financeApprovedCount,
         financeStatus,
         comparisonStatus: comparisonDoc?.status || '—',
         comparisonGeneratedAt: comparisonDoc?.generatedAt || null,
@@ -270,9 +280,10 @@ const getFinancePayrollPeriodDetail = async (month, year) => {
       acc.totalNetSalary += Math.round(Number(row.netSalary) || 0);
       if (PAYROLL_FINAL_APPROVED_STATUSES.includes(row.status)) acc.pendingCount += 1;
       if (row.status === 'Paid') acc.paidCount += 1;
+      if (row.status === PAYROLL_FINANCE_APPROVED_STATUS) acc.financeApprovedCount += 1;
       return acc;
     },
-    { employeeCount: 0, totalGrossSalary: 0, totalNetSalary: 0, pendingCount: 0, paidCount: 0 }
+    { employeeCount: 0, totalGrossSalary: 0, totalNetSalary: 0, pendingCount: 0, paidCount: 0, financeApprovedCount: 0 }
   );
 
   const [comparisonWrap, approvalDoc, pendingPayments, draftPayments, companyPayments, bankLetters] = await Promise.all([
@@ -316,7 +327,7 @@ const getFinancePayrollPeriodDetail = async (month, year) => {
       totalNetSalary: Math.round(summary.totalNetSalary),
       financeStatus: summary.pendingCount > 0
         ? (pendingPayments.length ? 'payment_pending' : 'pending_payment')
-        : 'paid'
+        : summary.financeApprovedCount > 0 ? 'finance_approved' : 'paid'
     },
     comparisonReport: comparisonWrap?.report || null,
     comparisonMeta: {
@@ -349,7 +360,7 @@ const getFinancePayrollBankLetter = async (month, year) => {
   const payrolls = await Payroll.find({
     month: m,
     year: y,
-    status: { $in: [...PAYROLL_FINAL_APPROVED_STATUSES, 'Paid'] }
+    status: { $in: [...PAYROLL_FINAL_APPROVED_STATUSES, PAYROLL_FINANCE_APPROVED_STATUS, 'Paid'] }
   })
     .populate({
       path: 'employee',

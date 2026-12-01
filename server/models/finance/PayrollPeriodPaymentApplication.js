@@ -57,7 +57,10 @@ const payrollPeriodPaymentApplicationSchema = new mongoose.Schema({
     at: { type: Date, default: Date.now }
   }],
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-  finalizedAt: { type: Date, default: null }
+  finalizedAt: { type: Date, default: null },
+  /** Finance confirmed the salaries were actually paid ("Mark as Paid" after GM Finance approval) */
+  paidAt: { type: Date, default: null },
+  paidBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null }
 }, { timestamps: true });
 
 payrollPeriodPaymentApplicationSchema.index({ month: 1, year: 1, companyName: 1, workflowStatus: 1 });

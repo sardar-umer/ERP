@@ -112,21 +112,24 @@ const pageTotalRowSx = {
 
 const statusChip = (status) => {
   if (status === 'paid') return <Chip size="small" color="success" label="Paid" />;
+  if (status === 'finance_approved') return <Chip size="small" color="primary" label="GM Finance Approved" />;
   if (status === 'payment_pending') return <Chip size="small" color="info" label="Payment Pending Approval" />;
   if (status === 'draft_payment') return <Chip size="small" color="default" label="Draft BPV" />;
   if (status === 'pending_payment') return <Chip size="small" color="warning" label="Pending Payment" />;
   return <Chip size="small" label={status || '—'} />;
 };
 
+const PAYROLL_FINANCE_APPROVED = 'GM Finance Approved';
 const payrollEmployeeStatusChip = (status) => {
   const label = status || '—';
   const isPaid = String(status || '').trim().toLowerCase() === 'paid';
+  const financeApproved = status === PAYROLL_FINANCE_APPROVED;
   return (
     <Chip
       size="small"
       label={label}
-      color={isPaid ? 'success' : 'default'}
-      variant={isPaid ? 'filled' : 'outlined'}
+      color={isPaid ? 'success' : financeApproved ? 'primary' : 'default'}
+      variant={isPaid || financeApproved ? 'filled' : 'outlined'}
     />
   );
 };
@@ -150,6 +153,7 @@ export default function FinancePayroll() {
   const { selectedCompanyId, companies: financeCompanies } = useFinanceCompany();
   const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
   const [processingPayment, setProcessingPayment] = useState(false);
+  const [markingPaid, setMarkingPaid] = useState(false);
   const [activeDraftId, setActiveDraftId] = useState(null);
   const [financeAuthorityCandidates, setFinanceAuthorityCandidates] = useState([]);
   const [bankAccounts, setBankAccounts] = useState([]);
@@ -299,7 +303,7 @@ export default function FinancePayroll() {
   ].filter(Boolean).map(String)), [selectedCompanyPaymentMeta]);
   const scopePayrolls = useMemo(() => {
     if (!companyFilter) return [];
-    return (detail?.payrolls || []).filter((row) => row.status !== 'Paid'
+    return (detail?.payrolls || []).filter((row) => row.status !== 'Paid' && row.status !== PAYROLL_FINANCE_APPROVED
       && row.employee?.company === companyFilter
       && (!scopeProjectId || row.employee?.projectId === scopeProjectId));
   }, [detail, companyFilter, scopeProjectId]);
@@ -314,6 +318,23 @@ export default function FinancePayroll() {
     .map((row) => (row.openPayment.projectName ? `${row.openPayment.projectName} BPV` : 'company BPV')))], [scopePayrolls, ownOpenPaymentIds]);
 
   const approvedCompanyPayment = selectedCompanyPaymentMeta?.latestApproval || null;
+
+  // This company's payments that were made per project (e.g. Royal Crete Services → "Royal Creat Services")
+  const companyProjectPayments = useMemo(() => {
+    if (!companyFilter) return [];
+    return (detail?.companyPayments || []).filter((row) => row.companyName === companyFilter && row.projectId);
+  }, [detail, companyFilter]);
+  const companyHasCompanyLevelPayment = useMemo(
+    () => Boolean(companyFilter) && (detail?.companyPayments || []).some((row) => row.companyName === companyFilter && !row.projectId),
+    [detail, companyFilter]
+  );
+  // A company paid through exactly one project payment: open that project, so its bank letter / Excel work
+  useEffect(() => {
+    if (!companyFilter || projectFilter || companyHasCompanyLevelPayment) return;
+    if (companyProjectPayments.length === 1) setProjectFilter(companyProjectPayments[0].projectId);
+  }, [companyFilter, projectFilter, companyHasCompanyLevelPayment, companyProjectPayments]);
+  const needsProjectForBankLetter = Boolean(companyFilter) && !scopeProjectId
+    && !companyHasCompanyLevelPayment && companyProjectPayments.length > 1;
   const companyDraftPayment = selectedCompanyPaymentMeta?.draftPayment || null;
 
   const canGenerateBankLetter = Boolean(companyFilter && approvedCompanyPayment);
@@ -947,13 +968,44 @@ export default function FinancePayroll() {
 
               {companyFilter && !canGenerateBankLetter ? (
                 <Alert severity="warning" sx={{ mb: 2 }}>
-                  Bank letter for {scopeLabel} will be available after its payment is fully approved on the BPV.
+                  {needsProjectForBankLetter
+                    ? `${companyFilter} is paid per project — select the project (${companyProjectPayments.map((row) => row.projectName).filter(Boolean).join(', ')}) to print or export its bank letter.`
+                    : `Bank letter for ${scopeLabel} will be available after its payment is fully approved on the BPV.`}
                 </Alert>
               ) : null}
 
               {companyFilter && approvedCompanyPayment ? (
-                <Alert severity="success" sx={{ mb: 2 }}>
-                  Approved payment for {scopeLabel}: {fmt(approvedCompanyPayment.amount)}
+                <Alert
+                  severity={approvedCompanyPayment.paidAt ? 'success' : 'info'}
+                  sx={{ mb: 2, alignItems: 'center' }}
+                  action={!approvedCompanyPayment.paidAt ? (
+                    <Button
+                      variant="contained"
+                      color="success"
+                      size="small"
+                      disabled={markingPaid}
+                      onClick={async () => {
+                        if (!window.confirm(`Mark the salaries of ${scopeLabel} (${fmt(approvedCompanyPayment.amount)}) as paid? Do this once the money has been sent. Loan installments and salary advances are then recovered.`)) return;
+                        try {
+                          setMarkingPaid(true);
+                          const res = await api.put(`/finance/payroll-period-payments/${approvedCompanyPayment._id}/mark-paid`);
+                          setSnackbar({ open: true, severity: res.data?.data?.failed ? 'warning' : 'success', message: res.data?.message || 'Marked as paid' });
+                          if (selected) await Promise.all([loadQueue(), loadDetail(selected.month, selected.year)]);
+                        } catch (err) {
+                          setSnackbar({ open: true, severity: 'error', message: err.response?.data?.message || 'Could not mark as paid' });
+                        } finally {
+                          setMarkingPaid(false);
+                        }
+                      }}
+                    >
+                      {markingPaid ? 'Marking…' : 'Mark as Paid'}
+                    </Button>
+                  ) : null}
+                >
+                  <strong>{approvedCompanyPayment.paidAt
+                    ? `Paid on ${new Date(approvedCompanyPayment.paidAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}`
+                    : 'GM Finance Approved — not yet marked as paid'}</strong>
+                  {' · '}Approved payment for {scopeLabel}: {fmt(approvedCompanyPayment.amount)}
                   {' · '}Cheque/Ref: {approvedCompanyPayment.paymentMeta?.reference || '—'}
                   {approvedCompanyPayment.journalEntryId?.entryNumber ? (
                     <>

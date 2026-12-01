@@ -1455,6 +1455,7 @@ Do you want to:
     const set = normalizeMonthStatuses(statuses);
     if (set.size === 0) return 'default';
     if (set.size === 1) return getPayrollStatusColor([...set][0]);
+    if (set.has('Paid') && set.has('GM Finance Approved') && !set.has('Draft')) return 'info';
     if ((set.has('Approved by AVP') || set.has('Approved by GM HR')) && !set.has('Draft')) return 'success';
     if (set.has('Approved by Deputy Manager Payroll HR')) return 'info';
     if (set.has('Draft') && set.has('Approved')) return 'warning';
@@ -1471,6 +1472,8 @@ Do you want to:
       if (only === 'Paid') return 'All Paid';
       return getPayrollStatusLabel(only);
     }
+    if (set.has('Paid') && set.has('GM Finance Approved') && !set.has('Draft')) return 'Partially Paid';
+    if (set.has('GM Finance Approved') && !set.has('Draft')) return 'GM Finance Approved';
     if (set.has('Approved by AVP') && !set.has('Draft')) return 'Approved by AVP';
     if (set.has('Approved by GM HR') && !set.has('Draft')) return 'Approved by GM HR';
     if (set.has('Approved by Deputy Manager Payroll HR') && !set.has('Draft')) {

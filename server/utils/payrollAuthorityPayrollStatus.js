@@ -13,6 +13,9 @@ const PAYROLL_AUTHORITY_APPROVAL_STATUSES = Object.values(PAYROLL_STATUS_BY_AUTH
 // 'Approved by GM HR' is final since AVP left the chain; 'Approved by AVP' stays for older months.
 const PAYROLL_FINAL_APPROVED_STATUSES = ['Approved', 'Approved by GM HR', 'Approved by AVP'];
 
+/** GM Finance signed the salary payment voucher; it becomes Paid when Finance clicks "Mark as Paid" */
+const PAYROLL_FINANCE_APPROVED_STATUS = 'GM Finance Approved';
+
 const isPayrollFinalApprovedStatus = (status) =>
   PAYROLL_FINAL_APPROVED_STATUSES.includes(String(status || '').trim());
 
@@ -145,6 +148,7 @@ module.exports = {
   PAYROLL_STATUS_BY_AUTHORITY_SLOT,
   PAYROLL_AUTHORITY_APPROVAL_STATUSES,
   PAYROLL_FINAL_APPROVED_STATUSES,
+  PAYROLL_FINANCE_APPROVED_STATUS,
   isPayrollFinalApprovedStatus,
   eligibleStatusesForAuthoritySlot,
   applyBulkPayrollStatusForAuthoritySlot,

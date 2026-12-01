@@ -461,6 +461,8 @@ const payrollSchema = new mongoose.Schema({
       'Approved by GM HR',
       'Approved by AVP',
       'Approved',
+      // Finance signed the salary voucher (BPV posted); Finance then marks it Paid when the money is sent
+      'GM Finance Approved',
       'Paid',
       'Cancelled'
     ],
@@ -1223,8 +1225,8 @@ payrollSchema.methods.approve = async function(approvedByUserId) {
 
 // Instance method to mark payroll as paid
 payrollSchema.methods.markAsPaid = async function(paymentMethod = 'Bank Transfer') {
-  const { isPayrollFinalApprovedStatus } = require('../../utils/payrollAuthorityPayrollStatus');
-  if (!isPayrollFinalApprovedStatus(this.status)) {
+  const { isPayrollFinalApprovedStatus, PAYROLL_FINANCE_APPROVED_STATUS } = require('../../utils/payrollAuthorityPayrollStatus');
+  if (!isPayrollFinalApprovedStatus(this.status) && this.status !== PAYROLL_FINANCE_APPROVED_STATUS) {
     throw new Error('Only fully approved payrolls can be marked as paid');
   }
   
