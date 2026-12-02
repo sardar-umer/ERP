@@ -46,9 +46,11 @@ import {
   FilterList as FilterListIcon,
   Clear as ClearIcon,
   Remove as RemoveIcon,
-  Close as CloseIcon
+  Close as CloseIcon,
+  FileDownload as FileDownloadIcon
 } from '@mui/icons-material';
 import dayjs from 'dayjs';
+import * as XLSX from 'xlsx';
 import { useNavigate } from 'react-router-dom';
 import {
   fetchProperties,
@@ -308,6 +310,95 @@ const TajProperties = () => {
       setLoading(false);
     }
   }, [search, statusFilter, sectorFilter, categoryFilter, filters, pagination.page, pagination.rowsPerPage]);
+
+  const [exporting, setExporting] = useState(false);
+
+  /** Export every property matching the current search and filters — all pages, not just the one on screen */
+  const handleExportExcel = async () => {
+    try {
+      setExporting(true);
+      setError('');
+      const params = {};
+      if (search) params.search = search;
+      if (statusFilter) params.status = statusFilter;
+      if (sectorFilter) params.sector = sectorFilter;
+      if (categoryFilter) params.categoryType = categoryFilter;
+      Object.keys(filters).forEach((key) => {
+        if (filters[key] !== '') params[key] = filters[key];
+      });
+
+      const PAGE_SIZE = 500;
+      let all = [];
+      let page = 1;
+      let totalPages = 1;
+      do {
+        const res = await fetchProperties({ ...params, page, limit: PAGE_SIZE });
+        all = all.concat(res.data?.data || []);
+        totalPages = res.data?.pagination?.totalPages || 1;
+        page += 1;
+      } while (page <= totalPages);
+
+      if (!all.length) {
+        setError('No properties to export');
+        return;
+      }
+
+      const fmtDate = (d) => (d ? dayjs(d).format('DD-MMM-YYYY') : '');
+      const rows = all.map((p) => ({
+        'Property ID': p.srNo ?? '',
+        'Property Name': p.propertyName || '',
+        'Property Type': p.propertyType || '',
+        'Zone': p.zoneType || '',
+        'Category': p.categoryType || '',
+        'Project': p.project || '',
+        'Plot No': p.plotNumber || '',
+        'RDA No': p.rdaNumber || '',
+        'Street': p.street || '',
+        'Sector': p.sector || '',
+        'Block': p.block || '',
+        'Floor': p.floor || '',
+        'Unit': p.unit || '',
+        'Address': p.address || p.fullAddress || '',
+        'City': p.city || '',
+        'Area': p.areaValue != null && p.areaValue !== '' ? `${p.areaValue} ${p.areaUnit || ''}`.trim() : '',
+        'Owner / Resident': p.resident?.name || p.ownerName || '',
+        'Resident ID': p.resident?.residentId || '',
+        'Account Type': p.resident?.accountType || '',
+        'Contact': p.resident?.contactNumber || p.contactNumber || '',
+        'Tenant': p.tenantName || '',
+        'Tenant Phone': p.tenantPhone || '',
+        'Tenant CNIC': p.tenantCNIC || '',
+        'Family Status': p.familyStatus || '',
+        'Status': p.status || 'Pending',
+        'Electricity / Water': p.hasElectricityWater ? 'Yes' : 'No',
+        'Meters': (p.meters || []).length || '',
+        'Meter Nos': (p.meters || []).map((m) => m.meterNo).filter(Boolean).join(', ') || p.electricityWaterMeterNo || '',
+        'Consumer': (p.meters || []).map((m) => m.consumer).filter(Boolean).join(', ') || p.electricityWaterConsumer || '',
+        'Rental Agreement': p.rentalAgreement?.agreementNumber || '',
+        'Monthly Rent': p.rentalAgreement?.monthlyRent ?? '',
+        'Expected Rent': p.expectedRent ?? '',
+        'Security Deposit': p.securityDeposit ?? '',
+        'File Submission Date': fmtDate(p.fileSubmissionDate),
+        'Demarcation Date': fmtDate(p.demarcationDate),
+        'Construction Date': fmtDate(p.constructionDate),
+        'Date of Occupation': fmtDate(p.dateOfOccupation),
+        'Notes': p.notes || ''
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      ws['!cols'] = Object.keys(rows[0]).map((k) => ({
+        wch: Math.min(45, Math.max(k.length, ...rows.map((r) => String(r[k] ?? '').length)) + 2)
+      }));
+      ws['!autofilter'] = { ref: ws['!ref'] };
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Taj Properties');
+      XLSX.writeFile(wb, `Taj-Properties-${dayjs().format('YYYY-MM-DD-HHmm')}.xlsx`);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to export properties');
+    } finally {
+      setExporting(false);
+    }
+  };
 
   useEffect(() => {
     loadProperties();
@@ -1106,6 +1197,15 @@ const TajProperties = () => {
               <RefreshIcon />
             </IconButton>
           </Tooltip>
+          <Button
+            variant="outlined"
+            color="success"
+            startIcon={exporting ? <CircularProgress size={16} /> : <FileDownloadIcon />}
+            onClick={handleExportExcel}
+            disabled={exporting}
+          >
+            {exporting ? 'Exporting…' : 'Export to Excel'}
+          </Button>
           <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenDialog()}>
             New Property
           </Button>

@@ -44,11 +44,8 @@ const populateRentalRecord = (query) => query
   .populate('observations.answeredBy', 'firstName lastName email employeeId digitalSignature approvalStamp');
 
 const notifyAuditQueue = async ({ actorId, record }) => {
-  const users = await User.find({
-    isActive: true,
-    role: { $in: ['audit_manager', 'auditor', 'audit_director', 'super_admin', 'admin'] }
-  }).select('_id');
-  const recipientIds = users.map((u) => String(u._id));
+  // Audit team by main role or assigned role / sub-role (most auditors are not main-role audit users)
+  const recipientIds = await require('../utils/auditRecipients').userIdsForRoles(['audit_manager', 'auditor', 'audit_director', 'super_admin', 'admin']);
   if (!recipientIds.length) return;
   await createAndEmitNotification({
     recipientIds,

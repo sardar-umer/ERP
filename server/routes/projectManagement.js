@@ -31,7 +31,7 @@ const { getProjectProcurementSummary } = require('../services/projectProcurement
 const { postIpcToFinance, postBarterHandover, resolveProjectCompanyId, findMainProject } = require('../utils/projectIpcFinance');
 const { postClientInvoiceToFinance, reverseClientInvoiceInFinance } = require('../utils/projectClientInvoiceFinance');
 const { hasAuditAccess, canPerformInitialPreAuditActions } = require('../utils/auditAccess');
-const { canActAsAuditDirector, isAuditDirectorUser } = require('../utils/auditDirectorRole');
+const { canActAsAuditDirector } = require('../utils/auditDirectorRole');
 const {
   isDesignatedCeoApprover,
   hasCeoSecretariatAccess,
@@ -2009,15 +2009,9 @@ const notifyBudget = async (recipientIds, actorId, title, message, project) => {
 const notifyBudgetStep = async (step, actorId, title, message, project) => {
   if (!step) return;
   if (!isAuditBudgetStep(step)) return notifyBudget([step.user], actorId, title, message, project);
-  // Audit roles often come from assigned roles / sub-roles (e.g. Audit Director on an "employee" user), so check
-  // each user the same way the Pre-Audit buttons do rather than by their main role alone
-  const users = await User.find({ isActive: true }).select('role roleRef roles subRoles')
-    .populate('roleRef').populate('roles').populate('subRoles').lean();
-  const ids = users
-    .filter((u) => (step.stage === 'audit_director'
-      ? isAuditDirectorUser(u)
-      : hasAuditAccess(u) && !isAuditDirectorUser(u) && !['super_admin', 'admin', 'developer'].includes(u.role) && u.role !== 'higher_management'))
-    .map((u) => String(u._id))
+  // Audit roles often come from assigned roles / sub-roles (e.g. Audit Director on an "employee" user)
+  const { getAuditDirectorUserIds, getAuditTeamUserIds } = require('../utils/auditRecipients');
+  const ids = (step.stage === 'audit_director' ? await getAuditDirectorUserIds() : await getAuditTeamUserIds({ includeDirectors: false }))
     .filter((rid) => rid !== String(actorId || ''));
   if (!ids.length) return;
   try {
@@ -4851,7 +4845,7 @@ router.post('/ipcs/:ipcId/submit', asyncHandler(async (req, res) => {
   // IPCs count as issued once submitted; a client invoice stays Draft until the CEO approves it
   if (inv.status === 'Draft' && inv.invoiceType === 'Subcontractor_IPC') inv.status = 'Sent';
   await inv.save();
-  await notifyIpc(await userIdsByRoles(['audit_manager', 'auditor', 'admin', 'super_admin']), req.user._id,
+  await notifyIpc(await require('../utils/auditRecipients').userIdsForRoles(['audit_manager', 'auditor', 'admin', 'super_admin']), req.user._id,
     `${inv.invoiceType === 'Client_Invoice' ? 'Client invoice' : 'IPC'} ${inv.invoiceNumber} pending pre-audit`,
     `${inv.invoiceType === 'Client_Invoice' ? `Client invoice for ${inv.clientName || 'the client'}` : `Subcontractor IPC #${inv.ipcNumber}`} — PKR ${Number(inv.netPayableAmount || inv.invoiceAmount || 0).toLocaleString()} is waiting in Pre-Audit.`,
     inv, '/audit/pre-audit');
@@ -4882,7 +4876,7 @@ router.post('/ipcs/:ipcId/resubmit', asyncHandler(async (req, res) => {
     ? await userIdsByRoles(['higher_management', 'admin', 'super_admin'])
     : target === 'Send to CEO Office'
       ? await userIdsByRoles(['hr_manager', 'admin', 'super_admin'])
-      : await userIdsByRoles(['audit_manager', 'auditor', 'audit_director', 'admin', 'super_admin']);
+      : await require('../utils/auditRecipients').userIdsForRoles(['audit_manager', 'auditor', 'audit_director', 'admin', 'super_admin']);
   await notifyIpc(recipients, req.user._id, `IPC ${inv.invoiceNumber} resubmitted`,
     `Revised IPC is back with ${IPC_STAGE_LABEL[target]}: ${comments}`, inv, target.startsWith('Pending') || target.includes('Audit') ? '/audit/pre-audit' : '/general/ceo-secretariat/payments');
   return ipcDone(res, inv, `Resubmitted to ${IPC_STAGE_LABEL[target]}`);

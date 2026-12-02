@@ -607,7 +607,8 @@ const getStoreWorkflowRecipients = async () => {
 
 const getAuditWorkflowRecipients = async () => {
   const byAuditDept = await getUserIdsByDepartment('audit');
-  const byAuditRoles = await getUserIdsByRoles(['audit_manager', 'auditor', 'audit_director', 'admin', 'super_admin']);
+  // Audit team by main role or assigned role / sub-role
+  const byAuditRoles = await require('../utils/auditRecipients').userIdsForRoles(['audit_manager', 'auditor', 'audit_director', 'admin', 'super_admin']);
   return [...new Set([...byAuditDept, ...byAuditRoles])];
 };
 
@@ -6017,11 +6018,8 @@ router.post('/vendor-bills/:id/resubmit',
     await bill.save();
 
     try {
-      const auditors = await User.find({
-        isActive: true,
-        role: { $in: ['audit_manager', 'auditor', 'audit_director', 'super_admin', 'admin'] }
-      }).select('_id').lean();
-      const recipientIds = auditors.map((u) => String(u._id));
+      // Audit team by main role or assigned role / sub-role
+      const recipientIds = await require('../utils/auditRecipients').userIdsForRoles(['audit_manager', 'auditor', 'audit_director', 'super_admin', 'admin']);
       if (recipientIds.length) {
         await createAndEmitNotification({
           recipientIds,

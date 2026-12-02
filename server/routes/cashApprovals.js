@@ -383,7 +383,8 @@ const getUserIdsByDepartment = async (dept) => {
 };
 const getAuditRecipients = async () => {
   const a = await getUserIdsByDepartment('audit');
-  const b = await getUserIdsByRoles(['audit_manager', 'auditor', 'audit_director', 'admin', 'super_admin']);
+  // Audit team by main role or assigned role / sub-role
+  const b = await require('../utils/auditRecipients').userIdsForRoles(['audit_manager', 'auditor', 'audit_director', 'admin', 'super_admin']);
   return [...new Set([...a, ...b])];
 };
 const getCeoSecretariatRecipients = async () => {
