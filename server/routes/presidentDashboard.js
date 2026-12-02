@@ -280,7 +280,7 @@ const approvalsPanel = async () => {
       .populate('project', 'name parentProject').lean(),
     ConstructionProject.find({ parentProject: null, status: { $ne: 'Cancelled' }, budgetStatus: 'Submitted' })
       .select('name projectNumber lumpSumBudget budgetSubmittedAt budgetRequest.approvers budgetRequest.currentStep budgetRequest.lines').lean(),
-    Indent.find({ status: { $in: INDENT_PENDING } }).select('indentNumber title status priority requestedDate createdAt').lean()
+    Indent.find({ status: { $in: INDENT_PENDING }, isActive: { $ne: false } }).select('indentNumber title status priority requestedDate createdAt').lean()
   ]);
 
   const kind = (label, list, { amount, stageOf, item }) => {

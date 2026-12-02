@@ -790,7 +790,8 @@ async function fetchIndentsForUser(user, ceoIds = []) {
 
   const docs = await Indent.find({
     $or: or,
-    status: { $nin: ['Draft', 'Cancelled', 'Rejected', 'Fulfilled'] }
+    status: { $nin: ['Draft', 'Cancelled', 'Rejected', 'Fulfilled'] },
+    isActive: { $ne: false } // deleted indents can't be approved or rejected
   })
     .populate('requestedBy', 'firstName lastName')
     .populate('department', 'name')
