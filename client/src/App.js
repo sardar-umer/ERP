@@ -162,6 +162,7 @@ const SurveyExecutiveDashboard = lazyWithReload(() => import('./pages/CRM/Survey
 const PollBuilder = lazyWithReload(() => import('./pages/CRM/Survey/PollBuilder'));
 const Profile = lazyWithReload(() => import('./pages/Profile/Profile'));
 const MyKPIs = lazyWithReload(() => import('./pages/Profile/MyKPIs'));
+const HelpCenter = lazyWithReload(() => import('./pages/Help/HelpCenter'));
 const ChatPage = lazyWithReload(() => import('./pages/Chat/ChatPage'));
 const ChatModerationPage = lazyWithReload(() => import('./pages/Chat/ChatModerationPage'));
 const UserManagement = lazyWithReload(() => import('./pages/Admin/UserManagement'));
@@ -1967,6 +1968,9 @@ function App() {
                       path="/profile/team-kpi-reviews"
                       element={<ProtectedRoute><KPIMonthlySheet /></ProtectedRoute>}
                     />
+                    {/* Help Center — how-to guides for creating documents (every logged-in user) */}
+                    <Route path="/help" element={<ProtectedRoute><HelpCenter /></ProtectedRoute>} />
+                    <Route path="/help/:guideId" element={<ProtectedRoute><HelpCenter /></ProtectedRoute>} />
                     <Route path="/chat" element={<ProtectedRoute><ChatPage /></ProtectedRoute>} />
                     <Route path="/chat/moderation" element={<ProtectedRoute><ChatModerationPage /></ProtectedRoute>} />
                     <Route path="/chat/:conversationId" element={<ProtectedRoute><ChatPage /></ProtectedRoute>} />

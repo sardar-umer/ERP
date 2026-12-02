@@ -486,7 +486,11 @@ export const NotificationProvider = ({ children }) => {
     window.addEventListener('online', onBackOnline);
     document.addEventListener('visibilitychange', onVisible);
 
+    // A document was approved / rejected / forwarded somewhere → approval inboxes refetch
+    const onApprovalsChanged = () => window.dispatchEvent(new Event('sgc:approvals-changed'));
+
     socket.on('notification:new', onNotificationNew);
+    socket.on('approvals:changed', onApprovalsChanged);
     socket.on('chat:message', onChatMessage);
     socket.on('chat:conversation:updated', onChatConversationUpdated);
 
@@ -495,6 +499,7 @@ export const NotificationProvider = ({ children }) => {
       window.removeEventListener('online', onBackOnline);
       document.removeEventListener('visibilitychange', onVisible);
       socket.off('notification:new', onNotificationNew);
+      socket.off('approvals:changed', onApprovalsChanged);
       socket.off('chat:message', onChatMessage);
       socket.off('chat:conversation:updated', onChatConversationUpdated);
       socket.disconnect();

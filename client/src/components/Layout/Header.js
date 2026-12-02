@@ -20,7 +20,8 @@ import {
   Logout,
   Person,
   Menu as MenuIcon,
-  MenuOpen as MenuOpenIcon
+  MenuOpen as MenuOpenIcon,
+  HelpOutline as HelpOutlineIcon
 } from '@mui/icons-material';
 import { styled, alpha } from '@mui/material/styles';
 import { useAuth } from '../../contexts/AuthContext';
@@ -147,6 +148,17 @@ const Header = () => {
         </SearchWrapper>
 
         <Box sx={{ flexGrow: 1 }} />
+
+        {/* Help Center — how-to guides */}
+        <IconButton
+          size="large"
+          color="inherit"
+          title="Help — how to create documents"
+          aria-label="help"
+          onClick={() => navigate('/help')}
+        >
+          <HelpOutlineIcon />
+        </IconButton>
 
         {/* Notifications */}
         <IconButton

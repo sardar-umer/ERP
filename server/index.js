@@ -380,6 +380,8 @@ app.use(logRequest);
 // Body parsing middleware (increased for large file uploads)
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+// Approve / reject / forward → open approval inboxes (CEO Dashboard) refresh at once
+app.use('/api', require('./middleware/approvalChangeBroadcast'));
 
 // Logging middleware
 if (NODE_ENV === 'development') {

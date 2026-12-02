@@ -99,6 +99,8 @@ const card = (partial) => ({
   ceoViewOnly: Boolean(partial.ceoViewOnly),
   /** User may use Approve/Reject on the executive desk right now */
   canAct: Boolean(partial.canAct),
+  /** When the document last moved (e.g. forwarded to CEO) — inbox is sorted by this, newest first */
+  queuedAt: partial.raw?.updatedAt || partial.date || null,
   raw: partial.raw || null
 });
 
@@ -906,7 +908,7 @@ async function fetchVendorBillsForUser(user, ceoIds = []) {
     $or: or,
     status: { $nin: ['paid', 'cancelled', 'void', 'approved', 'partial'] }
   })
-    .select('billNumber billDate totalAmount status approvalStatus vendor vendorName company companyId notes approvalChain module referenceType linkedGRNs')
+    .select('billNumber billDate totalAmount status approvalStatus vendor vendorName company companyId notes approvalChain module referenceType linkedGRNs updatedAt')
     .populate('companyId', 'name companyCode')
     .sort({ updatedAt: -1 })
     .limit(50)
@@ -1081,7 +1083,7 @@ async function buildExecutiveMyApprovals(user) {
     ...finalSettlements,
     ...loans,
     ...deathAssistance
-  ].sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+  ].sort((a, b) => new Date(b.queuedAt || 0) - new Date(a.queuedAt || 0));
 
   const counts = {
     purchase_order: purchaseOrders.length,

@@ -1474,6 +1474,9 @@ export const isRouteAccessible = (userRole, path, userSubRoles = [], userRoleRef
   if (path === '/profile/kpi-sheet') return true;
   if (path === '/profile/team-kpi-reviews') return true;
 
+  // Help Center guides — any authenticated user
+  if (path === '/help' || path.startsWith('/help/')) return true;
+
   // Chat (1:1, groups, moderation UI) — any authenticated user; moderation page enforces admin API
   if (path === '/chat' || path.startsWith('/chat/')) return true;
 

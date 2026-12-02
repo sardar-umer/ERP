@@ -179,9 +179,11 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
   const [returnObservations, setReturnObservations] = useState([{ observation: '', severity: 'medium' }]);
 
   // Fetch personal executive inbox (only docs waiting on this user)
-  const fetchCeoPayments = useCallback(async () => {
+  // { silent: true } = background refresh (live update): no spinner, no error toast
+  const fetchCeoPayments = useCallback(async (opts) => {
+    const silent = opts?.silent === true;
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const res = await executiveApprovalsService.getMyApprovals();
       const payload = res.data?.data || {};
       const items = Array.isArray(payload.items) ? payload.items : [];
@@ -215,6 +217,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
         return {
           ...raw,
           _id: item.id || raw._id,
+          queuedAt: item.queuedAt || raw.updatedAt || null,
           isPurchaseOrder: Boolean(item.isPurchaseOrder),
           isCashApproval: Boolean(item.isCashApproval),
           isPaymentSettlement: Boolean(item.isPaymentSettlement),
@@ -246,21 +249,45 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
         };
       });
 
-      // Sort by date descending
-      combined.sort((a, b) => new Date(b.displayDate || 0) - new Date(a.displayDate || 0));
+      // Newest arrival first (just forwarded → top), not by the document's own date
+      combined.sort((a, b) => new Date(b.queuedAt || b.displayDate || 0) - new Date(a.queuedAt || a.displayDate || 0));
       setPayments(combined);
     } catch (error) {
       console.error('Error fetching executive approvals:', error);
+      if (silent) return; // keep the list on screen; next live update will retry
       toast.error(error.response?.data?.message || 'Failed to load your approval inbox');
       setPayments([]);
       setCanApproveAsCeo(false);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     fetchCeoPayments();
+  }, [fetchCeoPayments]);
+
+  // Live updates: someone approved / rejected / forwarded a document (socket → 'sgc:approvals-changed').
+  // Refresh at once if this tab is in view, otherwise as soon as the user comes back to it.
+  useEffect(() => {
+    let stale = false;
+    const refresh = () => fetchCeoPayments({ silent: true });
+    const onChanged = () => {
+      if (document.visibilityState === 'visible') refresh();
+      else stale = true;
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && stale) {
+        stale = false;
+        refresh();
+      }
+    };
+    window.addEventListener('sgc:approvals-changed', onChanged);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('sgc:approvals-changed', onChanged);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [fetchCeoPayments]);
 
   // Derived metrics
