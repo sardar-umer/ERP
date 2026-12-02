@@ -90,8 +90,15 @@ const catalogItemsToTemplateItems = (entry) => (entry?.items || []).map((item) =
   measurementType: 'percentage'
 }));
 
+/** Full KPI text as HR wrote it: "Title: details Target: target" (title alone when the pack has no details) */
+const catalogRowTitle = (item) => {
+  if (!item?.details) return item?.kpi || '';
+  const target = item.target ? ` Target: ${item.target}` : '';
+  return `${item.kpi}: ${item.details}${target}`;
+};
+
 const worksheetRowsFromCatalogEntry = (entry) => (entry?.items || []).map((item) => ({
-  kpiArea: item.kpi,
+  kpiArea: catalogRowTitle(item),
   weight: Number(item.weight) || 0,
   employeeAchieved: 0,
   employeeTotalAssigned: 0,
@@ -111,6 +118,7 @@ module.exports = {
   isExactCatalogMatch,
   catalogItemsToTemplateItems,
   worksheetRowsFromCatalogEntry,
+  catalogRowTitle,
   inferCalculationRule,
   isBlueCollarEmployee
 };
