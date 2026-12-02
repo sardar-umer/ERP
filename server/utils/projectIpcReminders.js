@@ -102,7 +102,8 @@ const buildDeskReport = async ({ sinceDays = 180 } = {}) => {
 };
 
 const userIdsByRoles = async (roles) =>
-  (await User.find({ isActive: true, role: { $in: [...roles, 'admin', 'super_admin'] } }).select('_id').lean()).map((u) => String(u._id));
+  // Includes the Audit Director by assigned role / sub-role for the Audit Director desk
+  require('./auditRecipients').userIdsForRoles([...roles, 'admin', 'super_admin']);
 
 /** Remind each desk (and the initiator for Draft / Rejected) about IPCs waiting longer than the threshold, at most once a day */
 const runIpcReminderSweep = async () => {

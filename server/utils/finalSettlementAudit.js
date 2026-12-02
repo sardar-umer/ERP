@@ -27,8 +27,8 @@ const notify = async ({ recipientIds, roles, actorId, title, message, record, ac
     const { createAndEmitNotification } = require('../services/realtimeNotificationService');
     let ids = (recipientIds || []).filter(Boolean).map(String);
     if (roles?.length) {
-      const users = await User.find({ isActive: true, role: { $in: roles } }).select('_id').lean();
-      ids = ids.concat(users.map((u) => String(u._id)));
+      // Includes the Audit Director by assigned role / sub-role when 'audit_director' is asked for
+      ids = ids.concat(await require('./auditRecipients').userIdsForRoles(roles));
     }
     ids = [...new Set(ids)];
     if (!ids.length) return;

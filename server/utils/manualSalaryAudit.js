@@ -24,10 +24,11 @@ const pushHistory = (record, fromStatus, toStatus, userId, comments, module = 'P
 const notifyRoles = async (roles, actorId, title, message, record, actionUrl) => {
   try {
     const { createAndEmitNotification } = require('../services/realtimeNotificationService');
-    const users = await User.find({ isActive: true, role: { $in: roles } }).select('_id').lean();
-    if (!users.length) return;
+    // Includes the Audit Director by assigned role / sub-role when 'audit_director' is asked for
+    const ids = await require('./auditRecipients').userIdsForRoles(roles);
+    if (!ids.length) return;
     await createAndEmitNotification({
-      recipientIds: users.map((u) => String(u._id)),
+      recipientIds: ids,
       title,
       message,
       type: 'info',

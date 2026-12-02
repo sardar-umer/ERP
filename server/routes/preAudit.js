@@ -87,7 +87,8 @@ const getUserIdsByRoles = async (roles = []) => {
 };
 
 const notifyAuditDirectorQueue = async ({ actorId, title, message, entityId, entityType, metadata = {} }) => {
-  const recipients = await getUserIdsByRoles(['audit_director', 'super_admin', 'admin']);
+  // Includes the Audit Director by assigned role / sub-role, not only users whose main role is audit_director
+  const recipients = await require('../utils/auditRecipients').userIdsForRoles(['audit_director', 'super_admin', 'admin']);
   if (!recipients.length) return;
   await createAndEmitNotification({
     recipientIds: recipients,
@@ -526,6 +527,87 @@ router.get('/',
       }
     } catch (ipcErr) {
       console.error('Error fetching project IPCs for pre-audit:', ipcErr);
+    }
+
+    // Project Management: Main Project budgets whose approval chain has the audit steps
+    // (Initial Audit → Audit Director); waiting ones and ones Audit has already acted on
+    try {
+      const ConstructionProject = require('../models/projectManagement/ConstructionProject');
+      const budgets = await ConstructionProject.find({
+        parentProject: null,
+        'budgetRequest.approvers.stage': { $in: ['audit_initial', 'audit_director'] },
+        $or: [
+          { budgetStatus: 'Submitted' },
+          { 'budgetRequest.approvers': { $elemMatch: { stage: { $in: ['audit_initial', 'audit_director'] }, status: { $in: ['Approved', 'Rejected'] } } } }
+        ]
+      })
+        .select('name projectNumber society sector lumpSumBudget budgetStatus budgetSubmittedAt budgetRequest createdBy createdAt updatedAt')
+        .populate('createdBy', 'firstName lastName email')
+        .sort({ updatedAt: -1 })
+        .limit(200)
+        .lean();
+      for (const p of budgets) {
+        const br = p.budgetRequest || {};
+        const approvers = br.approvers || [];
+        const current = p.budgetStatus === 'Submitted' ? approvers[br.currentStep] : null;
+        const initial = approvers.find((a) => a.stage === 'audit_initial');
+        const director = approvers.find((a) => a.stage === 'audit_director');
+        let status;
+        let workflowStatus;
+        if (current?.stage === 'audit_initial') {
+          status = current.status === 'Approved' ? 'under_review' : 'pending';
+          workflowStatus = 'Pending Audit';
+        } else if (current?.stage === 'audit_director') {
+          status = 'forwarded_to_director';
+          workflowStatus = 'Forwarded to Audit Director';
+        } else if (director?.status === 'Approved') {
+          status = 'approved';
+          workflowStatus = p.budgetStatus === 'Approved' ? 'Approved' : `With ${current?.role || 'approvers'}`;
+        } else if ([initial, director].some((a) => a?.status === 'Rejected')) {
+          status = 'returned_with_observations';
+          workflowStatus = 'Returned to project team';
+        } else {
+          continue; // not yet at audit
+        }
+        const remaining = (br.lines || []).reduce((t, l) => t + (Number(l.amount) || 0), 0) || Number(p.lumpSumBudget) || 0;
+        const utilized = (br.lines || []).reduce((t, l) => t + (Number(l.utilized) || 0), 0);
+        const docNo = `BUD-${p.projectNumber || String(p._id).slice(-6).toUpperCase()}-R${br.revision || 1}`;
+        const initialApproved = initial?.status === 'Approved' ? initial : null;
+        workflowDocs.push({
+          _id: p._id,
+          documentNumber: docNo,
+          title: `Project Budget: ${p.name}`,
+          description: `${[p.projectNumber, p.society, p.sector].filter(Boolean).join(' · ')}${br.purpose ? ` — ${br.purpose}` : ''}`,
+          sourceModule: 'project_management',
+          sourceDepartmentName: 'Project Management',
+          companyName: '',
+          company: '',
+          sourceDepartment: null,
+          documentType: 'Project Budget',
+          documentDate: br.submittedAt || p.budgetSubmittedAt || p.createdAt,
+          amount: remaining + utilized,
+          referenceNumber: docNo,
+          status,
+          workflowStatus,
+          priority: 'high',
+          isWorkflowDocument: false,
+          isPurchaseOrder: false,
+          isCashApproval: false,
+          isProjectBudget: true,
+          originalDocument: { _id: p._id, name: p.name, projectNumber: p.projectNumber },
+          createdAt: br.submittedAt || p.createdAt,
+          updatedAt: p.updatedAt,
+          createdBy: p.createdBy,
+          workflowHistory: [],
+          auditObservations: [],
+          preAuditInitialApprovedAt: initialApproved?.actedAt || null,
+          preAuditInitialComments: initialApproved?.remarks || '',
+          initialAuditApproved: Boolean(initialApproved),
+          auditApprovedAt: director?.status === 'Approved' ? director.actedAt : null
+        });
+      }
+    } catch (budgetErr) {
+      console.error('Error fetching project budgets for pre-audit:', budgetErr);
     }
 
     // HR Manual Salary: only older records still in the Audit queue (new ones go GM HR → Finance) (same lifecycle as IPCs)

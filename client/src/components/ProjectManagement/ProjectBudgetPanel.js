@@ -27,6 +27,9 @@ const STATUS = {
 };
 const pct = (part, whole) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
 const round = (n) => Math.round((Number(n) || 0) * 100) / 100;
+/** Budget chain steps done by Audit in Pre-Audit (no person chosen here) */
+const AUDIT_STEP_NAMES = { audit_initial: 'Pre-Audit team', audit_director: 'Audit Director' };
+const isAuditStep = (a) => Boolean(AUDIT_STEP_NAMES[a?.stage]);
 
 /** The budget document page in an iframe, sized to its content */
 export function BudgetDocumentFrame({ doc, minHeight = 900 }) {
@@ -326,24 +329,35 @@ const RequestForm = ({ view, form, setForm }) => {
 
       <Panel
         title="4. Approved by (in this order)"
-        action={<Button size="small" startIcon={<AddIcon />} disabled={form.approvers.length >= 6} onClick={() => setForm((f) => ({ ...f, approvers: [...f.approvers, { role: '', user: '' }] }))} sx={{ textTransform: 'none', fontWeight: 700 }}>Add approver</Button>}
+        action={<Button size="small" startIcon={<AddIcon />} disabled={form.approvers.length >= 8} onClick={() => setForm((f) => ({ ...f, approvers: [...f.approvers, { role: '', stage: 'person', user: '' }] }))} sx={{ textTransform: 'none', fontWeight: 700 }}>Add approver</Button>}
       >
-        <Typography variant="body2" sx={{ color: MUTED, mb: 1.5 }}>Each person approves after the one above; the last approval puts the budget in force.</Typography>
+        <Typography variant="body2" sx={{ color: MUTED, mb: 1.5 }}>Each step approves after the one above; the last approval puts the budget in force. Audit (Initial Audit, then Audit Director) always checks the budget in Pre-Audit.</Typography>
         <Stack gap={1.25}>
           {form.approvers.map((a, i) => (
             <Stack key={i} direction={{ xs: 'column', sm: 'row' }} gap={1} alignItems={{ sm: 'center' }}>
               <Box sx={{ width: 26, height: 26, borderRadius: '50%', bgcolor: '#0f766e', color: '#fff', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 13, flexShrink: 0 }}>{i + 1}</Box>
-              <TextField size="small" label="Role on the document" value={a.role} onChange={(e) => setApprover(i, { role: e.target.value })} sx={{ width: { sm: 230 } }} />
-              <TextField
-                select size="small" label="Person" value={a.user || ''} onChange={(e) => setApprover(i, { user: e.target.value })} sx={{ flex: 1, minWidth: 220 }}
-                error={!a.user} helperText={!a.user ? 'Choose who signs' : ''}
-              >
-                {candidates.map((c) => <MenuItem key={c._id} value={c._id}>{c.name}{c.designation ? ` — ${c.designation}` : ''}</MenuItem>)}
-              </TextField>
+              {isAuditStep(a) ? (
+                <>
+                  <TextField size="small" label="Role on the document" value={a.role} InputProps={{ readOnly: true }} sx={{ width: { sm: 230 } }} />
+                  <Typography variant="body2" sx={{ flex: 1, minWidth: 220, color: MUTED, fontWeight: 600 }}>
+                    {a.stage === 'audit_director' ? 'Audit Director approves in Pre-Audit' : 'Audit team approves in Pre-Audit, then forwards to the Audit Director'}
+                  </Typography>
+                </>
+              ) : (
+                <>
+                  <TextField size="small" label="Role on the document" value={a.role} onChange={(e) => setApprover(i, { role: e.target.value })} sx={{ width: { sm: 230 } }} />
+                  <TextField
+                    select size="small" label="Person" value={a.user || ''} onChange={(e) => setApprover(i, { user: e.target.value })} sx={{ flex: 1, minWidth: 220 }}
+                    error={!a.user} helperText={!a.user ? 'Choose who signs' : ''}
+                  >
+                    {candidates.map((c) => <MenuItem key={c._id} value={c._id}>{c.name}{c.designation ? ` — ${c.designation}` : ''}</MenuItem>)}
+                  </TextField>
+                </>
+              )}
               <Stack direction="row">
                 <IconButton size="small" disabled={i === 0} onClick={() => move(i, -1)}><UpIcon fontSize="small" /></IconButton>
                 <IconButton size="small" disabled={i === form.approvers.length - 1} onClick={() => move(i, 1)}><DownIcon fontSize="small" /></IconButton>
-                <IconButton size="small" color="error" disabled={form.approvers.length <= 1} onClick={() => setForm((f) => ({ ...f, approvers: f.approvers.filter((_, k) => k !== i) }))}><RemoveIcon fontSize="small" /></IconButton>
+                <IconButton size="small" color="error" disabled={isAuditStep(a) || form.approvers.filter((x) => !isAuditStep(x)).length <= 1} onClick={() => setForm((f) => ({ ...f, approvers: f.approvers.filter((_, k) => k !== i) }))}><RemoveIcon fontSize="small" /></IconButton>
               </Stack>
             </Stack>
           ))}
@@ -367,10 +381,15 @@ const formFromView = (view) => {
   });
   // COO / AVP Taj no longer approve budgets: drop them from older drafts
   const removed = /chief operating officer|\bcoo\b|^assistant vice president|^avp\b|avp.*taj/i;
-  const saved = (r?.approvers || []).filter((a) => !removed.test(String(a.role || '').trim()));
-  const approvers = saved.length
-    ? saved.map((a) => ({ role: a.role, user: String(a.user || '') }))
-    : (view.suggestedApprovers || []).map((a) => ({ role: a.role, user: a.user || '' }));
+  const saved = (r?.approvers || []).filter((a) => isAuditStep(a) || !removed.test(String(a.role || '').trim()));
+  const suggested = (view.suggestedApprovers || []).map((a) => ({ role: a.role, stage: a.stage || 'person', user: a.user || '' }));
+  // Drafts saved before Audit joined the chain (CEO only) move to the new default chain, keeping who was chosen as CEO
+  const approvers = saved.some(isAuditStep)
+    ? saved.map((a) => ({ role: a.role, stage: a.stage || 'person', user: isAuditStep(a) ? '' : String(a.user || '') }))
+    : suggested.map((d) => {
+      const kept = !isAuditStep(d) && saved.find((a) => String(a.role || '').trim().toLowerCase() === String(d.role).toLowerCase());
+      return kept ? { ...d, user: String(kept.user || '') || d.user } : d;
+    });
   return { purpose: r?.purpose || '', notes: r?.notes || '', lines, approvers };
 };
 
@@ -403,7 +422,7 @@ export default function ProjectBudgetPanel({ project, onRefresh }) {
     purpose: form.purpose,
     notes: form.notes,
     lines: form.lines.map((l) => ({ subProject: l.subProject, scope: l.scope, utilized: Number(l.utilized) || 0, amount: Number(l.amount) || 0 })),
-    approvers: form.approvers.filter((a) => a.user)
+    approvers: form.approvers.filter((a) => a.user || isAuditStep(a))
   });
 
   const run = async (key, fn) => {
@@ -435,7 +454,7 @@ export default function ProjectBudgetPanel({ project, onRefresh }) {
     : inForce && view.status === 'Draft' ? { label: 'Revision being prepared', color: 'info' }
       : STATUS[view.status] || STATUS.Draft;
   const discard = () => run('discard', () => discardBudgetRevision(project._id));
-  const draftDoc = budgetDocFromView({ ...view, request: { ...(view.request || {}), ...payload(), approvers: form.approvers.filter((a) => a.user).map((a) => ({ ...a, ...(view.candidates || []).find((c) => c._id === a.user), status: 'Pending' })) } });
+  const draftDoc = budgetDocFromView({ ...view, request: { ...(view.request || {}), ...payload(), approvers: form.approvers.filter((a) => a.user || isAuditStep(a)).map((a) => (isAuditStep(a) ? { ...a, name: AUDIT_STEP_NAMES[a.stage], designation: 'Pre-Audit', status: 'Pending' } : { ...a, ...(view.candidates || []).find((c) => c._id === a.user), status: 'Pending' })) } });
   const savedDoc = budgetDocFromView(view);
   const formTotal = round(form.lines.reduce((t, l) => t + (Number(l.amount) || 0), 0));
   const formUtilized = round(form.lines.reduce((t, l) => t + (Number(l.utilized) || 0), 0));
@@ -444,7 +463,7 @@ export default function ProjectBudgetPanel({ project, onRefresh }) {
   const missing = [
     form.purpose.trim().length < 10 && 'purpose and scope',
     formTotal <= 0 && 'budget for at least one sub project',
-    (!form.approvers.length || form.approvers.some((a) => !a.user)) && 'a person for every approver'
+    (!form.approvers.length || form.approvers.some((a) => !isAuditStep(a) && !a.user)) && 'a person for every approver'
   ].filter(Boolean);
   const subs = view.subProjects;
   const totalCommitted = subs.reduce((t, s) => t + s.committed, 0);

@@ -70,6 +70,7 @@ import {
   Business as VendorIcon
 } from '@mui/icons-material';
 import IpcReviewDialog from '../../components/ProjectManagement/IpcReviewDialog';
+import BudgetReviewDialog from '../../components/ProjectManagement/BudgetReviewDialog';
 import ManualSalaryAuditView from '../../components/Audit/ManualSalaryAuditView';
 import FinalSettlementAuditView from '../../components/Audit/FinalSettlementAuditView';
 import { useLocation } from 'react-router-dom';
@@ -217,6 +218,7 @@ const PreAudit = () => {
   const [viewDialog, setViewDialog] = useState({ open: false, document: null, fullDocument: null, loading: false, quotations: [], grns: [], caLinkedDocs: [], poAuditTab: 0 });
   // Project Management subcontractor IPC opened for review
   const [ipcReviewId, setIpcReviewId] = useState(null);
+  const [budgetReviewId, setBudgetReviewId] = useState(null);
   // Item purchase history dialog: { purchaseOrderId, lineIndex }
   const [itemHistory, setItemHistory] = useState(null);
   const [imageViewer, setImageViewer] = useState({ open: false, imageUrl: '', imageName: '', isBlob: false });
@@ -410,9 +412,13 @@ const PreAudit = () => {
       const doc = forwardDialog.document;
       
       // Forward to Audit Director - works for both PreAudit and workflow documents
-      await api.put(`/pre-audit/${doc._id}/forward`, {
-        forwardComments
-      });
+      if (doc.isProjectBudget) {
+        await api.put(`/project-management/budgets/${doc._id}/forward-to-audit-director`, { forwardComments });
+      } else {
+        await api.put(`/pre-audit/${doc._id}/forward`, {
+          forwardComments
+        });
+      }
       
       setSuccess('Document forwarded to Audit Director successfully');
       setForwardDialog({ open: false, document: null });
@@ -435,6 +441,10 @@ const PreAudit = () => {
         });
       } else if (doc.isFinalSettlement) {
         approveResponse = await api.put(`/final-settlements/${doc._id}/audit-approve`, {
+          approvalComments
+        });
+      } else if (doc.isProjectBudget) {
+        approveResponse = await api.put(`/project-management/budgets/${doc._id}/audit-approve`, {
           approvalComments
         });
       } else if (doc.isProjectIpc) {
@@ -504,6 +514,7 @@ const PreAudit = () => {
     if (doc.isManualSalary) return 'Manual Salary';
     if (doc.isFinalSettlement) return 'Final Settlement';
     if (doc.isProjectIpc) return 'IPC';
+    if (doc.isProjectBudget) return 'Project Budget';
     if (doc.isCashApproval) return 'Cash Approval';
     if (doc.isPurchaseOrder) return 'Purchase Order';
     if (doc.isVendorBill) return 'Vendor Bill';
@@ -542,6 +553,10 @@ const PreAudit = () => {
         });
       } else if (doc.isFinalSettlement) {
         await api.put(`/final-settlements/${doc._id}/audit-return`, {
+          returnComments
+        });
+      } else if (doc.isProjectBudget) {
+        await api.put(`/project-management/budgets/${doc._id}/audit-return`, {
           returnComments
         });
       } else if (doc.isProjectIpc) {
@@ -618,6 +633,12 @@ const PreAudit = () => {
           observations: observations.length > 0 ? observations : undefined
         });
         setSuccess('Final settlement returned to HR with your observations.');
+      } else if (doc.isProjectBudget) {
+        await api.put(`/project-management/budgets/${doc._id}/audit-reject`, {
+          rejectionComments: rejectionComments || 'Returned with observations',
+          observations: observations.length > 0 ? observations : undefined
+        });
+        setSuccess('Budget returned to the project team.');
       } else if (doc.isProjectIpc) {
         await api.put(`/project-management/ipcs/${doc._id}/audit-reject`, {
           rejectionComments: rejectionComments || 'Rejected with observations',
@@ -2966,6 +2987,10 @@ const PreAudit = () => {
                                                         setIpcReviewId(doc._id);
                                                         return;
                                                       }
+                                                      if (doc.isProjectBudget) {
+                                                        setBudgetReviewId(doc._id);
+                                                        return;
+                                                      }
                                                       if (doc.isManualSalary || doc.isFinalSettlement) {
                                                         setViewDialog({ open: true, document: doc, fullDocument: doc.originalDocument, loading: false });
                                                         return;
@@ -3203,7 +3228,7 @@ const PreAudit = () => {
                                                             </IconButton>
                                                           </Tooltip>
                                                         )}
-                                                        {!doc.isProjectIpc && !doc.isManualSalary && !doc.isFinalSettlement && (
+                                                        {!doc.isProjectIpc && !doc.isProjectBudget && !doc.isManualSalary && !doc.isFinalSettlement && (
                                                         <Tooltip title="Add Observation">
                                                           <IconButton
                                                             size="small"
@@ -5599,6 +5624,7 @@ const PreAudit = () => {
       </Dialog>
 
       <IpcReviewDialog open={Boolean(ipcReviewId)} ipcId={ipcReviewId} onClose={() => setIpcReviewId(null)} />
+      <BudgetReviewDialog projectId={budgetReviewId} onClose={() => setBudgetReviewId(null)} />
       <PoItemHistoryDialog
         purchaseOrderId={itemHistory?.purchaseOrderId}
         lineIndex={itemHistory?.lineIndex}

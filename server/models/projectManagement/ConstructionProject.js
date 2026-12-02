@@ -51,8 +51,14 @@ const unitSchema = new mongoose.Schema({
 
 /** One person in a Main Project budget's approval chain, signed with their profile signature when they act */
 const budgetApproverSchema = new mongoose.Schema({
-  role: { type: String, trim: true, default: '' }, // shown on the document, e.g. "Chief Operating Officer"
-  user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  role: { type: String, trim: true, default: '' }, // shown on the document, e.g. "Chief Executive Officer"
+  /**
+   * person: the named user approves on Budget Approvals.
+   * audit_initial / audit_director: done in the Pre-Audit queue by whoever holds that audit role;
+   * `user` / `name` are filled with the auditor who acted.
+   */
+  stage: { type: String, enum: ['person', 'audit_initial', 'audit_director'], default: 'person' },
+  user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   name: { type: String, trim: true, default: '' },
   designation: { type: String, trim: true, default: '' },
   status: { type: String, enum: ['Pending', 'Approved', 'Rejected'], default: 'Pending' },
@@ -245,7 +251,7 @@ const constructionProjectSchema = new mongoose.Schema({
       preparedByName: { type: String, default: '' },
       lines: [{ _id: false, subProject: mongoose.Schema.Types.ObjectId, name: String, scope: String, utilized: Number, amount: Number, requested: Number }],
       approvers: [{
-        _id: false, role: String, user: mongoose.Schema.Types.ObjectId, name: String, designation: String, status: String, remarks: String, signature: String, actedAt: Date,
+        _id: false, role: String, stage: String, user: mongoose.Schema.Types.ObjectId, name: String, designation: String, status: String, remarks: String, signature: String, actedAt: Date,
         changes: [{ _id: false, subProject: mongoose.Schema.Types.ObjectId, name: String, from: Number, to: Number }]
       }]
     }, { _id: false }),

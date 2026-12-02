@@ -31,7 +31,7 @@ const { getProjectProcurementSummary } = require('../services/projectProcurement
 const { postIpcToFinance, postBarterHandover, resolveProjectCompanyId, findMainProject } = require('../utils/projectIpcFinance');
 const { postClientInvoiceToFinance, reverseClientInvoiceInFinance } = require('../utils/projectClientInvoiceFinance');
 const { hasAuditAccess, canPerformInitialPreAuditActions } = require('../utils/auditAccess');
-const { canActAsAuditDirector } = require('../utils/auditDirectorRole');
+const { canActAsAuditDirector, isAuditDirectorUser } = require('../utils/auditDirectorRole');
 const {
   isDesignatedCeoApprover,
   hasCeoSecretariatAccess,
@@ -1872,32 +1872,68 @@ router.put('/projects/:id/budget-status', asyncHandler(async (req, res) => {
 
 // ─── MAIN PROJECT BUDGET REQUEST (details + approval chain) ───────────────────
 
-/** Default approval chain, in order; people are found by their designation and can be changed before sending */
-// Main Project budgets are approved by the CEO only (COO and AVP Taj removed from the chain)
+/**
+ * Default approval chain, in order: Sr. Manager Costing, then Audit (Initial Pre-Audit → Audit Director, done in the
+ * Pre-Audit queue), then the CEO. People are found by designation (or name) and can be changed before sending.
+ */
+const AUDIT_BUDGET_STAGES = {
+  audit_initial: { role: 'Initial Audit', name: 'Pre-Audit team' },
+  audit_director: { role: 'Audit Director', name: 'Audit Director' }
+};
+const isAuditBudgetStep = (a) => Boolean(AUDIT_BUDGET_STAGES[a?.stage]);
 const DEFAULT_BUDGET_APPROVERS = [
+  { role: 'Sr. Manager Costing', match: /costing/i, name: /^javed\s+karim\s+butt$/i },
+  { role: AUDIT_BUDGET_STAGES.audit_initial.role, stage: 'audit_initial' },
+  { role: AUDIT_BUDGET_STAGES.audit_director.role, stage: 'audit_director' },
   { role: 'Chief Executive Officer', match: /^ceo$|chief executive/i }
 ];
 /** COO / AVP Taj rows from older drafts are dropped — they no longer sign budgets */
 const REMOVED_BUDGET_ROLE = /chief operating officer|\bcoo\b|^assistant vice president|^avp\b|avp.*taj/i;
-const isRemovedBudgetApprover = (a) => REMOVED_BUDGET_ROLE.test(String(a?.role || '').trim());
+const isRemovedBudgetApprover = (a) => !isAuditBudgetStep(a) && REMOVED_BUDGET_ROLE.test(String(a?.role || '').trim());
 const personName = (u) => (u ? `${u.firstName || ''} ${u.lastName || ''}`.trim() : '');
+/** A fresh audit step: no one yet — the auditor who acts is recorded on it */
+const auditBudgetStep = (stage) => ({ role: AUDIT_BUDGET_STAGES[stage].role, stage, user: null, name: AUDIT_BUDGET_STAGES[stage].name, designation: 'Pre-Audit' });
+
+/** Both audit steps, in order (Initial before Director), placed before the last approver when missing */
+const withAuditSteps = (approvers) => {
+  const people = approvers.filter((a) => !isAuditBudgetStep(a));
+  const list = approvers.filter((a) => !isAuditBudgetStep(a) || a.stage === 'audit_initial' || a.stage === 'audit_director');
+  // keep one of each audit step where it was put; add any missing ones before the last person
+  const seen = new Set();
+  const out = list.filter((a) => (isAuditBudgetStep(a) ? !seen.has(a.stage) && seen.add(a.stage) : true));
+  const missing = ['audit_initial', 'audit_director'].filter((st) => !seen.has(st)).map(auditBudgetStep);
+  if (missing.length) {
+    const at = people.length ? out.lastIndexOf(people[people.length - 1]) : out.length;
+    out.splice(at, 0, ...missing);
+  }
+  // Initial Audit always comes before the Audit Director
+  const i = out.findIndex((a) => a.stage === 'audit_initial');
+  const d = out.findIndex((a) => a.stage === 'audit_director');
+  if (i > d) [out[i], out[d]] = [out[d], out[i]];
+  return out;
+};
+
+const findDefaultPerson = (people, d) =>
+  (d.name && people.find((p) => d.name.test(personName(p)))) || people.find((p) => d.match.test(String(p.position || '').trim())) || null;
 
 const suggestBudgetApprovers = async () => {
-  const people = await User.find({ isActive: true, position: { $exists: true, $ne: '' } })
-    .select('firstName lastName position role').lean();
+  const people = await User.find({ isActive: true }).select('firstName lastName position role').lean();
   return DEFAULT_BUDGET_APPROVERS.map((d) => {
-    const u = people.find((p) => d.match.test(String(p.position || '').trim()));
-    return { role: d.role, user: u ? String(u._id) : '', name: personName(u), designation: u?.position || '' };
+    if (d.stage) return { ...auditBudgetStep(d.stage), user: '' };
+    const u = findDefaultPerson(people, d);
+    return { role: d.role, stage: 'person', user: u ? String(u._id) : '', name: personName(u), designation: u?.position || '' };
   });
 };
 
-/** People who can be picked as budget approvers: management by role or designation */
+/** People who can be picked as budget approvers: management by role or designation, plus costing */
 const budgetApproverCandidates = async () => {
+  const suggested = (await suggestBudgetApprovers()).map((a) => a.user).filter(Boolean);
   const users = await User.find({
     isActive: true,
     $or: [
       { role: { $in: ['super_admin', 'higher_management'] } },
-      { position: /president|chief|director|ceo|coo|cfo|head/i }
+      { position: /president|chief|director|ceo|coo|cfo|head|costing/i },
+      { _id: { $in: suggested } }
     ]
   }).select('firstName lastName position role').sort({ firstName: 1 }).lean();
   return users.map((u) => ({ _id: String(u._id), name: personName(u), designation: u.position || '' }));
@@ -1969,6 +2005,31 @@ const notifyBudget = async (recipientIds, actorId, title, message, project) => {
   }
 };
 
+/** Tell whoever acts on this step: the named person, or the audit team / Audit Director in Pre-Audit */
+const notifyBudgetStep = async (step, actorId, title, message, project) => {
+  if (!step) return;
+  if (!isAuditBudgetStep(step)) return notifyBudget([step.user], actorId, title, message, project);
+  // Audit roles often come from assigned roles / sub-roles (e.g. Audit Director on an "employee" user), so check
+  // each user the same way the Pre-Audit buttons do rather than by their main role alone
+  const users = await User.find({ isActive: true }).select('role roleRef roles subRoles')
+    .populate('roleRef').populate('roles').populate('subRoles').lean();
+  const ids = users
+    .filter((u) => (step.stage === 'audit_director'
+      ? isAuditDirectorUser(u)
+      : hasAuditAccess(u) && !isAuditDirectorUser(u) && !['super_admin', 'admin', 'developer'].includes(u.role) && u.role !== 'higher_management'))
+    .map((u) => String(u._id))
+    .filter((rid) => rid !== String(actorId || ''));
+  if (!ids.length) return;
+  try {
+    await createAndEmitNotification({
+      recipientIds: ids, title: `${title} (${step.role})`, message, type: 'info', category: 'approval', priority: 'high',
+      actionUrl: '/audit/pre-audit', entityId: project._id, entityType: 'ConstructionProject', module: 'audit'
+    });
+  } catch (err) {
+    console.error('Budget audit notification failed:', err.message);
+  }
+};
+
 const loadMainForBudget = async (req, res) => {
   if (!isValidId(req.params.id)) { badRequest(res, 'Invalid project ID'); return null; }
   const project = await ConstructionProject.findById(req.params.id);
@@ -1998,12 +2059,15 @@ router.put('/projects/:id/budget-request', asyncHandler(async (req, res) => {
       subProject: l.subProject, name: subById.get(String(l.subProject)).name, scope: String(l.scope || '').trim(),
       utilized: Math.max(0, round2(l.utilized)), amount: Math.max(0, round2(l.amount))
     }));
-  const approvers = [];
+  const chosen = [];
   for (const a of Array.isArray(req.body.approvers) ? req.body.approvers : []) {
+    if (AUDIT_BUDGET_STAGES[a.stage]) { chosen.push(auditBudgetStep(a.stage)); continue; }
     if (!a.user || !isValidId(a.user) || isRemovedBudgetApprover(a)) continue;
     const u = await User.findById(a.user).select('firstName lastName position').lean();
-    if (u) approvers.push({ role: String(a.role || u.position || 'Approver').trim(), user: u._id, name: personName(u), designation: u.position || '' });
+    if (u) chosen.push({ role: String(a.role || u.position || 'Approver').trim(), stage: 'person', user: u._id, name: personName(u), designation: u.position || '' });
   }
+  // Audit (Initial Pre-Audit → Audit Director) always checks the budget before it is approved
+  const approvers = withAuditSteps(chosen);
 
   const wasApproved = project.budgetStatus === 'Approved';
   const prev = project.budgetRequest ? project.budgetRequest.toObject() : {};
@@ -2045,8 +2109,11 @@ router.post('/projects/:id/budget-request/submit', asyncHandler(async (req, res)
   if (total <= 0) return badRequest(res, 'Enter the budget for at least one sub project');
   // Older drafts may still list COO / AVP Taj — the budget goes to the CEO only
   if (br.approvers?.some(isRemovedBudgetApprover)) br.approvers = br.approvers.filter((a) => !isRemovedBudgetApprover(a));
-  if (!br.approvers?.length) return badRequest(res, 'Choose who approves the budget');
-  const userIds = br.approvers.map((a) => String(a.user));
+  // Older drafts (CEO only) get the audit steps before the last approver
+  br.approvers = withAuditSteps((br.approvers || []).map((a) => (a.toObject ? a.toObject() : a)));
+  const people = br.approvers.filter((a) => !isAuditBudgetStep(a));
+  if (!people.length) return badRequest(res, 'Choose who approves the budget');
+  const userIds = people.map((a) => String(a.user));
   if (new Set(userIds).size !== userIds.length) return badRequest(res, 'The same person is listed twice as an approver');
 
   // A Sub Project's new budget cannot be below what it already has in contracts
@@ -2063,7 +2130,10 @@ router.post('/projects/:id/budget-request/submit', asyncHandler(async (req, res)
   // lumpSumBudget / approval stamps stay those of the budget in force until this one is approved
   project.budgetStatus = 'Submitted';
   project.budgetSubmittedAt = new Date();
-  br.approvers.forEach((a) => { a.status = 'Pending'; a.remarks = ''; a.signature = ''; a.actedAt = undefined; a.changes = []; });
+  br.approvers.forEach((a) => {
+    a.status = 'Pending'; a.remarks = ''; a.signature = ''; a.actedAt = undefined; a.changes = [];
+    if (isAuditBudgetStep(a)) Object.assign(a, { user: null, name: AUDIT_BUDGET_STAGES[a.stage].name, designation: 'Pre-Audit' });
+  });
   br.submittedLines = br.lines.map((l) => ({ subProject: l.subProject, amount: Number(l.amount) || 0, utilized: Number(l.utilized) || 0 }));
   br.currentStep = 0;
   br.revision = (br.revision || 0) + 1;
@@ -2074,7 +2144,7 @@ router.post('/projects/:id/budget-request/submit', asyncHandler(async (req, res)
   await project.save();
 
   const utilizedTotal = round2((br.lines || []).reduce((t, l) => t + (Number(l.utilized) || 0), 0));
-  await notifyBudget([br.approvers[0].user], req.user?._id, `Budget for your approval: ${project.name}`,
+  await notifyBudgetStep(br.approvers[0], req.user?._id, `Budget for your approval: ${project.name}`,
     `${fmtPkr(total + utilizedTotal)} budget for ${project.name}${utilizedTotal > 0 ? ` (${fmtPkr(utilizedTotal)} already utilized + ${fmtPkr(total)} remaining)` : ''} is waiting for your approval`, project);
   res.json({ success: true, message: `Sent to ${br.approvers[0].name} (${br.approvers[0].role})`, data: await buildBudgetRequestView(project.toObject(), req.user) });
 }));
@@ -2085,8 +2155,72 @@ const currentBudgetApprover = (project, user) => {
   if (project.budgetStatus !== 'Submitted' || !br) return { error: 'This budget is not waiting for approval' };
   const step = br.approvers[br.currentStep];
   if (!step) return { error: 'This budget is not waiting for approval' };
+  if (isAuditBudgetStep(step)) return { error: `The budget is with Audit (${step.role}) — it is approved in Pre-Audit`, forbidden: true };
   if (!user || String(step.user) !== String(user._id)) return { error: `It is ${step.name}'s turn (${step.role}) to approve this budget`, forbidden: true };
   return { step };
+};
+
+/**
+ * After a step is approved: send the budget to the next step, or — after the last one — put it in force and give
+ * each Sub Project its share. Shared by the named approvers (Budget Approvals) and Audit (Pre-Audit).
+ */
+const advanceBudget = async (req, res, project, step, changes = [], changeText = '') => {
+  const br = project.budgetRequest;
+  const last = br.currentStep >= br.approvers.length - 1;
+  if (!last) {
+    br.currentStep += 1;
+    project.updatedBy = req.user._id;
+    await project.save();
+    const next = br.approvers[br.currentStep];
+    await notifyBudgetStep(next, req.user._id, `Budget for your approval: ${project.name}`,
+      `${fmtPkr(br.lines.reduce((t, l) => t + (Number(l.amount) || 0), 0))} budget for ${project.name}, approved by ${step.name}${changes.length ? ` with changes (${changeText})` : ''} — now waiting for you`, project);
+    return res.json({ success: true, message: `Approved${changes.length ? ' with your changes' : ''} — sent on to ${next.name} (${next.role})`, data: await buildBudgetRequestView(project.toObject(), req.user) });
+  }
+
+  // Final approval: this version is now the budget in force and each line becomes that Sub Project's budget
+  br.currentStep = -1;
+  const total = round2(br.lines.reduce((t, l) => t + (Number(l.amount) || 0), 0));
+  const utilizedTotal = round2(br.lines.reduce((t, l) => t + (Number(l.utilized) || 0), 0));
+  project.lumpSumBudget = total;
+  project.approvedBudget = {
+    amount: total,
+    utilized: utilizedTotal,
+    revision: br.revision,
+    approvedAt: new Date(),
+    submittedAt: br.submittedAt,
+    purpose: br.purpose,
+    notes: br.notes,
+    preparedByName: br.preparedByName,
+    lines: br.lines.map((l) => ({
+      subProject: l.subProject, name: l.name, scope: l.scope, utilized: Number(l.utilized) || 0, amount: l.amount,
+      requested: (br.submittedLines || []).find((x) => String(x.subProject) === String(l.subProject))?.amount ?? l.amount
+    })),
+    approvers: br.approvers.map((a) => ({
+      role: a.role, stage: a.stage || 'person', user: a.user, name: a.name, designation: a.designation, status: a.status, remarks: a.remarks, signature: a.signature, actedAt: a.actedAt,
+      changes: (a.changes || []).map((c) => ({ subProject: c.subProject, name: c.name, from: c.from, to: c.to }))
+    }))
+  };
+  project.budgetStatus = 'Approved';
+  project.budgetApprovedBy = req.user._id;
+  project.budgetApprovedAt = new Date();
+  project.budgetNotes = step.remarks;
+  project.updatedBy = req.user._id;
+  await project.save();
+  const amounts = new Map(br.lines.map((l) => [String(l.subProject), Number(l.amount) || 0]));
+  const utilizedBySub = new Map(br.lines.map((l) => [String(l.subProject), Number(l.utilized) || 0]));
+  const subs = await ConstructionProject.find({ parentProject: project._id, status: { $ne: 'Cancelled' } });
+  for (const sub of subs) {
+    const amount = amounts.get(String(sub._id)) || 0;
+    const utilized = utilizedBySub.get(String(sub._id)) || 0;
+    if ((Number(sub.allocatedBudget) || 0) === amount && (Number(sub.utilizedBudget) || 0) === utilized) continue;
+    sub.allocatedBudget = amount;
+    sub.utilizedBudget = utilized;
+    sub.updatedBy = req.user._id;
+    await sub.save();
+  }
+  await notifyBudget([br.preparedBy, project.createdBy, project.projectManager], req.user._id, `Budget approved: ${project.name}`,
+    `${fmtPkr(project.lumpSumBudget + utilizedTotal)}${utilizedTotal > 0 ? ` (${fmtPkr(utilizedTotal)} already utilized + ${fmtPkr(project.lumpSumBudget)} remaining)` : ''} approved by ${br.approvers.map((a) => a.role).join(', ')} — sub projects can now make contracts within their share`, project);
+  res.json({ success: true, message: 'Budget approved — each sub project now has its share', data: await buildBudgetRequestView(project.toObject(), req.user) });
 };
 
 // POST /api/project-management/projects/:id/budget-request/approve
@@ -2129,61 +2263,7 @@ router.post('/projects/:id/budget-request/approve', asyncHandler(async (req, res
   const changeText = changes.map((c) => `${c.name} ${fmtPkr(c.from)} → ${fmtPkr(c.to)}`).join('; ');
   br.history.push({ action: `Approved by ${step.role}${changes.length ? ' with changes' : ''}`, name: step.name, remarks: [changeText, step.remarks].filter(Boolean).join(' — '), at: new Date() });
 
-  const last = br.currentStep >= br.approvers.length - 1;
-  if (!last) {
-    br.currentStep += 1;
-    project.updatedBy = req.user._id;
-    await project.save();
-    const next = br.approvers[br.currentStep];
-    await notifyBudget([next.user], req.user._id, `Budget for your approval: ${project.name}`,
-      `${fmtPkr(br.lines.reduce((t, l) => t + (Number(l.amount) || 0), 0))} budget for ${project.name}, approved by ${step.name}${changes.length ? ` with changes (${changeText})` : ''} — now waiting for you`, project);
-    return res.json({ success: true, message: `Approved${changes.length ? ' with your changes' : ''} — sent on to ${next.name} (${next.role})`, data: await buildBudgetRequestView(project.toObject(), req.user) });
-  }
-
-  // Final approval: this version is now the budget in force and each line becomes that Sub Project's budget
-  br.currentStep = -1;
-  const total = round2(br.lines.reduce((t, l) => t + (Number(l.amount) || 0), 0));
-  const utilizedTotal = round2(br.lines.reduce((t, l) => t + (Number(l.utilized) || 0), 0));
-  project.lumpSumBudget = total;
-  project.approvedBudget = {
-    amount: total,
-    utilized: utilizedTotal,
-    revision: br.revision,
-    approvedAt: new Date(),
-    submittedAt: br.submittedAt,
-    purpose: br.purpose,
-    notes: br.notes,
-    preparedByName: br.preparedByName,
-    lines: br.lines.map((l) => ({
-      subProject: l.subProject, name: l.name, scope: l.scope, utilized: Number(l.utilized) || 0, amount: l.amount,
-      requested: (br.submittedLines || []).find((x) => String(x.subProject) === String(l.subProject))?.amount ?? l.amount
-    })),
-    approvers: br.approvers.map((a) => ({
-      role: a.role, user: a.user, name: a.name, designation: a.designation, status: a.status, remarks: a.remarks, signature: a.signature, actedAt: a.actedAt,
-      changes: (a.changes || []).map((c) => ({ subProject: c.subProject, name: c.name, from: c.from, to: c.to }))
-    }))
-  };
-  project.budgetStatus = 'Approved';
-  project.budgetApprovedBy = req.user._id;
-  project.budgetApprovedAt = new Date();
-  project.budgetNotes = step.remarks;
-  project.updatedBy = req.user._id;
-  await project.save();
-  const amounts = new Map(br.lines.map((l) => [String(l.subProject), Number(l.amount) || 0]));
-  const utilizedBySub = new Map(br.lines.map((l) => [String(l.subProject), Number(l.utilized) || 0]));
-  const subs = await ConstructionProject.find({ parentProject: project._id, status: { $ne: 'Cancelled' } });
-  for (const sub of subs) {
-    const amount = amounts.get(String(sub._id)) || 0;
-    const utilized = utilizedBySub.get(String(sub._id)) || 0;
-    if ((Number(sub.allocatedBudget) || 0) === amount && (Number(sub.utilizedBudget) || 0) === utilized) continue;
-    sub.allocatedBudget = amount;
-    sub.utilizedBudget = utilized;
-    sub.updatedBy = req.user._id;
-    await sub.save();
-  }
-  await notifyBudget([br.preparedBy, project.createdBy, project.projectManager], req.user._id, `Budget approved: ${project.name}`,
-    `${fmtPkr(project.lumpSumBudget + utilizedTotal)}${utilizedTotal > 0 ? ` (${fmtPkr(utilizedTotal)} already utilized + ${fmtPkr(project.lumpSumBudget)} remaining)` : ''} approved by ${br.approvers.map((a) => a.role).join(', ')} — sub projects can now make contracts within their share`, project);
-  res.json({ success: true, message: 'Budget approved — each sub project now has its share', data: await buildBudgetRequestView(project.toObject(), req.user) });
+  return advanceBudget(req, res, project, step, changes, changeText);
 }));
 
 // POST /api/project-management/projects/:id/budget-request/return — the current approver sends it back with remarks
@@ -2193,6 +2273,11 @@ router.post('/projects/:id/budget-request/return', asyncHandler(async (req, res)
   if (error) return res.status(forbidden ? 403 : 400).json({ success: false, message: error });
   const remarks = String(req.body.remarks || '').trim();
   if (remarks.length < 3) return badRequest(res, 'Write why the budget is being returned');
+  return returnBudget(req, res, project, step, remarks);
+}));
+
+/** The step whose turn it is sends the budget back to the project team (status Draft) */
+async function returnBudget(req, res, project, step, remarks) {
   const br = project.budgetRequest;
   step.status = 'Rejected';
   step.remarks = remarks;
@@ -2205,8 +2290,91 @@ router.post('/projects/:id/budget-request/return', asyncHandler(async (req, res)
   await project.save();
   await notifyBudget([br.preparedBy, project.createdBy, project.projectManager], req.user._id, `Budget returned: ${project.name}`,
     `${step.name} (${step.role}) returned the budget: ${remarks}`, project);
-  res.json({ success: true, message: 'Budget returned to the project team', data: await buildBudgetRequestView(project.toObject(), req.user) });
+  return res.json({ success: true, message: 'Budget returned to the project team', data: await buildBudgetRequestView(project.toObject(), req.user) });
+}
+
+// ─── Budget in Pre-Audit: Initial Audit → forward → Audit Director (same steps as a Subcontractor IPC) ─────────
+
+/** The budget's current step must be the given audit step */
+const currentAuditBudgetStep = (project, stages) => {
+  const br = project.budgetRequest;
+  const step = project.budgetStatus === 'Submitted' && br ? br.approvers[br.currentStep] : null;
+  if (!step || !stages.includes(step.stage)) return { error: 'This budget is not waiting for audit' };
+  return { step };
+};
+
+/** Record the auditor who acted on an audit step */
+const signAuditStep = async (step, user, status, remarks) => {
+  const me = await User.findById(user._id).select('firstName lastName digitalSignature').lean();
+  step.user = user._id;
+  step.name = personName(me) || step.name;
+  step.status = status;
+  step.remarks = remarks;
+  step.signature = status === 'Approved' ? (me?.digitalSignature || '') : '';
+  step.actedAt = new Date();
+};
+
+// PUT /api/project-management/budgets/:id/audit-approve — Initial Audit approval, then Audit Director final approval
+router.put('/budgets/:id/audit-approve', asyncHandler(async (req, res) => {
+  if (!hasAuditAccess(req.user)) return res.status(403).json({ success: false, message: 'Audit access required' });
+  const project = await loadMainForBudget(req, res); if (!project) return;
+  const { step, error } = currentAuditBudgetStep(project, ['audit_initial', 'audit_director']);
+  if (error) return badRequest(res, error);
+  const br = project.budgetRequest;
+  const remarks = String(req.body.approvalComments || req.body.comments || '').trim();
+
+  if (step.stage === 'audit_initial') {
+    if (!canPerformInitialPreAuditActions(req.user)) {
+      return res.status(403).json({ success: false, message: 'Initial approval is done by pre-audit staff, not the Audit Director' });
+    }
+    if (step.status === 'Approved') return badRequest(res, 'Initial audit approval is already recorded — forward it to the Audit Director');
+    await signAuditStep(step, req.user, 'Approved', remarks);
+    br.history.push({ action: 'Initial audit approval', name: step.name, remarks, at: new Date() });
+    project.updatedBy = req.user._id;
+    await project.save();
+    return res.json({ success: true, message: 'Initial audit approval recorded. Forward it to the Audit Director for final approval.' });
+  }
+
+  if (!canActAsAuditDirector(req.user)) return res.status(403).json({ success: false, message: 'Only the Audit Director can give final audit approval' });
+  await signAuditStep(step, req.user, 'Approved', remarks);
+  br.history.push({ action: 'Approved by Audit Director', name: step.name, remarks, at: new Date() });
+  return advanceBudget(req, res, project, step);
 }));
+
+// PUT /api/project-management/budgets/:id/forward-to-audit-director — after the initial audit approval
+router.put('/budgets/:id/forward-to-audit-director', asyncHandler(async (req, res) => {
+  if (!canPerformInitialPreAuditActions(req.user)) {
+    return res.status(403).json({ success: false, message: 'Only pre-audit staff can forward to the Audit Director' });
+  }
+  const project = await loadMainForBudget(req, res); if (!project) return;
+  const { step, error } = currentAuditBudgetStep(project, ['audit_initial']);
+  if (error) return badRequest(res, error);
+  if (step.status !== 'Approved') return badRequest(res, 'Initial audit approval is required before forwarding to the Audit Director');
+  const br = project.budgetRequest;
+  const comments = String(req.body.forwardComments || req.body.comments || '').trim();
+  br.history.push({ action: 'Forwarded to Audit Director', name: personName(req.user), remarks: comments, at: new Date() });
+  return advanceBudget(req, res, project, step);
+}));
+
+// PUT /api/project-management/budgets/:id/audit-reject (and audit-return) — back to the project team
+const auditReturnBudget = asyncHandler(async (req, res) => {
+  if (!hasAuditAccess(req.user)) return res.status(403).json({ success: false, message: 'Audit access required' });
+  const project = await loadMainForBudget(req, res); if (!project) return;
+  const { step, error } = currentAuditBudgetStep(project, ['audit_initial', 'audit_director']);
+  if (error) return badRequest(res, error);
+  if (step.stage === 'audit_director' && !canActAsAuditDirector(req.user)) {
+    return res.status(403).json({ success: false, message: 'The budget is with the Audit Director' });
+  }
+  const obs = (Array.isArray(req.body.observations) ? req.body.observations : [])
+    .map((o) => String(o?.observation || o?.text || o || '').trim()).filter(Boolean);
+  const remarks = [String(req.body.rejectionComments || req.body.returnComments || req.body.comments || '').trim(), ...obs]
+    .filter(Boolean).join(' — ');
+  if (remarks.length < 3) return badRequest(res, 'Write why the budget is being returned');
+  await signAuditStep(step, req.user, 'Rejected', remarks);
+  return returnBudget(req, res, project, step, remarks);
+});
+router.put('/budgets/:id/audit-reject', auditReturnBudget);
+router.put('/budgets/:id/audit-return', auditReturnBudget);
 
 // POST /api/project-management/projects/:id/budget-request/discard — drop a revision, back to the budget in force
 router.post('/projects/:id/budget-request/discard', asyncHandler(async (req, res) => {
@@ -4845,7 +5013,7 @@ router.put('/ipcs/:ipcId/forward-to-audit-director', asyncHandler(async (req, re
   pushIpcHistory(inv, 'Pending Audit', 'Forwarded to Audit Director', req.user._id, req.body.comments || 'Forwarded to Audit Director', 'Pre-Audit');
   inv.approvalStatus = 'Forwarded to Audit Director';
   await inv.save();
-  await notifyIpc(await userIdsByRoles(['audit_director', 'admin', 'super_admin']), req.user._id,
+  await notifyIpc(await require('../utils/auditRecipients').userIdsForRoles(['audit_director', 'admin', 'super_admin']), req.user._id,
     `IPC ${inv.invoiceNumber} forwarded to Audit Director`, 'Subcontractor IPC is waiting for your approval.', inv, '/audit/pre-audit');
   return ipcDone(res, inv, 'Forwarded to Audit Director');
 }));
