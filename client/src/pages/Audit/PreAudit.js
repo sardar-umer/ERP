@@ -1943,7 +1943,7 @@ const PreAudit = () => {
       >
         <ChargedToPanel chargeTo={poData?.chargeTo} items={poData?.items} />
         <ProjectBudgetCheck poId={poData?._id} chargeTo={poData?.chargeTo} />
-        <PurchaseOrderAttachmentsPanel attachments={poData?.attachments} />
+        <PurchaseOrderAttachmentsPanel attachments={poData?.attachments} indentAttachments={poData?.indent?.attachments} />
 
         {/* Title - Centered */}
         <Typography
@@ -3017,7 +3017,7 @@ const PreAudit = () => {
                                                           const linkedDocuments = [];
                                                           const pushDocs = (items = [], source = 'Attachment') => {
                                                             items.forEach((item, idx) => {
-                                                              const url = item?.url || '';
+                                                              const url = item?.url || item?.path || '';
                                                               const name = item?.originalName || item?.filename || `Document ${idx + 1}`;
                                                               if (!name && !url) return;
                                                               linkedDocuments.push({
@@ -3500,6 +3500,8 @@ const PreAudit = () => {
                       {!viewDialog.fullDocument?.indent ? (
                         <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>No indent linked to this Purchase Order.</Typography>
                       ) : (
+                        <>
+                        <PurchaseOrderAttachmentsPanel attachments={viewDialog.fullDocument.indent.attachments} title="Indent Attachments" sx={{ maxWidth: '210mm', mx: 'auto' }} />
                         <Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: '#fff', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
                           <Typography variant="h5" fontWeight={700} align="center" sx={{ textTransform: 'uppercase', mb: 1 }}>
                             Purchase Request Form
@@ -3560,6 +3562,7 @@ const PreAudit = () => {
                             title: 'Indent approval progress'
                           })}
                         </Paper>
+                        </>
                       )}
                     </Box>
                   )}
@@ -4511,6 +4514,8 @@ const PreAudit = () => {
                           No indent linked to this Cash Approval.
                         </Typography>
                       ) : (
+                        <>
+                        <PurchaseOrderAttachmentsPanel attachments={viewDialog.fullDocument.indent.attachments} title="Indent Attachments" sx={{ maxWidth: '210mm', mx: 'auto' }} />
                         <Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: '#fff', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
                           <Typography variant="h5" fontWeight={700} align="center" sx={{ textTransform: 'uppercase', mb: 1 }}>
                             Purchase Request Form
@@ -4577,6 +4582,7 @@ const PreAudit = () => {
                             title: 'Indent approval progress'
                           })}
                         </Paper>
+                        </>
                       )}
                     </Box>
                   )}

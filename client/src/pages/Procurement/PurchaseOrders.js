@@ -2164,7 +2164,7 @@ const PurchaseOrders = () => {
               >
                 <ChargedToPanel chargeTo={viewDialog.data?.chargeTo} items={viewDialog.data?.items} />
                 <ProjectBudgetCheck poId={viewDialog.data?._id} chargeTo={viewDialog.data?.chargeTo} />
-                <PurchaseOrderAttachmentsPanel attachments={viewDialog.data?.attachments} />
+                <PurchaseOrderAttachmentsPanel attachments={viewDialog.data?.attachments} indentAttachments={viewDialog.data?.indent?.attachments} />
 
                 {/* Title - Centered */}
                 <Typography

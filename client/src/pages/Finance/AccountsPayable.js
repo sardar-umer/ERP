@@ -3256,7 +3256,7 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
                     <Box sx={{ p: 2, overflowX: 'auto' }} className="print-content">
                     <ChargedToPanel chargeTo={selectedBill?.poDetail?.po?.chargeTo} items={selectedBill?.poDetail?.po?.items} />
                     <ProjectBudgetCheck poId={selectedBill?.poDetail?.po?._id} chargeTo={selectedBill?.poDetail?.po?.chargeTo} />
-                    <PurchaseOrderAttachmentsPanel attachments={selectedBill?.poDetail?.po?.attachments} />
+                    <PurchaseOrderAttachmentsPanel attachments={selectedBill?.poDetail?.po?.attachments} indentAttachments={selectedBill?.poDetail?.indent?.attachments || selectedBill?.poDetail?.po?.indent?.attachments} />
                     {!selectedBill?.poDetail?.po ? (
                       <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>No Purchase Order linked to this Vendor Bill.</Typography>
                     ) : (

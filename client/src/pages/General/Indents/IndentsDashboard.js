@@ -68,7 +68,7 @@ import StoreVettingNotice from '../../../components/Procurement/StoreVettingNoti
 import { formatPurchaseOrderCostCenter } from '../../../utils/purchaseOrderAuthority';
 import { AuditActionAttachmentsPanel } from '../../../components/Audit/AuditActionAttachments';
 import { scopeComparativeToDocumentLot } from '../../../utils/comparativeQuoteItemMatch';
-import { PurchaseOrderAttachmentsPanel } from '../../../components/Procurement/PurchaseOrderAttachments';
+import { PurchaseOrderAttachmentsPanel, attachmentHref } from '../../../components/Procurement/PurchaseOrderAttachments';
 import { ChargedToPanel } from '../../../components/Procurement/ChargedToPanel';
 import { ProjectBudgetCheck } from '../../../components/Procurement/ProjectBudgetCheck';
 import { printTovusElement } from '../../../utils/tovusPrintBrand';
@@ -537,7 +537,7 @@ const IndentsDashboard = () => {
       >
         <ChargedToPanel chargeTo={poData?.chargeTo} items={poData?.items} />
         <ProjectBudgetCheck poId={poData?._id} chargeTo={poData?.chargeTo} />
-        <PurchaseOrderAttachmentsPanel attachments={poData?.attachments} />
+        <PurchaseOrderAttachmentsPanel attachments={poData?.attachments} indentAttachments={poData?.indent?.attachments} />
 
         {/* Title - Centered */}
         <Typography
@@ -1206,7 +1206,7 @@ const IndentsDashboard = () => {
                                     const linkedDocuments = [];
                                     const pushDocs = (items = [], source = 'Attachment') => {
                                       items.forEach((item, idx) => {
-                                        const url = item?.url || '';
+                                        const url = item?.url || item?.path || '';
                                         const name = item?.originalName || item?.filename || `Document ${idx + 1}`;
                                         if (!name && !url) return;
                                         linkedDocuments.push({
@@ -1258,7 +1258,7 @@ const IndentsDashboard = () => {
                                     const linkedDocuments = [];
                                     const pushDocs = (items = [], source = 'Attachment') => {
                                       items.forEach((item, idx) => {
-                                        const url = item?.url || '';
+                                        const url = item?.url || item?.path || '';
                                         const name = item?.originalName || item?.filename || `Document ${idx + 1}`;
                                         if (!name && !url) return;
                                         linkedDocuments.push({
@@ -1889,6 +1889,8 @@ const IndentsDashboard = () => {
                           No indent linked with this PO.
                         </Typography>
                       ) : (
+                        <>
+                        <PurchaseOrderAttachmentsPanel attachments={viewDialog.settlement.indent.attachments} title="Indent Attachments" sx={{ maxWidth: '210mm', mx: 'auto' }} />
                         <Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: '#fff', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
                           <Typography variant="h5" fontWeight={700} align="center" sx={{ textTransform: 'uppercase', mb: 1 }}>
                             Purchase Request Form
@@ -2072,6 +2074,7 @@ const IndentsDashboard = () => {
                             })()}
                           </Box>
                         </Paper>
+                        </>
                       )}
                     </Box>
                   )}
@@ -2172,7 +2175,7 @@ const IndentsDashboard = () => {
                                   <TableCell>{doc.uploadedAt ? formatDateForDocument(doc.uploadedAt) : '—'}</TableCell>
                                   <TableCell align="right">
                                     {doc.url ? (
-                                      <Button size="small" variant="outlined" onClick={() => window.open(doc.url, '_blank', 'noopener,noreferrer')}>
+                                      <Button size="small" variant="outlined" onClick={() => window.open(attachmentHref(doc), '_blank', 'noopener,noreferrer')}>
                                         Open
                                       </Button>
                                     ) : '—'}

@@ -83,7 +83,7 @@ import IpcReviewDialog from '../../components/ProjectManagement/IpcReviewDialog'
 import { formatPurchaseOrderCostCenter } from '../../utils/purchaseOrderAuthority';
 import { PO_A4_ONE_PAGE_PRINT_CSS, printPoFitToOneA4 } from '../../utils/poA4PrintStyles';
 import { scopeComparativeToDocumentLot } from '../../utils/comparativeQuoteItemMatch';
-import { PurchaseOrderAttachmentsPanel } from '../../components/Procurement/PurchaseOrderAttachments';
+import { PurchaseOrderAttachmentsPanel, attachmentHref } from '../../components/Procurement/PurchaseOrderAttachments';
 import { ChargedToPanel } from '../../components/Procurement/ChargedToPanel';
 import { ProjectBudgetCheck } from '../../components/Procurement/ProjectBudgetCheck';
 import { brandPrintHtml } from '../../utils/tovusPrintBrand';
@@ -1034,7 +1034,7 @@ const Payments = () => {
       >
         <ChargedToPanel chargeTo={poData?.chargeTo} items={poData?.items} />
         <ProjectBudgetCheck poId={poData?._id} chargeTo={poData?.chargeTo} />
-        <PurchaseOrderAttachmentsPanel attachments={poData?.attachments} />
+        <PurchaseOrderAttachmentsPanel attachments={poData?.attachments} indentAttachments={poData?.indent?.attachments} />
 
         {/* Title - Centered */}
         <Typography
@@ -1734,7 +1734,7 @@ const Payments = () => {
                                                           const poLinkedDocs = [];
                                                           const pushDocs = (items = [], source = 'Attachment') => {
                                                             (items || []).forEach((item, idx) => {
-                                                              const url = item?.url || '';
+                                                              const url = item?.url || item?.path || '';
                                                               const name = item?.originalName || item?.filename || `Document ${idx + 1}`;
                                                               if (!name && !url) return;
                                                               poLinkedDocs.push({
@@ -1790,7 +1790,7 @@ const Payments = () => {
                                                           const linkedDocuments = [];
                                                           const pushDocs = (items = [], source = 'Attachment') => {
                                                             items.forEach((item, idx) => {
-                                                              const url = item?.url || '';
+                                                              const url = item?.url || item?.path || '';
                                                               const name = item?.originalName || item?.filename || `Document ${idx + 1}`;
                                                               if (!name && !url) return;
                                                               linkedDocuments.push({
@@ -1848,7 +1848,7 @@ const Payments = () => {
                                                                 const poLinkedDocs = [];
                                                                 const pushDocs = (items = [], source = 'Attachment') => {
                                                                   items.forEach((item, idx) => {
-                                                                    const url = item?.url || '';
+                                                                    const url = item?.url || item?.path || '';
                                                                     const name = item?.originalName || item?.filename || `Document ${idx + 1}`;
                                                                     if (!name && !url) return;
                                                                     poLinkedDocs.push({
@@ -2098,6 +2098,8 @@ const Payments = () => {
                           No indent linked with this PO.
                         </Typography>
                       ) : (
+                        <>
+                        <PurchaseOrderAttachmentsPanel attachments={viewDialog.settlement.indent.attachments} title="Indent Attachments" sx={{ maxWidth: '210mm', mx: 'auto' }} />
                         <Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: '#fff', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
                           <Typography variant="h5" fontWeight={700} align="center" sx={{ textTransform: 'uppercase', mb: 1 }}>
                             Purchase Request Form
@@ -2227,6 +2229,7 @@ const Payments = () => {
                             </Box>
                           )}
                         </Paper>
+                        </>
                       )}
                     </Box>
                   )}
@@ -2341,7 +2344,7 @@ const Payments = () => {
                                   <TableCell>{doc.uploadedAt ? formatDateForDocument(doc.uploadedAt) : '—'}</TableCell>
                                   <TableCell align="right">
                                     {doc.url ? (
-                                      <Button size="small" variant="outlined" onClick={() => window.open(doc.url, '_blank', 'noopener,noreferrer')}>
+                                      <Button size="small" variant="outlined" onClick={() => window.open(attachmentHref(doc), '_blank', 'noopener,noreferrer')}>
                                         Open
                                       </Button>
                                     ) : '—'}

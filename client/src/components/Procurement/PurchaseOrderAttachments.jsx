@@ -8,6 +8,7 @@ import {
 } from '@mui/icons-material';
 import api from '../../services/api';
 import { getImageUrl } from '../../utils/imageService';
+import { resolveUploadFileHref } from '../../utils/uploadPaths';
 import { formatDateTime } from '../../utils/dateUtils';
 import { AuditAttachmentPicker } from '../Audit/AuditActionAttachments';
 
@@ -20,6 +21,9 @@ const fileIcon = (mime, name) => {
 };
 
 const attName = (a, idx) => a?.originalName || a?.filename || `Attachment ${idx + 1}`;
+
+/** PO files carry `url`; indent files carry `path` (/uploads/indents/...) */
+export const attachmentHref = (a) => (a?.url ? getImageUrl(a.url) : resolveUploadFileHref(a?.path, a?.mimeType) || '');
 
 /** Upload new files to a purchase order. Resolves to the PO's full attachment list. */
 export async function uploadPurchaseOrderAttachments(purchaseOrderId, files) {
@@ -34,7 +38,7 @@ const AttachmentChip = ({ att, idx, onDelete }) => (
   <Chip
     icon={fileIcon(att.mimeType, att.originalName || att.filename)}
     label={
-      <Link href={getImageUrl(att.url)} target="_blank" rel="noopener noreferrer" underline="hover" color="inherit">
+      <Link href={attachmentHref(att)} target="_blank" rel="noopener noreferrer" underline="hover" color="inherit">
         {attName(att, idx)}
       </Link>
     }
@@ -101,13 +105,36 @@ export function PurchaseOrderAttachmentsEditor({
   );
 }
 
+const hasFile = (a) => a && (a.url || a.path);
+
+const AttachmentGroup = ({ label, list, sx }) => (
+  <Box sx={sx}>
+    {label && (
+      <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary', display: 'block', mb: 0.5 }}>
+        {label}
+      </Typography>
+    )}
+    <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+      {list.map((att, idx) => (
+        <Box key={att._id || idx} title={att.uploadedAt ? `Uploaded ${formatDateTime(att.uploadedAt)}` : undefined}>
+          <AttachmentChip att={att} idx={idx} />
+        </Box>
+      ))}
+    </Stack>
+  </Box>
+);
+
 /**
- * Read-only list of supporting files procurement attached to the PO.
+ * Read-only list of supporting files attached to the PO, plus (when given) the files attached to its
+ * indent, so Audit, Finance and the CEO see everything the requester and procurement uploaded.
  * Renders nothing when there are none; hidden when printing.
  */
-export function PurchaseOrderAttachmentsPanel({ attachments, title = 'PO Attachments', sx }) {
-  const list = (Array.isArray(attachments) ? attachments : []).filter((a) => a && (a.url || a.filename));
-  if (list.length === 0) return null;
+export function PurchaseOrderAttachmentsPanel({ attachments, indentAttachments, title = 'PO Attachments', sx }) {
+  const poList = (Array.isArray(attachments) ? attachments : []).filter(hasFile);
+  const indentList = (Array.isArray(indentAttachments) ? indentAttachments : []).filter(hasFile);
+  const total = poList.length + indentList.length;
+  if (total === 0) return null;
+  const grouped = indentList.length > 0;
   return (
     <Box
       className="no-print"
@@ -123,15 +150,10 @@ export function PurchaseOrderAttachmentsPanel({ attachments, title = 'PO Attachm
       }}
     >
       <Typography variant="subtitle2" sx={{ fontWeight: 800, mb: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-        <AttachFileIcon fontSize="small" /> {title} ({list.length})
+        <AttachFileIcon fontSize="small" /> {grouped ? 'Attachments' : title} ({total})
       </Typography>
-      <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-        {list.map((att, idx) => (
-          <Box key={att._id || idx} title={att.uploadedAt ? `Uploaded ${formatDateTime(att.uploadedAt)}` : undefined}>
-            <AttachmentChip att={att} idx={idx} />
-          </Box>
-        ))}
-      </Stack>
+      {poList.length > 0 && <AttachmentGroup label={grouped ? 'Purchase Order' : null} list={poList} />}
+      {indentList.length > 0 && <AttachmentGroup label="Indent" list={indentList} sx={{ mt: poList.length ? 1 : 0 }} />}
     </Box>
   );
 }

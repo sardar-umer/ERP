@@ -200,7 +200,7 @@ const PODocumentView = ({ data }) => {
 
       <ChargedToPanel chargeTo={data?.chargeTo} items={data?.items} />
       <ProjectBudgetCheck poId={data?._id} chargeTo={data?.chargeTo} />
-      <PurchaseOrderAttachmentsPanel attachments={data?.attachments} />
+      <PurchaseOrderAttachmentsPanel attachments={data?.attachments} indentAttachments={data?.indent?.attachments} />
       <AuditActionAttachmentsPanel documentId={data?._id} title="Attachments from Audit" />
 
       {/* Audit Observations & Procurement Responses */}
