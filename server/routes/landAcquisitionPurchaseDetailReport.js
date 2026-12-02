@@ -18,6 +18,24 @@ const ids = (v) => String(v || '').split(',').map((s) => s.trim()).filter((s) =>
 const nums = (v) => String(v || '').split(',').map((s) => s.trim()).filter(Boolean).map(Number).filter((n) => Number.isFinite(n));
 const ZERO = { kanal: 0, marla: 0, sarsai: 0 };
 const isCommission = (type) => /commission/i.test(String(type || ''));
+const hasFile = (v) => Boolean(String(v || '').trim());
+
+/**
+ * `docs` filter on transfers. By number entered on the transfer (Inteqal No. / Registry No.):
+ *   inteqal | registry | both | missing (either number not entered)
+ * By document uploaded on the transfer (Inteqal / Registry file):
+ *   inteqalFile | registryFile | missingFile (a number is entered but its document is not uploaded)
+ * Empty = all transfers.
+ */
+const DOC_FILTERS = {
+  inteqal: (t) => hasFile(t.intiqalNo),
+  registry: (t) => hasFile(t.registryNo),
+  both: (t) => hasFile(t.intiqalNo) && hasFile(t.registryNo),
+  missing: (t) => !hasFile(t.intiqalNo) || !hasFile(t.registryNo),
+  inteqalFile: (t) => hasFile(t.inteqalAttachment),
+  registryFile: (t) => hasFile(t.registryAttachment),
+  missingFile: (t) => (hasFile(t.intiqalNo) && !hasFile(t.inteqalAttachment)) || (hasFile(t.registryNo) && !hasFile(t.registryAttachment))
+};
 
 // GET /reports/purchase-detail/options — lists for the filter popup
 router.get('/reports/purchase-detail/options', asyncHandler(async (req, res) => {
@@ -86,7 +104,7 @@ const paymentsOf = (p, jeById) => {
   return out;
 };
 
-// GET /reports/purchase-detail?dealFrom&dealTo&from&to&mozas&agent&deals&purchase
+// GET /reports/purchase-detail?dealFrom&dealTo&from&to&mozas&agent&deals&purchase&docs
 router.get('/reports/purchase-detail', asyncHandler(async (req, res) => {
   const q = { isActive: true };
   const dealNo = {};
@@ -113,8 +131,10 @@ router.get('/reports/purchase-detail', asyncHandler(async (req, res) => {
   const transfers = purchaseIds.length
     ? await LandTransfer.find({ landPurchase: { $in: purchaseIds }, isActive: true }).sort({ transferDate: 1 }).lean()
     : [];
+  const docFilter = DOC_FILTERS[String(req.query.docs || '')] || null;
   const transfersBy = new Map();
   transfers.forEach((t) => {
+    if (docFilter && !docFilter(t)) return;
     const k = String(t.landPurchase);
     if (!transfersBy.has(k)) transfersBy.set(k, []);
     transfersBy.get(k).push(t);
@@ -139,10 +159,14 @@ router.get('/reports/purchase-detail', asyncHandler(async (req, res) => {
 
   const totals = {
     area: { ...ZERO }, purchaseAmount: 0, transferArea: { ...ZERO }, transferCharges: 0, commission: 0,
-    approved: 0, unapproved: 0, reversed: 0
+    approved: 0, unapproved: 0, reversed: 0,
+    docs: { transfers: 0, inteqalNo: 0, registryNo: 0, inteqalFile: 0, registryFile: 0 }
   };
 
-  const rows = purchases.map((p) => {
+  // With a documents filter, only deals that have a matching transfer are listed
+  const listed = docFilter ? purchases.filter((p) => transfersBy.has(String(p._id))) : purchases;
+
+  const rows = listed.map((p) => {
     const area = normalizeArea(p.totalArea || {});
     const amount = round2(p.agreedAmount || (Number(p.ratePerKanal) || 0) * (area.kanal + area.marla / 20 + area.sarsai / 180));
     totals.area = addAreas(totals.area, area);
@@ -153,6 +177,8 @@ router.get('/reports/purchase-detail', asyncHandler(async (req, res) => {
       const commission = (t.transferPayments || []).reduce((s, x) => s + (isCommission(x.paymentType) ? Number(x.amount) || 0 : 0), 0);
       return {
         intiqalNo: t.intiqalNo || '', registryNo: t.registryNo || '', transferDate: t.transferDate,
+        inteqalAttachment: hasFile(t.inteqalAttachment) ? t.inteqalAttachment : '',
+        registryAttachment: hasFile(t.registryAttachment) ? t.registryAttachment : '',
         area: normalizeArea(t.transferArea || {}), transferCharges: round2(charges), commission: round2(commission)
       };
     });
@@ -160,6 +186,11 @@ router.get('/reports/purchase-detail', asyncHandler(async (req, res) => {
       area: addAreas(s.area, t.area), transferCharges: s.transferCharges + t.transferCharges, commission: s.commission + t.commission
     }), { area: { ...ZERO }, transferCharges: 0, commission: 0 });
     totals.transferArea = addAreas(totals.transferArea, tTotal.area);
+    totals.docs.transfers += tRows.length;
+    totals.docs.inteqalNo += tRows.filter((t) => hasFile(t.intiqalNo)).length;
+    totals.docs.registryNo += tRows.filter((t) => hasFile(t.registryNo)).length;
+    totals.docs.inteqalFile += tRows.filter((t) => t.inteqalAttachment).length;
+    totals.docs.registryFile += tRows.filter((t) => t.registryAttachment).length;
     totals.transferCharges += tTotal.transferCharges;
     totals.commission += tTotal.commission;
 

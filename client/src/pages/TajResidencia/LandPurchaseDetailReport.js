@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert, Autocomplete, Box, Button, Card, CardContent, Checkbox, CircularProgress, Dialog, DialogActions,
-  DialogContent, DialogTitle, FormControl, FormControlLabel, Grid, IconButton, InputLabel, MenuItem, Select,
-  Stack, TextField, Tooltip, Typography
+  DialogContent, DialogTitle, FormControl, FormControlLabel, Grid, IconButton, InputLabel, ListSubheader, MenuItem, Select,
+  Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography
 } from '@mui/material';
 import {
   Close as CloseIcon, Description as ReportIcon, FilterAlt as FilterIcon, Print as PrintIcon,
@@ -12,6 +12,7 @@ import * as XLSX from 'xlsx';
 import toast from 'react-hot-toast';
 import api from '../../services/api';
 import { openPrintHtml } from '../../utils/employeeFormPrint';
+import { resolveUploadFileHref } from '../../utils/uploadPaths';
 import { tovusPrintCss, tovusPrintHeaderHtml, tovusPrintFooterHtml, tovusFitScript } from '../../utils/tovusPrintBrand';
 
 /**
@@ -34,8 +35,20 @@ const STATE_LABEL = { unapproved: 'Unapproved', reversed: 'Reversed' };
 
 const emptyFilters = () => ({
   dealFrom: '', dealTo: '', from: '', to: '', mozas: [], agent: '', deals: [], purchase: null,
-  showTransfer: true, showInstallment: false, showPayment: true
+  showTransfer: true, showInstallment: false, showPayment: true, docs: ''
 });
+
+/** Inteqal / Registry filter: by number entered on the transfer, or by document (file) uploaded */
+const DOC_OPTIONS = [
+  ['', 'All transfers'],
+  ['inteqal', 'Inteqal No. entered'],
+  ['registry', 'Registry No. entered'],
+  ['both', 'Both Inteqal & Registry No. entered'],
+  ['missing', 'Inteqal or Registry No. missing'],
+  ['inteqalFile', 'Inteqal document uploaded'],
+  ['registryFile', 'Registry document uploaded'],
+  ['missingFile', 'Document not uploaded (No. entered, file missing)']
+];
 const paramsOf = (f) => ({
   dealFrom: f.dealFrom || undefined,
   dealTo: f.dealTo || undefined,
@@ -44,17 +57,27 @@ const paramsOf = (f) => ({
   mozas: f.mozas.length ? f.mozas.map((m) => m._id).join(',') : undefined,
   agent: f.agent || undefined,
   deals: f.deals.length ? f.deals.map((d) => d.dealNo).join(',') : undefined,
-  purchase: f.purchase?._id || undefined
+  purchase: f.purchase?._id || undefined,
+  docs: f.docs || undefined
 });
 
 // ─── Report HTML (Preview shows it in a frame; Generate prints it) ───────────────────────────────
+
+/* Absolute link to an uploaded file — the report runs in a srcdoc frame / print frame, where a relative path breaks */
+const fileUrl = (path) => {
+  try { return new URL(resolveUploadFileHref(path), window.location.origin).href; } catch { return ''; }
+};
+/** 📎 link when the Inteqal / Registry document is uploaded (prints as ✓); nothing when it is not */
+const docMark = (path, label) => (path
+  ? `<a class="doc ok" href="${esc(fileUrl(path))}" target="_blank" rel="noopener" title="Open ${label} document"><span class="scr">&#128206;</span><span class="prt">&#10003;</span></a>`
+  : '');
 
 const transfersCell = (r) => {
   if (!r.transfers.length) return '<div class="none">No transfer</div>';
   const t = r.transferTotal;
   return `<table class="sub">
     <tr><th>Inteqal No.</th><th>Registry No.</th><th>Kanal</th><th>Marla</th><th>Sarsai</th><th>Transfer Charges</th><th>Commission Charges</th></tr>
-    ${r.transfers.map((x) => `<tr><td>${esc(x.intiqalNo)}</td><td>${esc(x.registryNo)}</td><td class="c">${x.area.kanal}</td><td class="c">${x.area.marla}</td><td class="c">${x.area.sarsai}</td><td class="r">${money(x.transferCharges)}</td><td class="r">${money(x.commission)}</td></tr>`).join('')}
+    ${r.transfers.map((x) => `<tr><td><span class="dn">${esc(x.intiqalNo)}</span>${docMark(x.inteqalAttachment, 'Inteqal')}</td><td><span class="dn">${esc(x.registryNo)}</span>${docMark(x.registryAttachment, 'Registry')}</td><td class="c">${x.area.kanal}</td><td class="c">${x.area.marla}</td><td class="c">${x.area.sarsai}</td><td class="r">${money(x.transferCharges)}</td><td class="r">${money(x.commission)}</td></tr>`).join('')}
     <tr class="tot"><td colspan="2" class="c">Total</td><td class="c">${t.area.kanal}</td><td class="c">${t.area.marla}</td><td class="c">${t.area.sarsai}</td><td class="r">${money(t.transferCharges)}</td><td class="r">${money(t.commission)}</td></tr>
   </table>`;
 };
@@ -77,7 +100,14 @@ const paymentsCell = (r) => {
   </table>`;
 };
 
-export const buildLandPurchaseDetailHtml = (data, f) => {
+/** Paper for printing: A4 landscape (default) or A3 landscape — A3 is wide enough to print near full size */
+const PAPER = {
+  A4: { css: 'A4 landscape', widthMm: 297 },
+  A3: { css: 'A3 landscape', widthMm: 420 }
+};
+
+export const buildLandPurchaseDetailHtml = (data, f, { paper = 'A4' } = {}) => {
+  const sheet = PAPER[paper] || PAPER.A4;
   const { rows, totals, agentName } = data;
   const t = totals;
   const blocks = [
@@ -86,73 +116,131 @@ export const buildLandPurchaseDetailHtml = (data, f) => {
     f.showPayment && { title: 'Payments', cell: paymentsCell }
   ].filter(Boolean);
   const footerOf = {
-    Transfers: `<b>KMS: (${t.transferArea.kanal} , ${t.transferArea.marla} , ${t.transferArea.sarsai})</b><br/><b>Transfer Amount: ${money(t.transferCharges)}</b><br/><b>Commission Amount: ${money(t.commission)}</b>`,
+    Transfers: `<b>KMS: (${t.transferArea.kanal} , ${t.transferArea.marla} , ${t.transferArea.sarsai})</b><br/><b>Transfer Amount: ${money(t.transferCharges)}</b><br/><b>Commission Amount: ${money(t.commission)}</b>${t.docs ? `<br/><span class="docsum">Inteqal No.: ${t.docs.inteqalNo} / ${t.docs.transfers} &nbsp;·&nbsp; Registry No.: ${t.docs.registryNo} / ${t.docs.transfers}</span><br/><span class="docsum">Documents uploaded — Inteqal: ${t.docs.inteqalFile} &nbsp;·&nbsp; Registry: ${t.docs.registryFile}</span>` : ''}`,
     Installments: `<b>Installments: ${money(rows.reduce((s, r) => s + r.installments.reduce((a, i) => a + i.amount, 0), 0))}</b><br/><b>Paid: ${money(rows.reduce((s, r) => s + r.installments.reduce((a, i) => a + i.paidAmount, 0), 0))}</b>`,
     Payments: `<b>Unapproved / Approved Amount - Reversed Amount</b><br/><b>${money(t.unapproved)} / ${money(t.approved)} - ${money(t.reversed)}</b><br/><b>Total Net Received Amount: ${money(t.netReceived)}</b>`
   };
 
-  // Portrait A4: each deal = its land row, with its Transfers / Installments / Payments underneath
-  const blockHtml = (r) => blocks.map((b) => `<div class="block ${b.title.toLowerCase()}"><div class="bt">${b.title}</div>${b.cell(r)}</div>`).join('');
-  const body = rows.map((r, i) => `<tbody class="deal">
+  // A4 landscape, like the classic report: one row per deal — Land Purchase | Transfers | (Installments) | Payments
+  const body = rows.map((r, i) => `<tbody class="deal${i % 2 ? ' alt' : ''}">
     <tr class="land">
-      <td class="c">${i + 1}</td><td class="c nw">${day(r.date)}</td><td class="c">${r.dealNo}</td><td>${esc(r.sellerName)}</td>
+      <td class="c">${i + 1}</td><td class="c">${day(r.date)}</td><td class="c num">${r.dealNo}</td><td class="c">${esc(r.sellerName)}</td>
       <td class="c">${esc(r.moza)}</td><td class="c">${esc(r.khasra)}</td><td class="c">${r.area.kanal}</td><td class="c">${r.area.marla}</td>
       <td class="c">${r.area.sarsai}</td><td class="r">${money(r.ratePerKanal)}</td><td class="r">${money(r.amount)}</td>
+      ${blocks.map((b) => `<td class="blk ${b.title.toLowerCase()}">${b.cell(r)}</td>`).join('')}
     </tr>
-    ${blocks.length ? `<tr><td colspan="11" class="blkrow"><div class="blocks">${blockHtml(r)}</div></td></tr>` : ''}
   </tbody>`).join('');
+  const cols = 11 + blocks.length;
 
   return `<!DOCTYPE html>
 <html><head><meta charset="utf-8" /><title>Land Purchase Detail Report</title>
 <style>
   * { box-sizing: border-box; }
-  body { font-family: Calibri, Arial, Helvetica, sans-serif; color: #111; font-size: 12.5px; }
-  ${tovusPrintCss({ pageSize: 'A4', footerSpaceMm: 36 })}
+  body { font-family: Calibri, Arial, Helvetica, sans-serif; color: #111; font-size: 12px; }
+  ${tovusPrintCss({ pageSize: sheet.css, footerSpaceMm: 30 })}
   .bar { display: flex; justify-content: space-between; font-weight: 700; font-size: 13px; margin: 6px 0 4px; }
+  /* Soft grey grid; each section has its own colour (band, sub-headers, totals) and a coloured rule on
+     its left edge, so Land Purchase | Transfers | Payments read as separate sections at a glance */
   table.rep { width: 100%; border-collapse: collapse; }
-  table.rep > thead > tr > th, table.rep > tbody > tr > td { border: 1px solid #333; padding: 3px 4px; vertical-align: middle; }
-  table.rep th { background: #e6e6e6; font-weight: 700; text-align: center; }
-  table.rep tr.land td { background: #fafafa; font-weight: 600; }
-  table.rep td.blkrow { padding: 4px 4px 6px; }
+  table.rep > thead > tr > th, table.rep > tbody > tr > td { border: 1px solid #c3cad3; padding: 2px 3px; vertical-align: middle; }
+  table.rep > thead > tr > th { font-weight: 700; text-align: center; font-size: 11px; }
+  /* Tight padding and wrapping headers keep the table narrow, so it needs less shrinking to fit the page */
+  table.rep > thead > tr > th.band { color: #fff; font-size: 12px; letter-spacing: 0.6px; text-transform: uppercase; padding: 4px 3px; }
+  th.band.sec-land { background: #10546c; }
+  th.sub-land { background: #e3eef3; color: #10546c; }
+  th.band.sec-transfers { background: #0f766e; }
+  th.band.sec-installments { background: #6d28d9; }
+  th.band.sec-payments { background: #c2571a; }
+  table.rep > tbody > tr > td.blk { padding: 3px; }
+  table.rep > thead > tr > th.sec-transfers, table.rep > tbody > tr > td.transfers { border-left: 3px solid #0f766e; }
+  table.rep > thead > tr > th.sec-installments, table.rep > tbody > tr > td.installments { border-left: 3px solid #6d28d9; }
+  table.rep > thead > tr > th.sec-payments, table.rep > tbody > tr > td.payments { border-left: 3px solid #c2571a; }
+  table.rep tr.land td { font-weight: 400; }
+  tbody.deal.alt > tr.land > td:not(.blk) { background: #f7f9fb; }
+  table.rep tr.land td.num { font-weight: 700; color: #10546c; }
   tbody.deal { page-break-inside: avoid; break-inside: avoid; }
-  .blocks { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
-  /* Full width each (Transfers, then Payments) so the text prints at full size on portrait */
-  .block { flex: 1 1 100%; min-width: 0; }
-  .bt { font-weight: 700; font-size: 12px; color: #10546c; margin: 0 0 2px; }
-  table.sub { width: 100%; border-collapse: collapse; }
-  table.sub th, table.sub td { border: 1px solid #555; padding: 2px 3px; font-size: 11.5px; }
-  table.sub th { background: #f2f2f2; }
+  table.sub { width: 100%; border-collapse: collapse; background: #fff; }
+  table.sub th, table.sub td { border: 1px solid #dde2e8; padding: 1px 3px; font-size: 11.5px; }
+  table.sub th { font-weight: 700; text-align: center; font-size: 10.5px; line-height: 1.15; }
+  td.transfers table.sub th { background: #e3f3f0; color: #0f5e57; }
+  td.transfers table.sub tr.tot td { background: #f0f8f6; }
+  td.installments table.sub th { background: #efe9fb; color: #5b21b6; }
+  td.installments table.sub tr.tot td { background: #f6f3fd; }
+  td.payments table.sub th { background: #fbeadf; color: #9a4313; }
+  td.payments table.sub tr.tot td { background: #fdf4ee; }
   table.sub tr.tot td { font-weight: 700; }
   table.sub tr.rev td { color: #b91c1c; text-decoration: line-through; }
-  .payee { min-width: 120px; }
-  .nw { white-space: nowrap; }
+  td.payee, th.payee { min-width: 170px; }
+  /* Document marks next to Inteqal / Registry No. */
+  .dn:not(:empty) { margin-right: 3px; }
+  .doc { float: right; font-weight: 700; text-decoration: none; margin-left: 4px; }
+  .doc.ok { color: #0f766e; }
+  .doc.no { color: #dc6b6b; font-size: 10px; }
+  .doc .prt { display: none; }
+  @media print { .doc .scr { display: none; } .doc .prt { display: inline; } }
+  .docsum { font-size: 11px; }
+  .docsel { color: #0f766e; }
   .tag { font-size: 9px; font-weight: 700; color: #b45309; text-decoration: none; }
-  .none { color: #888; text-align: center; padding: 4px; font-style: italic; border: 1px dashed #ccc; }
+  .none { color: #94a3b8; text-align: center; padding: 4px; font-style: italic; }
   .c { text-align: center; } .r { text-align: right; white-space: nowrap; }
-  table.rep tr.grand td { background: #e6e6e6; font-weight: 700; text-align: center; }
-  .gfoot { display: flex; flex-wrap: wrap; gap: 6px; }
-  .gfoot > div { flex: 1 1 200px; border: 1px solid #999; background: #fff; padding: 4px; line-height: 1.5; }
+  table.rep tr.grand td { font-weight: 700; text-align: center; line-height: 1.45; border-top: 2px solid #10546c; background: #e3eef3; color: #0b3d4f; }
+  table.rep tr.grand td.r { text-align: right; }
+  table.rep tr.grand td.transfers { background: #e3f3f0; color: #0f5e57; }
+  table.rep tr.grand td.installments { background: #efe9fb; color: #5b21b6; }
+  table.rep tr.grand td.payments { background: #fbeadf; color: #9a4313; }
 </style></head>
 <body class="tovus-doc">
   <div class="tv-fit">
   ${tovusPrintHeaderHtml({ title: 'Land Purchase Detail Report' })}
-  <div class="bar"><span>Agent: ${esc(agentName || 'All agents')}</span><span>Date: ${day(new Date())}</span></div>
+  <div class="bar"><span>Agent: ${esc(agentName || 'All agents')}</span>${f.docs ? `<span class="docsel">Showing: ${esc((DOC_OPTIONS.find(([v]) => v === f.docs) || [])[1] || '')}</span>` : ''}<span>Date: ${day(new Date())}</span></div>
   <table class="rep">
     <thead>
-      <tr><th rowspan="2">#</th><th colspan="10">Land Purchase</th></tr>
-      <tr><th>Date</th><th>Deal No</th><th>Seller Name</th><th>Moza</th><th>Khasra</th><th>Kanal</th><th>Marla</th><th>Sarsai</th><th>Rate / Kanal</th><th>Land Purchase</th></tr>
+      <tr><th rowspan="2" class="band sec-land">#</th><th colspan="10" class="band sec-land">Land Purchase</th>${blocks.map((b) => `<th rowspan="2" class="band sec-${b.title.toLowerCase()}">${b.title}</th>`).join('')}</tr>
+      <tr>${['Date', 'Deal No', 'Seller Name', 'Moza', 'Khasra', 'Kanal', 'Marla', 'Sarsai', 'Rate / Kanal', 'Land Purchase'].map((h) => `<th class="sub-land">${h}</th>`).join('')}</tr>
     </thead>
-    ${body || '<tbody><tr><td colspan="11" class="c">No land purchase matches these filters</td></tr></tbody>'}
+    ${body || `<tbody><tr><td colspan="${cols}" class="c">No land purchase matches these filters</td></tr></tbody>`}
     <tbody class="deal">
       <tr class="grand">
         <td colspan="6">Total (${rows.length} deal${rows.length === 1 ? '' : 's'})</td><td>${t.area.kanal}</td><td>${t.area.marla}</td><td>${t.area.sarsai}</td><td></td><td class="r">${money(t.purchaseAmount)}</td>
+        ${blocks.map((b) => `<td class="${b.title.toLowerCase()}">${footerOf[b.title]}</td>`).join('')}
       </tr>
-      ${blocks.length ? `<tr class="grand"><td colspan="11"><div class="gfoot">${blocks.map((b) => `<div>${footerOf[b.title]}</div>`).join('')}</div></td></tr>` : ''}
     </tbody>
   </table>
   </div>
   ${tovusPrintFooterHtml({ docRef: 'Land Purchase Detail Report' })}
-  ${tovusFitScript({ pageWidthMm: 210, pageHeightMm: 100000, bottomMm: 36, minScale: 0.5 })}
+  ${tovusFitScript({ pageWidthMm: sheet.widthMm, pageHeightMm: 100000, bottomMm: 30, minScale: 0.45 })}
+  <script>
+  /* On screen (the Preview window) size the report to the window instead of to an A4 sheet, so a wide
+     screen shows it full size. The print frame is 0px wide, so printing still fits the chosen paper. */
+  (function () {
+    var a4Fit = window.tovusFit;
+    var screenFit = function () {
+      var el = document.querySelector('.tv-fit');
+      var avail = document.documentElement.clientWidth - 92;
+      if (!el || avail < 600) return false;
+      el.classList.remove('tv-dense');
+      var fits = function (z) {
+        el.style.zoom = String(z);
+        el.style.width = (avail / z) + 'px';
+        return el.scrollWidth <= el.clientWidth + 1;
+      };
+      var z = 1;
+      if (!fits(1)) {
+        var lo = 0.4, hi = 1;
+        for (var i = 0; i < 9; i += 1) { var mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; }
+        z = Math.floor(lo * 100) / 100;
+      }
+      el.style.width = '';
+      el.style.zoom = z < 1 ? String(z) : '';
+      return true;
+    };
+    window.tovusFit = function () { return screenFit() ? 1 : a4Fit(); };
+    window.addEventListener('beforeprint', function () { a4Fit(); });
+    window.addEventListener('afterprint', function () { screenFit(); });
+    window.addEventListener('resize', function () { screenFit(); });
+    screenFit();
+  })();
+  </script>
 </body></html>`;
 };
 
@@ -160,7 +248,7 @@ export const buildLandPurchaseDetailHtml = (data, f) => {
 
 export const exportLandPurchaseDetailExcel = (data, f) => {
   const { rows, totals, agentName } = data;
-  const tCols = f.showTransfer ? ['Inteqal No.', 'Registry No.', 'T. Kanal', 'T. Marla', 'T. Sarsai', 'Transfer Charges', 'Commission Charges'] : [];
+  const tCols = f.showTransfer ? ['Inteqal No.', 'Inteqal Document', 'Registry No.', 'Registry Document', 'T. Kanal', 'T. Marla', 'T. Sarsai', 'Transfer Charges', 'Commission Charges'] : [];
   const iCols = f.showInstallment ? ['Installment', 'Inst. Amount', 'Inst. Paid', 'Due Date', 'Inst. Status'] : [];
   const pCols = f.showPayment ? ['Ref No.', 'Description', 'Amount Paid', 'Cheque No.', 'Cheque Date', 'Payee Name', 'Voucher Status'] : [];
   const landCols = ['#', 'Date', 'Deal No', 'Seller Name', 'Moza', 'Khasra', 'Kanal', 'Marla', 'Sarsai', 'Rate / Kanal', 'Land Purchase'];
@@ -183,7 +271,7 @@ export const exportLandPurchaseDetailExcel = (data, f) => {
       const p = r.payments[k];
       aoa.push([
         ...land,
-        ...(f.showTransfer ? (tr ? [tr.intiqalNo, tr.registryNo, tr.area.kanal, tr.area.marla, tr.area.sarsai, tr.transferCharges, tr.commission] : Array(7).fill('')) : []),
+        ...(f.showTransfer ? (tr ? [tr.intiqalNo, tr.inteqalAttachment ? 'Uploaded' : '', tr.registryNo, tr.registryAttachment ? 'Uploaded' : '', tr.area.kanal, tr.area.marla, tr.area.sarsai, tr.transferCharges, tr.commission] : Array(9).fill('')) : []),
         ...(f.showInstallment ? (ins ? [ins.description, ins.amount, ins.paidAmount, day(ins.dueDate), ins.status] : Array(5).fill('')) : []),
         ...(f.showPayment ? (p ? [p.refNo, p.description, p.amount, p.chequeNo, day(p.chequeDate), p.payee, STATE_LABEL[p.state] || 'Approved'] : Array(7).fill('')) : [])
       ]);
@@ -193,6 +281,7 @@ export const exportLandPurchaseDetailExcel = (data, f) => {
   aoa.push([]);
   aoa.push(['Total', '', '', '', '', '', totals.area.kanal, totals.area.marla, totals.area.sarsai, '', totals.purchaseAmount]);
   if (f.showTransfer) aoa.push([`Transferred KMS: (${totals.transferArea.kanal}, ${totals.transferArea.marla}, ${totals.transferArea.sarsai})`, '', '', '', '', '', '', '', '', 'Transfer Amount', totals.transferCharges, 'Commission Amount', totals.commission]);
+  if (f.showTransfer && totals.docs) aoa.push([`Inteqal No.: ${totals.docs.inteqalNo} / ${totals.docs.transfers}`, '', '', '', '', '', '', '', '', `Registry No.: ${totals.docs.registryNo} / ${totals.docs.transfers}`, '', `Documents uploaded — Inteqal: ${totals.docs.inteqalFile}, Registry: ${totals.docs.registryFile}`]);
   if (f.showPayment) aoa.push(['Unapproved', totals.unapproved, 'Approved', totals.approved, 'Reversed', totals.reversed, 'Total Net Received', totals.netReceived]);
 
   const ws = XLSX.utils.aoa_to_sheet(aoa);
@@ -205,7 +294,7 @@ export const exportLandPurchaseDetailExcel = (data, f) => {
 
 // ─── Filter popup ─────────────────────────────────────────────────────────────────────────────────
 
-const FilterDialog = ({ open, value, options, loading, onClose, onRun }) => {
+const FilterDialog = ({ open, value, options, loading, onClose, onRun, paper, onPaper }) => {
   const [f, setF] = useState(value);
   useEffect(() => { if (open) setF(value); }, [open, value]);
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
@@ -277,6 +366,19 @@ const FilterDialog = ({ open, value, options, loading, onClose, onRun }) => {
                 />
               </Grid>
               <Grid item xs={12}>
+                <FormControl fullWidth size="small">
+                  <InputLabel>Inteqal / Registry</InputLabel>
+                  <Select label="Inteqal / Registry" value={f.docs || ''}
+                    onChange={(e) => setF((p) => ({ ...p, docs: e.target.value, showTransfer: e.target.value ? true : p.showTransfer }))}>
+                    {DOC_OPTIONS.flatMap(([v, label]) => [
+                      v === 'inteqal' && <ListSubheader key="h-no">By number entered</ListSubheader>,
+                      v === 'inteqalFile' && <ListSubheader key="h-file">By document uploaded</ListSubheader>,
+                      <MenuItem key={v || 'all'} value={v}>{label}</MenuItem>
+                    ]).filter(Boolean)}
+                  </Select>
+                </FormControl>
+              </Grid>
+              <Grid item xs={12}>
                 <Stack direction="row" gap={1} flexWrap="wrap">
                   {[['showTransfer', 'Transfer'], ['showInstallment', 'Installment'], ['showPayment', 'Payment']].map(([k, label]) => (
                     <FormControlLabel key={k} label={label}
@@ -289,6 +391,12 @@ const FilterDialog = ({ open, value, options, loading, onClose, onRun }) => {
         )}
       </DialogContent>
       <DialogActions>
+        <Tooltip title="Paper size for printing (landscape). A3 prints the report larger.">
+          <ToggleButtonGroup size="small" exclusive value={paper} onChange={(_, v) => onPaper(v)} sx={{ mr: 'auto', ml: 1 }}>
+            <ToggleButton value="A4" sx={{ px: 1.5, fontWeight: 700 }}>A4</ToggleButton>
+            <ToggleButton value="A3" sx={{ px: 1.5, fontWeight: 700 }}>A3</ToggleButton>
+          </ToggleButtonGroup>
+        </Tooltip>
         <Button onClick={onClose}>Close</Button>
         <Button variant="outlined" startIcon={loading === 'preview' ? <CircularProgress size={16} /> : <PreviewIcon />} disabled={!options || !!loading} onClick={() => run('preview')}>Preview</Button>
         <Button variant="contained" startIcon={loading === 'generate' ? <CircularProgress size={16} /> : <PrintIcon />} disabled={!options || !!loading} onClick={() => run('generate')}>Generate</Button>
@@ -306,6 +414,14 @@ const LandPurchaseDetailReport = ({ autoOpen = true }) => {
   const [loading, setLoading] = useState('');
   const [error, setError] = useState('');
   const [preview, setPreview] = useState(null); // { html, data, filters }
+  const [paper, setPaperState] = useState(() => {
+    try { return window.localStorage.getItem('landPurchaseDetailPaper') === 'A3' ? 'A3' : 'A4'; } catch { return 'A4'; }
+  });
+  const setPaper = (v) => {
+    if (!v) return;
+    setPaperState(v);
+    try { window.localStorage.setItem('landPurchaseDetailPaper', v); } catch { /* ignore */ }
+  };
 
   useEffect(() => {
     api.get(`${BASE}/options`).then((r) => setOptions(r.data?.data || { mozas: [], agents: [], purchases: [] }))
@@ -318,7 +434,7 @@ const LandPurchaseDetailReport = ({ autoOpen = true }) => {
     try {
       const res = await api.get(BASE, { params: paramsOf(f) });
       const data = res.data?.data;
-      const html = buildLandPurchaseDetailHtml(data, f);
+      const html = buildLandPurchaseDetailHtml(data, f, { paper });
       setFilters(f);
       setFilterOpen(false);
       if (mode === 'generate') {
@@ -356,7 +472,7 @@ const LandPurchaseDetailReport = ({ autoOpen = true }) => {
       </Card>
 
       <FilterDialog open={filterOpen} value={filters} options={options} loading={loading}
-        onClose={() => setFilterOpen(false)} onRun={run} />
+        onClose={() => setFilterOpen(false)} onRun={run} paper={paper} onPaper={setPaper} />
 
       <Dialog open={Boolean(preview)} onClose={() => setPreview(null)} fullScreen>
         <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 1 }}>
@@ -368,7 +484,19 @@ const LandPurchaseDetailReport = ({ autoOpen = true }) => {
             </IconButton>
           </Tooltip>
           <Button variant="outlined" startIcon={<FilterIcon />} onClick={() => { setPreview(null); setFilterOpen(true); }}>Filters</Button>
-          <Button variant="contained" startIcon={<PrintIcon />} onClick={() => openPrintHtml(preview.html)}>Print</Button>
+          <Tooltip title="Paper size for printing (landscape). A3 prints the report larger.">
+            <ToggleButtonGroup size="small" exclusive value={paper} onChange={(_, v) => setPaper(v)}>
+              <ToggleButton value="A4" sx={{ px: 1.5, fontWeight: 700 }}>A4</ToggleButton>
+              <ToggleButton value="A3" sx={{ px: 1.5, fontWeight: 700 }}>A3</ToggleButton>
+            </ToggleButtonGroup>
+          </Tooltip>
+          <Button variant="contained" startIcon={<PrintIcon />}
+            onClick={() => {
+              const out = openPrintHtml(buildLandPurchaseDetailHtml(preview.data, preview.filters, { paper }));
+              if (out && out.ok === false) toast.error(out.message);
+            }}>
+            Print {paper}
+          </Button>
           <IconButton onClick={() => setPreview(null)}><CloseIcon /></IconButton>
         </DialogTitle>
         <DialogContent dividers sx={{ p: 0, bgcolor: 'grey.200' }}>
