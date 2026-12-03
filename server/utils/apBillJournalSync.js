@@ -39,14 +39,21 @@ const buildBillJournalSync = async (bill, linkedJournal) => {
     const toFinanceCc = require('./storeBillLineCostCenters').financeCostCenterMapper(companyId);
     const billCc = await toFinanceCc(bill.costCenter);
     const fallbackCc = billCc || linkedJournal.costCenter || null;
-    for (const li of bill.lineItems) {
+    // A line with no account of its own (older loan / death assistance / settlement bills) keeps the debit
+    // account the journal already posts to — never silently moves to Utilities.
+    const postedDebits = (linkedJournal.lines || []).filter((l) => (Number(l.debit) || 0) > 0 && l.account);
+    const postedDebitFor = async (idx) => {
+      const pick = postedDebits.length === bill.lineItems.length ? postedDebits[idx] : postedDebits[0];
+      return pick ? A.map(pick.account) : null;
+    };
+    for (const [idx, li] of bill.lineItems.entries()) {
       let lineAcc = li.account ? await A.map(li.account) : null;
       if (!lineAcc && li.expenseAccount) lineAcc = await A.map(li.expenseAccount);
       if (!lineAcc && li.expenseAccountNumber) {
         lineAcc = await require('./accountResolver').getAccountByNumber(companyId, li.expenseAccountNumber);
       }
       if (!lineAcc && !li.account && !li.expenseAccount && !li.expenseAccountNumber) {
-        lineAcc = await A.resolve(FinanceHelper.ACCOUNTS.UTILITIES || '6200');
+        lineAcc = (await postedDebitFor(idx)) || await A.resolve(FinanceHelper.ACCOUNTS.UTILITIES || '6200');
       }
       if (!lineAcc) {
         throw new Error(`Expense account for line "${(li.description || '').slice(0, 60)}" not found in ${companyLabel}'s chart of accounts`);

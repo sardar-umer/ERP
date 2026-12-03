@@ -1159,6 +1159,20 @@ const FinanceHelper = {
               lines: journalLines
             }, companyId), getBillNarration(apEntry))
           );
+
+          // Keep the posted debit account on the bill's own lines (loan → 1125, death assistance /
+          // settlement → salaries…). Without it, the Edit screen shows "Default" and saving an edit
+          // would rebuild the journal on the fallback account.
+          if (!isGrnBacked && !useCustomDebits && debitAccount) {
+            const set = {};
+            (apEntry.lineItems || []).forEach((li, i) => {
+              if (!li.account && !li.expenseAccount && !li.expenseAccountNumber) {
+                set[`lineItems.${i}.account`] = debitAccount._id;
+                li.account = debitAccount._id;
+              }
+            });
+            if (Object.keys(set).length) await AccountsPayable.updateOne({ _id: apEntry._id }, { $set: set });
+          }
         }
       }
 

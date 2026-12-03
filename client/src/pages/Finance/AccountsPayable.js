@@ -520,6 +520,8 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
   const [bankAccounts, setBankAccounts] = useState([]);
   const [relatedPartyAccounts, setRelatedPartyAccounts] = useState([]);
   const [expenseAccounts, setExpenseAccounts] = useState([]);
+  // Every account of the edited bill's company: a line already on a non-expense account (e.g. 1125 Employee Loan) stays selectable
+  const [companyAccounts, setCompanyAccounts] = useState([]);
   const [posForBilling, setPosForBilling] = useState([]);
   const [loadingPosForBilling, setLoadingPosForBilling] = useState(false);
   const [createFromPoDialog, setCreateFromPoDialog] = useState({ open: false, po: null, billNumber: '', creating: false });
@@ -1722,10 +1724,27 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
     api.get('/finance/accounts', { params })
       .then((res) => {
         const accs = res.data?.data?.accounts || res.data?.data || [];
+        setCompanyAccounts(accs);
         setExpenseAccounts(accs.filter((a) => String(a.type).toLowerCase().includes('expense')));
       })
-      .catch(() => setExpenseAccounts([]));
+      .catch(() => { setCompanyAccounts([]); setExpenseAccounts([]); });
   }, []);
+
+  // Edit-bill account choices: expense accounts, plus any account a line already uses (loan bills post to
+  // 1125 Employee Loan, an asset) so the current account shows instead of a blank "default".
+  const editLineAccountOptions = useMemo(() => {
+    const idOf = (v) => String(v?._id || v || '');
+    const used = new Set((editData?.lineItems || []).map((l) => idOf(l.account || l.expenseAccount)).filter(Boolean));
+    const list = [...expenseAccounts];
+    const have = new Set(list.map((a) => idOf(a._id)));
+    used.forEach((id) => {
+      if (have.has(id)) return;
+      const acc = companyAccounts.find((a) => idOf(a._id) === id)
+        || (editData?.lineItems || []).map((l) => l.account).find((a) => a && typeof a === 'object' && idOf(a._id) === id);
+      if (acc) { list.unshift(acc); have.add(id); }
+    });
+    return list;
+  }, [expenseAccounts, companyAccounts, editData?.lineItems]);
 
   const handleOpenEdit = (bill) => {
     if (!canEditVendorBill(bill)) {
@@ -4686,8 +4705,8 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
                           setEditData({ ...editData, lineItems: newLines });
                         }}
                       >
-                        <MenuItem value=""><em>Default (Auto/6200)</em></MenuItem>
-                        {expenseAccounts.map((acc) => (
+                        <MenuItem value=""><em>Same account as the posted voucher</em></MenuItem>
+                        {editLineAccountOptions.map((acc) => (
                           <MenuItem key={acc._id} value={acc._id}>
                             {acc.accountNumber} - {acc.name}
                           </MenuItem>
