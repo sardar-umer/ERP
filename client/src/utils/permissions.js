@@ -864,6 +864,7 @@ export const MODULES = {
           // In process order: setup → receive → stock → issue → returns
           { name: 'Store Dashboard', path: '/procurement/store' },
           { name: 'Stores & Locations', path: '/procurement/store/manage' },
+          { name: 'Location Master', path: '/procurement/store/locations' },
           { name: 'Item Catalog', path: '/procurement/store/item-catalog' },
           { name: 'Delivery Challans', path: '/procurement/store/delivery-challans' },
           { name: 'DC Quality Check', path: '/procurement/store/delivery-challan-qa' },
@@ -1712,6 +1713,7 @@ export const isRouteAccessible = (userRole, path, userSubRoles = [], userRoleRef
       '/procurement/vendors': 'vendors',
       '/procurement/store': 'store',
       '/procurement/store/manage': 'store_management',
+      '/procurement/store/locations': 'store_management',
       '/procurement/store/item-catalog': 'inventory',
       '/procurement/store/quality-assurance': 'goods_receive',
       '/procurement/store/inventory': 'inventory',

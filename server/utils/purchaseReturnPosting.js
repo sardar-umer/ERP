@@ -227,9 +227,11 @@ async function postPurchaseReturn(pr, userId) {
         referenceNumber: pr.returnNumber,
         balanceAfter: balance - qty,
         location: { rack: line?.location?.rack || '', shelf: line?.location?.shelf || '', bin: line?.location?.bin || '' },
+        storeLocation: line?.storeLocation || undefined,
         description: `Returned to vendor via ${pr.returnNumber} (GRN ${grn.receiveNumber})`,
         createdBy: userId
       });
+      if (projectId) await require('./binStock').syncBins({ store: storeId, project: projectId, item: inv._id, location: line?.storeLocation, delta: -qty });
     }
     if (line) line.returnedQuantity = round3((Number(line.returnedQuantity) || 0) + qty);
   }

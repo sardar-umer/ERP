@@ -17,6 +17,7 @@ import storeService from '../../../services/storeService';
 import { formatDate } from '../../../utils/dateUtils';
 import { formatPKR } from '../../../utils/currency';
 import { printTovusElement } from '../../../utils/tovusPrintBrand';
+import BinPicker, { loadStoreBins, clearBinStockCache } from '../../../components/Procurement/Store/BinPicker';
 
 const EMPTY_FORM = {
   transferDate: new Date().toISOString().slice(0, 10),
@@ -67,6 +68,7 @@ const TransferNoteView = ({ t }) => (
           <TableCell>#</TableCell>
           <TableCell>Item Code</TableCell>
           <TableCell>Item</TableCell>
+          <TableCell>Bin</TableCell>
           <TableCell align="right">Quantity</TableCell>
           <TableCell align="right">Unit Cost</TableCell>
           <TableCell align="right">Value</TableCell>
@@ -78,13 +80,14 @@ const TransferNoteView = ({ t }) => (
             <TableCell>{i + 1}</TableCell>
             <TableCell>{it.itemCode}</TableCell>
             <TableCell>{it.itemName}</TableCell>
+            <TableCell>{it.fromLocationCode || it.toLocationCode ? `${it.fromLocationCode || 'No bin'} → ${it.toLocationCode || 'No bin'}` : '—'}</TableCell>
             <TableCell align="right">{it.quantity} {it.unit}</TableCell>
             <TableCell align="right">{formatPKR(it.unitCost)}</TableCell>
             <TableCell align="right">{formatPKR((Number(it.quantity) || 0) * (Number(it.unitCost) || 0))}</TableCell>
           </TableRow>
         ))}
         <TableRow>
-          <TableCell colSpan={3} sx={{ fontWeight: 700 }}>Total</TableCell>
+          <TableCell colSpan={4} sx={{ fontWeight: 700 }}>Total</TableCell>
           <TableCell align="right" sx={{ fontWeight: 700 }}>{t.totalQuantity}</TableCell>
           <TableCell />
           <TableCell align="right" sx={{ fontWeight: 700 }}>{formatPKR(t.totalValue)}</TableCell>
@@ -120,6 +123,7 @@ const StockTransfers = () => {
   const [loadingStock, setLoadingStock] = useState(false);
   const [saving, setSaving] = useState(false);
   const [viewing, setViewing] = useState(null);
+  const [binCounts, setBinCounts] = useState({ from: 0, to: 0 }); // Location Master bins in each store
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -143,6 +147,15 @@ const StockTransfers = () => {
       .catch(() => api.get('/projects').then((r) => setProjects(Array.isArray(r.data?.data) ? r.data.data : [])).catch(() => setProjects([])));
   }, []);
 
+  useEffect(() => {
+    let alive = true;
+    Promise.all([
+      form.fromStore ? loadStoreBins(form.fromStore).then((l) => l.length).catch(() => 0) : 0,
+      form.toStore ? loadStoreBins(form.toStore).then((l) => l.length).catch(() => 0) : 0
+    ]).then(([from, to]) => { if (alive) setBinCounts({ from, to }); });
+    return () => { alive = false; };
+  }, [form.fromStore, form.toStore]);
+
   // What the source store / project actually holds
   useEffect(() => {
     if (!formOpen || !form.fromStore || !form.fromProject) { setSourceStock([]); return; }
@@ -165,7 +178,12 @@ const StockTransfers = () => {
   const setField = (key) => (e) => {
     const value = e.target.value;
     // Changing the source empties the lines: the items and balances belong to the old source
-    setForm((f) => ({ ...f, [key]: value, ...(key === 'fromStore' || key === 'fromProject' ? { lines: [{ inventoryItem: null, quantity: '' }] } : {}) }));
+    setForm((f) => ({
+      ...f,
+      [key]: value,
+      ...(key === 'fromStore' || key === 'fromProject' ? { lines: [{ inventoryItem: null, quantity: '' }] } : {}),
+      ...(key === 'toStore' ? { lines: f.lines.map((l) => ({ ...l, toLocation: '' })) } : {})
+    }));
   };
   const setLine = (idx, patch) => setForm((f) => ({ ...f, lines: f.lines.map((l, i) => (i === idx ? { ...l, ...patch } : l)) }));
 
@@ -176,8 +194,14 @@ const StockTransfers = () => {
         transferDate: form.transferDate, fromStore: form.fromStore, fromProject: form.fromProject,
         toStore: form.toStore, toProject: form.toProject, reason: form.reason,
         sentByName: form.sentByName, receivedByName: form.receivedByName, vehicleNumber: form.vehicleNumber,
-        items: validLines.map((l) => ({ inventoryItem: l.inventoryItem.item, quantity: Number(l.quantity) }))
+        items: validLines.map((l) => ({
+          inventoryItem: l.inventoryItem.item,
+          quantity: Number(l.quantity),
+          fromLocation: l.fromLocation || undefined,
+          toLocation: l.toLocation || undefined
+        }))
       });
+      clearBinStockCache();
       toast.success(res.data?.message || 'Transfer posted');
       setFormOpen(false);
       setForm(EMPTY_FORM);
@@ -314,6 +338,8 @@ const StockTransfers = () => {
                       <TableCell sx={{ width: '55%' }}>Item</TableCell>
                       <TableCell align="right">Available</TableCell>
                       <TableCell align="right" sx={{ width: 160 }}>Transfer qty</TableCell>
+                      {binCounts.from > 0 && <TableCell sx={{ minWidth: 170 }}>From bin</TableCell>}
+                      {binCounts.to > 0 && <TableCell sx={{ minWidth: 170 }}>To bin</TableCell>}
                       <TableCell padding="checkbox" />
                     </TableRow>
                   </TableHead>
@@ -331,7 +357,7 @@ const StockTransfers = () => {
                               value={line.inventoryItem}
                               isOptionEqualToValue={(a, b) => String(a.item) === String(b.item)}
                               getOptionLabel={(o) => `${o.itemCode ? `${o.itemCode} — ` : ''}${o.itemName}`}
-                              onChange={(_, v) => setLine(idx, { inventoryItem: v, quantity: '' })}
+                              onChange={(_, v) => setLine(idx, { inventoryItem: v, quantity: '', fromLocation: '', toLocation: '' })}
                               renderInput={(params) => <TextField {...params} placeholder="Select item" />}
                             />
                           </TableCell>
@@ -349,6 +375,33 @@ const StockTransfers = () => {
                               ) : null }}
                             />
                           </TableCell>
+                          {binCounts.from > 0 && (
+                            <TableCell>
+                              <BinPicker
+                                storeId={form.fromStore}
+                                value={line.fromLocation || ''}
+                                onChange={(id) => setLine(idx, { fromLocation: id })}
+                                itemId={line.inventoryItem?.item}
+                                projectId={form.fromProject}
+                                showStock
+                                disabled={!line.inventoryItem}
+                                label="From bin"
+                              />
+                            </TableCell>
+                          )}
+                          {binCounts.to > 0 && (
+                            <TableCell>
+                              <BinPicker
+                                storeId={form.toStore}
+                                value={line.toLocation || ''}
+                                onChange={(id) => setLine(idx, { toLocation: id })}
+                                itemId={line.inventoryItem?.item}
+                                autoSuggest
+                                disabled={!line.inventoryItem}
+                                label="To bin"
+                              />
+                            </TableCell>
+                          )}
                           <TableCell padding="checkbox">
                             <IconButton size="small" disabled={form.lines.length === 1}
                               onClick={() => setForm((f) => ({ ...f, lines: f.lines.filter((_, i) => i !== idx) }))}>

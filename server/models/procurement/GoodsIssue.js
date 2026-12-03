@@ -177,6 +177,11 @@ const goodsIssueSchema = new mongoose.Schema({
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Store'
     },
+    /** Location Master bin (StoreLocation); `location.bin` keeps its code as text for older screens */
+    storeLocation: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'StoreLocation'
+    },
     location: {
       rack: { type: String, trim: true },
       shelf: { type: String, trim: true },
@@ -391,10 +396,15 @@ goodsIssueSchema.post('save', async function(doc) {
               shelf: item.location?.shelf || '',
               bin: item.location?.bin || ''
             },
+            storeLocation: item.storeLocation?._id || item.storeLocation || undefined,
             description: `Issued via ${issueNumber} (Store Issue Note)`,
             notes: item.notes || '',
             createdBy: doc.issuedBy
           });
+          if (txStoreId && projectId) {
+            const { syncBins } = require('../../utils/binStock');
+            await syncBins({ store: txStoreId, project: projectId, item: inventory._id, location: item.storeLocation, delta: -qty });
+          }
         }
       } catch (error) {
         console.error(`Error updating inventory for item ${item.itemCode}:`, error.message);

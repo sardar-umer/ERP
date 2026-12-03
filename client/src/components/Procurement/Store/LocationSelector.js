@@ -1,21 +1,26 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Box, FormControl, InputLabel, Select, MenuItem,
+  FormControl, InputLabel, Select, MenuItem,
   CircularProgress, Typography, Stack
 } from '@mui/material';
 import storeService from '../../../services/storeService';
+import BinPicker, { clearBinStockCache } from './BinPicker';
+
+export { clearBinStockCache };
 
 /**
  * LocationSelector
- * Reusable component for selecting Sub-Store → Rack → Shelf → Bin.
+ * Sub-Store, then the bin. When the store has Location Master bins, one searchable "Bin" field
+ * (value.storeLocation); otherwise the older Rack → Shelf → Bin dropdowns (Store.racks).
  *
  * Props:
  *  - mainStoreId (string)   – ObjectId of the parent/main store (filters sub-stores)
- *  - value (object)         – { subStore, rack, shelf, bin }
- *  - onChange (fn)          – called with updated { subStore, rack, shelf, bin }
- *  - disabled (bool)
- *  - required (bool)
- *  - size ('small'|'medium')
+ *  - value (object)         – { subStore, rack, shelf, bin, storeLocation }
+ *  - onChange (fn)          – called with updated { subStore, rack, shelf, bin, storeLocation }
+ *  - itemId, projectId      – with showStock: list each bin's quantity of this item (issuing)
+ *  - showStock (bool)       – put bins holding the item first and show their quantity
+ *  - autoSuggest (bool)     – pre-fill the item's default bin (receiving)
+ *  - disabled, required, size
  */
 const LocationSelector = ({
   mainStoreId,
@@ -23,19 +28,28 @@ const LocationSelector = ({
   onChange,
   disabled = false,
   required = false,
-  size = 'small'
+  size = 'small',
+  itemId,
+  projectId,
+  showStock = false,
+  autoSuggest = false
 }) => {
   const [subStores, setSubStores] = useState([]);
   const [locations, setLocations] = useState([]);
   const [loadingStores, setLoadingStores] = useState(false);
   const [loadingLocations, setLoadingLocations] = useState(false);
+  const [binCount, setBinCount] = useState(0);
 
   const selected = {
     subStore: value.subStore || '',
     rack: value.rack || '',
     shelf: value.shelf || '',
-    bin: value.bin || ''
+    bin: value.bin || '',
+    storeLocation: value.storeLocation?._id || value.storeLocation || ''
   };
+  const binStoreId = selected.subStore || mainStoreId || '';
+
+  const useBins = binCount > 0;
 
   // Fetch sub-stores when mainStoreId changes
   useEffect(() => {
@@ -74,6 +88,7 @@ const LocationSelector = ({
       updated.rack = '';
       updated.shelf = '';
       updated.bin = '';
+      updated.storeLocation = '';
     } else if (field === 'rack') {
       updated.shelf = '';
       updated.bin = '';
@@ -95,7 +110,8 @@ const LocationSelector = ({
 
   return (
     <Stack spacing={1.5}>
-      {/* Sub-Store */}
+      {/* Sub-Store (hidden when the main store has none) */}
+      {(loadingStores || subStores.length > 0 || selected.subStore) && (
       <FormControl fullWidth size={size} required={required} disabled={disabled || loadingStores || !mainStoreId}>
         <InputLabel>Sub-Store</InputLabel>
         <Select
@@ -112,51 +128,71 @@ const LocationSelector = ({
           }
         </Select>
       </FormControl>
+      )}
 
-      {/* Rack */}
-      <FormControl fullWidth size={size} disabled={disabled || loadingLocations || !selected.subStore}>
-        <InputLabel>Rack</InputLabel>
-        <Select
-          value={selected.rack}
-          label="Rack"
-          onChange={e => handleChange('rack', e.target.value)}
-        >
-          <MenuItem value=""><em>— Select Rack —</em></MenuItem>
-          {loadingLocations
-            ? <MenuItem disabled><CircularProgress size={16} sx={{ mr: 1 }} />Loading...</MenuItem>
-            : racks.map(r => <MenuItem key={r} value={r}>{r}</MenuItem>)
-          }
-        </Select>
-      </FormControl>
+      {/* BinPicker also tells us whether this store has Location Master bins at all */}
+      <div style={useBins ? undefined : { display: 'none' }}>
+        <BinPicker
+          storeId={binStoreId}
+          value={selected.storeLocation}
+          onChange={(id, opt) => onChange && onChange({ ...selected, rack: '', shelf: '', bin: opt ? opt.code : '', storeLocation: id })}
+          onBinsLoaded={setBinCount}
+          itemId={itemId}
+          projectId={projectId}
+          showStock={showStock}
+          autoSuggest={autoSuggest}
+          size={size}
+          disabled={disabled}
+        />
+      </div>
+      {useBins ? null : (
+        <>
+        {/* Rack */}
+        <FormControl fullWidth size={size} disabled={disabled || loadingLocations || !selected.subStore}>
+          <InputLabel>Rack</InputLabel>
+          <Select
+            value={selected.rack}
+            label="Rack"
+            onChange={e => handleChange('rack', e.target.value)}
+          >
+            <MenuItem value=""><em>— Select Rack —</em></MenuItem>
+            {loadingLocations
+              ? <MenuItem disabled><CircularProgress size={16} sx={{ mr: 1 }} />Loading...</MenuItem>
+              : racks.map(r => <MenuItem key={r} value={r}>{r}</MenuItem>)
+            }
+          </Select>
+        </FormControl>
 
-      {/* Shelf */}
-      <FormControl fullWidth size={size} disabled={disabled || !selected.rack}>
-        <InputLabel>Shelf</InputLabel>
-        <Select
-          value={selected.shelf}
-          label="Shelf"
-          onChange={e => handleChange('shelf', e.target.value)}
-        >
-          <MenuItem value=""><em>— Select Shelf —</em></MenuItem>
-          {shelves.map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}
-        </Select>
-      </FormControl>
+        {/* Shelf */}
+        <FormControl fullWidth size={size} disabled={disabled || !selected.rack}>
+          <InputLabel>Shelf</InputLabel>
+          <Select
+            value={selected.shelf}
+            label="Shelf"
+            onChange={e => handleChange('shelf', e.target.value)}
+          >
+            <MenuItem value=""><em>— Select Shelf —</em></MenuItem>
+            {shelves.map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}
+          </Select>
+        </FormControl>
 
-      {/* Bin */}
-      <FormControl fullWidth size={size} disabled={disabled || !selected.shelf}>
-        <InputLabel>Bin</InputLabel>
-        <Select
-          value={selected.bin}
-          label="Bin"
-          onChange={e => handleChange('bin', e.target.value)}
-        >
-          <MenuItem value=""><em>— Select Bin —</em></MenuItem>
-          {bins.map(b => <MenuItem key={b} value={b}>{b}</MenuItem>)}
-        </Select>
-      </FormControl>
+        {/* Bin */}
+        <FormControl fullWidth size={size} disabled={disabled || !selected.shelf}>
+          <InputLabel>Bin</InputLabel>
+          <Select
+            value={selected.bin}
+            label="Bin"
+            onChange={e => handleChange('bin', e.target.value)}
+          >
+            <MenuItem value=""><em>— Select Bin —</em></MenuItem>
+            {bins.map(b => <MenuItem key={b} value={b}>{b}</MenuItem>)}
+          </Select>
+        </FormControl>
+        </>
+      )}
 
       {/* Location summary */}
-      {(selected.rack || selected.shelf || selected.bin) && (
+      {!useBins && (selected.rack || selected.shelf || selected.bin) && (
         <Typography variant="caption" color="text.secondary">
           Location: {[selected.rack, selected.shelf, selected.bin].filter(Boolean).join(' / ')}
         </Typography>

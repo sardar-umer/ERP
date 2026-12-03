@@ -4446,7 +4446,8 @@ router.post('/inventory', [
       openingResult = await postStockMovement({
         item, kind: 'opening', qty: openingQty, projectId: openingProject, storeId: openingStore,
         unitCost: Number(req.body.unitPrice) || 0, reference: `OPEN-${item.itemCode}`, reason: 'Opening stock', userId: req.user.id,
-        location: req.body.location || {}
+        location: req.body.location || {},
+        storeLocation: req.body.storeLocation || null
       });
     } catch (err) {
       // Item without its opening stock would silently disagree with the project ledger — undo the create
@@ -4554,7 +4555,7 @@ const runStockMovement = (kind) => [[
     const result = await postStockMovement({
       item, kind, qty: Number(req.body.quantity), projectId: req.body.project, storeId: req.body.store || null,
       unitCost: Number(req.body.unitCost) || 0, reference: req.body.reference || '', reason: req.body.reason,
-      userId: req.user.id
+      userId: req.user.id, storeLocation: req.body.storeLocation || null
     });
     const verb = result.delta > 0 ? `+${result.delta}` : `${result.delta}`;
     res.json({
@@ -6103,9 +6104,12 @@ class GrnFlowError extends Error {
 const GRN_EDITABLE_STATUSES = ['Draft', 'Returned']; // Returned = rejected from GRN's & Bills
 
 /** Request lines → GRN lines (fills code / name / unit / rate from the stock item). */
-const buildGrnLines = async (items = []) => Promise.all(
+const buildGrnLines = async (items = [], headerStoreId = null) => Promise.all(
   (items || []).map(async (item) => {
     const qty = Number(item.quantity) || 0;
+    // Location Master bin: must be an active bin of the line's store (sub-store, else the GRN store)
+    const { resolveLineLocation, locationText } = require('../utils/binStock');
+    const bin = await resolveLineLocation(item.storeLocation, (item.subStore?._id || item.subStore) || headerStoreId, item.itemName || '');
     let inventoryItem = null;
     let itemCode = (item.itemCode != null && String(item.itemCode).trim() !== '') ? String(item.itemCode).trim() : '';
     let itemName = (item.itemName != null && String(item.itemName).trim() !== '') ? String(item.itemName).trim() : '';
@@ -6132,7 +6136,8 @@ const buildGrnLines = async (items = []) => Promise.all(
       unitPrice: rate,
       valueExcludingSalesTax: qty * rate,
       subStore: (item.subStore?._id || item.subStore) || undefined,
-      location: {
+      storeLocation: bin?._id || undefined,
+      location: bin ? locationText(bin) : {
         rack: item.location?.rack || '',
         shelf: item.location?.shelf || '',
         bin: item.location?.bin || ''
@@ -6239,7 +6244,7 @@ const applyGrnForm = async (receive, body, { userId, preparedByName }) => {
     if (sup) resolvedSupplierAddress = sup.address;
   }
 
-  const lines = await buildGrnLines(items);
+  const lines = await buildGrnLines(items, store || null);
   const deliveryChallanId = await validateGrnAgainstPo({ purchaseOrder, deliveryChallan, lines });
   const { storeSnapshot, gatePassNo: resolvedGatePassNo } = await resolveGrnStoreAndGatePass({ store, gatePassNo, deliveryChallanId });
 
@@ -6313,6 +6318,19 @@ const submitGrn = async (grnId, user) => {
   if (!receive.store) throw new GrnFlowError('Select the receiving store on the GRN before submitting');
   const lines = (receive.items || []).filter((l) => (Number(l.quantity) || 0) > 0);
   if (!lines.length) throw new GrnFlowError('The GRN has no items with a quantity');
+
+  // Location Master: stores set to "bin required" refuse a line without a bin
+  {
+    const { storeRequiresBin } = require('../utils/binStock');
+    const required = new Map();
+    for (const l of lines) {
+      const sid = String(l.subStore?._id || l.subStore || receive.store?._id || receive.store);
+      if (!required.has(sid)) required.set(sid, await storeRequiresBin(sid));
+      if (required.get(sid) && !l.storeLocation) {
+        throw new GrnFlowError(`${l.itemName || l.itemCode || 'A line'}: choose the bin — this store requires a bin on every GRN line`);
+      }
+    }
+  }
 
   const purchaseOrder = receive.purchaseOrder?._id || receive.purchaseOrder;
   const deliveryChallanIdForPostSave = await validateGrnAgainstPo({
@@ -6995,6 +7013,15 @@ router.post('/goods-issue',
         if (inventory.quantity < qtyIssued) {
           throw new Error(`Insufficient stock for ${inventory.name}. Available: ${inventory.quantity}, Requested: ${qtyIssued}`);
         }
+        // Location Master bin: must be in this store and hold the quantity
+        const { resolveLineLocation, assertBinHas, locationText } = require('../utils/binStock');
+        const bin = await resolveLineLocation(item.storeLocation, itemStoreId, inventory.name);
+        if (!bin && await require('../utils/binStock').storeRequiresBin(itemStoreId)) {
+          throw Object.assign(new Error(`${inventory.name}: choose the bin — this store requires a bin on every SIN line`), { statusCode: 400 });
+        }
+        if (bin) {
+          await assertBinHas({ store: itemStoreId, project, item: inventory._id, location: bin._id, qty: qtyIssued, itemName: inventory.name, locationCode: bin.code });
+        }
         const qtyReturned = (item.qtyReturned != null && item.qtyReturned !== '') ? Number(item.qtyReturned) : 0;
         const balanceQty = (item.balanceQty != null && item.balanceQty !== '') ? Number(item.balanceQty) : 0;
         const itemCode = (item.itemCode != null && String(item.itemCode).trim() !== '') ? String(item.itemCode).trim() : inventory.itemCode;
@@ -7011,7 +7038,8 @@ router.post('/goods-issue',
           issuedFromNewStock: !!item.issuedFromNewStock,
           issuedFromOldStock: !!item.issuedFromOldStock,
           subStore: item.subStore || undefined,
-          location: {
+          storeLocation: bin?._id || undefined,
+          location: bin ? locationText(bin) : {
             rack: item.location?.rack || '',
             shelf: item.location?.shelf || '',
             bin: item.location?.bin || ''

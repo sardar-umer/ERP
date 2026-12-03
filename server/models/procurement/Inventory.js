@@ -89,6 +89,12 @@ const inventorySchema = new mongoose.Schema({
     shelf: { type: String, trim: true },
     bin: { type: String, trim: true }
   },
+  /** Location Master: default bin of this item in each store (GRN suggests it) */
+  defaultBins: [{
+    _id: false,
+    store: { type: mongoose.Schema.Types.ObjectId, ref: 'Store' },
+    location: { type: mongoose.Schema.Types.ObjectId, ref: 'StoreLocation' }
+  }],
   barcode: {
     type: String,
     unique: true,

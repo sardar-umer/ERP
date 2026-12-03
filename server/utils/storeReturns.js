@@ -178,8 +178,11 @@ const postStoreReturn = async ({ sinId, lines, reason, kind = 'return', userId, 
         itemCode: item.itemCode, itemName: item.name, transactionType: 'IN', quantity: line.quantity, unit: item.unit,
         unitPrice: line.unitCost, referenceType: 'SRN', referenceId: srn._id, referenceNumber: srn.returnNumber,
         balanceAfter: r2(balance + line.quantity), description: `Returned via ${srn.returnNumber} against ${sinNumber}`,
+        storeLocation: sinLine?.storeLocation || undefined,
         notes: line.notes || '', createdBy: userId
       });
+      // Back into the bin the SIN took it from (when it named one)
+      await require('./binStock').syncBins({ store: txStore, project: sin.project, item: item._id, location: sinLine?.storeLocation, delta: line.quantity });
     }
     const posting = line.__cogsPosted
       ? await postReturnJournal({ item, qty: line.quantity, unitCost: line.unitCost, srn, companyId, userId, sinCostCenter: sin.costCenter })

@@ -83,6 +83,85 @@ const storeService = {
     return response.data;
   },
 
+  // ─── Location Master (StoreLocation: area → rack → shelf → bin) ────────────
+
+  /** Locations of a store. params: { tree, includeInactive, type, search } */
+  getStoreLocations: async (storeId, params = {}) => {
+    const response = await api.get('/store-locations', { params: { store: storeId, ...params } });
+    return response.data;
+  },
+
+  /** Active location counts per store: { [storeId]: { area, rack, shelf, bin } } */
+  getStoreLocationSummary: async () => {
+    const response = await api.get('/store-locations/summary');
+    return response.data;
+  },
+
+  /** One item's qty per bin: { bins: [{ location, code, name, quantity }], total, inBins, noBin } */
+  getItemBins: async (storeId, itemId, projectId) => {
+    const response = await api.get('/store-locations/item-bins', { params: { store: storeId, item: itemId, project: projectId || undefined } });
+    return response.data;
+  },
+
+  /** Bin stock of a store: { byLocation: { [id]: { quantity, items } }, rows (when location given) } */
+  getStoreBinStock: async (storeId, params = {}) => {
+    const response = await api.get('/store-locations/stock', { params: { store: storeId, ...params } });
+    return response.data;
+  },
+
+  /** Bin to suggest for an item coming in: { location, code, reason } or null */
+  suggestBin: async (storeId, itemId) => {
+    const response = await api.get('/store-locations/suggest', { params: { store: storeId, item: itemId } });
+    return response.data;
+  },
+
+  /** Move stock between bins: { store, project, item, fromLocation, toLocation, quantity, reason, makeDefault } */
+  moveBinStock: async (data) => {
+    const response = await api.post('/store-locations/moves', data);
+    return response.data;
+  },
+
+  getBinMoves: async (storeId, params = {}) => {
+    const response = await api.get('/store-locations/moves', { params: { store: storeId, ...params } });
+    return response.data;
+  },
+
+  setDefaultBin: async (storeId, itemId, locationId) => {
+    const response = await api.put('/store-locations/default-bin', { store: storeId, item: itemId, location: locationId || null });
+    return response.data;
+  },
+
+  setRequireBin: async (storeId, requireBin) => {
+    const response = await api.put('/store-locations/require-bin', { store: storeId, requireBin });
+    return response.data;
+  },
+
+  createStoreLocation: async (data) => {
+    const response = await api.post('/store-locations', data);
+    return response.data;
+  },
+
+  /** Build a layout: { store, parent?, levels: [{ type, count, codePrefix, namePrefix, pad, start }] } */
+  generateStoreLocations: async (data) => {
+    const response = await api.post('/store-locations/generate', data);
+    return response.data;
+  },
+
+  updateStoreLocation: async (id, data) => {
+    const response = await api.put(`/store-locations/${id}`, data);
+    return response.data;
+  },
+
+  setStoreLocationActive: async (id, isActive) => {
+    const response = await api.put(`/store-locations/${id}/active`, { isActive });
+    return response.data;
+  },
+
+  deleteStoreLocation: async (id) => {
+    const response = await api.delete(`/store-locations/${id}`);
+    return response.data;
+  },
+
   // ─── Barcode Lookup ─────────────────────────────────────────────────────────
 
   /** Look up an inventory item by scanned barcode value */

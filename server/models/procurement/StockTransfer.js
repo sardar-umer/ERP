@@ -26,6 +26,11 @@ const stockTransferSchema = new mongoose.Schema({
     unit: { type: String, trim: true },
     quantity: { type: Number, required: true, min: 0 },
     unitCost: { type: Number, default: 0 },
+    /** Location Master bins (optional): taken from / put into */
+    fromLocation: { type: mongoose.Schema.Types.ObjectId, ref: 'StoreLocation' },
+    fromLocationCode: { type: String, trim: true },
+    toLocation: { type: mongoose.Schema.Types.ObjectId, ref: 'StoreLocation' },
+    toLocationCode: { type: String, trim: true },
     notes: { type: String, trim: true }
   }],
   totalQuantity: { type: Number, default: 0 },

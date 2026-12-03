@@ -12,7 +12,7 @@ const httpError = (message, statusCode = 400) => Object.assign(new Error(message
 const idOf = (v) => String(v?._id || v || '');
 
 /**
- * lines: [{ inventoryItem, quantity, notes? }]
+ * lines: [{ inventoryItem, quantity, notes?, fromLocation?, toLocation? }]  (Location Master bins, optional)
  */
 const postStockTransfer = async ({ fromStore, fromProject, toStore, toProject, lines, reason, userId, transferDate, sentByName, receivedByName, vehicleNumber }) => {
   const StockTransfer = require('../models/procurement/StockTransfer');
@@ -44,7 +44,7 @@ const postStockTransfer = async ({ fromStore, fromProject, toStore, toProject, l
     const qty = Number(l.quantity) || 0;
     if (qty <= 0) return;
     const id = idOf(l.inventoryItem);
-    const prev = wanted.get(id) || { qty: 0, notes: l.notes || '' };
+    const prev = wanted.get(id) || { qty: 0, notes: l.notes || '', fromLocation: l.fromLocation || null, toLocation: l.toLocation || null };
     wanted.set(id, { ...prev, qty: r2(prev.qty + qty) });
   });
   if (!wanted.size) throw httpError('Enter a quantity for at least one item');
@@ -60,12 +60,22 @@ const postStockTransfer = async ({ fromStore, fromProject, toStore, toProject, l
     if (w.qty > available + 1e-9) {
       throw httpError(`${item.name}: only ${available} ${item.unit || ''} in ${srcStore.name} / ${srcProject.name}`);
     }
+    // Bins (optional): source bin must be in the source store and hold the qty; destination bin in the destination store
+    const { resolveLineLocation, assertBinHas, storeRequiresBin } = require('./binStock');
+    const fromBin = await resolveLineLocation(w.fromLocation, fromStore, `${item.name} (from)`);
+    const toBin = await resolveLineLocation(w.toLocation, toStore, `${item.name} (to)`);
+    if (fromBin) {
+      await assertBinHas({ store: fromStore, project: fromProject, item: id, location: fromBin._id, qty: w.qty, itemName: item.name, locationCode: fromBin.code });
+    }
+    if (!toBin && await storeRequiresBin(toStore)) throw httpError(`${item.name}: ${dstStore.name} requires a bin — choose the "To bin"`);
     const quant = await StockQuant.findOne({ store: fromStore, project: fromProject, item: id }).select('unitPrice').lean();
     const unitCost = Number(quant?.unitPrice) > 0 ? Number(quant.unitPrice)
       : (Number(item.averageCost) > 0 ? Number(item.averageCost) : Number(item.unitPrice) || 0);
     transferItems.push({
       inventoryItem: id, itemCode: item.itemCode, itemName: item.name, unit: item.unit,
-      quantity: w.qty, unitCost: Math.round(unitCost * 10000) / 10000, notes: w.notes, __available: available
+      quantity: w.qty, unitCost: Math.round(unitCost * 10000) / 10000, notes: w.notes, __available: available,
+      fromLocation: fromBin?._id || undefined, fromLocationCode: fromBin?.code || '',
+      toLocation: toBin?._id || undefined, toLocationCode: toBin?.code || ''
     });
   }
 
@@ -89,14 +99,20 @@ const postStockTransfer = async ({ fromStore, fromProject, toStore, toProject, l
     await StockTransaction.create({
       ...base, store: fromStore, storeSnapshot: srcStore.name, project: fromProject,
       transactionType: 'OUT', quantity: -line.quantity, balanceAfter: r2(line.__available - line.quantity),
+      storeLocation: line.fromLocation || undefined,
       description: `Transferred out via ${stn.transferNumber}: ${route}`
     });
     const destBalance = await StockTransaction.getBalance(toStore, toProject, line.inventoryItem);
     await StockTransaction.create({
       ...base, store: toStore, storeSnapshot: dstStore.name, project: toProject,
       transactionType: 'IN', quantity: line.quantity, balanceAfter: r2(destBalance + line.quantity),
+      storeLocation: line.toLocation || undefined,
       description: `Transferred in via ${stn.transferNumber}: ${route}`
     });
+    // Bins: out of the chosen source bin (else "No bin" first), into the chosen destination bin (else "No bin")
+    const { syncBins } = require('./binStock');
+    await syncBins({ store: fromStore, project: fromProject, item: line.inventoryItem, location: line.fromLocation, delta: -line.quantity });
+    await syncBins({ store: toStore, project: toProject, item: line.inventoryItem, location: line.toLocation, delta: line.quantity });
 
     // Quants follow the ledger; a missing / short source quant (older stock) is clamped, never blocks the move
     const srcQuant = await StockQuant.findOne({ store: fromStore, project: fromProject, item: line.inventoryItem });

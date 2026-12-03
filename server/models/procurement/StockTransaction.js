@@ -23,6 +23,8 @@ const stockTransactionSchema = new mongoose.Schema({
     shelf: { type: String, trim: true },
     bin: { type: String, trim: true }
   },
+  /** Location Master bin this movement went into / came out of (when one was chosen) */
+  storeLocation: { type: mongoose.Schema.Types.ObjectId, ref: 'StoreLocation' },
   project: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Project',

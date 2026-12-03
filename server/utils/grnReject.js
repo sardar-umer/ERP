@@ -118,9 +118,12 @@ async function rejectGrn({ grnId, observation, userId, matchPoLine }) {
         referenceNumber: ref,
         balanceAfter: balance - p.qty,
         location: { rack: p.line.location?.rack || '', shelf: p.line.location?.shelf || '', bin: p.line.location?.bin || '' },
+        storeLocation: p.line.storeLocation || undefined,
         description: note,
         createdBy: userId
       });
+      // Out of the bin the GRN put it in
+      if (projectId) await require('./binStock').syncBins({ store: p.storeId, project: projectId, item: inv._id, location: p.line.storeLocation, delta: -p.qty });
     }
   }
 

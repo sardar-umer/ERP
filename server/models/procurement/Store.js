@@ -51,6 +51,8 @@ const storeSchema = new mongoose.Schema({
     default: true
   },
   racks: [rackSchema],
+  /** Location Master: GRN submit and SIN refuse a line without a bin (only when the store has bins) */
+  requireBin: { type: Boolean, default: false },
   createdBy: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User'

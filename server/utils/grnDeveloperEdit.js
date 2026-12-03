@@ -223,9 +223,11 @@ async function developerEditGrn({ grnId, body, userId, matchPoLine, newAttachmen
         referenceNumber: editRef,
         balanceAfter: balance + m.qtyDelta,
         location: { rack: m.line.location?.rack || '', shelf: m.line.location?.shelf || '', bin: m.line.location?.bin || '' },
+        storeLocation: m.line.storeLocation || undefined,
         description: note.slice(0, 250),
         createdBy: userId
       });
+      if (projectId) await require('./binStock').syncBins({ store: storeId, project: projectId, item: inv._id, location: m.line.storeLocation, delta: m.qtyDelta });
     }
   }
 

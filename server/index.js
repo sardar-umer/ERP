@@ -51,6 +51,7 @@ const projectRoutes = require('./routes/projects');
 const sectionRoutes = require('./routes/sections');
 const designationRoutes = require('./routes/designations');
 const locationRoutes = require('./routes/locations');
+const storeLocationRoutes = require('./routes/storeLocations');
 const cityRoutes = require('./routes/cities');
 const provinceRoutes = require('./routes/provinces');
 const countryRoutes = require('./routes/countries');
@@ -744,6 +745,7 @@ app.use('/api/document-tracking', authMiddleware, activityLogger, documentTracki
 app.use('/api/evaluation-documents', authMiddleware, activityLogger, evaluationDocumentsRoutes);
 app.use('/api/indents', authMiddleware, activityLogger, indentsRoutes);
 app.use('/api/stores', authMiddleware, activityLogger, storesRoutes);
+app.use('/api/store-locations', authMiddleware, activityLogger, storeLocationRoutes);
 app.use('/api/project-management', authMiddleware, activityLogger, projectManagementRoutes);
 app.use('/api/president-meetings', authMiddleware, activityLogger, presidentMeetingsRoutes);
 app.use('/api/president-events', authMiddleware, activityLogger, presidentEventsRoutes);

@@ -17,7 +17,7 @@ import { getDocCompanyName } from '../../utils/documentCompany';
 import storeService from '../../services/storeService';
 import { formatDate } from '../../utils/dateUtils';
 import BarcodeScanner from '../../components/Procurement/Store/BarcodeScanner';
-import LocationSelector from '../../components/Procurement/Store/LocationSelector';
+import LocationSelector, { clearBinStockCache } from '../../components/Procurement/Store/LocationSelector';
 import { StoreReturnDialog, CancelSinDialog, StoreReturnsList } from '../../components/Procurement/Store/StoreReturns';
 import GatePassDialog from '../../components/Procurement/Store/GatePass';
 import { SubProjectChargePicker, emptySiteCharge } from '../../components/Procurement/SubProjectChargePicker';
@@ -331,6 +331,7 @@ const GoodsIssue = ({ initialTab = 0 }) => {
         qtyIssued: Number(it.quantity ?? it.quantityReceived) || 1,
         balanceQty: Number(inv.quantity) || 0,
         subStore: it.subStore?._id || it.subStore || inv.subStore?._id || inv.subStore || '',
+        storeLocation: it.storeLocation?._id || it.storeLocation || '',
         location: {
           rack: it.location?.rack || inv.location?.rack || '',
           shelf: it.location?.shelf || inv.location?.shelf || '',
@@ -594,10 +595,12 @@ const GoodsIssue = ({ initialTab = 0 }) => {
           qtyReturned: Number(item.qtyReturned) || 0,
           balanceQty: Number(item.balanceQty) || 0,
           subStore: item.subStore || undefined,
+          storeLocation: item.storeLocation || undefined,
           location: item.location || {}
         }))
       };
       await api.post('/procurement/goods-issue', payload);
+      clearBinStockCache();
       setSuccess('Store Issue Note created and inventory updated');
       setSiteCharge(emptySiteCharge());
       setFormData({
@@ -1062,11 +1065,17 @@ const GoodsIssue = ({ initialTab = 0 }) => {
                           <TableCell sx={{ minWidth: 200 }}>
                             <LocationSelector
                               mainStoreId={formData.store || undefined}
-                              value={{ subStore: item.subStore || '', rack: item.location?.rack || '', shelf: item.location?.shelf || '', bin: item.location?.bin || '' }}
+                              value={{ subStore: item.subStore || '', rack: item.location?.rack || '', shelf: item.location?.shelf || '', bin: item.location?.bin || '', storeLocation: item.storeLocation || '' }}
+                              itemId={item.inventoryItem || undefined}
+                              projectId={formData.project || undefined}
+                              showStock
                               onChange={(loc) => {
-                                const newItems = [...formData.items];
-                                newItems[index] = { ...newItems[index], subStore: loc.subStore, location: { rack: loc.rack, shelf: loc.shelf, bin: loc.bin } };
-                                setFormData({ ...formData, items: newItems });
+                                // functional update: several lines may set their suggested bin at the same moment
+                                setFormData((prev) => {
+                                  const newItems = [...prev.items];
+                                  newItems[index] = { ...newItems[index], subStore: loc.subStore, storeLocation: loc.storeLocation || '', location: { rack: loc.rack, shelf: loc.shelf, bin: loc.bin } };
+                                  return { ...prev, items: newItems };
+                                });
                               }}
                               disabled={!formData.store}
                               size="small"

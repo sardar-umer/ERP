@@ -141,6 +141,7 @@ const StoreDashboard = lazyWithReload(() => import('./pages/Procurement/Store/St
 const StockTransfers = lazyWithReload(() => import('./pages/Procurement/Store/StockTransfers'));
 const StockReports = lazyWithReload(() => import('./pages/Procurement/Store/StockReports'));
 const StoreManagement = lazyWithReload(() => import('./pages/Procurement/Store/StoreManagement'));
+const LocationMaster = lazyWithReload(() => import('./pages/Procurement/Store/LocationMaster'));
 const StoreItemCatalog = lazyWithReload(() => import('./pages/Procurement/Store/StoreItemCatalog'));
 const SalesDashboard = lazyWithReload(() => import('./pages/Sales/SalesDashboard'));
 const SalesOrders = lazyWithReload(() => import('./pages/Sales/SalesOrders'));
@@ -1780,6 +1781,10 @@ function App() {
                     <Route
                       path="/procurement/store/manage"
                       element={<ProtectedRoute><StoreManagement /></ProtectedRoute>}
+                    />
+                    <Route
+                      path="/procurement/store/locations"
+                      element={<ProtectedRoute><LocationMaster /></ProtectedRoute>}
                     />
                     <Route
                       path="/procurement/store/item-catalog"

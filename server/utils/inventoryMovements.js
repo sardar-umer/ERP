@@ -95,7 +95,7 @@ const postMovementJournal = async ({ item, kind, qty, unitCost, reference, reaso
  * postToLedger: false only for allocating already-counted stock to a project (no value change)
  */
 const postStockMovement = async ({
-  item, kind, qty, projectId, storeId, unitCost, reference, reason = '', userId, location = {}, postToLedger = true
+  item, kind, qty, projectId, storeId, unitCost, reference, reason = '', userId, location = {}, postToLedger = true, storeLocation = null
 }) => {
   const Project = mongoose.model('Project');
   const StockTransaction = mongoose.model('StockTransaction');
@@ -105,6 +105,10 @@ const postStockMovement = async ({
   const project = await Project.findById(projectId).select('_id name').lean();
   if (!project) throw httpError('Project not found');
   const store = await resolveStore(storeId, item);
+  // Location Master bin (not for a physical count: that is for the whole store + project)
+  const { resolveLineLocation, assertBinHas, syncBins, locationText } = require('./binStock');
+  const bin = kind === 'adjust' ? null : await resolveLineLocation(storeLocation, store._id);
+  if (bin) location = locationText(bin);
 
   const balance = await StockTransaction.getBalance(store._id, project._id, item._id);
   let delta;
@@ -126,6 +130,10 @@ const postStockMovement = async ({
     if (Number(item.quantity) + delta < -1e-9) {
       throw httpError(`Item total is only ${item.quantity} ${item.unit || ''} — cannot remove ${-delta}`);
     }
+  }
+
+  if (bin && delta < 0) {
+    await assertBinHas({ store: store._id, project: project._id, item: item._id, location: bin._id, qty: -delta, itemName: item.name, locationCode: bin.code });
   }
 
   const cost = delta > 0 && Number(unitCost) > 0 ? Number(unitCost) : currentCost(item);
@@ -160,10 +168,12 @@ const postStockMovement = async ({
     referenceNumber: ref,
     balanceAfter: r2(balance + delta),
     location: { rack: location.rack || '', shelf: location.shelf || '', bin: location.bin || '' },
+    storeLocation: bin?._id || undefined,
     description: `${kind === 'opening' ? 'Opening stock' : kind === 'adjust' ? 'Physical count adjustment' : delta > 0 ? 'Manual stock in' : 'Manual stock out'} – ${notes}`,
     notes,
     createdBy: userId
   });
+  await syncBins({ store: store._id, project: project._id, item: item._id, location: bin?._id, delta });
 
   // 3. Accounts
   const finance = postToLedger

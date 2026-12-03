@@ -174,6 +174,11 @@ const goodsReceiveSchema = new mongoose.Schema({
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Store'
     },
+    /** Location Master bin (StoreLocation); `location.bin` keeps its code as text for older screens */
+    storeLocation: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'StoreLocation'
+    },
     location: {
       rack: { type: String, trim: true },
       shelf: { type: String, trim: true },
@@ -508,10 +513,15 @@ goodsReceiveSchema.statics.syncItemsToInventory = async function(grnDoc) {
           shelf: item.location?.shelf || '',
           bin: item.location?.bin || ''
         },
+        storeLocation: item.storeLocation?._id || item.storeLocation || undefined,
         description: `Received via GRN ${receiveNumber}`,
         notes: item.notes || '',
         createdBy: grnDoc.receivedBy
       });
+      if (projectId) {
+        const { syncBins } = require('../../utils/binStock');
+        await syncBins({ store: txStoreId, project: projectId, item: inv._id, location: item.storeLocation, delta: effectiveQty });
+      }
     }
   };
 

@@ -358,6 +358,7 @@ const Sidebar = () => {
       '/procurement/store/stock-check': 'inventory',
       '/procurement/store/cost-center': 'cost_center',
       '/procurement/store/manage': 'store_management',
+      '/procurement/store/locations': 'store_management',
       '/procurement/store/item-catalog': 'inventory',
       '/procurement/reports': 'procurement_reports',
       

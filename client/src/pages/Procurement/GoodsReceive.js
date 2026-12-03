@@ -20,7 +20,7 @@ import { formatDate } from '../../utils/dateUtils';
 import { useAuth } from '../../contexts/AuthContext';
 import BarcodeScanner from '../../components/Procurement/Store/BarcodeScanner';
 import BarcodePrintLabel from '../../components/Procurement/Store/BarcodePrintLabel';
-import LocationSelector from '../../components/Procurement/Store/LocationSelector';
+import LocationSelector, { clearBinStockCache } from '../../components/Procurement/Store/LocationSelector';
 import GrnReturnDialog from '../../components/Procurement/Store/GrnReturnDialog';
 import GrnDeveloperEditDialog from '../../components/Procurement/Store/GrnDeveloperEditDialog';
 import { resolveUploadFileHref } from '../../utils/uploadPaths';
@@ -121,6 +121,7 @@ const buildItemsFromDraft = (grn, sourceRows) => {
     unitPrice: l.unitPrice ?? '',
     notes: l.notes || '',
     subStore: l.subStore?._id || l.subStore || '',
+    storeLocation: l.storeLocation?._id || l.storeLocation || '',
     location: { rack: l.location?.rack || '', shelf: l.location?.shelf || '', bin: l.location?.bin || '' }
   }));
   if (!sourceRows?.length) {
@@ -137,7 +138,7 @@ const buildItemsFromDraft = (grn, sourceRows) => {
     if (idx < 0) return { ...row, selected: false };
     used.add(idx);
     const s = saved[idx];
-    return { ...row, inventoryItem: s.inventoryItem || row.inventoryItem, quantity: s.quantity, unitPrice: s.unitPrice, notes: s.notes, subStore: s.subStore, location: s.location, selected: true };
+    return { ...row, inventoryItem: s.inventoryItem || row.inventoryItem, quantity: s.quantity, unitPrice: s.unitPrice, notes: s.notes, subStore: s.subStore, storeLocation: s.storeLocation, location: s.location, selected: true };
   });
   // Saved lines that no longer match a PO / DC row are kept so nothing silently disappears
   saved.forEach((s, i) => { if (!used.has(i)) rows.push({ ...makeEmptyItem(), ...s, selected: true }); });
@@ -614,6 +615,7 @@ const GoodsReceive = () => {
       setConfirmBusy(true);
       if (type === 'submit') {
         const res = await api.post(`/procurement/goods-receive/${grn._id}/submit`);
+        clearBinStockCache();
         setSuccess(res.data?.message || `GRN ${grn.receiveNumber} submitted`);
         const savedGrn = res.data?.data;
         setViewDialog({ open: false, data: null });
@@ -688,6 +690,7 @@ const GoodsReceive = () => {
           quantity: Number(i.quantity) || 0,
           unitPrice: Number(i.unitPrice) || 0,
           subStore: i.subStore || undefined,
+          storeLocation: i.storeLocation || undefined,
           location: i.location || {},
           notes: i.notes
         };
@@ -1370,11 +1373,16 @@ const GoodsReceive = () => {
                           <TableCell sx={{ minWidth: 200 }}>
                             <LocationSelector
                               mainStoreId={formData.store || undefined}
-                              value={{ subStore: item.subStore || '', rack: item.location?.rack || '', shelf: item.location?.shelf || '', bin: item.location?.bin || '' }}
+                              value={{ subStore: item.subStore || '', rack: item.location?.rack || '', shelf: item.location?.shelf || '', bin: item.location?.bin || '', storeLocation: item.storeLocation || '' }}
+                              itemId={/^[a-f0-9]{24}$/i.test(String(item.inventoryItem?._id || item.inventoryItem || '')) ? String(item.inventoryItem?._id || item.inventoryItem) : undefined}
+                              autoSuggest
                               onChange={(loc) => {
-                                const newItems = [...formData.items];
-                                newItems[index] = { ...newItems[index], subStore: loc.subStore, location: { rack: loc.rack, shelf: loc.shelf, bin: loc.bin } };
-                                setFormData({ ...formData, items: newItems });
+                                // functional update: several lines may set their suggested bin at the same moment
+                                setFormData((prev) => {
+                                  const newItems = [...prev.items];
+                                  newItems[index] = { ...newItems[index], subStore: loc.subStore, storeLocation: loc.storeLocation || '', location: { rack: loc.rack, shelf: loc.shelf, bin: loc.bin } };
+                                  return { ...prev, items: newItems };
+                                });
                               }}
                               disabled={!formData.store}
                               size="small"
