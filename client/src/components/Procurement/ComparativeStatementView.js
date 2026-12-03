@@ -191,6 +191,24 @@ const ComparativeStatementView = ({
   const getQuoteItemForIndentItem = (quote, item, itemIndex) =>
     matchQuoteItemForIndentItem(quote, item, itemIndex, indentItems);
 
+  // Qty column = the quantity the vendors quoted (what the amounts and the PO use), not the
+  // requisition quantity — quotations can be revised after a PO is released for re-sourcing.
+  // Vendors that quoted different quantities: the assigned vendor's, else each distinct value.
+  const getComparativeRowQty = (item, itemIndex) => {
+    const quotedQtys = [];
+    quotations.forEach((quote) => {
+      const qi = getQuoteItemForIndentItem(quote, item, itemIndex);
+      if (!qi || isBlankQuoteItem(qi)) return;
+      const qty = Number(qi.quantity);
+      if (Number.isFinite(qty) && qty > 0) quotedQtys.push({ quoteId: quote._id, qty });
+    });
+    const distinct = [...new Set(quotedQtys.map((q) => q.qty))];
+    if (distinct.length === 0) return item.quantity ?? '___';
+    if (distinct.length === 1) return distinct[0];
+    const assigned = quotedQtys.find((q) => q.quoteId === vendorAssignments[itemIndex]);
+    return assigned ? assigned.qty : distinct.join(' / ');
+  };
+
   return (
     <Paper
       sx={{
@@ -349,7 +367,23 @@ const ComparativeStatementView = ({
                             )}
                           </td>
                           <td style={{ border: '1px solid #000', padding: '6px 6px', textAlign: 'center', verticalAlign: 'top', fontSize: '0.8rem' }}>{item.unit || 'Nos'}</td>
-                          <td style={{ border: '1px solid #000', padding: '6px 6px', textAlign: 'center', verticalAlign: 'top', fontSize: '0.8rem' }}>{item.quantity ?? '___'}</td>
+                          <td style={{ border: '1px solid #000', padding: '6px 6px', textAlign: 'center', verticalAlign: 'top', fontSize: '0.8rem' }}>
+                            {(() => {
+                              const rowQty = getComparativeRowQty(item, itemIndex);
+                              const reqQty = Number(item.quantity);
+                              const differsFromReq = Number.isFinite(reqQty) && reqQty > 0 && String(rowQty) !== String(reqQty);
+                              return (
+                                <>
+                                  {rowQty}
+                                  {differsFromReq && (
+                                    <Box component="span" sx={{ display: 'block', fontSize: '0.65rem', color: '#888', '@media print': { display: 'none' } }}>
+                                      Req. {reqQty}
+                                    </Box>
+                                  )}
+                                </>
+                              );
+                            })()}
+                          </td>
                           {quotations.map((quote, quoteIdx) => {
                             const quoteItem = getQuoteItemForIndentItem(quote, item, itemIndex);
                             const isNotQuoted = !quoteItem || isBlankQuoteItem(quoteItem);
