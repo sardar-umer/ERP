@@ -23,6 +23,7 @@ import { formatDate } from '../../utils/dateUtils';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { printTovusElement } from '../../utils/tovusPrintBrand';
+import { auditSignatureEntries } from '../../utils/auditSignatureEntries';
 
 const STATUS_COLOR = {
   draft: 'default',
@@ -204,14 +205,8 @@ export default function BillPrint() {
       ? [...srcBill.workflowHistory]
       : (Array.isArray(bill?.workflowHistory) ? [...bill.workflowHistory] : []);
 
-    const preAuditEntry = [...auditHistory].reverse().find((e) =>
-      e.toStatus === 'Forwarded to Audit Director' || e.toStatus === 'initial audit approval' ||
-      e.toStatus === 'Initial Pre-Audit Approved' || e.toStatus?.includes('Pre-Audit') || e.toStatus === 'Send to Audit'
-    );
-    const directorEntry = [...auditHistory].reverse().find((e) =>
-      e.toStatus === 'approved' || e.toStatus === 'Approved' ||
-      e.toStatus?.includes('Audit Director') || e.toStatus?.startsWith('Approved (from')
-    );
+    // Only real audit actions sign these rows (a resubmit after a Finance return keeps the audit status but is not an approval)
+    const { preAuditEntry, directorEntry } = auditSignatureEntries(auditHistory);
 
     rows.push({
       authority: 'Pre-Audit Authority',

@@ -9,6 +9,7 @@ import api from '../../services/api';
 import toast from 'react-hot-toast';
 import CentralizedStoreBillInvoiceBody from '../UtilityBill/CentralizedStoreBillInvoiceBody';
 import { DigitalSignatureImage } from '../common/DigitalSignatureImage';
+import { auditSignatureEntries } from '../../utils/auditSignatureEntries';
 
 const fmt = (n) => Number(n || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -468,9 +469,7 @@ export default function FinanceVendorsAuditPanel({ open = true, embedded = false
                     }
                   ];
 
-                  const history = Array.isArray(selectedBill?.workflowHistory) ? [...selectedBill.workflowHistory].reverse() : [];
-                  const preAuditEntry = history.find(e => e.toStatus === 'Forwarded to Audit Director' || e.toStatus === 'initial audit approval' || e.toStatus?.includes('Pre-Audit'));
-                  const directorEntry = history.find(e => e.toStatus === 'approved' || e.toStatus === 'Approved' || e.toStatus?.includes('Audit Director'));
+                  const { preAuditEntry, directorEntry } = auditSignatureEntries(selectedBill?.workflowHistory);
 
                   rows.push({
                     authority: 'Pre-Audit Authority',

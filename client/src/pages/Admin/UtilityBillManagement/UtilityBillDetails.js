@@ -64,6 +64,7 @@ import {
 } from '../../../components/Admin/workflowAuditReturn';
 import { getCentralizedStoreDocumentTypeLabel } from '../../../utils/centralizedStoreBillKind';
 import { brandPrintHtml } from '../../../utils/tovusPrintBrand';
+import { auditSignatureEntries, isPreAuditAction, isAuditDirectorApproval } from '../../../utils/auditSignatureEntries';
 
 const formatMemoDate = (date) => {
   if (!date) return '';
@@ -207,43 +208,9 @@ const UtilityBillDetails = ({
   const getApprovalRows = () => {
     const chain = bill?.approvalChain || [];
     const workflowHistory = bill?.workflowHistory || [];
-    const normalize = (value) => String(value || '').trim().toLowerCase();
-    const history = Array.isArray(workflowHistory) ? [...workflowHistory].reverse() : [];
-    const findLatestAuditEntry = (keywords = []) => history.find((entry) => {
-      const toStatus = normalize(entry?.toStatus);
-      const fromStatus = normalize(entry?.fromStatus);
-      return keywords.some((keyword) => toStatus.includes(keyword) || fromStatus.includes(keyword));
-    });
-    const findLatestByToStatus = (accepted = []) => history.find((entry) => {
-      const toStatus = normalize(entry?.toStatus);
-      return accepted.some((status) => (
-        toStatus === status || toStatus.startsWith(status)
-      ));
-    });
-
-    const findPreferredAuditEntry = (accepted = []) => {
-      const entries = history.filter((entry) => {
-        const toStatus = normalize(entry?.toStatus);
-        return accepted.some((status) => toStatus === status || toStatus.startsWith(status));
-      });
-      return entries.find((e) => e?.stampUsed && e?.stampImage)
-        || entries.find((e) => e?.changedBy?.digitalSignature)
-        || entries[0];
-    };
-    const preAuditActorEntry = findPreferredAuditEntry([
-      'forwarded to audit director',
-      'initial audit approval'
-    ]) || findLatestAuditEntry([
-      'forwarded to audit director',
-      'initial audit approval'
-    ]);
-    const directorApproval = findLatestByToStatus([
-      'approved (from forwarded to audit director)',
-      'approved (from send to audit)'
-    ]) || findLatestAuditEntry([
-      'approved (from forwarded to audit director)',
-      'approved (from send to audit)'
-    ]);
+    // Only real audit actions sign these rows: the initiator's resubmit after a Finance return carries
+    // "Approved (from Forwarded to Audit Director)" along but is not the Audit Director's approval
+    const { preAuditEntry: preAuditActorEntry, directorEntry: directorApproval } = auditSignatureEntries(workflowHistory);
 
     const rows = [
       {
@@ -294,15 +261,9 @@ const UtilityBillDetails = ({
   };
   const getStampRows = () => {
     const workflowHistory = bill?.workflowHistory || [];
-    const normalize = (value) => String(value || '').trim().toLowerCase();
     const history = Array.isArray(workflowHistory) ? [...workflowHistory].reverse() : [];
-    const findStampedEntry = (accepted = []) => history.find((entry) => {
-      const toStatus = normalize(entry?.toStatus);
-      return (entry?.stampUsed && entry?.stampImage)
-        && accepted.some((status) => toStatus === status || toStatus.startsWith(status));
-    });
-    const preAuditStamp = findStampedEntry(['forwarded to audit director', 'initial audit approval']);
-    const directorStamp = findStampedEntry(['approved (from forwarded to audit director)', 'approved (from send to audit)']);
+    const preAuditStamp = history.find((entry) => entry?.stampUsed && entry?.stampImage && isPreAuditAction(entry));
+    const directorStamp = history.find((entry) => entry?.stampUsed && entry?.stampImage && isAuditDirectorApproval(entry));
     return [
       { authority: 'Pre-Audit Authority Stamp', stampImage: preAuditStamp?.stampImage || '', dateTime: formatDateTime(preAuditStamp?.changedAt) },
       { authority: 'Audit Director Stamp', stampImage: directorStamp?.stampImage || '', dateTime: formatDateTime(directorStamp?.changedAt) }

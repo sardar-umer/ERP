@@ -68,6 +68,7 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import { scopeComparativeToDocumentLot } from '../../utils/comparativeQuoteItemMatch';
 import { printTovusElement } from '../../utils/tovusPrintBrand';
 import { poAuthorityLabel } from '../../utils/poAuthorityLabel';
+import { auditSignatureEntries } from '../../utils/auditSignatureEntries';
 
 const formatDateForPrint = (date) => {
   if (!date) return '—';
@@ -2102,14 +2103,7 @@ const Vouchers = () => {
                             ? [...srcBill.workflowHistory]
                             : (Array.isArray(b?.workflowHistory) ? [...b.workflowHistory] : []);
 
-                          const preAuditEntry = [...auditHistory].reverse().find((e) =>
-                            e.toStatus === 'Forwarded to Audit Director' || e.toStatus === 'initial audit approval' ||
-                            e.toStatus === 'Initial Pre-Audit Approved' || e.toStatus?.includes('Pre-Audit') || e.toStatus === 'Send to Audit'
-                          );
-                          const directorEntry = [...auditHistory].reverse().find((e) =>
-                            e.toStatus === 'approved' || e.toStatus === 'Approved' ||
-                            e.toStatus?.includes('Audit Director') || e.toStatus?.startsWith('Approved (from')
-                          );
+                          const { preAuditEntry, directorEntry } = auditSignatureEntries(auditHistory);
 
                           rows.push({
                             authority: 'Pre-Audit Authority',
