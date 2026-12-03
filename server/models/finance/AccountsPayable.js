@@ -266,7 +266,7 @@ const accountsPayableSchema = new mongoose.Schema({
   },
   referenceType: {
     type: String,
-    enum: ['purchase_order', 'grn', 'sin', 'receipt', 'service', 'product', 'bill', 'manual', 'utility_bill', 'project_ipc', 'final_settlement', 'death_assistance'],
+    enum: ['purchase_order', 'grn', 'sin', 'receipt', 'service', 'product', 'bill', 'manual', 'utility_bill', 'project_ipc', 'final_settlement', 'death_assistance', 'employee_loan'],
     default: 'manual'
   },
   preAuditInitialApprovedAt: { type: Date },
@@ -851,5 +851,13 @@ accountsPayableSchema.statics.getVendorStatement = async function(vendorId, star
   return this.find(query)
     .sort({ billDate: 1 });
 };
+
+// Employee loan bill paid / voided → loan Disbursed / unlinked (server/utils/loanFinance.js)
+accountsPayableSchema.post('save', function(doc) {
+  if (doc.referenceType !== 'employee_loan' || !doc.referenceId) return;
+  setImmediate(() => {
+    require('../../utils/loanFinance').syncLoanDisbursements([doc.referenceId]).catch(() => {});
+  });
+});
 
 module.exports = mongoose.model('AccountsPayable', accountsPayableSchema);

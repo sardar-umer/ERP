@@ -10,6 +10,7 @@ const { authMiddleware } = require('../middleware/auth');
 const { checkPermission } = require('../middleware/permissions');
 const { isDesignatedCeoApprover } = require('../utils/executiveAccess');
 const { canDirectApproveLoan } = require('../utils/loanDirectApproval');
+const { sendLoanToFinance, companyOfLoan, syncLoanDisbursements, PENDING_FINANCE } = require('../utils/loanFinance');
 
 // ─── Attachments (PDF / image / Word / Excel, 10 MB each, up to 10 at a time) ───
 const loanUploadDir = path.join(__dirname, '../uploads/loans');
@@ -107,6 +108,7 @@ const EMPLOYEE_DETAIL_POPULATE = {
 // Get all loans with pagination and filters
 router.get('/', authMiddleware, async (req, res) => {
   try {
+    await syncLoanDisbursements(); // loans Finance has paid → Disbursed
     const {
       page = 1,
       limit = 10,
@@ -334,8 +336,8 @@ router.put('/:id/forward', authMiddleware, async (req, res) => {
   }
 });
 
-// @route   PUT /api/loans/:id/activate-direct — Loan – Direct Approval: Draft → Active (no GM HR / AVP / CEO).
-//          From here the loan runs exactly like a CEO-approved, disbursed loan (payroll deductions etc.).
+// @route   PUT /api/loans/:id/activate-direct — Loan – Direct Approval: Draft → Pending Finance (no GM HR / AVP / CEO).
+//          A payable bill goes to Finance; the loan is Disbursed (payroll deductions start) when Finance pays it.
 router.put('/:id/activate-direct', authMiddleware, async (req, res) => {
   try {
     if (!canDirectApproveLoan(req.user)) {
@@ -353,38 +355,37 @@ router.put('/:id/activate-direct', authMiddleware, async (req, res) => {
     const running = await Loan.countDocuments({
       _id: { $ne: loan._id },
       employee: loan.employee,
-      status: { $in: ['Active', 'Disbursed'] }
+      status: { $in: ['Active', 'Disbursed', PENDING_FINANCE] }
     });
     if (running > 0) {
       return res.status(400).json({ message: 'Employee has an active loan. Cannot activate a new loan until the existing loan is completed.' });
     }
 
+    await companyOfLoan(loan); // Finance pays from the employee's company — stop here if it is not set
+
     const uid = req.user.id;
     const now = new Date();
     const { disbursementMethod, comments } = req.body || {};
     Object.assign(loan, {
-      status: 'Active',
       workflowStatus: 'Direct Approved',
       directApprovedBy: uid,
       directApprovedAt: now,
       approvedBy: uid,
       approvalDate: now,
-      disbursedBy: uid,
-      disbursementDate: now,
       updatedBy: uid
     });
     if (disbursementMethod) loan.disbursementMethod = disbursementMethod;
     const who = [req.user.firstName, req.user.lastName].filter(Boolean).join(' ') || req.user.email || 'user';
     loan.notes.push({
-      content: `Loan – Direct Approval: activated by ${who} without GM HR / AVP / CEO approval.${comments ? ` Comments: ${String(comments).trim()}` : ''}`,
+      content: `Loan – Direct Approval: approved by ${who} without GM HR / AVP / CEO approval.${comments ? ` Comments: ${String(comments).trim()}` : ''}`,
       addedBy: uid
     });
-    await loan.save();
-    require('../utils/loanFinanceView').notifyFinanceLoanApproved(loan._id, uid, 'Direct Approval');
+    const bill = await sendLoanToFinance(loan, req.user, 'Direct Approval');
     const data = await Loan.findById(loan._id).populate(approverPopulate)
       .populate('employee', 'employeeId firstName lastName').lean();
-    res.json({ message: 'Loan activated — installments will be deducted from payroll', loan: data });
+    res.json({ message: `Loan approved — sent to Finance for payment (bill ${bill.billNumber}). Payroll deducts after Finance pays.`, loan: data });
   } catch (error) {
+    if (error.statusCode && error.statusCode < 500) return res.status(error.statusCode).json({ message: error.message });
     console.error('Error activating direct-approval loan:', error);
     res.status(500).json({ message: 'Error activating loan', error: error.message });
   }
@@ -408,6 +409,9 @@ router.put('/:id/workflow', authMiddleware, async (req, res) => {
     if (action === 'reject' && role !== 'CEO') {
       return res.status(403).json({ message: 'Only the CEO can reject a loan — return it to HR instead' });
     }
+
+    // CEO approval sends a bill to Finance, paid from the employee's company — check that before approving
+    if (action === 'approve' && role === 'CEO') await companyOfLoan(loan);
 
     const now = new Date();
     const uid = req.user.id;
@@ -438,26 +442,34 @@ router.put('/:id/workflow', authMiddleware, async (req, res) => {
       Object.assign(loan, { workflowStatus: 'Forwarded to CEO', avpApprovedBy: uid, avpApprovedAt: now, avpComments: comments });
       message = 'Loan approved by AVP — forwarded to CEO';
     } else {
-      // CEO approval is final: the loan is Approved and HR can disburse it (no Finance step)
+      // CEO approval is final: a payable bill goes to Finance; the loan is Disbursed when Finance pays it
       Object.assign(loan, {
         workflowStatus: 'Approved by CEO',
         ceoApprovedBy: uid,
         ceoApprovedAt: now,
         ceoComments: comments,
-        status: 'Approved',
+        status: PENDING_FINANCE,
         approvedBy: uid,
         approvalDate: now
       });
-      message = 'Loan approved by CEO — final approval';
+      message = 'Loan approved by CEO — sent to Finance for payment';
     }
     loan.updatedBy = uid;
     await loan.save();
-    if (loan.workflowStatus === 'Approved by CEO') {
-      require('../utils/loanFinanceView').notifyFinanceLoanApproved(loan._id, uid, 'CEO approval');
+    if (loan.workflowStatus === 'Approved by CEO' && loan.status === PENDING_FINANCE && !loan.financeApBillId) {
+      try {
+        const bill = await sendLoanToFinance(loan, req.user, 'CEO approval');
+        message = `Loan approved by CEO — sent to Finance for payment (bill ${bill.billNumber})`;
+      } catch (err) {
+        // Approval stands; HR can send it to Finance again from the loan
+        await Loan.updateOne({ _id: loan._id }, { $set: { financePostError: err.message } });
+        message = `Loan approved by CEO, but the Finance bill could not be raised: ${err.message}`;
+      }
     }
     const data = await Loan.findById(loan._id).populate(approverPopulate).populate('employee', 'employeeId firstName lastName').lean();
     res.json({ message, loan: data });
   } catch (error) {
+    if (error.statusCode && error.statusCode < 500) return res.status(error.statusCode).json({ message: error.message });
     console.error('Error in loan workflow:', error);
     res.status(500).json({ message: 'Error updating loan approval', error: error.message });
   }
@@ -465,6 +477,7 @@ router.put('/:id/workflow', authMiddleware, async (req, res) => {
 
 router.get('/:id', authMiddleware, async (req, res) => {
   try {
+    await syncLoanDisbursements([req.params.id]);
     const loan = await Loan.findById(req.params.id)
       .populate(EMPLOYEE_DETAIL_POPULATE)
       .populate('approvedBy', 'firstName lastName')
@@ -555,7 +568,7 @@ router.post('/', authMiddleware, async (req, res) => {
     if (!ongoing) {
       const activeLoans = await Loan.find({
         employee,
-        status: { $in: ['Active', 'Disbursed'] }
+        status: { $in: ['Active', 'Disbursed', PENDING_FINANCE] }
       });
 
       if (activeLoans.length > 0) {
@@ -867,45 +880,40 @@ router.patch('/:id/reject', authMiddleware, checkPermission('hr.loan.approve'), 
   }
 });
 
-// Disburse loan
-router.patch('/:id/disburse', authMiddleware, checkPermission('hr.loan.disburse'), async (req, res) => {
+// @route   POST /api/loans/:id/send-to-finance — raise (or re-raise) the Finance bill for an approved loan:
+//          a CEO-approved loan whose bill failed or was voided, or an older loan still "Approved".
+router.post('/:id/send-to-finance', authMiddleware, checkPermission('hr.loan.disburse'), async (req, res) => {
   try {
-    const { disbursementMethod, bankAccount } = req.body;
-
     const loan = await Loan.findById(req.params.id);
-
-    if (!loan) {
-      return res.status(404).json({ message: 'Loan not found' });
+    if (!loan) return res.status(404).json({ message: 'Loan not found' });
+    if (!['Approved', PENDING_FINANCE].includes(loan.status)) {
+      return res.status(400).json({ message: `Only an approved loan can be sent to Finance (this one is ${loan.status})` });
     }
-
-    if (loan.status !== 'Approved') {
-      return res.status(400).json({
-        message: 'Loan can only be disbursed if it is approved'
-      });
+    await syncLoanDisbursements([loan._id]);
+    const fresh = await Loan.findById(loan._id);
+    if (fresh.status !== loan.status && fresh.status !== PENDING_FINANCE) {
+      return res.status(400).json({ message: `Finance has already paid this loan (${fresh.status})` });
     }
-
-    loan.status = 'Disbursed';
-    loan.disbursementDate = new Date();
-    loan.disbursedBy = req.user.id;
-    loan.disbursementMethod = disbursementMethod;
-    loan.bankAccount = bankAccount;
-    loan.updatedBy = req.user.id;
-
-    await loan.save();
-
-    await loan.populate([
-      { path: 'employee', select: 'employeeId firstName lastName email' },
-      { path: 'disbursedBy', select: 'firstName lastName' }
-    ]);
-
-    res.json({
-      message: 'Loan disbursed successfully',
-      loan
-    });
+    if (fresh.status === PENDING_FINANCE && fresh.financeApBillId) {
+      return res.status(400).json({ message: `Already with Finance — bill ${fresh.financeApBillNumber}` });
+    }
+    const how = fresh.directApproval ? 'Direct Approval' : (fresh.ceoApprovedAt ? 'CEO approval' : 'approval');
+    fresh.updatedBy = req.user.id;
+    const bill = await sendLoanToFinance(fresh, req.user, how);
+    const data = await Loan.findById(fresh._id).populate(approverPopulate).populate('employee', 'employeeId firstName lastName').lean();
+    res.json({ message: `Sent to Finance for payment — bill ${bill.billNumber}`, loan: data });
   } catch (error) {
-    console.error('Error disbursing loan:', error);
-    res.status(500).json({ message: 'Error disbursing loan', error: error.message });
+    if (error.statusCode && error.statusCode < 500) return res.status(error.statusCode).json({ message: error.message });
+    console.error('Error sending loan to Finance:', error);
+    res.status(500).json({ message: 'Error sending loan to Finance', error: error.message });
   }
+});
+
+// Disburse loan — retired: Finance pays loans from Payables (the loan becomes Disbursed when the bill is paid)
+router.patch('/:id/disburse', authMiddleware, checkPermission('hr.loan.disburse'), (req, res) => {
+  res.status(400).json({
+    message: 'Loans are now paid by Finance: approve the loan (or use Send to Finance) and it is disbursed when Finance pays the bill.'
+  });
 });
 
 // Process loan payment

@@ -1,0 +1,236 @@
+/**
+ * Employee loans → Finance (like Death Assistance).
+ *
+ * On final approval (CEO approval or Loan – Direct Approval) the loan gets a payable bill to the employee
+ * (Dr Employee Loan 1125 / Cr Accounts Payable) and waits as "Pending Finance". Payroll does not deduct it.
+ * When Finance pays the bill (Payables), the loan becomes Disbursed: disbursement date = payment date,
+ * installments start from the payroll month after payment (or HR's later Deduction Start Month).
+ * A voided bill leaves the loan in "Pending Finance" without a bill (still not deducted) until HR sends it again.
+ */
+const mongoose = require('mongoose');
+
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const actorId = (u) => (u && typeof u === 'object' ? (u._id || u.id) : u) || null;
+const httpError = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
+const employeeName = (e) => [e?.firstName, e?.lastName].filter(Boolean).join(' ').trim() || e?.employeeId || 'Employee';
+
+const PENDING_FINANCE = 'Pending Finance';
+
+const models = () => ({
+  Loan: require('../models/hr/Loan'),
+  AccountsPayable: require('../models/finance/AccountsPayable')
+});
+
+const billNumberOf = (loan, emp) => `LN-${emp?.employeeId || 'EMP'}-${String(loan._id).slice(-6).toUpperCase()}`;
+
+/** Company that pays the loan: the employee's placement company. Throws a readable 400 when missing. */
+const companyOfLoan = async (loan) => {
+  require('../models/hr/Bank');
+  require('../models/hr/Company'); // registers PlacementCompany
+  const Employee = mongoose.model('Employee');
+  const emp = await Employee.findById(loan.employee?._id || loan.employee)
+    .select('employeeId firstName lastName placementCompany bankName bankAccountNumber accountNumber')
+    .populate('placementCompany', 'name')
+    .populate('bankName', 'name')
+    .lean();
+  if (!emp) throw httpError('Employee not found', 404);
+  if (!emp.placementCompany?._id) {
+    throw httpError(`Set the company of ${employeeName(emp)} (${emp.employeeId || ''}) in HR first — Finance pays the loan from that company.`);
+  }
+  return { emp, companyId: emp.placementCompany._id, companyName: emp.placementCompany.name || '' };
+};
+
+const notifyFinance = async (loan, emp, bill, createdBy, how) => {
+  try {
+    const User = require('../models/User');
+    const { createAndEmitNotification } = require('../services/realtimeNotificationService');
+    const users = await User.find({ isActive: true, role: { $in: ['finance_manager', 'admin', 'super_admin'] } }).select('_id').lean();
+    const ids = [...new Set(users.map((u) => String(u._id)))].filter((id) => id !== String(createdBy || ''));
+    if (!ids.length) return;
+    await createAndEmitNotification({
+      recipientIds: ids,
+      title: 'Employee loan ready for payment',
+      message: `${employeeName(emp)} (${emp.employeeId || ''}): PKR ${Number(loan.loanAmount || 0).toLocaleString()}, `
+        + `${loan.loanTerm} months at PKR ${Number(loan.monthlyInstallment || 0).toLocaleString()}/month — ${how}. `
+        + `Bill ${bill.billNumber} is in Payables.`,
+      type: 'info',
+      category: 'approval',
+      priority: 'medium',
+      actionUrl: '/finance/payables-hub',
+      createdBy,
+      excludeUserId: createdBy,
+      metadata: { module: 'finance', entityId: bill._id, entityType: 'AccountsPayable', loanId: loan._id }
+    });
+  } catch (err) {
+    console.error('Loan finance notification failed:', err.message);
+  }
+};
+
+/**
+ * Create (or re-link) the payable bill and mark the loan Pending Finance. `loan` is a Loan document;
+ * it is saved here. Throws a readable error (nothing changed) when the bill cannot be raised.
+ */
+const sendLoanToFinance = async (loan, user, how = 'final approval') => {
+  const { AccountsPayable } = models();
+  const FinanceHelper = require('./financeHelper');
+  const createdBy = actorId(user);
+  const amount = round2(loan.loanAmount);
+  if (amount <= 0) throw httpError('Loan amount must be greater than 0');
+  const { emp, companyId, companyName } = await companyOfLoan(loan);
+
+  let bill = loan.financeApBillId ? await AccountsPayable.findById(loan.financeApBillId) : null;
+  if (!bill || bill.status === 'cancelled') {
+    bill = await AccountsPayable.findOne({ referenceType: 'employee_loan', referenceId: loan._id, status: { $ne: 'cancelled' } });
+  }
+  let created = false;
+  if (!bill) {
+    let billNumber = billNumberOf(loan, emp);
+    if (await AccountsPayable.exists({ billNumber })) billNumber = `${billNumber}-${Date.now().toString().slice(-5)}`;
+    const today = new Date();
+    const due = new Date(today); due.setHours(23, 59, 59, 999);
+    const bank = [emp.bankName?.name, emp.bankAccountNumber || emp.accountNumber].filter(Boolean).join(' / ');
+    const notes = [
+      `Employee loan (${loan.loanType || 'Loan'}) to ${employeeName(emp)} (${emp.employeeId || ''})`,
+      `${loan.loanTerm} months at PKR ${Number(loan.monthlyInstallment || 0).toLocaleString()}/month, recovered through payroll`,
+      loan.purpose ? `Purpose: ${loan.purpose}` : null,
+      `Approved by ${how}`,
+      loan.disbursementMethod ? `Payment method: ${loan.disbursementMethod}` : null,
+      loan.bankAccount ? `Bank: ${loan.bankAccount}` : (bank ? `Bank: ${bank}` : null)
+    ].filter(Boolean).join('. ');
+
+    bill = await FinanceHelper.createAPFromBill({
+      companyId,
+      vendorName: employeeName(emp),
+      vendorEmail: '',
+      vendorId: null,
+      billNumber,
+      vendorInvoiceNumber: billNumber,
+      billDate: today,
+      dueDate: due,
+      paymentTerms: 'due_on_receipt',
+      amount,
+      department: 'hr',
+      module: 'hr',
+      referenceId: loan._id,
+      referenceType: 'employee_loan',
+      lineDescription: `Employee loan — ${employeeName(emp)} (${emp.employeeId || ''})`,
+      notes,
+      createdBy,
+      debitAccountNumber: FinanceHelper.ACCOUNTS.EMPLOYEE_LOAN,
+      company: companyName,
+      project: ''
+    });
+    created = true;
+  }
+
+  const isNewLink = String(loan.financeApBillId || '') !== String(bill._id);
+  loan.financeApBillId = bill._id;
+  loan.financeApBillNumber = bill.billNumber;
+  loan.financePostedAt = loan.financePostedAt || new Date();
+  loan.financePostedBy = loan.financePostedBy || createdBy;
+  loan.financePostError = undefined;
+  loan.status = PENDING_FINANCE;
+  if (isNewLink) loan.notes.push({ content: `Sent to Finance for payment — bill ${bill.billNumber}. Payroll deducts after Finance pays.`, addedBy: createdBy });
+  await loan.save();
+  if (created) await notifyFinance(loan, emp, bill, createdBy, how);
+  return bill;
+};
+
+/** Who to credit on the loan's notes: the last payment's user, else whoever raised the bill / approved the loan. */
+const actorOf = (bill, loan) => {
+  const pays = (bill?.payments || []).filter((p) => p?.createdBy);
+  return pays.length ? pays[pays.length - 1].createdBy : (bill?.createdBy || loan.financePostedBy || loan.approvedBy || loan.createdBy);
+};
+
+/** Latest payment date on the bill (falls back to when it was last updated). */
+const paidOnOf = (bill) => {
+  const dates = (bill.payments || []).map((p) => p?.paymentDate || p?.date).filter(Boolean).map((d) => new Date(d));
+  const valid = dates.filter((d) => !Number.isNaN(d.getTime()));
+  if (valid.length) return new Date(Math.max(...valid.map((d) => d.getTime())));
+  return bill.updatedAt ? new Date(bill.updatedAt) : new Date();
+};
+
+/**
+ * Paid bill → loan Disbursed. First deduction: the payroll month after payment, or HR's Deduction Start Month
+ * when that is later. The schedule is rebuilt from that month (nothing was deducted yet).
+ */
+const markDisbursed = async (loan, bill) => {
+  const paidOn = paidOnOf(bill);
+  const next = new Date(paidOn.getFullYear(), paidOn.getMonth() + 1, 1);
+  const chosen = loan.deductionStartMonth && loan.deductionStartYear
+    ? new Date(loan.deductionStartYear, loan.deductionStartMonth - 1, 1)
+    : null;
+  const start = chosen && chosen > next ? chosen : next;
+  loan.status = 'Disbursed';
+  loan.disbursementDate = paidOn;
+  const by = actorOf(bill, loan);
+  loan.disbursedBy = loan.disbursedBy || by || undefined;
+  loan.financePaidAt = paidOn;
+  const nothingDeducted = !(Number(loan.totalPaid) > 0)
+    && !(loan.loanSchedule || []).some((i) => ['Paid', 'Partial'].includes(i.status));
+  if (nothingDeducted) {
+    loan.deductionStartMonth = start.getMonth() + 1;
+    loan.deductionStartYear = start.getFullYear();
+    loan.generateLoanSchedule();
+  }
+  loan.notes.push({
+    content: `Paid by Finance on ${paidOn.toLocaleDateString('en-GB')} (bill ${bill.billNumber}). `
+      + `Payroll deductions start ${start.toLocaleString('en-GB', { month: 'long', year: 'numeric' })}.`,
+    addedBy: by
+  });
+  await loan.save();
+};
+
+/**
+ * Bring loans waiting on Finance up to date with their bills: paid → Disbursed; voided → unlinked (send again).
+ * Pass loan ids or documents; with none, checks every loan in Pending Finance. Never throws.
+ */
+const syncLoanDisbursements = async (loansOrIds = null) => {
+  try {
+    const { Loan, AccountsPayable } = models();
+    const { getBillPayState } = require('./apBillPayState');
+    const filter = { status: PENDING_FINANCE, financeApBillId: { $ne: null } };
+    if (Array.isArray(loansOrIds)) {
+      const ids = loansOrIds.map((l) => String(l?._id || l || '')).filter((id) => mongoose.Types.ObjectId.isValid(id));
+      if (!ids.length) return 0;
+      filter._id = { $in: ids };
+    }
+    const loans = await Loan.find(filter);
+    if (!loans.length) return 0;
+    const bills = await AccountsPayable.find({ _id: { $in: loans.map((l) => l.financeApBillId) } });
+    const byId = new Map(bills.map((b) => [String(b._id), b]));
+    let changed = 0;
+    for (const loan of loans) {
+      const bill = byId.get(String(loan.financeApBillId));
+      if (!bill || bill.status === 'cancelled') {
+        loan.financePostError = 'Finance bill was voided — send the loan to Finance again';
+        loan.notes.push({ content: `Finance bill ${loan.financeApBillNumber || ''} was voided — send the loan to Finance again.`, addedBy: actorOf(bill, loan) });
+        loan.financeApBillId = undefined;
+        loan.financeApBillNumber = undefined;
+        loan.financePostedAt = undefined;
+        await loan.save();
+        changed += 1;
+      } else if (getBillPayState(bill).balance <= 0.01) {
+        await markDisbursed(loan, bill);
+        changed += 1;
+      }
+    }
+    return changed;
+  } catch (err) {
+    console.error('[loanFinance] sync failed:', err.message);
+    return 0;
+  }
+};
+
+/** Same, for one employee (used before payroll works out loan deductions). */
+const syncEmployeeLoans = async (employeeId) => {
+  try {
+    const { Loan } = models();
+    const ids = await Loan.find({ employee: employeeId, status: PENDING_FINANCE }).distinct('_id');
+    if (ids.length) await syncLoanDisbursements(ids);
+  } catch (err) {
+    console.error('[loanFinance] employee sync failed:', err.message);
+  }
+};
+
+module.exports = { sendLoanToFinance, syncLoanDisbursements, syncEmployeeLoans, companyOfLoan, PENDING_FINANCE };

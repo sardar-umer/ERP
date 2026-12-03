@@ -63,10 +63,10 @@ export const loanService = {
     }
   },
 
-  // Disburse loan
-  disburseLoan: async (id, disbursementData) => {
+  // Raise the Finance bill for an approved loan (Finance pays it; the loan is Disbursed when the bill is paid)
+  sendLoanToFinance: async (id) => {
     try {
-      const response = await api.patch(`${LOAN_API_BASE}/${id}/disburse`, disbursementData);
+      const response = await api.post(`${LOAN_API_BASE}/${id}/send-to-finance`);
       return response.data;
     } catch (error) {
       throw error.response?.data || error.message;
@@ -417,6 +417,7 @@ export const loanService = {
     const statusColors = {
       'Pending': '#ff9800',
       'Approved': '#2196f3',
+      'Pending Finance': '#ff9800',
       'Rejected': '#f44336',
       'Disbursed': '#4caf50',
       'Active': '#9c27b0',

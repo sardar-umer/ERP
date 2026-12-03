@@ -10,7 +10,7 @@ import {
   Search as SearchIcon,
   PictureAsPdf as PdfIcon
 } from '@mui/icons-material';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../../services/api';
 import FinanceCompanyPageHeader from '../../components/Finance/FinanceCompanyPageHeader';
 import { useFinanceCompanyReload } from '../../hooks/useFinanceCompanyReload';
@@ -44,8 +44,8 @@ const TYPE_CHIP = {
   direct: { label: 'Direct Approval', color: 'info' },
   other: { label: 'Before approval chain', color: 'default' }
 };
-const STATUS_COLOR = { Approved: 'warning', Disbursed: 'info', Active: 'success', Completed: 'default', Defaulted: 'error' };
-const STATUSES = ['Approved', 'Disbursed', 'Active', 'Completed', 'Defaulted'];
+const STATUS_COLOR = { Approved: 'warning', 'Pending Finance': 'warning', Disbursed: 'info', Active: 'success', Completed: 'default', Defaulted: 'error' };
+const STATUSES = ['Pending Finance', 'Approved', 'Disbursed', 'Active', 'Completed', 'Defaulted'];
 
 const empName = (e) => [e?.firstName, e?.lastName].filter(Boolean).join(' ').trim() || e?.employeeId || '—';
 
@@ -111,6 +111,7 @@ const LoanDetailDialog = ({ loanId, onClose }) => {
               <Typography variant="body2">
                 <b>Approved:</b> {[loan.approvedByName, formatDate(loan.approvedAt)].filter((x) => x && x !== '—').join(' · ') || '—'}
               </Typography>
+              {loan.financeApBillNumber && <Typography variant="body2"><b>Finance bill:</b> {loan.financeApBillNumber}{loan.status === 'Pending Finance' ? ' — waiting for payment (pay it from Payables)' : ''}</Typography>}
               <Typography variant="body2"><b>Disbursed:</b> {formatDate(loan.disbursementDate)}</Typography>
               {loan.guarantor?.name && <Typography variant="body2"><b>Guarantor:</b> {loan.guarantor.name}</Typography>}
             </Stack>
@@ -195,6 +196,7 @@ const ApprovedLoans = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [type, setType] = useState('all');
+  const navigate = useNavigate();
   const [status, setStatus] = useState('all');
   const [search, setSearch] = useState('');
   const [from, setFrom] = useState('');
@@ -255,7 +257,9 @@ const ApprovedLoans = () => {
       </FinanceCompanyPageHeader>
 
       <Alert severity="info" sx={{ mb: 2 }}>
-        Employee loans approved by the CEO or activated through Loan – Direct Approval. View only — HR manages the loans.
+        Employee loans approved by the CEO or through Loan – Direct Approval. Each approved loan comes with a bill to the
+        employee: pay it from <b>Payables</b> (type “Employee loans (HR)”). Once paid, the loan is Disbursed and payroll starts
+        deducting installments from the next month.
       </Alert>
       {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>{error}</Alert>}
 
@@ -329,6 +333,15 @@ const ApprovedLoans = () => {
                       </TableCell>
                       <TableCell>
                         <Chip size="small" label={r.status} color={STATUS_COLOR[r.status] || 'default'} variant="outlined" />
+                        {r.status === 'Pending Finance' && r.financeApBillNumber && (
+                          <Button size="small" sx={{ display: 'block', mt: 0.5, p: 0, minWidth: 0 }}
+                            onClick={(e) => { e.stopPropagation(); navigate('/finance/payables-hub'); }}>
+                            Pay {r.financeApBillNumber}
+                          </Button>
+                        )}
+                        {r.status === 'Pending Finance' && !r.financeApBillNumber && (
+                          <Typography variant="caption" display="block" color="error.main">{r.financePostError || 'No bill yet — HR to send again'}</Typography>
+                        )}
                       </TableCell>
                     </TableRow>
                   );

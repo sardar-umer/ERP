@@ -48,9 +48,17 @@ const loanSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ['Pending', 'Approved', 'Rejected', 'Disbursed', 'Active', 'Completed', 'Defaulted'],
+    // Pending Finance: finally approved, payable bill raised; payroll deducts nothing until Finance pays (→ Disbursed)
+    enum: ['Pending', 'Approved', 'Pending Finance', 'Rejected', 'Disbursed', 'Active', 'Completed', 'Defaulted'],
     default: 'Pending'
   },
+  // Finance payment (server/utils/loanFinance.js): bill to the employee raised on final approval
+  financeApBillId: { type: mongoose.Schema.Types.ObjectId, ref: 'AccountsPayable' },
+  financeApBillNumber: { type: String, trim: true },
+  financePostedAt: { type: Date },
+  financePostedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  financePostError: { type: String, trim: true },
+  financePaidAt: { type: Date },
   applicationDate: {
     type: Date,
     default: Date.now
@@ -103,7 +111,8 @@ const loanSchema = new mongoose.Schema({
     trim: true,
     maxlength: [500, 'Rejection reason cannot exceed 500 characters']
   },
-  // Approval chain: HR forwards → GM HR → CEO. CEO approval is final (status → Approved); nothing goes to Finance.
+  // Approval chain: HR forwards → GM HR → CEO. CEO approval is final: a payable bill goes to Finance (status →
+  // Pending Finance) and the loan is Disbursed when Finance pays it.
   // AVP removed 2026-11-30 — an older loan still at 'Pending AVP' is approved by that AVP and then goes to the CEO.
   // Loans created before the chain have no workflowStatus.
   workflowStatus: {
@@ -111,7 +120,7 @@ const loanSchema = new mongoose.Schema({
     enum: ['Draft', 'Pending HOD HR', 'Pending AVP', 'Forwarded to CEO', 'Approved by CEO', 'Returned', 'Rejected by CEO', 'Direct Approved']
   },
   // Loan – Direct Approval: created by a user holding the HR "loan_direct_approval" permission. It skips
-  // GM HR → AVP → CEO, waits in Draft, and that user activates it (→ Active, payroll deductions start).
+  // GM HR → AVP → CEO, waits in Draft, and that user approves it (→ Pending Finance, then Disbursed when Finance pays).
   directApproval: { type: Boolean, default: false },
   directApprovedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   directApprovedAt: { type: Date },

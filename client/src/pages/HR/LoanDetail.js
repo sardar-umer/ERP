@@ -125,7 +125,7 @@ const LoanDetail = () => {
   // Dialog states
   const [approvalDialog, setApprovalDialog] = useState(false);
   const [rejectionDialog, setRejectionDialog] = useState(false);
-  const [disbursementDialog, setDisbursementDialog] = useState(false);
+  const [sendingToFinance, setSendingToFinance] = useState(false);
   const [noteDialog, setNoteDialog] = useState(false);
   const [deleteDialog, setDeleteDialog] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -151,10 +151,6 @@ const LoanDetail = () => {
 
   // Form states
   const [rejectionReason, setRejectionReason] = useState('');
-  const [disbursementData, setDisbursementData] = useState({
-    disbursementMethod: 'Bank Transfer',
-    bankAccount: ''
-  });
   const [noteContent, setNoteContent] = useState('');
 
   const now = new Date();
@@ -227,14 +223,17 @@ const LoanDetail = () => {
     }
   };
 
-  const handleDisburse = async () => {
+  // Finance pays the loan from Payables; this raises the bill (older Approved loans, or a failed / voided bill)
+  const handleSendToFinance = async () => {
     try {
-      await loanService.disburseLoan(id, disbursementData);
-      setSuccess('Loan disbursed successfully');
-      setDisbursementDialog(false);
+      setSendingToFinance(true);
+      const res = await loanService.sendLoanToFinance(id);
+      setSuccess(res.message || 'Sent to Finance');
       fetchLoan();
     } catch (error) {
-      setError(error.message || 'Failed to disburse loan');
+      setError(error.message || 'Failed to send the loan to Finance');
+    } finally {
+      setSendingToFinance(false);
     }
   };
 
@@ -351,6 +350,7 @@ const LoanDetail = () => {
     const colors = {
       'Pending': 'warning',
       'Approved': 'info',
+      'Pending Finance': 'warning',
       'Rejected': 'error',
       'Disbursed': 'success',
       'Active': 'secondary',
@@ -983,7 +983,7 @@ const LoanDetail = () => {
       if (workflowMe.canDirectApprove && canActivateDirectLoan(loan)) {
         buttons.push(
           <Button key="activate" variant="contained" color="success" startIcon={<ApproveIcon />} onClick={() => setActivateOpen(true)} sx={{ mr: 1 }}>
-            Activate Loan
+            Approve &amp; Send to Finance
           </Button>
         );
       }
@@ -1035,17 +1035,18 @@ const LoanDetail = () => {
       );
     }
 
-    if (loan.status === 'Approved') {
+    if (loan.status === 'Approved' || (loan.status === 'Pending Finance' && !loan.financeApBillId)) {
       buttons.push(
         <Button
-          key="disburse"
+          key="send-to-finance"
           variant="contained"
           color="primary"
-          startIcon={<DisburseIcon />}
-          onClick={() => setDisbursementDialog(true)}
+          startIcon={sendingToFinance ? <CircularProgress size={16} color="inherit" /> : <DisburseIcon />}
+          disabled={sendingToFinance}
+          onClick={handleSendToFinance}
           sx={{ mr: 1 }}
         >
-          Disburse
+          Send to Finance
         </Button>
       );
     }
@@ -1147,6 +1148,24 @@ const LoanDetail = () => {
         {renderActionButtons()}
       </Box>
 
+      {loan.status === 'Pending Finance' && (
+        <Alert severity={loan.financeApBillId ? 'warning' : 'error'} sx={{ mb: 2 }}>
+          {loan.financeApBillId
+            ? <>With Finance for payment — bill <strong>{loan.financeApBillNumber}</strong>. Payroll deducts nothing until Finance pays it; then the loan is Disbursed and installments start from the next payroll.</>
+            : <>Approved, but no Finance bill: {loan.financePostError || 'the bill was not raised'}. Fix it and use <strong>Send to Finance</strong>.</>}
+        </Alert>
+      )}
+      {loan.status === 'Approved' && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          Approved before loans were paid through Finance. Use <strong>Send to Finance</strong> so Finance pays it from Payables.
+        </Alert>
+      )}
+      {loan.financePaidAt && (
+        <Alert severity="success" sx={{ mb: 2 }}>
+          Paid by Finance on {new Date(loan.financePaidAt).toLocaleDateString('en-GB')}{loan.financeApBillNumber ? ` (bill ${loan.financeApBillNumber})` : ''}.
+        </Alert>
+      )}
+
       {renderLoanSummary()}
       {renderDeductionManagement()}
       {renderLumpSumRequests()}
@@ -1220,50 +1239,6 @@ const LoanDetail = () => {
         </DialogActions>
       </Dialog>
 
-      {/* Disbursement Dialog */}
-      <Dialog open={disbursementDialog} onClose={() => setDisbursementDialog(false)}>
-        <DialogTitle>Disburse Loan</DialogTitle>
-        <DialogContent>
-          <Grid container spacing={2} sx={{ mt: 1 }}>
-            <Grid item xs={12}>
-              <FormControl fullWidth>
-                <InputLabel>Disbursement Method</InputLabel>
-                <Select
-                  value={disbursementData.disbursementMethod}
-                  label="Disbursement Method"
-                  onChange={(e) => setDisbursementData(prev => ({
-                    ...prev,
-                    disbursementMethod: e.target.value
-                  }))}
-                >
-                  {loanService.getDisbursementMethodOptions().map(option => (
-                    <MenuItem key={option.value} value={option.value}>
-                      {option.label}
-                    </MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-            </Grid>
-            <Grid item xs={12}>
-              <TextField
-                fullWidth
-                label="Bank Account (if applicable)"
-                value={disbursementData.bankAccount}
-                onChange={(e) => setDisbursementData(prev => ({
-                  ...prev,
-                  bankAccount: e.target.value
-                }))}
-              />
-            </Grid>
-          </Grid>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDisbursementDialog(false)}>Cancel</Button>
-          <Button onClick={handleDisburse} color="primary" variant="contained">
-            Disburse
-          </Button>
-        </DialogActions>
-      </Dialog>
 
       {/* Note Dialog */}
       <Dialog open={noteDialog} onClose={() => setNoteDialog(false)}>

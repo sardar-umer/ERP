@@ -32,8 +32,8 @@ export const LOAN_WORKFLOW_COLORS = {
 
 export const loanWorkflowLabel = (l) => {
   const ws = l?.workflowStatus || 'Draft';
-  if (l?.directApproval && ['Draft', 'Returned'].includes(ws)) return 'Direct Approval — ready to activate';
-  if (ws === 'Direct Approved') return 'Direct Approval — activated';
+  if (l?.directApproval && ['Draft', 'Returned'].includes(ws)) return 'Direct Approval — ready to approve';
+  if (ws === 'Direct Approved') return 'Direct Approval — approved';
   return ws === 'Pending HOD HR' ? 'Pending GM HR' : ws === 'Draft' ? 'Not forwarded' : ws;
 };
 export const LOAN_IN_APPROVAL = ['Pending HOD HR', 'Pending AVP', 'Forwarded to CEO'];
@@ -84,7 +84,7 @@ const approvalSteps = (l) => {
 /** Approval trail steps for read-only views (e.g. Finance → Approved Employee Loans) */
 export const loanApprovalSteps = (l) => approvalSteps(l);
 
-/** Activate a Loan – Direct Approval draft: loan becomes Active and payroll deductions start. */
+/** Approve a Loan – Direct Approval draft: a bill goes to Finance; payroll deducts once Finance pays it. */
 export const ActivateDirectLoanDialog = ({ loan, onClose, onDone }) => {
   const [comments, setComments] = useState('');
   const [saving, setSaving] = useState(false);
@@ -95,9 +95,9 @@ export const ActivateDirectLoanDialog = ({ loan, onClose, onDone }) => {
     try {
       setSaving(true);
       const res = await loanService.activateDirectLoan(loan._id, { comments });
-      onDone(res.message || 'Loan activated');
+      onDone(res.message || 'Loan approved — sent to Finance');
     } catch (e) {
-      setError(e.message || 'Could not activate the loan');
+      setError(e.message || 'Could not approve the loan');
     } finally {
       setSaving(false);
     }
@@ -106,11 +106,11 @@ export const ActivateDirectLoanDialog = ({ loan, onClose, onDone }) => {
   const emp = loan?.employee || {};
   return (
     <Dialog open={Boolean(loan)} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>Activate loan — {[emp.firstName, emp.lastName].filter(Boolean).join(' ')}</DialogTitle>
+      <DialogTitle>Approve loan — {[emp.firstName, emp.lastName].filter(Boolean).join(' ')}</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Loan – Direct Approval: this loan skips GM HR → CEO. Once activated it becomes <strong>Active</strong> and
-          its installments are deducted from payroll like any approved loan.
+          Loan – Direct Approval: this loan skips GM HR → CEO. Once approved it goes to <strong>Finance</strong> for
+          payment. When Finance pays it, the loan is <strong>Disbursed</strong> and installments are deducted from the next payroll.
         </Typography>
         <Grid container spacing={1.5} sx={{ mb: 2 }}>
           {[
@@ -133,7 +133,7 @@ export const ActivateDirectLoanDialog = ({ loan, onClose, onDone }) => {
       <DialogActions>
         <Button onClick={onClose}>Cancel</Button>
         <Button variant="contained" color="success" startIcon={saving ? <CircularProgress size={16} /> : <ApproveIcon />} disabled={saving} onClick={submit}>
-          Activate Loan
+          Approve &amp; Send to Finance
         </Button>
       </DialogActions>
     </Dialog>
@@ -181,7 +181,7 @@ export const ForwardLoanDialog = ({ loan, onClose, onDone }) => {
       <DialogTitle>Forward loan for approval — {[emp.firstName, emp.lastName].filter(Boolean).join(' ')}</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Approval: GM HR → CEO. The CEO&apos;s approval is final — then the loan can be disbursed.
+          Approval: GM HR → CEO. The CEO&apos;s approval is final — the loan then goes to Finance for payment, and payroll deducts after Finance pays.
           Loan amount: <strong>{formatPKR(loan?.loanAmount || 0)}</strong>
         </Typography>
         {loan?.workflowStatus === 'Returned' && loan?.returnComments ? (

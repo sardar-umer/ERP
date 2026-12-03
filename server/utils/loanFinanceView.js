@@ -4,7 +4,7 @@
  */
 const Loan = require('../models/hr/Loan');
 
-const APPROVED_STATUSES = ['Approved', 'Disbursed', 'Active', 'Completed', 'Defaulted'];
+const APPROVED_STATUSES = ['Approved', 'Pending Finance', 'Disbursed', 'Active', 'Completed', 'Defaulted'];
 
 const fmt = (n) => `Rs ${Math.round(Number(n) || 0).toLocaleString()}`;
 const personName = (u) => (u && typeof u === 'object' ? [u.firstName, u.lastName].filter(Boolean).join(' ').trim() : '');
@@ -50,10 +50,11 @@ const sameCompany = (emp, companyId) => {
 
 /** List for Finance. `companyId` from the Finance company selector (null = all companies). */
 const listApprovedLoans = async ({ companyId = null } = {}) => {
+  await require('./loanFinance').syncLoanDisbursements();
   const loans = await Loan.find({ status: { $in: APPROVED_STATUSES } })
     .select('loanType loanAmount loanTerm monthlyInstallment outstandingBalance totalPaid totalPayable status workflowStatus '
       + 'directApproval directApprovedBy directApprovedAt ceoApprovedBy ceoApprovedAt approvedBy approvalDate '
-      + 'disbursementDate applicationDate isOngoingLoan employee purpose')
+      + 'disbursementDate applicationDate isOngoingLoan employee purpose financeApBillId financeApBillNumber financePostError financePaidAt')
     .populate({
       path: 'employee',
       select: 'employeeId firstName lastName placementCompany department placementDepartment',
@@ -86,12 +87,17 @@ const listApprovedLoans = async ({ companyId = null } = {}) => {
       status: l.status,
       isOngoingLoan: Boolean(l.isOngoingLoan),
       disbursementDate: l.disbursementDate,
+      financeApBillId: l.financeApBillId || null,
+      financeApBillNumber: l.financeApBillNumber || '',
+      financePostError: l.financePostError || '',
+      financePaidAt: l.financePaidAt || null,
       ...approvalInfo(l)
     }));
 };
 
 /** One loan, populated like the HR loan page (read-only for Finance). */
 const getApprovedLoan = async (id, { companyId = null } = {}) => {
+  await require('./loanFinance').syncLoanDisbursements([id]);
   const loan = await Loan.findOne({ _id: id, status: { $in: APPROVED_STATUSES } })
     .populate(EMPLOYEE_POPULATE)
     .populate('documents.uploadedBy', 'firstName lastName')

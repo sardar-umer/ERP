@@ -23,6 +23,7 @@ const {
 const calculateLoanDeductions = async (employeeId, month, year) => {
   try {
     const Loan = mongoose.model('Loan');
+    await require('../../utils/loanFinance').syncEmployeeLoans(employeeId); // paid by Finance → Disbursed
     const activeLoans = await Loan.find({
       employee: employeeId,
       ...activeLoanStatusFilter()

@@ -38,7 +38,6 @@ import {
   Delete as DeleteIcon,
   CheckCircle as ApproveIcon,
   Cancel as RejectIcon,
-  AccountBalance as DisburseIcon,
   FilterList as FilterIcon,
   Refresh as RefreshIcon,
   TrendingUp as StatsIcon,
@@ -156,6 +155,7 @@ const LoanManagement = () => {
     const colors = {
       'Pending': 'warning',
       'Approved': 'info',
+      'Pending Finance': 'warning',
       'Rejected': 'error',
       'Disbursed': 'success',
       'Active': 'secondary',
@@ -260,6 +260,7 @@ const LoanManagement = () => {
               <MenuItem value="">All</MenuItem>
               <MenuItem value="Pending">Pending</MenuItem>
               <MenuItem value="Approved">Approved</MenuItem>
+              <MenuItem value="Pending Finance">Pending Finance</MenuItem>
               <MenuItem value="Rejected">Rejected</MenuItem>
               <MenuItem value="Disbursed">Disbursed</MenuItem>
               <MenuItem value="Active">Active</MenuItem>
@@ -532,7 +533,7 @@ const LoanManagement = () => {
                         )}
 
                         {canDirectApprove && canActivateDirectLoan(loan) && (
-                          <Tooltip title="Activate (Loan – Direct Approval)">
+                          <Tooltip title="Approve & send to Finance (Loan – Direct Approval)">
                             <IconButton size="small" color="success" onClick={() => setActivateFor(loan)}>
                               <ActivateIcon />
                             </IconButton>
@@ -574,17 +575,6 @@ const LoanManagement = () => {
                           </Tooltip>
                         )}
                         
-                        {loan.status === 'Approved' && (
-                          <Tooltip title="Disburse">
-                            <IconButton
-                              size="small"
-                              color="success"
-                              onClick={() => navigate(`/hr/loans/${loan._id}/disburse`)}
-                            >
-                              <DisburseIcon />
-                            </IconButton>
-                          </Tooltip>
-                        )}
                         
                       </Box>
                     </TableCell>
