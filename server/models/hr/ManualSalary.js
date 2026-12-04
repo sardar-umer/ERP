@@ -91,6 +91,11 @@ const manualSalarySchema = new mongoose.Schema({
     type: Number,
     default: 0
   },
+  // EOBI deduction — like income tax, taken off gross to give net payable
+  eobi: {
+    type: Number,
+    default: 0
+  },
   netPayable: {
     type: Number,
     default: 0

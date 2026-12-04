@@ -135,7 +135,7 @@ async function getCeoSalaryPaymentDetail(kind, id) {
       .lean();
     if (!app) throw notFound();
     const records = await ManualSalary.find({ _id: { $in: app.manualSalaryIds || [] } })
-      .select('empId name designation companyName project grossSalary incomeTax netPayable workflowStatus')
+      .select('empId name designation companyName project grossSalary incomeTax eobi netPayable workflowStatus')
       .sort({ name: 1 })
       .lean();
     return { payment: mapApp(app, 'manual'), records };

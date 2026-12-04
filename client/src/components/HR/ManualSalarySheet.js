@@ -73,6 +73,7 @@ const AMOUNT_FIELDS = [
   ['Other Allowance', 'otherAllowance'],
   ['Gross Salary', 'grossSalary'],
   ['Income Tax', 'incomeTax'],
+  ['EOBI', 'eobi'],
   ['Net Payable', 'netPayable']
 ];
 
@@ -279,6 +280,7 @@ const ManualSalarySheet = ({ manualSalaries, loading, onRefresh }) => {
         formatCurrency(r.otherAllowance),
         formatCurrency(r.grossSalary),
         formatCurrency(r.incomeTax),
+        formatCurrency(r.eobi),
         formatCurrency(r.netPayable),
         r.workflowStatus || '',
         r.remarks || ''
@@ -287,7 +289,7 @@ const ManualSalarySheet = ({ manualSalaries, loading, onRefresh }) => {
       const totalNet = records.reduce((sum, r) => sum + (r.netPayable || 0), 0);
 
       tableData.push([
-        { content: 'Total', colSpan: 17, styles: { halign: 'right', fontStyle: 'bold' } },
+        { content: 'Total', colSpan: 18, styles: { halign: 'right', fontStyle: 'bold' } },
         { content: formatCurrency(totalNet), styles: { fontStyle: 'bold', fillColor: [255, 255, 0] } },
         '',
         ''
@@ -295,7 +297,7 @@ const ManualSalarySheet = ({ manualSalaries, loading, onRefresh }) => {
 
       doc.autoTable({
         startY: 30,
-        head: [['Sr.', 'Emp ID', 'Name', 'Designation', 'Project', 'DOJ', 'Basic Salary', 'House Rent', 'Medical Allow.', 'Conv. Allow.', 'Vehicle Allow.', 'Fuel Allow.', 'Food Allow.', 'Special Allow.', 'Other Allow.', 'Gross Salary', 'Income Tax', 'Net Payable', 'Status', 'Remarks']],
+        head: [['Sr.', 'Emp ID', 'Name', 'Designation', 'Project', 'DOJ', 'Basic Salary', 'House Rent', 'Medical Allow.', 'Conv. Allow.', 'Vehicle Allow.', 'Fuel Allow.', 'Food Allow.', 'Special Allow.', 'Other Allow.', 'Gross Salary', 'Income Tax', 'EOBI', 'Net Payable', 'Status', 'Remarks']],
         body: tableData,
         theme: 'grid',
         styles: { fontSize: 7, cellPadding: 1.5 },

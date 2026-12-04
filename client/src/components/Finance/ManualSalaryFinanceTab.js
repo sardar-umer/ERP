@@ -630,6 +630,7 @@ export default function ManualSalaryFinanceTab({ onSnackbar }) {
                       <TableCell>Project</TableCell>
                       <TableCell align="right">Gross</TableCell>
                       <TableCell align="right">Tax</TableCell>
+                      <TableCell align="right">EOBI</TableCell>
                       <TableCell align="right">Net Payable</TableCell>
                       <TableCell>Status</TableCell>
                     </TableRow>
@@ -637,7 +638,7 @@ export default function ManualSalaryFinanceTab({ onSnackbar }) {
                   <TableBody>
                     {scopeRecords.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={9} align="center">No records for this {companyFilter ? 'company / project' : 'period'}.</TableCell>
+                        <TableCell colSpan={10} align="center">No records for this {companyFilter ? 'company / project' : 'period'}.</TableCell>
                       </TableRow>
                     ) : scopeRecords.map((row) => (
                       <TableRow key={row._id}>
@@ -648,6 +649,7 @@ export default function ManualSalaryFinanceTab({ onSnackbar }) {
                         <TableCell>{row.project || '—'}</TableCell>
                         <TableCell align="right">{fmt(row.grossSalary)}</TableCell>
                         <TableCell align="right">{fmt(row.incomeTax)}</TableCell>
+                        <TableCell align="right">{fmt(row.eobi)}</TableCell>
                         <TableCell align="right">{fmt(row.netPayable)}</TableCell>
                         <TableCell>{recordStatusChip(row.workflowStatus)}</TableCell>
                       </TableRow>

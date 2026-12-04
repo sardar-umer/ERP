@@ -65,6 +65,12 @@ export default function ManualSalaryAuditView({ record: r }) {
               <TableCell>Income Tax</TableCell>
               <TableCell align="right">({formatPKR(r.incomeTax)})</TableCell>
             </TableRow>
+            {Number(r.eobi) > 0 ? (
+              <TableRow>
+                <TableCell>EOBI</TableCell>
+                <TableCell align="right">({formatPKR(r.eobi)})</TableCell>
+              </TableRow>
+            ) : null}
             <TableRow sx={{ bgcolor: '#fffde7' }}>
               <TableCell sx={{ fontWeight: 700 }}>Net Payable</TableCell>
               <TableCell align="right" sx={{ fontWeight: 700 }}>{formatPKR(r.netPayable)}</TableCell>

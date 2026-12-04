@@ -36,6 +36,7 @@ const emptyForm = () => ({
   otherAllowance: 0,
   grossSalary: 0,
   incomeTax: 0,
+  eobi: 0,
   netPayable: 0,
   remarks: '',
   assignedHod: '',
@@ -110,18 +111,19 @@ const ManualSalaryForm = ({ open, onClose, onRefresh, editData }) => {
     const spec = Number(formData.specialAllowance) || 0;
     const oth = Number(formData.otherAllowance) || 0;
     const tax = Number(formData.incomeTax) || 0;
+    const eobi = Number(formData.eobi) || 0;
     const gross = basic + hr + med + conv + veh + fuel + food + spec + oth;
 
     setFormData((prev) => ({
       ...prev,
       grossSalary: gross,
-      netPayable: gross - tax
+      netPayable: gross - tax - eobi
     }));
   }, [
     formData.basicSalary, formData.houseRentAllowance, formData.medicalAllowance,
     formData.conveyanceAllowance, formData.vehicleAllowance, formData.fuelAllowance,
     formData.foodAllowance, formData.specialAllowance, formData.otherAllowance,
-    formData.incomeTax
+    formData.incomeTax, formData.eobi
   ]);
 
   const handleChange = (e) => {
@@ -286,6 +288,9 @@ const ManualSalaryForm = ({ open, onClose, onRefresh, editData }) => {
             </Grid>
             <Grid item xs={12} sm={3}>
               <TextField type="number" fullWidth label="Income Tax" name="incomeTax" value={formData.incomeTax} onChange={handleChange} />
+            </Grid>
+            <Grid item xs={12} sm={3}>
+              <TextField type="number" fullWidth label="EOBI" name="eobi" value={formData.eobi} onChange={handleChange} inputProps={{ min: 0 }} />
             </Grid>
             <Grid item xs={12} sm={3}>
               <TextField type="number" fullWidth label="Net Payable (Auto)" name="netPayable" value={formData.netPayable} disabled />

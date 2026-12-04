@@ -199,8 +199,9 @@ function ManualEmployeesTable({ rows }) {
   const totals = rows.reduce((acc, r) => ({
     gross: acc.gross + (Number(r.grossSalary) || 0),
     tax: acc.tax + (Number(r.incomeTax) || 0),
+    eobi: acc.eobi + (Number(r.eobi) || 0),
     net: acc.net + (Number(r.netPayable) || 0)
-  }), { gross: 0, tax: 0, net: 0 });
+  }), { gross: 0, tax: 0, eobi: 0, net: 0 });
   return (
     <TableContainer sx={{ maxHeight: 540, overflow: 'auto', border: 1, borderColor: 'divider', borderRadius: 1 }}>
       <Table size="small" stickyHeader>
@@ -214,6 +215,7 @@ function ManualEmployeesTable({ rows }) {
             <TableCell>Project</TableCell>
             <TableCell align="right">Gross</TableCell>
             <TableCell align="right">Tax</TableCell>
+            <TableCell align="right">EOBI</TableCell>
             <TableCell align="right">Net Payable</TableCell>
             <TableCell>Status</TableCell>
           </TableRow>
@@ -229,6 +231,7 @@ function ManualEmployeesTable({ rows }) {
               <TableCell>{row.project || '—'}</TableCell>
               <TableCell align="right">{fmt(row.grossSalary)}</TableCell>
               <TableCell align="right">{fmt(row.incomeTax)}</TableCell>
+              <TableCell align="right">{fmt(row.eobi)}</TableCell>
               <TableCell align="right" sx={{ fontWeight: 700 }}>{fmt(row.netPayable)}</TableCell>
               <TableCell>{statusChip(row.workflowStatus)}</TableCell>
             </TableRow>
@@ -239,6 +242,7 @@ function ManualEmployeesTable({ rows }) {
             <TableCell colSpan={6} align="right" sx={totalRowSx}>Total ({rows.length} employees)</TableCell>
             <TableCell align="right" sx={totalRowSx}>{fmt(totals.gross)}</TableCell>
             <TableCell align="right" sx={totalRowSx}>{fmt(totals.tax)}</TableCell>
+            <TableCell align="right" sx={totalRowSx}>{fmt(totals.eobi)}</TableCell>
             <TableCell align="right" sx={totalRowSx}>{fmt(totals.net)}</TableCell>
             <TableCell sx={totalRowSx} />
           </TableRow>
