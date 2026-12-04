@@ -51,6 +51,7 @@ import {
 import { fetchPayFromAccounts, formatPayFromAccountLabel } from '../../utils/payFromAccounts';
 import { useFinanceCompany } from '../../context/FinanceCompanyContext';
 import PayrollMonthlyComparisonDialog from '../../components/HR/PayrollMonthlyComparisonDialog';
+import SalaryHoldDialog from '../../components/Finance/SalaryHoldDialog';
 import PayrollBpvDeductionSummary from '../../components/Finance/PayrollBpvDeductionSummary';
 import ManualSalaryFinanceTab from '../../components/Finance/ManualSalaryFinanceTab';
 import {
@@ -120,7 +121,17 @@ const statusChip = (status) => {
 };
 
 const PAYROLL_FINANCE_APPROVED = 'GM Finance Approved';
-const payrollEmployeeStatusChip = (status) => {
+const payrollEmployeeStatusChip = (status, salaryHold = null) => {
+  if (salaryHold?.isHeld) {
+    return (
+      <Chip
+        size="small"
+        color="warning"
+        label="On Hold"
+        title={`Salary on hold${salaryHold.decidedBy ? ` — ${salaryHold.decidedBy}` : ''}${salaryHold.reason ? `: ${salaryHold.reason}` : ''}`}
+      />
+    );
+  }
   const label = status || '—';
   const isPaid = String(status || '').trim().toLowerCase() === 'paid';
   const financeApproved = status === PAYROLL_FINANCE_APPROVED;
@@ -154,6 +165,7 @@ export default function FinancePayroll() {
   const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
   const [processingPayment, setProcessingPayment] = useState(false);
   const [markingPaid, setMarkingPaid] = useState(false);
+  const [holdPayment, setHoldPayment] = useState(null);
   const [activeDraftId, setActiveDraftId] = useState(null);
   const [financeAuthorityCandidates, setFinanceAuthorityCandidates] = useState([]);
   const [bankAccounts, setBankAccounts] = useState([]);
@@ -304,6 +316,7 @@ export default function FinancePayroll() {
   const scopePayrolls = useMemo(() => {
     if (!companyFilter) return [];
     return (detail?.payrolls || []).filter((row) => row.status !== 'Paid' && row.status !== PAYROLL_FINANCE_APPROVED
+      && !row.salaryHold?.isHeld
       && row.employee?.company === companyFilter
       && (!scopeProjectId || row.employee?.projectId === scopeProjectId));
   }, [detail, companyFilter, scopeProjectId]);
@@ -318,6 +331,15 @@ export default function FinancePayroll() {
     .map((row) => (row.openPayment.projectName ? `${row.openPayment.projectName} BPV` : 'company BPV')))], [scopePayrolls, ownOpenPaymentIds]);
 
   const approvedCompanyPayment = selectedCompanyPaymentMeta?.latestApproval || null;
+  // The scope's current payment (draft, pending signatures, or signed and not yet paid) — salaries can be held on it
+  const holdablePayment = selectedCompanyPaymentMeta?.pendingPayment
+    || selectedCompanyPaymentMeta?.draftPayment
+    || (approvedCompanyPayment && !approvedCompanyPayment.paidAt ? approvedCompanyPayment : null);
+  const paymentWithHolds = [
+    selectedCompanyPaymentMeta?.pendingPayment,
+    selectedCompanyPaymentMeta?.draftPayment,
+    approvedCompanyPayment
+  ].find((app) => app && (app.heldPayrollIds || []).length) || null;
 
   // This company's payments that were made per project (e.g. Royal Crete Services → "Royal Creat Services")
   const companyProjectPayments = useMemo(() => {
@@ -834,7 +856,12 @@ export default function FinancePayroll() {
                     <TableCell align="right">{row.employeeCount}</TableCell>
                     <TableCell align="right">{fmt(row.totalNetSalary)}</TableCell>
                     <TableCell><Chip size="small" label={row.comparisonStatus || '—'} /></TableCell>
-                    <TableCell>{statusChip(row.financeStatus)}</TableCell>
+                    <TableCell>
+                      {statusChip(row.financeStatus)}
+                      {row.heldCount ? (
+                        <Chip size="small" color="warning" label={`${row.heldCount} on hold`} sx={{ ml: 0.5 }} />
+                      ) : null}
+                    </TableCell>
                     <TableCell align="right">{row.pendingCount}</TableCell>
                     <TableCell align="right">{row.paidCount}</TableCell>
                     <TableCell align="right">
@@ -912,6 +939,16 @@ export default function FinancePayroll() {
                   >
                     {companyHasDraftPayment ? 'Open Draft BPV' : 'Make Payment'}
                   </Button>
+                  {holdablePayment ? (
+                    <Button
+                      variant="outlined"
+                      color="warning"
+                      onClick={() => setHoldPayment(holdablePayment)}
+                      disabled={processing}
+                    >
+                      Hold Salaries
+                    </Button>
+                  ) : null}
                 </Stack>
               </Stack>
 
@@ -1046,6 +1083,24 @@ export default function FinancePayroll() {
                 </Alert>
               ) : null}
 
+              {companyFilter && paymentWithHolds ? (
+                <Alert severity="warning" sx={{ mb: 2 }}>
+                  <strong>{paymentWithHolds.heldPayrollIds.length} salary(ies) on hold</strong> in {scopeLabel}
+                  {' '}({fmt(paymentWithHolds.heldAmount)}): left out of the bank payment, bank letter and Mark as Paid; owed in Salaries Payable.
+                  {(paymentWithHolds.holdHistory || []).slice(-3).map((h, i) => (
+                    <div key={i}>
+                      {fmtDateTime(h.at)} — {(h.payrollIds || []).length} held by decision of {h.decidedBy || '—'}: {h.reason || '—'}
+                      {h.stage === 'fully_approved' ? ' (after GM Finance signed)' : ''}
+                    </div>
+                  ))}
+                  {(paymentWithHolds.replacedVouchers || []).map((v, i) => (
+                    <div key={`r${i}`}>
+                      Replaced voucher {v.journalEntryId?.entryNumber || '—'} ({fmt(v.amount)}) reversed by {v.reversalEntryId?.entryNumber || '—'}.
+                    </div>
+                  ))}
+                </Alert>
+              ) : null}
+
               {selectedCompanyPaymentMeta?.latestRejection?.rejectionObservation ? (
                 <Alert severity="warning" sx={{ mb: 2 }}>
                   Last payment for {scopeLabel} was rejected: {selectedCompanyPaymentMeta.latestRejection.rejectionObservation}
@@ -1145,7 +1200,12 @@ export default function FinancePayroll() {
                             <TableCell align="right">{row.employeeCount}</TableCell>
                             <TableCell align="right">{fmt(row.totalNetSalary)}</TableCell>
                             <TableCell>
-                              <Chip size="small" label={row.format === 'excel' ? 'Excel' : 'Print'} />
+                              <Stack direction="row" spacing={0.5}>
+                                <Chip size="small" label={row.format === 'excel' ? 'Excel' : 'Print'} />
+                                {row.supersededAt ? (
+                                  <Chip size="small" color="error" label="Cancelled — do not send" title={row.supersededReason || ''} />
+                                ) : null}
+                              </Stack>
                             </TableCell>
                             <TableCell>{userDisplayName(row.generatedBy)}</TableCell>
                             <TableCell align="right">
@@ -1236,7 +1296,7 @@ export default function FinancePayroll() {
                           </TableCell>
                         ))}
                         <TableCell align="right">{fmt(row.netPayable ?? row.netSalary)}</TableCell>
-                        <TableCell>{payrollEmployeeStatusChip(row.status)}</TableCell>
+                        <TableCell>{payrollEmployeeStatusChip(row.status, row.salaryHold)}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -1285,6 +1345,19 @@ export default function FinancePayroll() {
         </Paper>
       ) : null}
 
+      <SalaryHoldDialog
+        open={Boolean(holdPayment)}
+        payment={holdPayment}
+        payrolls={detail?.payrolls || []}
+        scopeLabel={scopeLabel}
+        onClose={() => setHoldPayment(null)}
+        onDone={async (message) => {
+          setHoldPayment(null);
+          setSnackbar({ open: true, severity: 'success', message });
+          if (selected) await Promise.all([loadQueue(), loadDetail(selected.month, selected.year)]);
+        }}
+      />
+
       <Dialog
         open={summaryOpen}
         onClose={() => setSummaryOpen(false)}
@@ -1314,6 +1387,12 @@ export default function FinancePayroll() {
                   <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                     {netPayableColumnLabel}
                   </TableCell>
+                  {companySummary.hasHeld ? (
+                    <>
+                      <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>On Hold (not paid)</TableCell>
+                      <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>Net to Pay</TableCell>
+                    </>
+                  ) : null}
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -1332,6 +1411,12 @@ export default function FinancePayroll() {
                       </TableCell>
                     ))}
                     <TableCell align="right">{fmt(row.netPayable)}</TableCell>
+                    {companySummary.hasHeld ? (
+                      <>
+                        <TableCell align="right">{row.heldCount ? `${fmt(row.heldAmount)} (${row.heldCount})` : '—'}</TableCell>
+                        <TableCell align="right">{fmt(row.netToPay)}</TableCell>
+                      </>
+                    ) : null}
                   </TableRow>
                 ))}
               </TableBody>
@@ -1351,6 +1436,16 @@ export default function FinancePayroll() {
                   <TableCell align="right" sx={grandTotalRowSx}>
                     <strong>{fmt(companySummary.totals.netPayable)}</strong>
                   </TableCell>
+                  {companySummary.hasHeld ? (
+                    <>
+                      <TableCell align="right" sx={grandTotalRowSx}>
+                        <strong>{fmt(companySummary.totals.heldAmount)} ({companySummary.totals.heldCount})</strong>
+                      </TableCell>
+                      <TableCell align="right" sx={grandTotalRowSx}>
+                        <strong>{fmt(companySummary.totals.netToPay)}</strong>
+                      </TableCell>
+                    </>
+                  ) : null}
                 </TableRow>
               </TableFooter>
             </Table>

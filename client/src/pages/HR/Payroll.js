@@ -65,7 +65,14 @@ import { payrollExportGross } from '../../utils/payrollExportGross';
 import ImportFuelAllowanceDialog from '../../components/HR/ImportFuelAllowanceDialog';
 import ImportSalaryPercentageCutDialog from '../../components/HR/ImportSalaryPercentageCutDialog';
 import SalaryCutList from '../../components/HR/SalaryCutList';
-import { getPayrollStatusColor, getPayrollStatusLabel } from '../../utils/payrollStatusHelpers';
+import {
+  getPayrollStatusColor,
+  getPayrollStatusLabel,
+  getPayrollDisplayStatus,
+  getPayrollDisplayStatusColor,
+  isPayrollHeld,
+  payrollHoldTooltip
+} from '../../utils/payrollStatusHelpers';
 import PayrollProrationBadge from '../../components/HR/PayrollProrationBadge';
 import SalaryAdvanceManagement from '../../components/HR/SalaryAdvanceManagement';
 import ManualSalarySheet from '../../components/HR/ManualSalarySheet';
@@ -352,6 +359,8 @@ const Payroll = () => {
             totalGrossSalary: 0,
             totalNetSalary: 0,
             totalBasicSalary: 0,
+            heldCount: 0,
+            heldNetSalary: 0,
             statuses: new Set()
           };
         }
@@ -365,6 +374,10 @@ const Payroll = () => {
           Math.round((payroll.netSalary || 0) + (payroll.attendanceDeduction || 0));
         acc[key].totalBasicSalary += payroll.basicSalary || 0;
         acc[key].statuses.add(payroll.status);
+        if (isPayrollHeld(payroll)) {
+          acc[key].heldCount += 1;
+          acc[key].heldNetSalary += Math.round(payroll.netSalary || 0);
+        }
         return acc;
       }, {});
 
@@ -1000,6 +1013,7 @@ const Payroll = () => {
         totalGrossSalary: Math.round(monthly.totalGrossSalary || 0),
         totalNetSalary: Math.round(monthly.totalNetSalary || 0),
         status: getMonthStatusLabel(monthly.statuses || new Set())
+          + (monthly.heldCount ? ` (${monthly.heldCount} on hold, ${Math.round(monthly.heldNetSalary || 0)} not paid)` : '')
       }));
 
       const csvHeader = ['Pay Period', 'Employees', 'Total Basic Salary', 'Total Gross Pay', 'Total Net Pay', 'Status'];
@@ -2545,6 +2559,16 @@ Do you want to:
                                 color={getMonthStatusColor(monthly.statuses)}
                                 size="small"
                               />
+                              {monthly.heldCount ? (
+                                <Tooltip title={`${monthly.heldCount} salary(ies) on hold — ${formatCurrency(monthly.heldNetSalary)} earned but not paid until released`}>
+                                  <Chip
+                                    label={`${monthly.heldCount} on hold`}
+                                    color="warning"
+                                    size="small"
+                                    sx={{ ml: 0.5 }}
+                                  />
+                                </Tooltip>
+                              ) : null}
                             </TableCell>
                             <TableCell align="center">
                               <Box sx={{ display: 'flex', gap: 1, justifyContent: 'center' }}>
@@ -2814,8 +2838,9 @@ Do you want to:
                                             <TableCell>{formatCurrency(payroll.netSalary)}</TableCell>
                                             <TableCell>
                                               <Chip
-                                                label={getStatusLabel(payroll.status)}
-                                                color={getStatusColor(payroll.status)}
+                                                label={getStatusLabel(getPayrollDisplayStatus(payroll))}
+                                                color={getPayrollDisplayStatusColor(payroll)}
+                                                title={payrollHoldTooltip(payroll) || undefined}
                                                 size="small"
                                               />
                                             </TableCell>

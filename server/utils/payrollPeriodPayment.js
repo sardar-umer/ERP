@@ -74,7 +74,9 @@ const getPendingPayrollsForPeriod = async (month, year) => {
   return Payroll.find({
     month: m,
     year: y,
-    status: { $in: PAYROLL_FINAL_APPROVED_STATUSES }
+    status: { $in: PAYROLL_FINAL_APPROVED_STATUSES },
+    // A salary on hold is never picked up by a new payment; it is paid only when released
+    'salaryHold.isHeld': { $ne: true }
   }).populate({
     path: 'employee',
     select: 'placementCompany placementProject',
@@ -142,7 +144,8 @@ const populateApplication = (query) =>
 const finalizeApplication = async (app, userId) => {
   const payrollIds = Array.isArray(app.payrollIds) ? app.payrollIds.filter(Boolean) : [];
   const payrolls = payrollIds.length
-    ? await Payroll.find({ _id: { $in: payrollIds }, status: { $in: PAYROLL_FINAL_APPROVED_STATUSES } })
+    // GM Finance Approved too: a signed payment whose voucher was replaced after a salary hold is signed again
+    ? await Payroll.find({ _id: { $in: payrollIds }, status: { $in: [...PAYROLL_FINAL_APPROVED_STATUSES, PAYROLL_FINANCE_APPROVED_STATUS] } })
     : filterPayrollsByProject(filterPayrollsByCompany(await getPendingPayrollsForPeriod(app.month, app.year), app.companyName), app.projectId);
 
   if (!payrolls.length) {
@@ -395,9 +398,12 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
     throw err;
   }
 
-  const allPending = await getPendingPayrollsForPeriod(m, y);
-  const companyPayrolls = filterPayrollsByCompany(allPending, normalizedCompany);
-  const scoped = filterPayrollsByProject(companyPayrolls, projectId);
+  const heldIdSet = new Set((options.heldPayrollIds || []).map(String));
+  const employeePopulate = {
+    path: 'employee',
+    select: 'placementCompany placementProject',
+    populate: [{ path: 'placementCompany', select: 'name' }, { path: 'placementProject', select: 'name' }]
+  };
   let projectName = '';
   if (projectId) {
     const Project = mongoose.model('Project');
@@ -410,21 +416,53 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
     projectName = proj.name || '';
   }
   const label = scopeLabel(normalizedCompany, projectName);
-  // Skip employees already in another open payment (e.g. a project paid on its own, or the whole company)
-  const taken = await payrollIdsInOtherOpenPayments(m, y, excludeApplicationId);
-  const payrolls = scoped.filter((row) => !taken.has(String(row._id)));
-  if (!payrolls.length) {
-    const inOther = scoped.map((row) => taken.get(String(row._id))).find(Boolean);
-    const err = new Error(inOther
-      ? `All pending payrolls of ${label} are already in another open payment (${scopeLabel(inOther.companyName, inOther.projectName)}). Open, submit or delete that one first.`
-      : `No pending AVP-approved payrolls to pay for ${label}`);
+  let payrolls;
+  if (Array.isArray(options.payrollIdsOverride)) {
+    // An existing payment rebuilt (salary hold): exactly its own employees, whatever their status now
+    const rows = await Payroll.find({ _id: { $in: options.payrollIdsOverride }, month: m, year: y }).populate(employeePopulate);
+    payrolls = rows.filter((row) => !heldIdSet.has(String(row._id)));
+    if (!payrolls.length) {
+      const err = new Error(`At least one employee of ${label} must stay in the payment. To stop all of them, return or delete the payment instead.`);
+      err.statusCode = 400;
+      throw err;
+    }
+  } else {
+    const allPending = await getPendingPayrollsForPeriod(m, y);
+    const scoped = filterPayrollsByProject(filterPayrollsByCompany(allPending, normalizedCompany), projectId);
+    // Skip employees already in another open payment (e.g. a project paid on its own, or the whole company)
+    const taken = await payrollIdsInOtherOpenPayments(m, y, excludeApplicationId);
+    payrolls = scoped.filter((row) => !taken.has(String(row._id)) && !heldIdSet.has(String(row._id)));
+    if (!payrolls.length) {
+      const inOther = scoped.map((row) => taken.get(String(row._id))).find(Boolean);
+      const err = new Error(inOther
+        ? `All pending payrolls of ${label} are already in another open payment (${scopeLabel(inOther.companyName, inOther.projectName)}). Open, submit or delete that one first.`
+        : `No pending AVP-approved payrolls to pay for ${label}`);
+      err.statusCode = 400;
+      throw err;
+    }
+  }
+  if (payrolls.some((row) => row.status === 'Paid')) {
+    const err = new Error(`Some payrolls of ${label} are already Paid and cannot be paid again`);
     err.statusCode = 400;
     throw err;
   }
 
-  const paymentBreakdown = aggregatePayrollBreakdown(payrolls);
+  // Salaries on hold in this payment: their expense stays in the voucher, their net goes to Salaries Payable, not the bank
+  const heldPayrolls = heldIdSet.size
+    ? await Payroll.find({ _id: { $in: [...heldIdSet] }, month: m, year: y }).populate(employeePopulate)
+    : [];
+  if (heldPayrolls.some((row) => row.status === 'Paid')) {
+    const err = new Error('A salary that is already Paid cannot be put on hold');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  // The voucher books the whole payroll of the payment (held salaries included); the bank pays only the rest
+  const paymentBreakdown = aggregatePayrollBreakdown([...payrolls, ...heldPayrolls]);
+  const heldBreakdown = heldPayrolls.length ? aggregatePayrollBreakdown(heldPayrolls) : null;
+  const payableBreakdown = heldBreakdown ? aggregatePayrollBreakdown(payrolls) : paymentBreakdown;
   // Keep payment amount identical to BPV bank+cash credits and bank letter total
-  const amount = paymentBreakdown.netPayable;
+  const amount = payableBreakdown.netPayable;
   if (paymentBreakdown.grossSalary <= 0) {
     const err = new Error('Payroll gross salary must be greater than zero');
     err.statusCode = 400;
@@ -480,19 +518,25 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
   }
 
   // Finance rule: every payable carries a cost center. It must be one of this company's active Finance cost centers.
-  if (!costCenterId || !mongoose.Types.ObjectId.isValid(String(costCenterId))) {
-    const err = new Error('Select a cost center for this payroll payment');
-    err.statusCode = 400;
-    throw err;
+  // A payment rebuilt for a salary hold keeps the original voucher's cost center, even none on an older voucher.
+  let costCenter = null;
+  if (options.keepOriginalCostCenter) {
+    costCenter = costCenterId && mongoose.Types.ObjectId.isValid(String(costCenterId)) ? costCenterId : null;
+  } else {
+    if (!costCenterId || !mongoose.Types.ObjectId.isValid(String(costCenterId))) {
+      const err = new Error('Select a cost center for this payroll payment');
+      err.statusCode = 400;
+      throw err;
+    }
+    const FinanceCostCenter = require('../models/finance/CostCenter');
+    const costCenterDoc = await FinanceCostCenter.findOne({ _id: costCenterId, companyId }).select('_id isActive').lean();
+    if (!costCenterDoc || costCenterDoc.isActive === false) {
+      const err = new Error('Selected cost center is not an active cost center of this company');
+      err.statusCode = 400;
+      throw err;
+    }
+    costCenter = costCenterDoc._id;
   }
-  const FinanceCostCenter = require('../models/finance/CostCenter');
-  const costCenterDoc = await FinanceCostCenter.findOne({ _id: costCenterId, companyId }).select('_id isActive').lean();
-  if (!costCenterDoc || costCenterDoc.isActive === false) {
-    const err = new Error('Selected cost center is not an active cost center of this company');
-    err.statusCode = 400;
-    throw err;
-  }
-  const costCenter = costCenterDoc._id;
 
   const periodLabel = `${MONTH_NAMES[m]} ${y}`;
   const isCash = paymentMethod === 'cash';
@@ -507,6 +551,34 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
     periodLabel,
     companyName: label
   });
+
+  // Salary hold: cut the held net from the bank / cash credit and owe it to the employees in Salaries Payable
+  let holdLineAccountId = null;
+  if (heldBreakdown && heldBreakdown.netPayable > 0) {
+    const heldBank = round2(heldBreakdown.netPayableBank ?? heldBreakdown.netPayable);
+    const heldCash = round2(heldBreakdown.netPayableCash || 0);
+    journalLines = journalLines
+      .map((line) => {
+        if (String(line.account) !== String(bankAccount._id) || !(line.credit > 0)) return line;
+        const isCashLine = String(line.description || '').startsWith('Payroll Cash Payment');
+        return { ...line, credit: round2(line.credit - (isCashLine ? heldCash : heldBank)) };
+      })
+      .filter((line) => !(String(line.account) === String(bankAccount._id) && !(line.debit > 0) && !(line.credit > 0.004)));
+    const AccountResolverForHold = require('./accountResolver');
+    const salariesPayable = await AccountResolverForHold.resolveSystemAccount(companyId, FinanceHelper.ACCOUNTS.SALARIES_PAYABLE);
+    if (!salariesPayable) {
+      const err = new Error('Salaries Payable account (2200) not found for this company — needed to hold salaries');
+      err.statusCode = 400;
+      throw err;
+    }
+    holdLineAccountId = salariesPayable._id;
+    journalLines.push({
+      account: salariesPayable._id,
+      description: `Salary on hold — ${heldPayrolls.length} employee(s) — ${periodLabel} — ${label} (owed, not paid)`,
+      credit: round2(heldBreakdown.netPayable),
+      department: 'hr'
+    });
+  }
 
   // Intercompany: the payroll company and the paying company each get their own voucher, like AP intercompany payments.
   // 1) Payroll company JV: DR salary + EOBI, CR deductions, CR Payable to Related Parties → paying company (net pay)
@@ -545,7 +617,9 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
       ? { ...line, account: targetRelatedParty._id, description: `Due to ${payingCompanyName} — payroll ${periodLabel} paid on our behalf` }
       : line));
 
-    payingCostCenter = await require('./costCenterLink').mapFinanceCostCenterToCompany(costCenter, payingCompanyId);
+    payingCostCenter = costCenter
+      ? await require('./costCenterLink').mapFinanceCostCenterToCompany(costCenter, payingCompanyId)
+      : null;
     payingLines = [
       {
         account: payingRelatedParty._id,
@@ -579,6 +653,10 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
     projectName,
     label,
     payrolls,
+    heldPayrolls,
+    heldBreakdown,
+    heldAmount: heldBreakdown ? heldBreakdown.netPayable : 0,
+    holdLineAccountId,
     amount,
     paymentBreakdown,
     companyId,
@@ -595,12 +673,15 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
 const buildJournalPayloadFromContext = (ctx, { createdBy, submitted = false }) => {
   const isIntercompany = Boolean(ctx.payingLines);
   const stage = submitted ? 'pending GM Finance approval' : 'draft';
-  const counts = `${ctx.payrolls.length} employees, gross ${ctx.paymentBreakdown.grossSalary.toLocaleString('en-PK')}, net ${ctx.amount.toLocaleString('en-PK')}`;
+  const heldNote = ctx.heldPayrolls?.length
+    ? `; ${ctx.heldPayrolls.length} on hold, ${Number(ctx.heldAmount || 0).toLocaleString('en-PK')} not paid`
+    : '';
+  const counts = `${ctx.payrolls.length} employees, gross ${ctx.paymentBreakdown.grossSalary.toLocaleString('en-PK')}, net ${ctx.amount.toLocaleString('en-PK')}${heldNote}`;
   const defaultDescription = isIntercompany
     ? `Payroll ${ctx.periodLabel} — ${ctx.label} (${counts}), paid by ${ctx.payingCompanyName} — ${stage}`
     : submitted
-      ? `Payroll payment — ${ctx.periodLabel} — ${ctx.label} (${ctx.payrolls.length} employees, gross ${ctx.paymentBreakdown.grossSalary.toLocaleString('en-PK')}, net bank ${ctx.amount.toLocaleString('en-PK')}, pending GM Finance approval)`
-      : `Payroll payment draft — ${ctx.periodLabel} — ${ctx.label} (${ctx.payrolls.length} employees, gross ${ctx.paymentBreakdown.grossSalary.toLocaleString('en-PK')}, net bank ${ctx.amount.toLocaleString('en-PK')})`;
+      ? `Payroll payment — ${ctx.periodLabel} — ${ctx.label} (${ctx.payrolls.length} employees, gross ${ctx.paymentBreakdown.grossSalary.toLocaleString('en-PK')}, net bank ${ctx.amount.toLocaleString('en-PK')}${heldNote}, pending GM Finance approval)`
+      : `Payroll payment draft — ${ctx.periodLabel} — ${ctx.label} (${ctx.payrolls.length} employees, gross ${ctx.paymentBreakdown.grossSalary.toLocaleString('en-PK')}, net bank ${ctx.amount.toLocaleString('en-PK')}${heldNote})`;
 
   const paymentSeries = ctx.isCash ? 'CPV' : 'BPV';
   const main = withVoucherNarration({
@@ -619,6 +700,13 @@ const buildJournalPayloadFromContext = (ctx, { createdBy, submitted = false }) =
     createdBy,
     lines: ctx.journalLines
   }, ctx.narrationText);
+  // The narration replaces every line text; the salary-on-hold line keeps saying what it is
+  if (ctx.holdLineAccountId && ctx.narrationText) {
+    main.lines = main.lines.map((line) => (String(line.account) === String(ctx.holdLineAccountId) && line.credit > 0
+      && Math.abs(line.credit - ctx.heldAmount) < 0.01
+      ? { ...line, description: `${ctx.narrationText} — salary on hold, ${ctx.heldPayrolls.length} employee(s), owed not paid`.slice(0, 200) }
+      : line));
+  }
 
   const paying = isIntercompany
     ? withVoucherNarration({
@@ -722,7 +810,15 @@ const savePayrollPeriodPaymentDraft = async (month, year, options = {}) => {
     createdBy
   } = options;
 
-  const ctx = await buildPayrollPaymentContext(month, year, { ...options, excludeApplicationId: draftId || null });
+  // A draft with salaries on hold keeps them on hold (in the voucher's expense, not in the bank payment)
+  const existingHeld = draftId
+    ? ((await PayrollPeriodPaymentApplication.findById(draftId).select('heldPayrollIds').lean())?.heldPayrollIds || [])
+    : [];
+  const ctx = await buildPayrollPaymentContext(month, year, {
+    ...options,
+    excludeApplicationId: draftId || null,
+    heldPayrollIds: existingHeld
+  });
 
   if (draftId) {
     const app = await PayrollPeriodPaymentApplication.findById(draftId);
@@ -753,6 +849,8 @@ const savePayrollPeriodPaymentDraft = async (month, year, options = {}) => {
     app.amount = ctx.amount;
     app.employeeCount = ctx.payrolls.length;
     app.payrollIds = ctx.payrolls.map((row) => row._id);
+    app.heldPayrollIds = ctx.heldPayrolls.map((row) => row._id);
+    app.heldAmount = ctx.heldAmount;
     app.payingCompanyId = ctx.payingCompanyId;
     app.paymentMeta = {
       paymentMethod: ctx.paymentMethod,
@@ -863,6 +961,7 @@ const submitPayrollPeriodPaymentDraft = async (draftId, options = {}) => {
     costCenterId: costCenterId || app.paymentMeta?.costCenter || null,
     // undefined = keep the draft's paying company; '' / null = the payroll's own company
     payingCompanyId: payingCompanyId === undefined ? (app.payingCompanyId || null) : (payingCompanyId || null),
+    heldPayrollIds: app.heldPayrollIds || [],
     createdBy: actorId || app.createdBy
   });
 
@@ -875,6 +974,8 @@ const submitPayrollPeriodPaymentDraft = async (draftId, options = {}) => {
   app.amount = ctx.amount;
   app.employeeCount = ctx.payrolls.length;
   app.payrollIds = ctx.payrolls.map((row) => row._id);
+  app.heldPayrollIds = ctx.heldPayrolls.map((row) => row._id);
+  app.heldAmount = ctx.heldAmount;
   app.payingCompanyId = ctx.payingCompanyId;
   app.paymentMeta = {
     paymentMethod: ctx.paymentMethod,
@@ -882,6 +983,7 @@ const submitPayrollPeriodPaymentDraft = async (draftId, options = {}) => {
     narration: ctx.narrationText || undefined,
     paymentDate: ctx.postingDate,
     bankAccountId: ctx.bankAccount._id,
+    costCenter: ctx.costCenter,
     grossSalary: ctx.paymentBreakdown.grossSalary,
     breakdown: ctx.paymentBreakdown
   };
@@ -960,6 +1062,221 @@ const deletePayrollPeriodPaymentDraft = async (draftId) => {
   };
 };
 
+const httpError = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
+
+/**
+ * Salary hold — e.g. the President stops one or more employees' salaries after the payment was made.
+ * Only this payment changes; every other payment of the month stays as it is.
+ *  - draft: the draft voucher is rebuilt
+ *  - pending signatures: the draft voucher is rebuilt and the signatures start again (they signed another amount)
+ *  - signed by GM Finance (not yet paid): the posted voucher is reversed on its own date and a corrected voucher
+ *    goes to GM Finance to sign again
+ * In the new voucher the held employees' salary expense, tax and EOBI stay (the salary was earned); their net is
+ * credited to Salaries Payable instead of the bank. The bank letter and Mark as Paid leave them out.
+ */
+const holdSalariesInPayment = async (appId, { payrollIds = [], reason = '', decidedBy = '', user } = {}) => {
+  const by = user?._id || user?.id || null;
+  const app = await PayrollPeriodPaymentApplication.findById(appId);
+  if (!app) throw httpError('Payroll payment not found', 404);
+  if (app.paidAt) {
+    throw httpError('This payment is already marked as paid — the salaries were sent, so they can no longer be held');
+  }
+  if (!['draft', 'pending_authority', 'fully_approved'].includes(app.workflowStatus)) {
+    throw httpError('Salaries can only be held on a draft, pending or GM Finance-approved payment');
+  }
+  const reasonText = String(reason || '').trim();
+  const decidedByText = String(decidedBy || '').trim();
+  if (!reasonText) throw httpError('Reason for the hold is required');
+  if (!decidedByText) throw httpError('Who decided the hold (e.g. President) is required');
+
+  const inPayment = new Set((app.payrollIds || []).map(String));
+  const toHold = [...new Set((payrollIds || []).map(String).filter(Boolean))];
+  if (!toHold.length) throw httpError('Select at least one employee to hold');
+  if (toHold.some((id) => !inPayment.has(id))) {
+    throw httpError('Some selected employees are not in this payment (or are already on hold)');
+  }
+  const remainingIds = [...inPayment].filter((id) => !toHold.includes(id));
+  if (!remainingIds.length) {
+    throw httpError('All employees of this payment would be on hold. Return or delete the payment instead.');
+  }
+  const heldIds = [...new Set([...(app.heldPayrollIds || []).map(String), ...toHold])];
+
+  const stage = app.workflowStatus;
+  const oldJe = await JournalEntry.findById(app.journalEntryId);
+  if (!oldJe) throw httpError('The voucher of this payment is missing');
+  const oldPayingJe = app.payingJournalEntryId ? await JournalEntry.findById(app.payingJournalEntryId) : null;
+  if (stage === 'fully_approved') {
+    if (oldJe.status !== 'posted' || oldJe.isReversed) {
+      throw httpError(`Voucher ${oldJe.entryNumber || ''} is not a posted, unreversed voucher — it cannot be replaced`);
+    }
+    if (app.payingJournalEntryId && (!oldPayingJe || oldPayingJe.status !== 'posted' || oldPayingJe.isReversed)) {
+      throw httpError('The paying company voucher of this payment is not a posted, unreversed voucher');
+    }
+  }
+
+  const ctx = await buildPayrollPaymentContext(app.month, app.year, {
+    companyName: app.companyName,
+    projectId: app.projectId || null,
+    excludeApplicationId: app._id,
+    payrollIdsOverride: [...remainingIds, ...heldIds],
+    heldPayrollIds: heldIds,
+    paymentMethod: app.paymentMeta?.paymentMethod || 'bank_transfer',
+    reference: app.paymentMeta?.reference || '',
+    narration: app.paymentMeta?.narration || '',
+    // Same date as the original voucher, so the month's books stay in the month
+    paymentDate: app.paymentMeta?.paymentDate || oldJe.date,
+    bankAccountId: app.paymentMeta?.bankAccountId || null,
+    costCenterId: app.paymentMeta?.costCenter || oldJe.costCenter
+      || (oldJe.lines || []).find((line) => line.costCenter)?.costCenter || null,
+    keepOriginalCostCenter: true,
+    payingCompanyId: app.payingCompanyId || null
+  });
+  const payloads = buildJournalPayloadFromContext(ctx, { createdBy: by || app.createdBy, submitted: stage !== 'draft' });
+  const holdNote = `Salary hold (${decidedByText}): ${reasonText}`;
+  const newlyHeldAmount = ctx.heldPayrolls
+    .filter((row) => toHold.includes(String(row._id)))
+    .reduce((sum, row) => sum + Math.round(Number(row.netSalary) || 0), 0);
+
+  let newJe = null;
+  let newPayingJe = null;
+  if (stage === 'fully_approved') {
+    // New vouchers first, so a failed reversal leaves nothing half-done
+    newJe = await createJournalFromPayload(payloads.main);
+    try {
+      newPayingJe = payloads.paying ? await createJournalFromPayload(payloads.paying) : null;
+    } catch (err) {
+      await cancelDraftJournal(newJe._id);
+      throw err;
+    }
+    let reversal = null;
+    let payingReversal = null;
+    try {
+      reversal = await FinanceHelper.reverseJournalEntry(oldJe, {
+        reason: `Reversal of ${oldJe.entryNumber} — replaced by ${newJe.entryNumber} after ${holdNote}`,
+        createdBy: by,
+        date: oldJe.date
+      });
+      if (oldPayingJe) {
+        payingReversal = await FinanceHelper.reverseJournalEntry(oldPayingJe, {
+          reason: `Reversal of ${oldPayingJe.entryNumber} — replaced by ${newPayingJe?.entryNumber || 'a new voucher'} after ${holdNote}`,
+          createdBy: by,
+          date: oldPayingJe.date
+        });
+      }
+    } catch (err) {
+      await cancelDraftJournal(newJe._id);
+      if (newPayingJe) await cancelDraftJournal(newPayingJe._id);
+      if (reversal) {
+        console.error(`Salary hold: ${oldJe.entryNumber} reversed by ${reversal.entryNumber} but the paying voucher reversal failed — reverse ${reversal.entryNumber} by hand`);
+      }
+      throw err;
+    }
+    app.replacedVouchers = [...(app.replacedVouchers || []), {
+      journalEntryId: oldJe._id,
+      payingJournalEntryId: oldPayingJe?._id || null,
+      reversalEntryId: reversal?._id || null,
+      payingReversalEntryId: payingReversal?._id || null,
+      amount: app.amount,
+      reason: holdNote,
+      by,
+      at: new Date()
+    }];
+    app.journalEntryId = newJe._id;
+    app.payingJournalEntryId = newPayingJe?._id || null;
+    app.finalizedAt = null;
+  } else {
+    const synced = await syncPaymentVouchers(app, payloads);
+    newJe = synced.journalEntry;
+    newPayingJe = synced.payingJournalEntry;
+  }
+
+  if (stage !== 'draft') {
+    // The amount changed, so the payment is signed again (Sr Manager Accounts is auto-approved as on submission)
+    app.workflowStatus = 'pending_authority';
+    app.financeAuthorityApprovals = [accountsManagerApproval(app.financeApprovalAuthorities?.accountsManagerUser)];
+  }
+  app.amount = ctx.amount;
+  app.employeeCount = ctx.payrolls.length;
+  app.payrollIds = ctx.payrolls.map((row) => row._id);
+  app.heldPayrollIds = ctx.heldPayrolls.map((row) => row._id);
+  app.heldAmount = ctx.heldAmount;
+  app.paymentMeta = {
+    ...(app.paymentMeta?.toObject ? app.paymentMeta.toObject() : app.paymentMeta || {}),
+    costCenter: ctx.costCenter,
+    grossSalary: ctx.paymentBreakdown.grossSalary,
+    breakdown: ctx.paymentBreakdown
+  };
+  app.holdHistory = [...(app.holdHistory || []), {
+    payrollIds: toHold,
+    amount: newlyHeldAmount,
+    reason: reasonText,
+    decidedBy: decidedByText,
+    by,
+    at: new Date(),
+    stage
+  }];
+  await app.save();
+
+  const now = new Date();
+  await Payroll.updateMany({ _id: { $in: toHold } }, {
+    $set: {
+      salaryHold: {
+        isHeld: true,
+        reason: reasonText,
+        decidedBy: decidedByText,
+        heldBy: by,
+        heldAt: now,
+        paymentApplication: app._id
+      }
+    }
+  });
+
+  // A bank letter printed before the hold still lists the held employees: it must not go to the bank
+  const PayrollBankLetter = require('../models/finance/PayrollBankLetter');
+  const superseded = await PayrollBankLetter.updateMany(
+    { paymentApplicationId: app._id, supersededAt: null },
+    { $set: { supersededAt: now, supersededReason: `${holdNote} — print the bank letter again after GM Finance signs` } }
+  );
+
+  if (stage !== 'draft') {
+    try {
+      const gmFinance = app.financeApprovalAuthorities?.financeControllerUser;
+      const recipients = [...new Set([gmFinance, app.createdBy].filter(Boolean).map(String))].filter((id) => id !== String(by || ''));
+      if (recipients.length) {
+        const { createAndEmitNotification } = require('../services/realtimeNotificationService');
+        await createAndEmitNotification({
+          recipientIds: recipients,
+          title: 'Salary BPV changed — salary on hold',
+          message: `${app.periodLabel || ''} ${scopeLabel(app.companyName, app.projectName)}: ${toHold.length} salary(ies) put on hold (${holdNote}). `
+            + `${stage === 'fully_approved' ? `${oldJe.entryNumber} was reversed; ` : ''}${newJe?.entryNumber || 'The voucher'} for ${Number(ctx.amount).toLocaleString('en-PK')} needs GM Finance signature again.`,
+          type: 'warning',
+          category: 'approval',
+          priority: 'high',
+          actionUrl: newJe?._id ? `/finance/vouchers/${newJe._id}` : `/finance/payroll-queue?month=${app.month}&year=${app.year}`,
+          createdBy: by,
+          excludeUserId: by,
+          metadata: { module: 'finance', entityId: app._id, entityType: 'PayrollPeriodPaymentApplication' }
+        });
+      }
+    } catch (err) {
+      console.error('Salary hold notification failed:', err.message);
+    }
+  }
+
+  return {
+    application: app,
+    stage,
+    heldCount: toHold.length,
+    heldAmount: newlyHeldAmount,
+    totalHeldAmount: ctx.heldAmount,
+    newAmount: ctx.amount,
+    journalEntry: newJe,
+    payingJournalEntry: newPayingJe,
+    replacedJournalEntry: stage === 'fully_approved' ? oldJe : null,
+    supersededBankLetters: superseded?.modifiedCount || 0
+  };
+};
+
 /** @deprecated Use savePayrollPeriodPaymentDraft + submitPayrollPeriodPaymentDraft */
 const submitPayrollPeriodPayment = async (month, year, options = {}) => {
   const draft = await savePayrollPeriodPaymentDraft(month, year, options);
@@ -976,6 +1293,7 @@ module.exports = {
   recordAuthorityRejection,
   finalizeApplication,
   markApplicationPaid,
+  holdSalariesInPayment,
   normalizeCompanyName,
   resolveIftikharAccountsManager,
   resolvePayrollVoucherSummaryForJournalEntry

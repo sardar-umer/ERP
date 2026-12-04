@@ -133,6 +133,8 @@ const listCompanyPaymentStatus = async (month, year) => {
   const apps = await PayrollPeriodPaymentApplication.find({ month: m, year: y })
     .sort({ updatedAt: -1 })
     .populate('journalEntryId', 'reference status entryNumber')
+    .populate('replacedVouchers.journalEntryId', 'entryNumber')
+    .populate('replacedVouchers.reversalEntryId', 'entryNumber')
     .lean();
 
   // One entry per company + project (projectId '' = company-level payment)
@@ -170,8 +172,11 @@ const listFinancePayrollQueue = async () => {
         totalGrossSalary: { $sum: { $floor: { $add: [{ $ifNull: ['$grossSalary', 0] }, 0.5] } } },
         pendingCount: {
           $sum: {
-            $cond: [{ $in: ['$status', PAYROLL_FINAL_APPROVED_STATUSES] }, 1, 0]
+            $cond: [{ $and: [{ $in: ['$status', PAYROLL_FINAL_APPROVED_STATUSES] }, { $ne: ['$salaryHold.isHeld', true] }] }, 1, 0]
           }
+        },
+        heldCount: {
+          $sum: { $cond: [{ $eq: ['$salaryHold.isHeld', true] }, 1, 0] }
         },
         paidCount: {
           $sum: {
@@ -180,7 +185,7 @@ const listFinancePayrollQueue = async () => {
         },
         financeApprovedCount: {
           $sum: {
-            $cond: [{ $eq: ['$status', PAYROLL_FINANCE_APPROVED_STATUS] }, 1, 0]
+            $cond: [{ $and: [{ $eq: ['$status', PAYROLL_FINANCE_APPROVED_STATUS] }, { $ne: ['$salaryHold.isHeld', true] }] }, 1, 0]
           }
         }
       }
@@ -234,6 +239,7 @@ const listFinancePayrollQueue = async () => {
         pendingCount: row.pendingCount,
         paidCount: row.paidCount,
         financeApprovedCount: row.financeApprovedCount,
+        heldCount: row.heldCount || 0,
         financeStatus,
         comparisonStatus: comparisonDoc?.status || '—',
         comparisonGeneratedAt: comparisonDoc?.generatedAt || null,
@@ -278,12 +284,17 @@ const getFinancePayrollPeriodDetail = async (month, year) => {
       acc.employeeCount += 1;
       acc.totalGrossSalary += Math.round(Number(row.grossSalary) || 0);
       acc.totalNetSalary += Math.round(Number(row.netSalary) || 0);
+      if (row.salaryHold?.isHeld) {
+        acc.heldCount += 1;
+        acc.heldNetSalary += Math.round(Number(row.netSalary) || 0);
+        return acc;
+      }
       if (PAYROLL_FINAL_APPROVED_STATUSES.includes(row.status)) acc.pendingCount += 1;
       if (row.status === 'Paid') acc.paidCount += 1;
       if (row.status === PAYROLL_FINANCE_APPROVED_STATUS) acc.financeApprovedCount += 1;
       return acc;
     },
-    { employeeCount: 0, totalGrossSalary: 0, totalNetSalary: 0, pendingCount: 0, paidCount: 0, financeApprovedCount: 0 }
+    { employeeCount: 0, totalGrossSalary: 0, totalNetSalary: 0, pendingCount: 0, paidCount: 0, financeApprovedCount: 0, heldCount: 0, heldNetSalary: 0 }
   );
 
   const [comparisonWrap, approvalDoc, pendingPayments, draftPayments, companyPayments, bankLetters] = await Promise.all([
@@ -343,6 +354,13 @@ const getFinancePayrollPeriodDetail = async (month, year) => {
     payrolls: payrolls.map((row) => ({
       _id: row._id,
       status: row.status,
+      salaryHold: row.salaryHold?.isHeld ? {
+        isHeld: true,
+        reason: row.salaryHold.reason || '',
+        decidedBy: row.salaryHold.decidedBy || '',
+        heldAt: row.salaryHold.heldAt || null,
+        paymentApplication: row.salaryHold.paymentApplication || null
+      } : null,
       // In an open (draft / pending approval) payment already — company-wide or project-wise
       openPayment: openPaymentByPayroll.get(String(row._id)) || null,
       netSalary: row.netSalary,
@@ -360,7 +378,8 @@ const getFinancePayrollBankLetter = async (month, year) => {
   const payrolls = await Payroll.find({
     month: m,
     year: y,
-    status: { $in: [...PAYROLL_FINAL_APPROVED_STATUSES, PAYROLL_FINANCE_APPROVED_STATUS, 'Paid'] }
+    status: { $in: [...PAYROLL_FINAL_APPROVED_STATUSES, PAYROLL_FINANCE_APPROVED_STATUS, 'Paid'] },
+    'salaryHold.isHeld': { $ne: true }
   })
     .populate({
       path: 'employee',
@@ -399,7 +418,8 @@ const markFinancePayrollPeriodPaid = async (month, year, { paymentMethod = 'bank
   const payrolls = await Payroll.find({
     month: m,
     year: y,
-    status: { $in: PAYROLL_FINAL_APPROVED_STATUSES }
+    status: { $in: PAYROLL_FINAL_APPROVED_STATUSES },
+    'salaryHold.isHeld': { $ne: true }
   });
 
   if (!payrolls.length) {

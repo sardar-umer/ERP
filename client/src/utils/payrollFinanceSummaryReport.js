@@ -176,7 +176,10 @@ const createCompanySummaryRow = (company) => ({
   company,
   employeeCount: 0,
   ...emptyAmountTotals(),
-  netPayable: 0
+  netPayable: 0,
+  heldCount: 0,
+  heldAmount: 0,
+  netToPay: 0
 });
 
 const addPayrollToCompanySummary = (entry, payroll) => {
@@ -184,7 +187,15 @@ const addPayrollToCompanySummary = (entry, payroll) => {
   PROJECT_SUMMARY_AMOUNT_COLUMNS.forEach((col) => {
     entry[col.key] += roundAmount(payroll[col.key]);
   });
-  entry.netPayable += roundAmount(payroll.netPayable ?? payroll.netSalary);
+  const net = roundAmount(payroll.netPayable ?? payroll.netSalary);
+  entry.netPayable += net;
+  // A salary on hold is still earned (stays in every column above) but is not paid until released
+  if (payroll.salaryHold?.isHeld) {
+    entry.heldCount += 1;
+    entry.heldAmount += net;
+  } else {
+    entry.netToPay += net;
+  }
 };
 
 const roundCompanySummaryRow = (row) => {
@@ -193,6 +204,8 @@ const roundCompanySummaryRow = (row) => {
     rounded[col.key] = Math.round(rounded[col.key] || 0);
   });
   rounded.netPayable = Math.round(rounded.netPayable || 0);
+  rounded.heldAmount = Math.round(rounded.heldAmount || 0);
+  rounded.netToPay = Math.round(rounded.netToPay || 0);
   return rounded;
 };
 
@@ -216,7 +229,7 @@ export const buildPayrollCompanySummary = (payrollRows = []) => {
   payrollRows.forEach((row) => addPayrollToCompanySummary(totals, row));
   const roundedTotals = roundCompanySummaryRow(totals);
 
-  return { rows, totals: roundedTotals };
+  return { rows, totals: roundedTotals, hasHeld: roundedTotals.heldCount > 0 };
 };
 
 /** @deprecated Use buildPayrollCompanySummary */
@@ -230,6 +243,7 @@ const buildSummaryHtml = ({ periodLabel, company = {}, summary }) => {
     <th class="num">No of Employees</th>
     ${PROJECT_SUMMARY_AMOUNT_COLUMNS.map((col) => `<th class="num">${esc(col.label)}</th>`).join('')}
     <th class="num">${esc(netPayableLabel)}</th>
+    ${summary.hasHeld ? '<th class="num">On Hold (not paid)</th><th class="num">Net to Pay</th>' : ''}
   `;
 
   const rowsHtml = summary.rows.map((row, index) => {
@@ -243,6 +257,7 @@ const buildSummaryHtml = ({ periodLabel, company = {}, summary }) => {
         <td class="num">${row.employeeCount}</td>
         ${amountCells}
         <td class="num">${fmtMoney(row.netPayable)}</td>
+        ${summary.hasHeld ? `<td class="num">${row.heldCount ? `${fmtMoney(row.heldAmount)} (${row.heldCount})` : '—'}</td><td class="num">${fmtMoney(row.netToPay)}</td>` : ''}
       </tr>
     `;
   }).join('');
@@ -306,9 +321,11 @@ const buildSummaryHtml = ({ periodLabel, company = {}, summary }) => {
         <td class="num"><strong>${summary.totals.employeeCount}</strong></td>
         ${totalAmountCells}
         <td class="num"><strong>${fmtMoney(summary.totals.netPayable)}</strong></td>
+        ${summary.hasHeld ? `<td class="num"><strong>${fmtMoney(summary.totals.heldAmount)} (${summary.totals.heldCount})</strong></td><td class="num"><strong>${fmtMoney(summary.totals.netToPay)}</strong></td>` : ''}
       </tr>
     </tfoot>
   </table>
+  ${summary.hasHeld ? `<p style="font-size:10px;margin-top:8px">On Hold: salaries stopped by management — earned and included in the columns above, but not paid until released. Net to Pay is what goes to the bank / cash this month.</p>` : ''}
 </body>
 </html>`;
 };
@@ -430,7 +447,8 @@ export const downloadPayrollCompanySummaryExcel = async ({ periodLabel, summary 
     'Company Name',
     'No of Employees',
     ...PROJECT_SUMMARY_AMOUNT_COLUMNS.map((col) => col.label),
-    netPayableLabel
+    netPayableLabel,
+    ...(summary.hasHeld ? ['On Hold (not paid)', 'Held Employees', 'Net to Pay'] : [])
   ];
   const colCount = headers.length;
 
@@ -444,7 +462,8 @@ export const downloadPayrollCompanySummaryExcel = async ({ periodLabel, summary 
     { width: 28 },
     { width: 16 },
     ...PROJECT_SUMMARY_AMOUNT_COLUMNS.map(() => ({ width: 18 })),
-    { width: 20 }
+    { width: 20 },
+    ...(summary.hasHeld ? [{ width: 18 }, { width: 12 }, { width: 18 }] : [])
   ];
 
   styleTitleRow(worksheet, 1, colCount, 'SARDAR GROUP OF COMPANIES');
@@ -471,7 +490,8 @@ export const downloadPayrollCompanySummaryExcel = async ({ periodLabel, summary 
       row.company,
       row.employeeCount,
       ...PROJECT_SUMMARY_AMOUNT_COLUMNS.map((col) => row[col.key] ?? 0),
-      row.netPayable ?? 0
+      row.netPayable ?? 0,
+      ...(summary.hasHeld ? [row.heldAmount ?? 0, row.heldCount ?? 0, row.netToPay ?? 0] : [])
     ]);
     dataRow.height = 20;
     styleDataRow(dataRow, colCount);
@@ -482,7 +502,8 @@ export const downloadPayrollCompanySummaryExcel = async ({ periodLabel, summary 
     'Grand Total (All Companies)',
     summary.totals.employeeCount,
     ...PROJECT_SUMMARY_AMOUNT_COLUMNS.map((col) => summary.totals[col.key] ?? 0),
-    summary.totals.netPayable ?? 0
+    summary.totals.netPayable ?? 0,
+    ...(summary.hasHeld ? [summary.totals.heldAmount ?? 0, summary.totals.heldCount ?? 0, summary.totals.netToPay ?? 0] : [])
   ]);
   footerRow.height = 22;
   styleDataRow(footerRow, colCount, {

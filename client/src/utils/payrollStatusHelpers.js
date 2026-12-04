@@ -26,6 +26,20 @@ export const getPayrollStatusColor = (status) => {
   return 'warning';
 };
 
+/** Salary on hold (e.g. stopped by the President): earned, but left out of the bank payment until released */
+export const isPayrollHeld = (payroll) => Boolean(payroll?.salaryHold?.isHeld);
+
+export const payrollHoldTooltip = (payroll) => {
+  const hold = payroll?.salaryHold;
+  if (!hold?.isHeld) return '';
+  return `Salary on hold${hold.decidedBy ? ` — ${hold.decidedBy}` : ''}${hold.reason ? `: ${hold.reason}` : ''}. Not paid until released.`;
+};
+
+/** Status to show for a payroll row: "On Hold" wins over the workflow status */
+export const getPayrollDisplayStatus = (payroll) => (isPayrollHeld(payroll) ? 'On Hold' : (payroll?.status || ''));
+
+export const getPayrollDisplayStatusColor = (payroll) => (isPayrollHeld(payroll) ? 'warning' : getPayrollStatusColor(payroll?.status));
+
 export const getPayrollStatusLabel = (status) => {
   const s = String(status || '').trim();
   if (!s) return '—';

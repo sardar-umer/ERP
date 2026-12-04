@@ -571,6 +571,18 @@ const payrollSchema = new mongoose.Schema({
   },
   approvedAt: {
     type: Date
+  },
+  // Salary hold (e.g. the President stops one employee's salary): the payroll stays as earned, but Finance leaves it
+  // out of the bank payment and bank letter. Its net stays owed in Salaries Payable until it is released.
+  salaryHold: {
+    isHeld: { type: Boolean, default: false, index: true },
+    reason: { type: String, trim: true },
+    decidedBy: { type: String, trim: true },
+    heldBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    heldAt: { type: Date },
+    paymentApplication: { type: mongoose.Schema.Types.ObjectId, ref: 'PayrollPeriodPaymentApplication' },
+    releasedAt: { type: Date },
+    releasedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
   }
 }, {
   timestamps: true,
@@ -845,6 +857,7 @@ payrollSchema.pre('save', function (next) {
     'paymentMethod',
     'paymentReference',
     'paidBy',
+    'salaryHold',
     'updatedBy',
     'updatedAt',
     '__v'
@@ -1273,12 +1286,9 @@ payrollSchema.methods.markAsPaid = async function(paymentMethod = 'Bank Transfer
     console.error(`❌ Error adjusting salary advances:`, advError);
   }
   
-  // Reset arrears to 0 after payroll is processed
-  if (this.arrears > 0) {
-    console.log(`💰 Resetting arrears to 0 for employee ${this.employee} after payroll processing for ${this.month}/${this.year}`);
-    this.arrears = 0;
-  }
-  
+  // The payroll keeps its arrears: they are part of what was paid this month (payslip, reports), and the locked
+  // payroll cannot change them anyway. Marking the employee's arrears Paid below stops them being added again.
+
   // Update employee's arrears status to 'Paid' for this month
   const { markEmployeeArrearsPaidForPeriod } = require('../../utils/employeeArrearsUpdate');
   const updated = await markEmployeeArrearsPaidForPeriod(this.employee, this.month, this.year);

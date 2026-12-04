@@ -896,8 +896,11 @@ const EmployeePayrollDetails = () => {
                       <TableCell>{formatCurrency(payroll.netSalary)}</TableCell>
                       <TableCell>
                         <Chip
-                          label={payroll.status}
-                          color={getStatusColor(payroll.status)}
+                          label={payroll.salaryHold?.isHeld ? 'On Hold' : payroll.status}
+                          color={payroll.salaryHold?.isHeld ? 'warning' : getStatusColor(payroll.status)}
+                          title={payroll.salaryHold?.isHeld
+                            ? `Salary on hold${payroll.salaryHold.decidedBy ? ` — ${payroll.salaryHold.decidedBy}` : ''}${payroll.salaryHold.reason ? `: ${payroll.salaryHold.reason}` : ''}`
+                            : undefined}
                           size="small"
                         />
                       </TableCell>

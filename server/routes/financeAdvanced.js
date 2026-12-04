@@ -12541,6 +12541,10 @@ router.get('/payroll-period-payments/:id/bank-letter/preview',
     if (!app) {
       return res.status(404).json({ success: false, message: 'Payroll payment not found' });
     }
+    if (app.workflowStatus !== 'fully_approved') {
+      // e.g. a salary was put on hold after signing: the corrected voucher must be signed before any letter is printed
+      return res.status(400).json({ success: false, message: 'This payment is waiting for GM Finance to sign its voucher — print the bank letter after it is signed' });
+    }
     const payload = await PayrollBankLetterService.buildLetterPayload(app);
     res.json({ success: true, data: payload });
   })
@@ -12764,6 +12768,46 @@ router.put('/payroll-period-payments/:id/mark-paid',
         message: `${result.paid} payroll(s) of ${scope} marked as paid${result.failed ? ` — ${result.failed} could not be updated` : ''}`,
         data: { _id: app._id, paidAt: app.paidAt, paid: result.paid, failed: result.failed, errors: result.errors }
       });
+    } catch (err) {
+      if (err.statusCode) return res.status(err.statusCode).json({ success: false, message: err.message });
+      throw err;
+    }
+  })
+);
+
+// @route   POST /api/finance/payroll-period-payments/:id/hold-salaries
+// @desc    Stop (hold) the salaries of some employees in this payment only. A signed voucher is reversed and replaced
+//          by a corrected one for GM Finance to sign again; the bank letter and Mark as Paid leave them out.
+router.post('/payroll-period-payments/:id/hold-salaries',
+  authorize('super_admin', 'admin', 'finance_manager'),
+  [
+    body('payrollIds').isArray({ min: 1 }).withMessage('Select at least one employee to hold'),
+    body('reason').trim().notEmpty().withMessage('Reason is required'),
+    body('decidedBy').trim().notEmpty().withMessage('Who decided the hold is required')
+  ],
+  asyncHandler(async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ success: false, message: errors.array()[0].msg, errors: errors.array() });
+    }
+    try {
+      const result = await PayrollPeriodPaymentHelper.holdSalariesInPayment(req.params.id, {
+        payrollIds: req.body.payrollIds,
+        reason: req.body.reason,
+        decidedBy: req.body.decidedBy,
+        user: req.user
+      });
+      const app = result.application;
+      const scope = app.projectName ? `${app.companyName} — ${app.projectName}` : app.companyName;
+      const amount = (n) => Number(n || 0).toLocaleString('en-PK');
+      const message = result.stage === 'fully_approved'
+        ? `${result.heldCount} salary(ies) of ${scope} put on hold (${amount(result.heldAmount)}). ${result.replacedJournalEntry?.entryNumber} was reversed and ${result.journalEntry?.entryNumber} (${amount(result.newAmount)}) is waiting for GM Finance to sign again.`
+          + (result.supersededBankLetters ? ' The bank letter printed earlier is cancelled — print it again after signing.' : '')
+        : result.stage === 'pending_authority'
+          ? `${result.heldCount} salary(ies) of ${scope} put on hold. ${result.journalEntry?.entryNumber || 'The voucher'} is now ${amount(result.newAmount)} and its signatures start again.`
+          : `${result.heldCount} salary(ies) of ${scope} put on hold. The draft voucher is now ${amount(result.newAmount)}.`;
+      const fresh = await PayrollPeriodPaymentHelper.populateApplication({ _id: app._id });
+      res.json({ success: true, message, data: fresh?.toObject ? fresh.toObject() : fresh });
     } catch (err) {
       if (err.statusCode) return res.status(err.statusCode).json({ success: false, message: err.message });
       throw err;

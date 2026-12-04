@@ -12,6 +12,31 @@ const payrollPeriodPaymentApplicationSchema = new mongoose.Schema({
   amount: { type: Number, required: true, min: 0.01 },
   employeeCount: { type: Number, default: 0 },
   payrollIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Payroll' }],
+  /** Employees of this payment whose salary is on hold: still in the voucher's expense, their net credited to
+   * Salaries Payable instead of the bank, and left out of the bank letter and Mark as Paid */
+  heldPayrollIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Payroll' }],
+  heldAmount: { type: Number, default: 0 },
+  holdHistory: [{
+    payrollIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Payroll' }],
+    amount: { type: Number, default: 0 },
+    reason: { type: String, trim: true },
+    decidedBy: { type: String, trim: true },
+    by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    at: { type: Date, default: Date.now },
+    /** Stage the payment was at: draft / pending_authority / fully_approved (signed vouchers get replaced) */
+    stage: { type: String, trim: true }
+  }],
+  /** Signed vouchers reversed and replaced because salaries were put on hold after GM Finance signed */
+  replacedVouchers: [{
+    journalEntryId: { type: mongoose.Schema.Types.ObjectId, ref: 'JournalEntry' },
+    payingJournalEntryId: { type: mongoose.Schema.Types.ObjectId, ref: 'JournalEntry' },
+    reversalEntryId: { type: mongoose.Schema.Types.ObjectId, ref: 'JournalEntry' },
+    payingReversalEntryId: { type: mongoose.Schema.Types.ObjectId, ref: 'JournalEntry' },
+    amount: { type: Number, default: 0 },
+    reason: { type: String, trim: true },
+    by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    at: { type: Date, default: Date.now }
+  }],
   /** Set when another company pays this payroll from its own bank (intercompany BPV); null = the payroll's own company */
   payingCompanyId: { type: mongoose.Schema.Types.ObjectId, ref: 'PlacementCompany', default: null },
   paymentMeta: {

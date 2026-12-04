@@ -47,6 +47,8 @@ import PayrollApprovalAuthorityTable from '../../components/HR/PayrollApprovalAu
 import {
   getPayrollStatusColor,
   getPayrollStatusLabel,
+  isPayrollHeld,
+  payrollHoldTooltip,
   isPayrollFinalApprovedStatus,
   PAYROLL_FINANCE_APPROVED_STATUS
 } from '../../utils/payrollStatusHelpers';
@@ -414,6 +416,9 @@ const PayrollDetail = () => {
             color={getPayrollStatusColor(payroll.status)}
             size="small"
           />
+          {isPayrollHeld(payroll) && (
+            <Chip label="On Hold" size="small" color="warning" title={payrollHoldTooltip(payroll)} />
+          )}
           <PayrollProrationBadge payroll={payroll} />
           {payroll.isCashSalary && (
             <Chip label="Cash Salary" size="small" color="warning" variant="filled" />

@@ -35,6 +35,9 @@ const payrollBankLetterSchema = new mongoose.Schema({
   },
   generatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   generatedAt: { type: Date, default: Date.now },
+  /** Set when the payment changed after this letter (e.g. a salary put on hold): do not send this letter */
+  supersededAt: { type: Date, default: null },
+  supersededReason: { type: String, trim: true, default: '' },
   attachment: {
     filename: String,
     originalName: String,

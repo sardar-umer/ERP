@@ -293,6 +293,14 @@ const buildEmployeeCurrentPayrollPayload = (employee, gross, figures, month, yea
  * @param {Object} payslip - Payslip data
  * @param {Object} res - Express response object
  */
+/** A held salary says so on every payslip: earned, but not paid until released */
+function withSalaryHoldRemark(payroll, remarks = '') {
+  const hold = payroll?.salaryHold;
+  if (!hold?.isHeld) return remarks;
+  const note = `SALARY ON HOLD — not paid${hold.decidedBy ? ` (decided by ${hold.decidedBy})` : ''}${hold.reason ? `: ${hold.reason}` : ''}. It will be paid when released.`;
+  return remarks ? `${note}\n${remarks}` : note;
+}
+
 async function generatePayslipPDF(payslip, res) {
   try {
     // Create PDF document - A4 size optimized for single page
@@ -806,7 +814,7 @@ router.get('/monthly',
 
     // Select only essential fields for list view to improve performance
     const query = Payroll.find(matchStage)
-      .select('month year basicSalary grossSalary totalEarnings salaryPercentageCut netSalary status employee createdAt remarks isCashSalary proration')
+      .select('month year basicSalary grossSalary totalEarnings salaryPercentageCut netSalary status employee createdAt remarks isCashSalary proration salaryHold')
       .populate({
         path: 'employee',
         select: 'firstName lastName employeeId placementProject placementDepartment cashSalary',
@@ -3369,13 +3377,14 @@ router.get('/:id/download',
     doc.moveDown(3);
 
     // Notes
-    if (payroll.remarks) {
+    const payrollNotes = withSalaryHoldRemark(payroll, payroll.remarks || '');
+    if (payrollNotes) {
       doc.fontSize(10)
         .font('Helvetica')
         .fillColor('#000')
         .text('Notes:', { underline: true })
         .moveDown(0.5)
-        .text(payroll.remarks);
+        .text(payrollNotes);
     }
 
     // Footer with signatures and system info
@@ -3905,7 +3914,7 @@ router.post('/:id/generate-payslip',
         netSalary: payroll.netSalary || 0,
 
         // Notes
-        remarks: payroll.remarks || `Monthly payslip for ${payroll.month}/${payroll.year}`,
+        remarks: withSalaryHoldRemark(payroll, payroll.remarks || `Monthly payslip for ${payroll.month}/${payroll.year}`),
 
         // User info for PDF
         createdBy: {
