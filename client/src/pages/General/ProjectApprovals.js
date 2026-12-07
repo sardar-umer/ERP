@@ -6,6 +6,8 @@ import {
 } from '@mui/material';
 import {
   AssignmentTurnedIn as InspectionIcon,
+  AccountBalanceWallet as BudgetIcon,
+  HowToReg as MineIcon,
   FactCheck as CheckRequestIcon,
   Handshake as SubletIcon,
   OpenInNew as OpenIcon,
@@ -15,8 +17,10 @@ import {
   Refresh as RefreshIcon
 } from '@mui/icons-material';
 import dayjs from 'dayjs';
-import { getApprovalsInbox } from '../../services/projectManagementService';
+import { getApprovalsInbox, getInspectionReports } from '../../services/projectManagementService';
 import api from '../../services/api';
+import BudgetApprovalDialog from '../../components/ProjectManagement/BudgetApprovalDialog';
+import InspectionReportDialog from '../../components/ProjectManagement/InspectionReportDialog';
 
 const fmt = (v) =>
   new Intl.NumberFormat('en-PK', { style: 'currency', currency: 'PKR', maximumFractionDigits: 0 }).format(v || 0);
@@ -24,21 +28,6 @@ const fmtDate = (d) => (d ? dayjs(d).format('DD MMM YYYY') : '—');
 
 /** Each queue = one kind of decision; `tab` is the project tab where the action is taken. */
 const QUEUES = [
-  {
-    key: 'inspectionsToSign',
-    label: 'Inspections to sign',
-    icon: <InspectionIcon fontSize="small" />,
-    tab: 'check-requests',
-    link: (r) => `/general/project-management/${r.project?._id}?tab=check-requests&inspection=${r._id}`,
-    action: 'Review & sign',
-    empty: 'No inspection reports waiting for your signature.',
-    columns: [
-      ['Inspection', (r) => <><strong>{r.reportNumber}</strong><Typography variant="caption" display="block" color="text.secondary">{r.checkRequest?.checkRequestNumber} — {r.checkRequest?.title}</Typography></>],
-      ['Signed', (r) => `${r.signed} of ${r.total}`],
-      ['Value', (r) => fmt(r.inspectedTotal), 'right'],
-      ['Inspection date', (r) => fmtDate(r.inspectionDate)]
-    ]
-  },
   {
     key: 'contractsToActivate',
     label: 'Contracts to activate',
@@ -112,13 +101,61 @@ const projectLabel = (p) => {
   );
 };
 
-/** Cross-project inbox: everything in the PM workflow that is waiting on someone. */
+/** "Waiting for me" table: one row per document the signed-in user has to decide */
+const MineTable = ({ title, icon, rows, columns, action, onOpen }) => (
+  <Box sx={{ mb: 2.5 }}>
+    <Stack direction="row" alignItems="center" gap={1} sx={{ mb: 1 }}>
+      {icon}
+      <Typography variant="subtitle2" fontWeight={700}>{title} · {rows.length}</Typography>
+    </Stack>
+    <TableContainer component={Paper} variant="outlined">
+      <Table size="small">
+        <TableHead>
+          <TableRow>
+            <TableCell>Project</TableCell>
+            {columns.map(([label, , align]) => <TableCell key={label} align={align || 'left'}>{label}</TableCell>)}
+            <TableCell align="right" />
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {rows.map((row) => (
+            <TableRow key={row._id} hover sx={{ cursor: 'pointer' }} onClick={() => onOpen(row)}>
+              <TableCell>{projectLabel(row.project)}</TableCell>
+              {columns.map(([label, render, align]) => <TableCell key={label} align={align || 'left'}>{render(row)}</TableCell>)}
+              <TableCell align="right">
+                <Button
+                  size="small" variant="contained" disableElevation
+                  onClick={(e) => { e.stopPropagation(); onOpen(row); }}
+                  sx={{ textTransform: 'none', whiteSpace: 'nowrap' }}
+                >
+                  {action}
+                </Button>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </TableContainer>
+  </Box>
+);
+
+const mineCount = (d) => (d?.budgetsToApprove || []).length + (d?.inspectionsToSign || []).length;
+
+/**
+ * Project Management approvals.
+ * "Waiting for me": budgets and inspection reports the signed-in user approves / signs, acted on right here.
+ * The other tabs: the team pipeline across all projects, opened in their project.
+ */
 export default function ProjectApprovals() {
   const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [queueIdx, setQueueIdx] = useState(0);
+  const [notice, setNotice] = useState('');
+  const [tab, setTab] = useState('mine');
+  const [budgetId, setBudgetId] = useState(null);
+  const [inspection, setInspection] = useState(null); // { projectId, report, context }
+  const [openingInspection, setOpeningInspection] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -127,11 +164,11 @@ export default function ProjectApprovals() {
       const res = await getApprovalsInbox();
       const next = res.data?.data || {};
       setData(next);
-      // Land on the first queue that has something in it
-      setQueueIdx((cur) => {
-        if (cur >= QUEUES.length || (next[QUEUES[cur].key] || []).length) return cur;
-        const firstBusy = QUEUES.findIndex((q) => (next[q.key] || []).length);
-        return firstBusy >= 0 ? firstBusy : cur;
+      // Nothing waiting for me: land on the first team queue that has something in it
+      setTab((cur) => {
+        if (cur !== 'mine' || mineCount(next)) return cur;
+        const firstBusy = QUEUES.find((q) => (next[q.key] || []).length);
+        return firstBusy ? firstBusy.key : cur;
       });
     } catch (err) {
       setError(err.response?.data?.message || 'Could not load approvals');
@@ -142,9 +179,12 @@ export default function ProjectApprovals() {
 
   useEffect(() => { load(); }, [load]);
 
-  const deskView = queueIdx === QUEUES.length;
-  const queue = QUEUES[Math.min(queueIdx, QUEUES.length - 1)];
+  const mineView = tab === 'mine';
+  const deskView = tab === 'desk';
+  const queue = QUEUES.find((q) => q.key === tab) || QUEUES[0];
   const rows = data?.[queue.key] || [];
+  const myBudgets = data?.budgetsToApprove || [];
+  const myInspections = data?.inspectionsToSign || [];
 
   // Desk time: average days IPCs spend at each desk + what is waiting now
   const [desk, setDesk] = useState(null);
@@ -158,13 +198,49 @@ export default function ProjectApprovals() {
     navigate(queue.link ? queue.link(row) : `/general/project-management/${pid}?tab=${queue.tab}`);
   };
 
+  const onBudgetError = useCallback((msg) => setError(msg), []);
+
+  /** Loads the full inspection report (items, inspectors, evidence) and opens it for signing */
+  const openInspection = async (row) => {
+    const pid = row.project?._id;
+    if (!pid) return;
+    try {
+      setOpeningInspection(row._id);
+      const res = await getInspectionReports(pid);
+      const report = (res.data?.data || []).find((r) => String(r._id) === String(row._id));
+      if (!report) { setError('This inspection report is no longer open'); load(); return; }
+      const p = row.project;
+      setInspection({
+        projectId: pid,
+        report,
+        context: {
+          mainProject: p.parentProject?.name || '—',
+          subProject: p.name,
+          sector: [p.sector, p.society || p.parentProject?.society].filter(Boolean).join(' · ') || p.parentProject?.sector || '—',
+          contractLabel: row.contractLabel || ''
+        }
+      });
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not open the inspection report');
+    } finally {
+      setOpeningInspection(null);
+    }
+  };
+
+  const tabLabel = (label, count, color = 'warning') => (
+    <Stack direction="row" alignItems="center" gap={1.5}>
+      <span>{label}</span>
+      {!loading && count > 0 && <Chip size="small" color={color} label={count} sx={{ height: 20, fontWeight: 700 }} />}
+    </Stack>
+  );
+
   return (
     <Box sx={{ p: { xs: 2, sm: 3 } }}>
       <Stack direction="row" justifyContent="space-between" alignItems="flex-start" gap={2} sx={{ mb: 2 }}>
         <Box>
           <Typography variant="h5" fontWeight={700}>Approvals</Typography>
           <Typography variant="body2" color="text.secondary">
-            Everything across all projects that is waiting on a decision. Open a row to act on it in its project.
+            "Waiting for me" holds the budgets and inspection reports you approve or sign. The other tabs show what is waiting on the project team across all projects.
           </Typography>
         </Box>
         <Tooltip title="Refresh">
@@ -174,37 +250,84 @@ export default function ProjectApprovals() {
         </Tooltip>
       </Stack>
 
-      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+      {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>{error}</Alert>}
+      {notice && <Alert severity="success" sx={{ mb: 2 }} onClose={() => setNotice('')}>{notice}</Alert>}
 
       <Paper variant="outlined" sx={{ borderRadius: 2 }}>
         <Tabs
-          value={queueIdx}
-          onChange={(_, v) => setQueueIdx(v)}
+          value={tab}
+          onChange={(_, v) => setTab(v)}
           variant="scrollable"
           scrollButtons="auto"
           sx={{ borderBottom: 1, borderColor: 'divider', px: 1 }}
         >
-          {QUEUES.map((q) => {
-            const count = (data?.[q.key] || []).length;
-            return (
-              <Tab
-                key={q.key}
-                icon={q.icon}
-                iconPosition="start"
-                sx={{ textTransform: 'none', minHeight: 52 }}
-                label={(
-                  <Stack direction="row" alignItems="center" gap={1.5}>
-                    <span>{q.label}</span>
-                    {!loading && count > 0 && <Chip size="small" color="warning" label={count} sx={{ height: 20, fontWeight: 700 }} />}
-                  </Stack>
-                )}
-              />
-            );
-          })}
-          <Tab icon={<TimerIcon fontSize="small" />} iconPosition="start" sx={{ textTransform: 'none', minHeight: 52 }} label="IPC desk time" />
+          <Tab
+            value="mine"
+            icon={<MineIcon fontSize="small" />}
+            iconPosition="start"
+            sx={{ textTransform: 'none', minHeight: 52, fontWeight: 700 }}
+            label={tabLabel('Waiting for me', mineCount(data), 'error')}
+          />
+          {QUEUES.map((q) => (
+            <Tab
+              key={q.key}
+              value={q.key}
+              icon={q.icon}
+              iconPosition="start"
+              sx={{ textTransform: 'none', minHeight: 52 }}
+              label={tabLabel(q.label, (data?.[q.key] || []).length)}
+            />
+          ))}
+          <Tab value="desk" icon={<TimerIcon fontSize="small" />} iconPosition="start" sx={{ textTransform: 'none', minHeight: 52 }} label="IPC desk time" />
         </Tabs>
 
-        {deskView ? (
+        {mineView ? (
+          loading && !data ? (
+            <Box sx={{ p: 2 }}><Skeleton height={40} /><Skeleton height={40} /><Skeleton height={40} /></Box>
+          ) : !mineCount(data) ? (
+            <Box sx={{ p: 5, textAlign: 'center' }}>
+              <Typography color="text.secondary">Nothing is waiting for your approval or signature.</Typography>
+            </Box>
+          ) : (
+            <Box sx={{ p: 2 }}>
+              {myBudgets.length > 0 && (
+                <MineTable
+                  title="Budgets to approve"
+                  icon={<BudgetIcon fontSize="small" color="action" />}
+                  rows={myBudgets.map((b) => ({ ...b, project: { _id: b._id, name: b.name } }))}
+                  action="Review & approve"
+                  onOpen={(r) => setBudgetId(r._id)}
+                  columns={[
+                    ['Document', (r) => <><strong>{r.documentNo}</strong><Typography variant="caption" display="block" color="text.secondary">{[r.projectType, r.location].filter(Boolean).join(' · ')}</Typography></>],
+                    ['Budget', (r) => (
+                      <>
+                        {fmt((Number(r.amount) || 0) + (Number(r.utilized) || 0))}
+                        {Number(r.utilized) > 0 && <Typography variant="caption" display="block" color="text.secondary">{fmt(r.utilized)} utilized + {fmt(r.amount)} remaining</Typography>}
+                      </>
+                    ), 'right'],
+                    ['Sent', (r) => fmtDate(r.submittedAt)]
+                  ]}
+                />
+              )}
+              {myInspections.length > 0 && (
+                <MineTable
+                  title="Inspection reports to sign"
+                  icon={<InspectionIcon fontSize="small" color="action" />}
+                  rows={myInspections}
+                  action="Review & sign"
+                  onOpen={(r) => { if (!openingInspection) openInspection(r); }}
+                  columns={[
+                    ['Inspection', (r) => <><strong>{r.reportNumber}</strong><Typography variant="caption" display="block" color="text.secondary">{r.checkRequest?.checkRequestNumber} — {r.checkRequest?.title}</Typography></>],
+                    ['Subcontractor', (r) => r.contractor?.name || '—'],
+                    ['Signed', (r) => `${r.signed} of ${r.total}`],
+                    ['Value', (r) => fmt(r.inspectedTotal), 'right'],
+                    ['Inspection date', (r) => fmtDate(r.inspectionDate)]
+                  ]}
+                />
+              )}
+            </Box>
+          )
+        ) : deskView ? (
           !desk ? <Box sx={{ p: 2 }}><Skeleton height={160} /></Box> : (
             <Box sx={{ p: 2 }}>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
@@ -306,6 +429,26 @@ export default function ProjectApprovals() {
           </TableContainer>
         )}
       </Paper>
+
+      <BudgetApprovalDialog
+        projectId={budgetId}
+        onClose={() => setBudgetId(null)}
+        onDone={(msg) => { setBudgetId(null); if (msg) setNotice(msg); load(); }}
+        onError={onBudgetError}
+      />
+
+      <InspectionReportDialog
+        open={Boolean(inspection)}
+        onClose={() => setInspection(null)}
+        projectId={inspection?.projectId}
+        report={inspection?.report}
+        context={inspection?.context}
+        onChanged={async (message) => {
+          setInspection(null);
+          if (message) setNotice(message);
+          await load();
+        }}
+      />
     </Box>
   );
 }

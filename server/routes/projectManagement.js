@@ -2392,13 +2392,16 @@ router.post('/projects/:id/budget-request/discard', asyncHandler(async (req, res
   res.json({ success: true, message: 'Revision discarded — the approved budget is unchanged', data: await buildBudgetRequestView(project.toObject(), req.user) });
 }));
 
-// GET /api/project-management/budget-approvals — budgets waiting for me, and ones I acted on recently
-router.get('/budget-approvals', asyncHandler(async (req, res) => {
-  const me = String(req.user?._id || '');
-  const mains = await ConstructionProject.find({ parentProject: null, 'budgetRequest.approvers.user': req.user?._id })
+/** Budgets the user is a named approver of (Budget Approvals + the PM Approvals inbox) */
+const myBudgetRows = async (user, onlyWaiting = false) => {
+  const me = String(user?._id || '');
+  if (!me) return [];
+  const filter = { parentProject: null, 'budgetRequest.approvers.user': user._id };
+  if (onlyWaiting) filter.budgetStatus = 'Submitted';
+  const mains = await ConstructionProject.find(filter)
     .select('name projectNumber projectType contractBasis society sector lumpSumBudget budgetStatus budgetSubmittedAt budgetApprovedAt budgetRequest')
     .sort({ budgetSubmittedAt: -1 }).lean();
-  const rows = mains.map((p) => {
+  return mains.map((p) => {
     const br = p.budgetRequest || {};
     const current = p.budgetStatus === 'Submitted' ? br.approvers?.[br.currentStep] : null;
     const mine = (br.approvers || []).find((a) => String(a.user) === me);
@@ -2414,6 +2417,11 @@ router.get('/budget-approvals', asyncHandler(async (req, res) => {
       myStatus: mine?.status || null, myActedAt: mine?.actedAt || null
     };
   });
+};
+
+// GET /api/project-management/budget-approvals — budgets waiting for me, and ones I acted on recently
+router.get('/budget-approvals', asyncHandler(async (req, res) => {
+  const rows = await myBudgetRows(req.user);
   res.json({ success: true, data: { waiting: rows.filter((r) => r.waitingForMe), others: rows.filter((r) => !r.waitingForMe) } });
 }));
 
@@ -7239,21 +7247,27 @@ router.get('/subcontractors/:supplierId/statement', asyncHandler(async (req, res
 
 // GET /api/project-management/approvals
 router.get('/approvals', asyncHandler(async (req, res) => {
-  const projectFields = 'name projectNumber parentProject';
+  const projectFields = 'name projectNumber parentProject sector society';
+  const parentFields = 'name projectNumber sector society';
   const withProject = (q) => q
-    .populate({ path: 'project', select: projectFields, populate: { path: 'parentProject', select: 'name projectNumber' } })
+    .populate({ path: 'project', select: projectFields, populate: { path: 'parentProject', select: parentFields } })
     .populate('contractor', 'name')
     .sort({ updatedAt: -1 })
     .limit(200)
     .lean();
 
   const me = req.user?._id;
-  const [myInspections, runningInspections] = await Promise.all([
+  const [myBudgets, myInspections, runningInspections] = await Promise.all([
+    myBudgetRows(req.user, true).then((rows) => rows.filter((r) => r.waitingForMe)),
     me
       ? InspectionReport.find({ status: 'Pending', inspectors: { $elemMatch: { user: me, status: 'Pending' } } })
         .select('reportNumber checkRequest project inspectionDate inspectedTotal inspectors updatedAt')
-        .populate({ path: 'project', select: projectFields, populate: { path: 'parentProject', select: 'name projectNumber' } })
-        .populate({ path: 'checkRequest', select: 'checkRequestNumber title contractor', populate: { path: 'contractor', select: 'name' } })
+        .populate({ path: 'project', select: projectFields, populate: { path: 'parentProject', select: parentFields } })
+        .populate({
+          path: 'checkRequest',
+          select: 'checkRequestNumber title contractor claimType subletContract',
+          populate: [{ path: 'contractor', select: 'name' }, { path: 'subletContract', select: 'contractNumber title' }]
+        })
         .sort({ updatedAt: -1 })
         .limit(200)
         .lean()
@@ -7261,6 +7275,28 @@ router.get('/approvals', asyncHandler(async (req, res) => {
     InspectionReport.find({ status: 'Pending' }).distinct('checkRequest')
   ]);
   const inspecting = new Set(runningInspections.map(String));
+
+  // Contract line on my inspection reports, as the project's Check Requests tab prints it
+  const boqPairs = myInspections.filter((r) => r.checkRequest?.claimType !== 'Slab' && r.checkRequest?.contractor);
+  const boqContracts = boqPairs.length
+    ? await SubletContract.find({
+      status: 'Active',
+      contractType: { $ne: 'Slab' },
+      $or: boqPairs.map((r) => ({ project: r.project?._id || r.project, contractor: r.checkRequest.contractor._id || r.checkRequest.contractor }))
+    }).select('project contractor contractNumber title').lean()
+    : [];
+  const inspectionContractLabel = (r) => {
+    const cr = r.checkRequest || {};
+    if (cr.claimType === 'Slab') {
+      return cr.subletContract?.contractNumber ? `Slab wise contract · ${cr.subletContract.contractNumber}` : '';
+    }
+    const pid = String(r.project?._id || r.project);
+    const cid = String(cr.contractor?._id || cr.contractor);
+    return boqContracts
+      .filter((c) => String(c.project) === pid && String(c.contractor) === cid)
+      .map((c) => `BOQ wise contract · ${c.contractNumber || c.title}`)
+      .join('  |  ');
+  };
 
   const [contracts, toVerify, verified, ipcs] = await Promise.all([
     withProject(SubletContract.find({ status: 'Draft' }).select('contractNumber title contractType totalAmount project contractor updatedAt')),
@@ -7283,9 +7319,11 @@ router.get('/approvals', asyncHandler(async (req, res) => {
     success: true,
     data: {
       contractsToActivate: contracts,
+      budgetsToApprove: myBudgets,
       inspectionsToSign: myInspections.map((r) => ({
         ...r,
         contractor: r.checkRequest?.contractor,
+        contractLabel: inspectionContractLabel(r),
         signed: (r.inspectors || []).filter((i) => i.status === 'Approved').length,
         total: (r.inspectors || []).length
       })),

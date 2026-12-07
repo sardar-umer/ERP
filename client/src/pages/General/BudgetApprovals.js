@@ -1,13 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  Alert, Box, Button, Chip, Dialog, Paper, Skeleton, Stack, Typography
+  Alert, Box, Chip, Paper, Skeleton, Stack, Typography
 } from '@mui/material';
-import { Print as PrintIcon } from '@mui/icons-material';
 import dayjs from 'dayjs';
-import { getBudgetApprovals, getBudgetRequest } from '../../services/projectManagementService';
-import { BudgetApprovalActions, BudgetDocumentFrame } from '../../components/ProjectManagement/ProjectBudgetPanel';
-import { budgetDocFromView, printBudgetDocument } from '../../components/ProjectManagement/budgetApprovalDocument';
+import { getBudgetApprovals } from '../../services/projectManagementService';
+import BudgetApprovalDialog from '../../components/ProjectManagement/BudgetApprovalDialog';
 import { fmt } from '../../components/ProjectManagement/mainProjectUi';
 
 const INK = '#0f172a';
@@ -52,7 +50,6 @@ export default function BudgetApprovals() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [view, setView] = useState(null);
   const openId = searchParams.get('project');
 
   const load = useCallback(async () => {
@@ -64,14 +61,6 @@ export default function BudgetApprovals() {
     }
   }, []);
   useEffect(() => { load(); }, [load]);
-
-  useEffect(() => {
-    if (!openId) { setView(null); return; }
-    setView(null);
-    getBudgetRequest(openId)
-      .then((res) => setView(res.data?.data || null))
-      .catch((e) => setError(e.response?.data?.message || 'Could not open the budget'));
-  }, [openId]);
 
   const open = (id) => setSearchParams({ project: id });
   const close = () => setSearchParams({});
@@ -101,26 +90,12 @@ export default function BudgetApprovals() {
         </Stack>
       )}
 
-      <Dialog open={Boolean(openId)} onClose={close} maxWidth="md" fullWidth PaperProps={{ sx: { height: '94vh' } }}>
-        <Stack direction="row" alignItems="center" gap={1.5} flexWrap="wrap" sx={{ px: 2.5, py: 1.5, borderBottom: `1px solid ${LINE}` }}>
-          <Box sx={{ flex: 1, minWidth: 200 }}>
-            <Typography fontWeight={800} noWrap>{view?.project?.name || 'Loading…'}</Typography>
-            {view && <Typography variant="caption" sx={{ color: MUTED }}>{view.documentNo} · {fmt((Number(view.amount) || 0) + (Number(view.utilizedAmount) || 0))}{view.currentApprover ? ` · waiting for ${view.currentApprover.name}` : ''}</Typography>}
-          </Box>
-          {view && (
-            <BudgetApprovalActions
-              projectId={openId} view={view}
-              onDone={(msg, next) => { setNotice(msg); if (next) setView(next); load(); }}
-              onError={setError}
-            />
-          )}
-          {view && <Button size="small" startIcon={<PrintIcon />} onClick={() => printBudgetDocument(budgetDocFromView(view))}>Print</Button>}
-          <Button size="small" onClick={close}>Close</Button>
-        </Stack>
-        <Box sx={{ flex: 1, overflowY: 'auto', bgcolor: '#eceef1' }}>
-          {view ? <BudgetDocumentFrame doc={budgetDocFromView(view)} /> : <Box sx={{ p: 4 }}><Skeleton height={400} /></Box>}
-        </Box>
-      </Dialog>
+      <BudgetApprovalDialog
+        projectId={openId}
+        onClose={close}
+        onDone={(msg) => { setNotice(msg); load(); }}
+        onError={setError}
+      />
     </Box>
   );
 }
