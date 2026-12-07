@@ -1,6 +1,6 @@
 /**
  * Main Project budget: the project team writes the budget request (purpose, amount per Sub Project, approvers),
- * sends it to the CEO for approval, and on the last approval each line becomes that Sub Project's
+ * sends it through Costing → COO → Pre-Audit → Audit Director → CEO, and on the last approval each line becomes that Sub Project's
  * budget. Sub Projects can only make sublet contracts inside their budget.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -379,8 +379,8 @@ const formFromView = (view) => {
       amount: saved ? String(saved.amount || '') : (s.allocatedBudget ? String(s.allocatedBudget) : '')
     };
   });
-  // COO / AVP Taj no longer approve budgets: drop them from older drafts
-  const removed = /chief operating officer|\bcoo\b|^assistant vice president|^avp\b|avp.*taj/i;
+  // AVP Taj no longer approves budgets: drop it from older drafts
+  const removed = /^assistant vice president|^avp\b|avp.*taj/i;
   const saved = (r?.approvers || []).filter((a) => isAuditStep(a) || !removed.test(String(a.role || '').trim()));
   const suggested = (view.suggestedApprovers || []).map((a) => ({ role: a.role, stage: a.stage || 'person', user: a.user || '' }));
   // Drafts saved before Audit joined the chain (CEO only) move to the new default chain, keeping who was chosen as CEO

@@ -52,7 +52,7 @@ const RISK = { 'Over Budget': 0, 'Behind Schedule': 1, 'Needs Attention': 2, 'On
 
 // What each money figure means, shown on hover so every number can be explained
 const DEFINITIONS = {
-  budget: 'Budget of each main project, approved by the CEO. A project whose budget is not approved yet counts as 0 and cannot make new contracts.',
+  budget: 'Budget of each main project, approved by Costing, the COO, Audit and the CEO. A project whose budget is not approved yet counts as 0 and cannot make new contracts.',
   distributed: 'Part of the approved budget that has been given to the sub projects. Each sub project can only make contracts up to its share.',
   contracted: 'Value of the sublet contracts signed with contractors.',
   verified: 'Work the contractors claimed on check requests that site inspection confirmed.',

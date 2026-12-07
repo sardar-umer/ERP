@@ -1774,7 +1774,7 @@ router.put('/projects/:id/budget-status', asyncHandler(async (req, res) => {
 
   const isMain = !project.parentProject;
   if (isMain && action !== 'reset') {
-    return badRequest(res, 'Main Project budgets go through the budget request (details + CEO approval)');
+    return badRequest(res, 'Main Project budgets go through the budget request (details + Costing, COO, Audit and CEO approval)');
   }
   if (isMain && ['approve', 'reset'].includes(action) && !isDesignatedCeoApprover(req.user)) {
     return res.status(403).json({ success: false, message: 'Only the CEO can approve or reopen a Main Project budget' });
@@ -1873,8 +1873,8 @@ router.put('/projects/:id/budget-status', asyncHandler(async (req, res) => {
 // ─── MAIN PROJECT BUDGET REQUEST (details + approval chain) ───────────────────
 
 /**
- * Default approval chain, in order: Sr. Manager Costing, then Audit (Initial Pre-Audit → Audit Director, done in the
- * Pre-Audit queue), then the CEO. People are found by designation (or name) and can be changed before sending.
+ * Default approval chain, in order: Sr. Manager Costing, the COO, then Audit (Initial Pre-Audit → Audit Director, done in
+ * the Pre-Audit queue), then the CEO. People are found by designation (or name) and can be changed before sending.
  */
 const AUDIT_BUDGET_STAGES = {
   audit_initial: { role: 'Initial Audit', name: 'Pre-Audit team' },
@@ -1883,12 +1883,14 @@ const AUDIT_BUDGET_STAGES = {
 const isAuditBudgetStep = (a) => Boolean(AUDIT_BUDGET_STAGES[a?.stage]);
 const DEFAULT_BUDGET_APPROVERS = [
   { role: 'Sr. Manager Costing', match: /costing/i, name: /^javed\s+karim\s+butt$/i },
+  // "COO" as a whole word, so "COO & GM Procurement" matches but "Coordinator" does not
+  { role: 'Chief Operating Officer', match: /chief operating officer|\bcoo\b/i, name: /nawaz\s+janjua/i },
   { role: AUDIT_BUDGET_STAGES.audit_initial.role, stage: 'audit_initial' },
   { role: AUDIT_BUDGET_STAGES.audit_director.role, stage: 'audit_director' },
   { role: 'Chief Executive Officer', match: /^ceo$|chief executive/i }
 ];
-/** COO / AVP Taj rows from older drafts are dropped — they no longer sign budgets */
-const REMOVED_BUDGET_ROLE = /chief operating officer|\bcoo\b|^assistant vice president|^avp\b|avp.*taj/i;
+/** AVP Taj rows from older drafts are dropped — AVP Taj no longer signs budgets (the COO signs again from Dec 2026) */
+const REMOVED_BUDGET_ROLE = /^assistant vice president|^avp\b|avp.*taj/i;
 const isRemovedBudgetApprover = (a) => !isAuditBudgetStep(a) && REMOVED_BUDGET_ROLE.test(String(a?.role || '').trim());
 const personName = (u) => (u ? `${u.firstName || ''} ${u.lastName || ''}`.trim() : '');
 /** A fresh audit step: no one yet — the auditor who acts is recorded on it */
@@ -2101,7 +2103,7 @@ router.post('/projects/:id/budget-request/submit', asyncHandler(async (req, res)
   if (String(br.purpose || '').trim().length < 10) return badRequest(res, 'Describe what the budget is for (purpose and scope)');
   const total = round2((br.lines || []).reduce((t, l) => t + (Number(l.amount) || 0), 0));
   if (total <= 0) return badRequest(res, 'Enter the budget for at least one sub project');
-  // Older drafts may still list COO / AVP Taj — the budget goes to the CEO only
+  // Older drafts may still list AVP Taj — AVP Taj no longer signs budgets
   if (br.approvers?.some(isRemovedBudgetApprover)) br.approvers = br.approvers.filter((a) => !isRemovedBudgetApprover(a));
   // Older drafts (CEO only) get the audit steps before the last approver
   br.approvers = withAuditSteps((br.approvers || []).map((a) => (a.toObject ? a.toObject() : a)));
@@ -2160,9 +2162,12 @@ const currentBudgetApprover = (project, user) => {
  */
 const advanceBudget = async (req, res, project, step, changes = [], changeText = '') => {
   const br = project.budgetRequest;
-  const last = br.currentStep >= br.approvers.length - 1;
+  // Next step still to sign. Steps already signed are passed over (e.g. Audit signed before the COO step was put back)
+  let nextIdx = br.currentStep + 1;
+  while (nextIdx < br.approvers.length && br.approvers[nextIdx].status === 'Approved') nextIdx += 1;
+  const last = nextIdx >= br.approvers.length;
   if (!last) {
-    br.currentStep += 1;
+    br.currentStep = nextIdx;
     project.updatedBy = req.user._id;
     await project.save();
     const next = br.approvers[br.currentStep];
