@@ -129,6 +129,21 @@ const purchaseOrderSchema = new mongoose.Schema({
   ceoReturnedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   ceoReturnedAt: { type: Date },
   ceoReturnComments: { type: String },
+  // Items/vendor/total when the CEO returned the PO (compared on resend: unchanged → back to CEO, changed → Pre-Audit)
+  ceoSnapshotAtReturn: { type: mongoose.Schema.Types.Mixed },
+  ceoResubmittedAt: { type: Date },
+  // Every CEO return and procurement's answer, kept round by round (nothing overwritten)
+  ceoReturnRounds: [{
+    returnedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    returnedAt: Date,
+    comments: { type: String, trim: true },
+    response: { type: String, trim: true },
+    respondedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    respondedAt: Date,
+    resubmittedTo: String, // 'Forwarded to CEO' (unchanged) or 'Pending Audit' (commercial changes)
+    changeSummary: { type: String, trim: true },
+    attachmentsAdded: [{ type: String }] // originalName of files added after the return
+  }],
   financeApprovedBy: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User'

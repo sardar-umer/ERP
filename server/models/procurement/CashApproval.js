@@ -46,6 +46,12 @@ const cashApprovalSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Quotation'
   },
+  /** Admin → Workshop work order this Cash Approval pays for (its stage follows this CA) */
+  workshopWorkOrder: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'WorkshopWorkOrder',
+    default: null
+  },
   approvalDate: {
     type: Date,
     required: true,
@@ -438,6 +444,13 @@ cashApprovalSchema.statics.getStatistics = async function () {
     skip: (doc, disabled) => skipOnCashApproval(doc, disabled)
   });
 }
+
+// Workshop work order follows its Cash Approval (approved by CEO → job approved; rejected → job rejected)
+cashApprovalSchema.post('save', function (doc) {
+  if (!doc.workshopWorkOrder) return;
+  require('../../utils/workshopWorkOrder').syncFromCashApproval(doc)
+    .catch((err) => console.error('Workshop work order sync failed:', err.message));
+});
 
 const CashApproval = mongoose.model('CashApproval', cashApprovalSchema);
 module.exports = CashApproval;

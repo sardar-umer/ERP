@@ -171,7 +171,22 @@ const Sidebar = () => {
       '/admin/users/mobile-approvals': 'user_management',
       '/admin/sub-roles': 'sub_roles',
       '/admin/roles': 'sub_roles', // Role management uses same permission as sub-roles
-      '/admin/vehicle-management': 'vehicle_management',
+      '/admin/workshop': 'workshop',
+      '/admin/workshop/vehicles': 'workshop',
+      '/admin/workshop/service-due': 'workshop',
+      '/admin/workshop/mileage': 'workshop',
+      '/admin/workshop/staff': 'workshop',
+      '/admin/workshop/drivers': 'workshop',
+      '/admin/workshop/live-location': 'workshop',
+      '/admin/workshop/work-orders': 'workshop',
+      '/admin/workshop/daily-report': 'workshop',
+      '/admin/workshop/store': 'workshop',
+      '/admin/workshop/fuel': 'workshop',
+      '/admin/workshop/generators': 'workshop',
+      '/admin/workshop/scrap': 'workshop',
+      '/admin/workshop/tracking': 'workshop',
+      '/admin/workshop/reports': 'workshop',
+      '/admin/workshop/personal-squad': 'workshop_personal_squad',
       '/admin/centralized-store': 'utility_bills_management',
       '/admin/centralized-store/bills': 'utility_bills_management',
       '/admin/centralized-store/bill/new': 'utility_bills_management',
@@ -509,9 +524,13 @@ const Sidebar = () => {
         subItems: module.subItems ? module.subItems.map(subItem => ({
           text: subItem.name,
           path: subItem.path,
+          exact: subItem.exact,
+          match: subItem.match,
           subItems: subItem.subItems ? subItem.subItems.map(subSubItem => ({
             text: subSubItem.name,
-            path: subSubItem.path
+            path: subSubItem.path,
+            exact: subSubItem.exact,
+            match: subSubItem.match
           })) : undefined
         })) : undefined
       };
@@ -961,8 +980,15 @@ const Sidebar = () => {
     return true;
   };
 
+  // Menu items may set `exact` (only that path) or `match` (other pages shown as tabs under this item)
+  const itemActive = (item) => {
+    if (!item) return false;
+    if (item.exact) return location.pathname === String(item.path || '').split('?')[0];
+    return isActive(item.path) || (item.match || []).some((p) => isActive(p));
+  };
+
   const isSubmenuActive = (subItems) => {
-    return subItems?.some((item) => isActive(item.path) || (item.subItems && isSubmenuActive(item.subItems)));
+    return subItems?.some((item) => itemActive(item) || (item.subItems && isSubmenuActive(item.subItems)));
   };
 
   const getSubmenuKey = (item, parentKey = '') => item.path || `${parentKey}/${item.text}`;
@@ -1233,7 +1259,7 @@ const Sidebar = () => {
                     handleNavigation(item.path);
                   }
                 }}
-                selected={item.subItems ? isSubmenuActive(item.subItems) : isActive(item.path)}
+                selected={item.subItems ? isSubmenuActive(item.subItems) : itemActive(item)}
                 sx={{
                   '&.Mui-selected': {
                     bgcolor: 'primary.light',
@@ -1246,7 +1272,7 @@ const Sidebar = () => {
               >
                 <ListItemIcon
                   sx={{
-                    color: isActive(item.path) ? 'primary.contrastText' : 'inherit',
+                    color: itemActive(item) ? 'primary.contrastText' : 'inherit',
                   }}
                 >
                   {item.icon}
@@ -1298,7 +1324,7 @@ const Sidebar = () => {
                               handleNavigation(subItem.path);
                             }
                           }}
-                          selected={subItem.subItems ? isSubmenuActive(subItem.subItems) : isActive(subItem.path)}
+                          selected={subItem.subItems ? isSubmenuActive(subItem.subItems) : itemActive(subItem)}
                         >
                         <ListItemText 
                           primary={
@@ -1421,7 +1447,7 @@ const Sidebar = () => {
                                     handleNavigation(subSubItem.path);
                                   }
                                 }}
-                                selected={subSubItem.subItems ? isSubmenuActive(subSubItem.subItems) : isActive(subSubItem.path)}
+                                selected={subSubItem.subItems ? isSubmenuActive(subSubItem.subItems) : itemActive(subSubItem)}
                               >
                                 <ListItemText primary={subSubItem.text} />
                                 {subSubItem.subItems && (
@@ -1437,7 +1463,7 @@ const Sidebar = () => {
                                         key={nestedItem.path}
                                         sx={{ pl: 8 }}
                                         onClick={() => handleNavigation(nestedItem.path)}
-                                        selected={isActive(nestedItem.path)}
+                                        selected={itemActive(nestedItem)}
                                       >
                                         <ListItemText primary={nestedItem.text} />
                                       </ListItemButton>

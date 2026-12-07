@@ -169,18 +169,24 @@ const ChatModerationPage = lazyWithReload(() => import('./pages/Chat/ChatModerat
 const UserManagement = lazyWithReload(() => import('./pages/Admin/UserManagement'));
 const OnlineUsers = lazyWithReload(() => import('./pages/Admin/OnlineUsers'));
 const MobileApprovalNotifications = lazyWithReload(() => import('./pages/Admin/MobileApprovalNotifications'));
-const VehicleList = lazyWithReload(() => import('./pages/Admin/VehicleManagement/VehicleList'));
-const VehicleForm = lazyWithReload(() => import('./pages/Admin/VehicleManagement/VehicleForm'));
-const VehicleDetails = lazyWithReload(() => import('./pages/Admin/VehicleManagement/VehicleDetails'));
-const VehicleDetailsView = lazyWithReload(() => import('./pages/Admin/VehicleManagement/VehicleDetailsView'));
-const VehicleMaintenanceForm = lazyWithReload(() => import('./pages/Admin/VehicleManagement/VehicleMaintenanceForm'));
-const VehicleLogBookForm = lazyWithReload(() => import('./pages/Admin/VehicleManagement/VehicleLogBookForm'));
-const VehicleDashboard = lazyWithReload(() => import('./pages/Admin/VehicleManagement/VehicleDashboard'));
-const VehicleReports = lazyWithReload(() => import('./pages/Admin/VehicleManagement/VehicleReports'));
-const VehicleMaintenanceList = lazyWithReload(() => import('./pages/Admin/VehicleManagement/VehicleMaintenanceList'));
-const VehicleLogBookList = lazyWithReload(() => import('./pages/Admin/VehicleManagement/VehicleLogBookList'));
-const VehicleLogBookDetailsView = lazyWithReload(() => import('./pages/Admin/VehicleManagement/VehicleLogBookDetailsView'));
-const VehicleLocationList = lazyWithReload(() => import('./pages/Admin/VehicleManagement/VehicleLocationList'));
+const WorkshopDashboard = lazyWithReload(() => import('./pages/Admin/Workshop/WorkshopDashboard'));
+const WorkshopVehicles = lazyWithReload(() => import('./pages/Admin/Workshop/WorkshopVehicles'));
+const WorkshopVehicleDetail = lazyWithReload(() => import('./pages/Admin/Workshop/WorkshopVehicleDetail'));
+const WorkshopPersonalSquad = lazyWithReload(() => import('./pages/Admin/Workshop/WorkshopPersonalSquad'));
+const WorkshopServiceDue = lazyWithReload(() => import('./pages/Admin/Workshop/WorkshopServiceDue'));
+const WorkshopMileage = lazyWithReload(() => import('./pages/Admin/Workshop/WorkshopMileage'));
+const WorkshopStaff = lazyWithReload(() => import('./pages/Admin/Workshop/WorkshopStaff'));
+const WorkshopDrivers = lazyWithReload(() => import('./pages/Admin/Workshop/WorkshopDrivers'));
+const WorkshopLiveLocation = lazyWithReload(() => import('./pages/Admin/Workshop/WorkshopLiveLocation'));
+const WorkshopWorkOrders = lazyWithReload(() => import('./pages/Admin/Workshop/WorkshopWorkOrders'));
+const WorkshopWorkOrderDetail = lazyWithReload(() => import('./pages/Admin/Workshop/WorkshopWorkOrderDetail'));
+const WorkshopDailyReport = lazyWithReload(() => import('./pages/Admin/Workshop/WorkshopDailyReport'));
+const WorkshopStore = lazyWithReload(() => import('./pages/Admin/Workshop/WorkshopStore'));
+const WorkshopFuel = lazyWithReload(() => import('./pages/Admin/Workshop/WorkshopFuel'));
+const WorkshopGenerators = lazyWithReload(() => import('./pages/Admin/Workshop/WorkshopGenerators'));
+const WorkshopScrap = lazyWithReload(() => import('./pages/Admin/Workshop/WorkshopScrap'));
+const WorkshopTracking = lazyWithReload(() => import('./pages/Admin/Workshop/WorkshopTracking'));
+const WorkshopReports = lazyWithReload(() => import('./pages/Admin/Workshop/WorkshopReports'));
 const HouseInventoryDashboard = lazyWithReload(() => import('./pages/Admin/HouseInventory/HouseInventoryDashboard'));
 const UtilityBillForm = lazyWithReload(() => import('./pages/Admin/UtilityBillManagement/UtilityBillForm'));
 const StandardVendorBillForm = lazyWithReload(() => import('./pages/Finance/StandardVendorBillForm'));
@@ -2001,88 +2007,83 @@ function App() {
                       path="/admin/roles"
                       element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><RoleManagement /></ProtectedRoute>}
                     />
-                    {/* Vehicle Management Routes */}
+                    {/* Workshop (Transport Department) — replaces Vehicle Management */}
                     <Route
-                      path="/admin/vehicle-management"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><VehicleDashboard /></ProtectedRoute>}
+                      path="/admin/workshop"
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopDashboard /></ProtectedRoute>}
                     />
                     <Route
-                      path="/admin/vehicle-management/vehicles"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><VehicleList /></ProtectedRoute>}
+                      path="/admin/workshop/vehicles"
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopVehicles /></ProtectedRoute>}
                     />
                     <Route
-                      path="/admin/vehicle-management/vehicles/new"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><VehicleForm /></ProtectedRoute>}
+                      path="/admin/workshop/vehicles/:id"
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopVehicleDetail /></ProtectedRoute>}
                     />
                     <Route
-                      path="/admin/vehicle-management/vehicles/:id/view"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><VehicleDetailsView /></ProtectedRoute>}
+                      path="/admin/workshop/personal-squad"
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopPersonalSquad /></ProtectedRoute>}
                     />
                     <Route
-                      path="/admin/vehicle-management/vehicles/:id"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><VehicleDetails /></ProtectedRoute>}
+                      path="/admin/workshop/service-due"
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopServiceDue /></ProtectedRoute>}
                     />
                     <Route
-                      path="/admin/vehicle-management/vehicles/:id/edit"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><VehicleForm /></ProtectedRoute>}
+                      path="/admin/workshop/mileage"
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopMileage /></ProtectedRoute>}
                     />
                     <Route
-                      path="/admin/vehicle-management/location"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><VehicleLocationList /></ProtectedRoute>}
+                      path="/admin/workshop/staff"
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopStaff /></ProtectedRoute>}
                     />
                     <Route
-                      path="/admin/vehicle-management/maintenance"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><VehicleMaintenanceList /></ProtectedRoute>}
+                      path="/admin/workshop/drivers"
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopDrivers /></ProtectedRoute>}
                     />
                     <Route
-                      path="/admin/vehicle-management/maintenance/new"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><VehicleMaintenanceForm /></ProtectedRoute>}
+                      path="/admin/workshop/live-location"
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopLiveLocation /></ProtectedRoute>}
                     />
                     <Route
-                      path="/admin/vehicle-management/maintenance/:id/edit"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><VehicleMaintenanceForm /></ProtectedRoute>}
+                      path="/admin/workshop/work-orders"
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopWorkOrders /></ProtectedRoute>}
                     />
                     <Route
-                      path="/admin/vehicle-management/logbook"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><VehicleLogBookList /></ProtectedRoute>}
+                      path="/admin/workshop/work-orders/:id"
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopWorkOrderDetail /></ProtectedRoute>}
                     />
                     <Route
-                      path="/admin/vehicle-management/logbook/new"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><VehicleLogBookForm /></ProtectedRoute>}
+                      path="/admin/workshop/daily-report"
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopDailyReport /></ProtectedRoute>}
                     />
                     <Route
-                      path="/admin/vehicle-management/logbook/:id/view"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><VehicleLogBookDetailsView /></ProtectedRoute>}
+                      path="/admin/workshop/store"
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopStore /></ProtectedRoute>}
                     />
                     <Route
-                      path="/admin/vehicle-management/logbook/:id/edit"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><VehicleLogBookForm /></ProtectedRoute>}
+                      path="/admin/workshop/fuel"
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopFuel /></ProtectedRoute>}
                     />
                     <Route
-                      path="/admin/vehicle-management/reports"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><VehicleReports /></ProtectedRoute>}
-                    />
-                    {/* Legacy vehicle routes for backward compatibility */}
-                    <Route
-                      path="/admin/vehicles"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><VehicleList /></ProtectedRoute>}
+                      path="/admin/workshop/generators"
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopGenerators /></ProtectedRoute>}
                     />
                     <Route
-                      path="/admin/vehicles/new"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><VehicleForm /></ProtectedRoute>}
+                      path="/admin/workshop/scrap"
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopScrap /></ProtectedRoute>}
                     />
                     <Route
-                      path="/admin/vehicles/:id/view"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><VehicleDetailsView /></ProtectedRoute>}
+                      path="/admin/workshop/tracking"
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopTracking /></ProtectedRoute>}
                     />
                     <Route
-                      path="/admin/vehicles/:id"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><VehicleDetails /></ProtectedRoute>}
+                      path="/admin/workshop/reports"
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopReports /></ProtectedRoute>}
                     />
-                    <Route
-                      path="/admin/vehicles/:id/edit"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><VehicleForm /></ProtectedRoute>}
-                    />
+                    {/* Old Vehicle Management links → Workshop */}
+                    <Route path="/admin/vehicle-management/*" element={<Navigate to="/admin/workshop/vehicles" replace />} />
+                    <Route path="/admin/vehicles/*" element={<Navigate to="/admin/workshop/vehicles" replace />} />
+                    <Route path="/admin/vehicles" element={<Navigate to="/admin/workshop/vehicles" replace />} />
                     <Route
                       path="/admin/houses-inventory"
                       element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><HouseInventoryDashboard /></ProtectedRoute>}

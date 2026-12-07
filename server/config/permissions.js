@@ -55,7 +55,9 @@ const SUBMODULES = {
   [MODULES.ADMIN]: [
     'user_management',
     'sub_roles',
-    'vehicle_management', 
+    'vehicle_management', // legacy: roles from before Workshop (still grants Workshop)
+    'workshop',
+    'workshop_personal_squad',
     'house_inventory',
     'utility_bills_management',
     'rental_agreements',

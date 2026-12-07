@@ -1362,6 +1362,8 @@ router.get('/purchase-orders/:id',
       .populate('ceoApprovedBy', 'firstName lastName email digitalSignature')
       .populate('ceoRejectedBy', 'firstName lastName email digitalSignature')
       .populate('ceoReturnedBy', 'firstName lastName email digitalSignature')
+      .populate('ceoReturnRounds.returnedBy', 'firstName lastName')
+      .populate('ceoReturnRounds.respondedBy', 'firstName lastName')
       .populate('financeApprovedBy', 'firstName lastName email digitalSignature')
       .populate('auditObservations.addedBy', 'firstName lastName email digitalSignature')
       .populate('auditObservations.answeredBy', 'firstName lastName email digitalSignature')
@@ -1789,6 +1791,28 @@ router.put('/purchase-orders/:id', [
       purchaseOrder.comparativeStatementFile = req.body.comparativeStatementFile;
     }
 
+    // Procurement may also correct the PO itself before resubmitting (vendor, items, rates, dates, terms)
+    const beforeEdit = snapshotPOItemsAndTotals(purchaseOrder);
+    const EDITABLE_ON_RESUBMIT = ['vendor', 'orderDate', 'expectedDeliveryDate', 'deliveryAddress', 'priority', 'items', 'orderDiscount',
+      'shippingCost', 'paymentTerms', 'shippingAddress', 'billingAddress', 'notes', 'internalNotes'];
+    let edited = false;
+    EDITABLE_ON_RESUBMIT.forEach((k) => {
+      if (req.body[k] === undefined) return;
+      let val = req.body[k];
+      if (k === 'vendor' && val && typeof val === 'object') val = val._id;
+      if (k === 'items') {
+        if (!Array.isArray(val) || !val.length) return;
+        val = val.map((item) => ({
+          ...item,
+          amount: (item.quantity * item.unitPrice) - (item.discount || 0) + ((item.quantity * item.unitPrice - (item.discount || 0)) * (item.taxRate || 0) / 100)
+        }));
+      }
+      purchaseOrder[k] = val;
+      edited = true;
+    });
+    if (edited) await purchaseOrder.save(); // recalculates totals before comparing
+    const editSummary = edited ? describePOCommercialChanges(purchaseOrder, beforeEdit) : '';
+
     // Find the status it was rejected FROM
     const history = Array.isArray(purchaseOrder.workflowHistory) ? purchaseOrder.workflowHistory : [];
     const lastRejectWorkflow = [...history].reverse().find((w) => w.toStatus === 'Rejected');
@@ -1808,7 +1832,10 @@ router.put('/purchase-orders/:id', [
       );
 
     let nextStatus;
-    if (rejectedByCeo) {
+    if (rejectedByCeo && editSummary) {
+      // Vendor / items / rates / total changed after the CEO's rejection: Pre-Audit checks it before the CEO sees it again
+      nextStatus = 'Pending Audit';
+    } else if (rejectedByCeo) {
       nextStatus = 'Forwarded to CEO';
     } else if (
       rejectFrom === 'Pending Audit' ||
@@ -1828,13 +1855,22 @@ router.put('/purchase-orders/:id', [
       'Rejected',
       nextStatus,
       req.user.id,
-      rejectedByCeo
-        ? 'Resubmitted after CEO rejection (prior approval authorities preserved)'
-        : 'Resubmitted with answers/documents',
+      [
+        rejectedByCeo
+          ? (editSummary ? 'Resubmitted after CEO rejection; changed, so sent to Pre-Audit first' : 'Resubmitted after CEO rejection (prior approval authorities preserved)')
+          : 'Resubmitted with answers/documents',
+        req.body.ceoRejectionAnswer ? `Response: ${String(req.body.ceoRejectionAnswer).trim()}` : '',
+        editSummary
+      ].filter(Boolean).join('\n'),
       'Procurement'
     );
+    if (editSummary) purchaseOrder.resubmissionChangeSummary = editSummary;
   } else {
     // Standard update
+    // CEO-returned PO from before return snapshots existed: record how it stood before procurement's first edit
+    if (purchaseOrder.status === 'Returned from CEO Office' && !purchaseOrder.ceoSnapshotAtReturn) {
+      purchaseOrder.ceoSnapshotAtReturn = snapshotPOItemsAndTotals(purchaseOrder);
+    }
     // If items are being updated, recalculate amounts
     if (req.body.items) {
       req.body.items = req.body.items.map(item => ({
@@ -1846,6 +1882,10 @@ router.put('/purchase-orders/:id', [
     const bodyData = { ...req.body };
     if (bodyData.costCenter === '') bodyData.costCenter = null;
     delete bodyData.attachments; // managed only by the PO attachment endpoints
+    // CEO return history is written only by the CEO return / resend routes
+    delete bodyData.ceoReturnRounds;
+    delete bodyData.ceoSnapshotAtReturn;
+    delete bodyData.ceoResubmittedAt;
 
     Object.assign(purchaseOrder, bodyData);
     purchaseOrder.updatedBy = req.user.id;
@@ -2084,6 +2124,31 @@ function pushPOWorkflowHistory(po, fromStatus, toStatus, userId, comments, modul
     comments: comments || '',
     module: module || ''
   });
+}
+
+// Items / totals / vendor as they stand now (taken when a PO is returned, compared when it is resubmitted)
+function snapshotPOItemsAndTotals(po) {
+  return {
+    items: JSON.parse(JSON.stringify(po?.items || [])),
+    totalAmount: po?.totalAmount,
+    subtotal: po?.subtotal,
+    vendor: po?.vendor?._id ? String(po.vendor._id) : (po?.vendor ? String(po.vendor) : '')
+  };
+}
+
+// Commercial changes since a snapshot (vendor, items, quantities, rates, total); '' when nothing changed
+function describePOCommercialChanges(po, snapshot) {
+  if (!snapshot) return '';
+  const lines = [];
+  const vendorNow = po?.vendor?._id ? String(po.vendor._id) : (po?.vendor ? String(po.vendor) : '');
+  if (snapshot.vendor && vendorNow && snapshot.vendor !== vendorNow) lines.push('• Vendor changed');
+  const itemChanges = buildPOChangeSummary(po?.items, snapshot);
+  if (itemChanges) lines.push(itemChanges);
+  if (!itemChanges && snapshot.totalAmount != null && po?.totalAmount != null &&
+      Math.abs(Number(po.totalAmount) - Number(snapshot.totalAmount)) > 0.01) {
+    lines.push(`• Total amount changed from ${snapshot.totalAmount} to ${po.totalAmount}`);
+  }
+  return lines.join('\n');
 }
 
 // A rejected PO is "closed" once it has been replaced or released for re-sourcing; it can't be resubmitted after that
@@ -2387,7 +2452,7 @@ function buildPOChangeSummary(currentItems, snapshot) {
     }
   }
   const totalPrev = snapshot.totalAmount != null ? Number(snapshot.totalAmount) : null;
-  const totalCurr = curr.reduce((sum, it) => sum + (Number(it.amount) || 0), 0);
+  const totalCurr = Math.round(curr.reduce((sum, it) => sum + (Number(it.amount) || 0), 0) * 100) / 100;
   if (totalPrev != null && Math.abs(totalCurr - totalPrev) > 0.01) {
     lines.push(`• Total amount changed from ${totalPrev} to ${totalCurr}`);
   }
@@ -3103,6 +3168,13 @@ router.put('/purchase-orders/:id/ceo-return',
     purchaseOrder.ceoReturnedAt = new Date();
     purchaseOrder.ceoReturnComments = returnComments || '';
     purchaseOrder.ceoDigitalSignature = ''; // returned / rejected: no CEO signature on the PO
+    purchaseOrder.ceoSnapshotAtReturn = snapshotPOItemsAndTotals(purchaseOrder);
+    purchaseOrder.ceoReturnRounds = purchaseOrder.ceoReturnRounds || [];
+    purchaseOrder.ceoReturnRounds.push({
+      returnedBy: req.user.id,
+      returnedAt: purchaseOrder.ceoReturnedAt,
+      comments: returnComments || ''
+    });
     purchaseOrder.updatedBy = req.user.id;
     await purchaseOrder.save();
     res.json({
@@ -3110,6 +3182,110 @@ router.put('/purchase-orders/:id/ceo-return',
       message: 'Purchase order returned by CEO successfully',
       data: purchaseOrder
     });
+  })
+);
+
+// @route   PUT /api/procurement/purchase-orders/:id/resubmit-to-ceo
+// @desc    Procurement answers a CEO return and sends the PO straight back to the CEO (not via CEO Secretariat).
+//          Body: { response }. If vendor / items / quantities / rates / total changed since the return, the PO
+//          goes to Pre-Audit first (normal route to the CEO after audit); otherwise straight to 'Forwarded to CEO'.
+// @access  Private (Procurement and Admin)
+router.put('/purchase-orders/:id/resubmit-to-ceo',
+  authorize('super_admin', 'admin', 'procurement_manager'),
+  asyncHandler(async (req, res) => {
+    const response = String(req.body?.response || '').trim();
+    if (response.length < 10) {
+      return res.status(400).json({ success: false, message: 'Write your response to the CEO (at least 10 characters)' });
+    }
+    const purchaseOrder = await PurchaseOrder.findById(req.params.id);
+    if (!purchaseOrder) {
+      return res.status(404).json({ success: false, message: 'Purchase order not found' });
+    }
+    if (purchaseOrder.status !== 'Returned from CEO Office') {
+      return res.status(400).json({ success: false, message: 'Only POs returned from the CEO Office can be resent to the CEO' });
+    }
+
+    purchaseOrder.ceoReturnRounds = purchaseOrder.ceoReturnRounds || [];
+    let round = purchaseOrder.ceoReturnRounds[purchaseOrder.ceoReturnRounds.length - 1];
+    if (!round || round.respondedAt) {
+      // Returned before return rounds were recorded: build the round from the PO's return fields
+      purchaseOrder.ceoReturnRounds.push({
+        returnedBy: purchaseOrder.ceoReturnedBy,
+        returnedAt: purchaseOrder.ceoReturnedAt,
+        comments: purchaseOrder.ceoReturnComments || ''
+      });
+      round = purchaseOrder.ceoReturnRounds[purchaseOrder.ceoReturnRounds.length - 1];
+    }
+
+    const changeSummary = describePOCommercialChanges(purchaseOrder, purchaseOrder.ceoSnapshotAtReturn);
+    const nextStatus = changeSummary ? 'Pending Audit' : 'Forwarded to CEO';
+    const now = new Date();
+    const returnedAt = round.returnedAt ? new Date(round.returnedAt) : null;
+    const newFiles = (purchaseOrder.attachments || [])
+      .filter((a) => !returnedAt || (a.uploadedAt && new Date(a.uploadedAt) > returnedAt))
+      .map((a) => a.originalName || a.filename || 'file');
+
+    round.response = response;
+    round.respondedBy = req.user.id;
+    round.respondedAt = now;
+    round.resubmittedTo = nextStatus;
+    round.changeSummary = changeSummary;
+    round.attachmentsAdded = newFiles;
+
+    pushPOWorkflowHistory(
+      purchaseOrder, 'Returned from CEO Office', nextStatus, req.user.id,
+      changeSummary
+        ? `Response to CEO: ${response}\nChanged after the CEO's return, sent to Pre-Audit first:\n${changeSummary}`
+        : `Response to CEO: ${response}`,
+      'Procurement'
+    );
+    purchaseOrder.status = nextStatus;
+    purchaseOrder.ceoResubmittedAt = now;
+    purchaseOrder.ceoSnapshotAtReturn = undefined;
+    if (changeSummary) purchaseOrder.resubmissionChangeSummary = changeSummary;
+    purchaseOrder.updatedBy = req.user.id;
+    await purchaseOrder.save();
+
+    const docNumber = purchaseOrder.orderNumber || purchaseOrder.poNumber || '';
+    if (nextStatus === 'Forwarded to CEO') {
+      const ceoRecipients = await getCeoRecipients();
+      await notifyDocumentRecipients({
+        recipientIds: ceoRecipients,
+        actorId: req.user.id,
+        title: 'PO re-submitted after your return',
+        message: `Procurement answered your remarks on Purchase Order ${docNumber} and sent it back for your approval.`,
+        actionUrl: '/general/ceo-secretariat/payments',
+        entityId: purchaseOrder._id,
+        entityType: 'PurchaseOrder',
+        module: 'procurement',
+        metadata: { queueStage: 'forwarded_to_ceo', targetModule: 'procurement', targetTab: 'ceo_approval' }
+      });
+      notifyApprovers(ceoRecipients, { docType: 'Purchase Order', docNumber, fromUser: req.user }).catch(() => {});
+      notifyChatApprovers(ceoRecipients, { docType: 'Purchase Order', docNumber, url: '/dashboard', fromUser: req.user }).catch(() => {});
+    } else {
+      const auditRecipients = await getAuditWorkflowRecipients();
+      await notifyDocumentRecipients({
+        recipientIds: auditRecipients,
+        actorId: req.user.id,
+        title: 'PO pending Audit review',
+        message: `Purchase Order ${docNumber} was changed after the CEO returned it and needs Pre-Audit review before going back to the CEO.`,
+        actionUrl: '/audit',
+        entityId: purchaseOrder._id,
+        entityType: 'PurchaseOrder',
+        module: 'procurement',
+        metadata: { queueStage: 'pending_audit', targetModule: 'audit', targetTab: 'pre_audit' }
+      });
+      notifyApprovers(auditRecipients, { docType: 'Purchase Order', docNumber, fromUser: req.user }).catch(() => {});
+      notifyChatApprovers(auditRecipients, { docType: 'Purchase Order', docNumber, url: '/audit', fromUser: req.user }).catch(() => {});
+    }
+
+    res.json({
+      success: true,
+      message: nextStatus === 'Forwarded to CEO'
+        ? 'Sent back to the CEO with your response'
+        : 'PO was changed after the CEO\'s return, so it went to Pre-Audit first; it reaches the CEO after audit',
+      data: purchaseOrder
+    })
   })
 );
 

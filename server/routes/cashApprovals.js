@@ -3493,3 +3493,5 @@ lineFileRouter.get('/line-files/:filename', serveLineAttachmentFile);
 
 module.exports = router;
 module.exports.lineFileRouter = lineFileRouter;
+module.exports.notifyNextGeneralDepartmentApprover = notifyNextGeneralDepartmentApprover;
+module.exports.pushCashApprovalHistory = pushHistory;

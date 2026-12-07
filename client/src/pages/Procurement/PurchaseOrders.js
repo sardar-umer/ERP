@@ -49,7 +49,8 @@ import {
   Send as SendIcon,
   Print as PrintIcon,
   History as HistoryIcon,
-  LockOpen as ReleaseIcon
+  LockOpen as ReleaseIcon,
+  Reply as ResendIcon
 } from '@mui/icons-material';
 import { useNavigate, useLocation } from 'react-router-dom';
 import api from '../../services/api';
@@ -81,6 +82,7 @@ import {
   uploadPurchaseOrderAttachments
 } from '../../components/Procurement/PurchaseOrderAttachments';
 import { ChargedToPanel } from '../../components/Procurement/ChargedToPanel';
+import CeoReturnHistory from '../../components/Procurement/CeoReturnHistory';
 import { ProjectBudgetCheck } from '../../components/Procurement/ProjectBudgetCheck';
 import CostCenterSelect, { loadCostCenterPolicy, isCostCenterRequiredNow } from '../../components/CostCenter/CostCenterSelect';
 import { scopeComparativeToDocumentLot } from '../../utils/comparativeQuoteItemMatch';
@@ -219,6 +221,9 @@ const PurchaseOrders = () => {
   const [deleteDialog, setDeleteDialog] = useState({ open: false, id: null });
   const [rejectDialog, setRejectDialog] = useState({ open: false, order: null });
   const [releaseDialog, setReleaseDialog] = useState({ open: false, order: null, justification: '', saving: false });
+  // Answer a CEO return and send the PO straight back to the CEO
+  const EMPTY_RESEND = { open: false, order: null, response: '', existing: [], pending: [], saving: false };
+  const [resendDialog, setResendDialog] = useState(EMPTY_RESEND);
   const [rejectionComments, setRejectionComments] = useState('');
   const [rejectObservations, setRejectObservations] = useState([{ observation: '', severity: 'medium' }]);
   const [rejectingOrder, setRejectingOrder] = useState(false);
@@ -783,12 +788,15 @@ const PurchaseOrders = () => {
           await uploadPurchaseOrderAttachments(formDialog.data._id, poPendingFiles);
           setPoPendingFiles([]);
         }
-        await api.put(`/procurement/purchase-orders/${formDialog.data._id}`, payload);
+        const saved = await api.put(`/procurement/purchase-orders/${formDialog.data._id}`, payload);
+        const savedStatus = saved.data?.data?.status;
         setSuccess(
           formDialog.data.status === 'Rejected'
-            ? (formDialog.data.ceoRejectionComments || formDialog.data.ceoRejectedAt
+            ? (savedStatus === 'Forwarded to CEO'
               ? 'Purchase order resubmitted to CEO (prior approval authorities preserved)'
-              : 'Purchase order updated and resubmitted to the reviewer successfully')
+              : savedStatus === 'Pending Audit' && (formDialog.data.ceoRejectionComments || formDialog.data.ceoRejectedAt)
+                ? 'Purchase order changed after the CEO rejection, so it went to Pre-Audit first, then to the CEO'
+                : 'Purchase order updated and resubmitted to the reviewer successfully')
             : 'Purchase order updated successfully'
         );
       }
@@ -889,6 +897,34 @@ const PurchaseOrders = () => {
       loadStatistics();
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to send purchase order to audit');
+    }
+  };
+
+  const openResendDialog = async (order) => {
+    setResendDialog({ ...EMPTY_RESEND, open: true, order, existing: order.attachments || [] });
+    try {
+      const res = await api.get(`/procurement/purchase-orders/${order._id}`);
+      if (res.data?.data) setResendDialog((d) => (d.order?._id === order._id ? { ...d, order: res.data.data, existing: res.data.data.attachments || [] } : d));
+    } catch { /* keep the list row's data */ }
+  };
+
+  const handleResendToCeo = async () => {
+    const { order, response, pending } = resendDialog;
+    if (response.trim().length < 10) { setError('Write your response to the CEO (at least 10 characters)'); return; }
+    setResendDialog((d) => ({ ...d, saving: true }));
+    try {
+      if (pending.length) {
+        const list = await uploadPurchaseOrderAttachments(order._id, pending);
+        setResendDialog((d) => ({ ...d, pending: [], existing: Array.isArray(list) ? list : d.existing }));
+      }
+      const res = await api.put(`/procurement/purchase-orders/${order._id}/resubmit-to-ceo`, { response: response.trim() });
+      setSuccess(res.data?.message || 'Sent back to the CEO');
+      setResendDialog(EMPTY_RESEND);
+      loadPurchaseOrders();
+      loadStatistics();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to send the PO back to the CEO');
+      setResendDialog((d) => ({ ...d, saving: false }));
     }
   };
 
@@ -1332,9 +1368,16 @@ const PurchaseOrders = () => {
                           <ViewIcon fontSize="small" />
                         </IconButton>
                       </Tooltip>
-                      {(order.status === 'Draft' || order.status === 'Returned from Audit' || order.status === 'Returned from CEO Secretariat' || order.status === 'Returned from Finance') && (
+                      {(order.status === 'Draft' || order.status === 'Returned from Audit' || order.status === 'Returned from CEO Secretariat' || order.status === 'Returned from CEO Office' || order.status === 'Returned from Finance') && (
                         <Tooltip title="Edit">
                           <IconButton size="small" onClick={() => handleEdit(order)}>
+                            <EditIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                      {order.status === 'Rejected' && !order.supersededBy && !order.resourcingReleasedAt && (
+                        <Tooltip title="Edit & resubmit (answer the rejection)">
+                          <IconButton size="small" color="primary" onClick={() => handleEdit(order)}>
                             <EditIcon fontSize="small" />
                           </IconButton>
                         </Tooltip>
@@ -1350,6 +1393,13 @@ const PurchaseOrders = () => {
                         <Tooltip title="Send to Audit">
                           <IconButton size="small" color="primary" onClick={() => handleSendToAudit(order._id, order)}>
                             <SendIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                      {order.status === 'Returned from CEO Office' && (
+                        <Tooltip title="Answer the CEO & send back">
+                          <IconButton size="small" color="warning" onClick={() => openResendDialog(order)}>
+                            <ResendIcon fontSize="small" />
                           </IconButton>
                         </Tooltip>
                       )}
@@ -1634,6 +1684,11 @@ const PurchaseOrders = () => {
                     <Typography variant="caption" sx={{ display: 'block', mt: 1, color: 'text.secondary' }}>
                       Returned by: {formDialog.data.ceoReturnedBy?.firstName || ''} {formDialog.data.ceoReturnedBy?.lastName || ''}
                       {formDialog.data.ceoReturnedAt && ` on ${formatDate(formDialog.data.ceoReturnedAt)}`}
+                    </Typography>
+                  )}
+                  {formDialog.data.status === 'Returned from CEO Office' && (
+                    <Typography variant="caption" sx={{ display: 'block', mt: 1 }}>
+                      Save your changes, then use <strong>Answer the CEO &amp; send back</strong> (orange arrow in the list) to write your response and send it.
                     </Typography>
                   )}
                 </Alert>
@@ -2216,6 +2271,8 @@ const PurchaseOrders = () => {
                     )}
                   </Alert>
                 )}
+
+                <CeoReturnHistory po={viewDialog.data} />
 
                 {/* CEO Office / CEO Secretariat return remarks - what procurement has to address */}
                 {['Returned from CEO Office', 'Returned from CEO Secretariat'].includes(viewDialog.data.status) && (
@@ -2969,6 +3026,32 @@ const PurchaseOrders = () => {
           )}
         </DialogContent>
         <DialogActions sx={{ '@media print': { display: 'none' } }}>
+          {(() => {
+            const d = viewDialog.data;
+            if (!d) return null;
+            const closeView = () => setViewDialog({ open: false, data: null, attachedGrns: [], quotations: [], poDetailTab: 0 });
+            const returned = ['Draft', 'Returned from Audit', 'Returned from CEO Secretariat', 'Returned from CEO Office', 'Returned from Finance'].includes(d.status);
+            const openRejected = d.status === 'Rejected' && !d.supersededBy && !d.resourcingReleasedAt;
+            if (!returned && !openRejected) return null;
+            return (
+              <>
+                <Button startIcon={<EditIcon />} onClick={() => { closeView(); handleEdit(d); }}>
+                  {openRejected ? 'Edit & resubmit' : 'Edit'}
+                </Button>
+                {d.status === 'Returned from CEO Office' && (
+                  <Button variant="contained" color="warning" startIcon={<ResendIcon />} onClick={() => { closeView(); openResendDialog(d); }}>
+                    Answer the CEO & send back
+                  </Button>
+                )}
+                {['Draft', 'Returned from Audit', 'Returned from CEO Secretariat', 'Returned from Finance'].includes(d.status) && (
+                  <Button variant="contained" startIcon={<SendIcon />} onClick={() => { closeView(); handleSendToAudit(d._id, d); }}>
+                    Send to Audit
+                  </Button>
+                )}
+                <Box sx={{ flex: 1 }} />
+              </>
+            );
+          })()}
           <Button onClick={() => setViewDialog({ open: false, data: null, attachedGrns: [], quotations: [], poDetailTab: 0 })}>Close</Button>
         </DialogActions>
       </Dialog>
@@ -3098,6 +3181,47 @@ const PurchaseOrders = () => {
         <DialogActions>
           <Button onClick={() => setDeleteDialog({ open: false, id: null })}>Cancel</Button>
           <Button color="error" variant="contained" onClick={confirmDelete}>Delete</Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Answer the CEO's return and send the PO straight back to the CEO */}
+      <Dialog open={resendDialog.open} onClose={() => !resendDialog.saving && setResendDialog(EMPTY_RESEND)} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ fontWeight: 'bold' }}>Answer the CEO — {resendDialog.order?.orderNumber}</DialogTitle>
+        <DialogContent dividers>
+          <Box sx={{ mb: 2, p: 1.5, bgcolor: alpha(theme.palette.warning.main, 0.1), border: `1px solid ${theme.palette.warning.main}`, borderRadius: 1 }}>
+            <Typography variant="caption" color="text.secondary">
+              CEO's remarks{resendDialog.order?.ceoReturnedAt ? ` (${formatDate(resendDialog.order.ceoReturnedAt)})` : ''}
+            </Typography>
+            <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{resendDialog.order?.ceoReturnComments || 'No remarks were written.'}</Typography>
+          </Box>
+          <TextField
+            fullWidth required multiline rows={4} sx={{ mb: 2 }}
+            label="Response to CEO"
+            value={resendDialog.response}
+            onChange={(e) => setResendDialog((d) => ({ ...d, response: e.target.value }))}
+            placeholder="Your justification / what was done about the CEO's remarks"
+            helperText="The CEO sees this under his remarks."
+          />
+          <PurchaseOrderAttachmentsEditor
+            purchaseOrderId={resendDialog.order?._id}
+            existing={resendDialog.existing}
+            onExistingChange={(list) => setResendDialog((d) => ({ ...d, existing: list }))}
+            pendingFiles={resendDialog.pending}
+            onPendingChange={(files) => setResendDialog((d) => ({ ...d, pending: files }))}
+            onError={setError}
+          />
+          <Alert severity="info" sx={{ mt: 2 }}>
+            Goes straight to the CEO. If you edited the vendor, items, quantities, rates or total after the return,
+            it goes to Pre-Audit first and reaches the CEO after audit. To change the PO itself, use Edit before sending.
+          </Alert>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={resendDialog.saving} onClick={() => setResendDialog(EMPTY_RESEND)}>Cancel</Button>
+          <Button variant="contained" color="warning" startIcon={<ResendIcon />}
+            disabled={resendDialog.saving || resendDialog.response.trim().length < 10}
+            onClick={handleResendToCeo}>
+            {resendDialog.saving ? 'Sending...' : 'Send back to CEO'}
+          </Button>
         </DialogActions>
       </Dialog>
 

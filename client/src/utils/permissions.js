@@ -231,7 +231,8 @@ export const SUBMODULES = {
     'admin_settings',
     'user_management',
     'sub_roles',
-    'vehicle_management', 
+    'workshop',
+    'workshop_personal_squad',
     'house_inventory',
     'utility_bills_management',
     'rental_agreements',
@@ -945,16 +946,18 @@ export const MODULES = {
           { name: 'Mobile Approvals', path: '/admin/users/mobile-approvals' }
         ]
       },
-      { 
-        name: 'Vehicle Management', 
-        path: '/admin/vehicle-management',
+      {
+        name: 'Workshop',
+        path: '/admin/workshop',
         subItems: [
-          { name: 'Dashboard', path: '/admin/vehicle-management' },
-          { name: 'Vehicles', path: '/admin/vehicle-management/vehicles' },
-          { name: 'Vehicle Location', path: '/admin/vehicle-management/location' },
-          { name: 'Maintenance', path: '/admin/vehicle-management/maintenance' },
-          { name: 'Log Book', path: '/admin/vehicle-management/logbook' },
-          { name: 'Reports', path: '/admin/vehicle-management/reports' }
+          { name: 'Dashboard', path: '/admin/workshop', exact: true },
+          { name: 'Vehicles', path: '/admin/workshop/vehicles', match: ['/admin/workshop/personal-squad', '/admin/workshop/service-due', '/admin/workshop/mileage'] },
+          { name: 'Work Orders', path: '/admin/workshop/work-orders', match: ['/admin/workshop/daily-report'] },
+          { name: 'Store & Scrap', path: '/admin/workshop/store', match: ['/admin/workshop/scrap'] },
+          { name: 'Fuel & Generators', path: '/admin/workshop/fuel', match: ['/admin/workshop/generators'] },
+          { name: 'Staff & Drivers', path: '/admin/workshop/staff', match: ['/admin/workshop/drivers'] },
+          { name: 'Tracking', path: '/admin/workshop/tracking', match: ['/admin/workshop/live-location'] },
+          { name: 'Reports', path: '/admin/workshop/reports' }
         ]
       },
       { name: 'Houses Inventory', path: '/admin/houses-inventory' },
@@ -1209,6 +1212,8 @@ const CATALOG_PATH_OVERRIDES = {
   '/finance/cash-flow': 'financial_statements',
   '/finance/reports': 'financial_reports',
   '/admin/roles': 'sub_roles',
+  '/admin/workshop': 'workshop',
+  '/admin/workshop/personal-squad': 'workshop_personal_squad',
   '/settings': 'admin_settings',
   '/documents-tracking': 'document_tracking',
   '/general/cost-centers': 'indents',
@@ -1415,9 +1420,13 @@ export const getModuleMenuItems = (userRole) => {
         return {
           text: subItem.name,
           path: subItem.path,
+          exact: subItem.exact,
+          match: subItem.match,
           subItems: filteredSubItems ? filteredSubItems.map(subSubItem => ({
             text: subSubItem.name,
-            path: subSubItem.path
+            path: subSubItem.path,
+            exact: subSubItem.exact,
+            match: subSubItem.match
           })) : undefined
         };
       }) : undefined,
@@ -1546,7 +1555,8 @@ export const isRouteAccessible = (userRole, path, userSubRoles = [], userRoleRef
       '/admin/sub-roles': 'sub_roles',
       '/admin/roles': 'sub_roles', // Role management uses same permission as sub-roles
       '/settings': 'admin_settings',
-      '/admin/vehicle-management': 'vehicle_management',
+      '/admin/workshop': 'workshop',
+      '/admin/workshop/personal-squad': 'workshop_personal_squad',
       '/admin/houses-inventory': 'house_inventory',
       '/admin/centralized-store': 'utility_bills_management',
       '/admin/centralized-store/bills': 'utility_bills_management',
