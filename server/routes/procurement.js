@@ -3052,7 +3052,7 @@ router.put('/purchase-orders/:id/ceo-reject',
     purchaseOrder.ceoRejectedBy = req.user.id;
     purchaseOrder.ceoRejectedAt = new Date();
     purchaseOrder.ceoRejectionComments = rejectText;
-    purchaseOrder.ceoDigitalSignature = digitalSignature || '';
+    purchaseOrder.ceoDigitalSignature = ''; // returned / rejected: no CEO signature on the PO
     if (observations && Array.isArray(observations) && observations.length > 0) {
       purchaseOrder.observations = purchaseOrder.observations || [];
       observations.forEach((obs) => {
@@ -3102,7 +3102,7 @@ router.put('/purchase-orders/:id/ceo-return',
     purchaseOrder.ceoReturnedBy = req.user.id;
     purchaseOrder.ceoReturnedAt = new Date();
     purchaseOrder.ceoReturnComments = returnComments || '';
-    purchaseOrder.ceoDigitalSignature = digitalSignature || '';
+    purchaseOrder.ceoDigitalSignature = ''; // returned / rejected: no CEO signature on the PO
     purchaseOrder.updatedBy = req.user.id;
     await purchaseOrder.save();
     res.json({
@@ -3252,7 +3252,7 @@ router.put('/purchase-orders/:id/ceo-secretariat-reject',
     purchaseOrder.ceoRejectedBy = req.user.id;
     purchaseOrder.ceoRejectedAt = new Date();
     purchaseOrder.ceoRejectionComments = rejectionComments || '';
-    purchaseOrder.ceoDigitalSignature = digitalSignature || '';
+    purchaseOrder.ceoDigitalSignature = ''; // returned / rejected: no CEO signature on the PO
     purchaseOrder.updatedBy = req.user.id;
     await purchaseOrder.save();
     res.json({
@@ -3291,7 +3291,7 @@ router.put('/purchase-orders/:id/ceo-secretariat-return',
     purchaseOrder.ceoReturnedBy = req.user.id;
     purchaseOrder.ceoReturnedAt = new Date();
     purchaseOrder.ceoReturnComments = returnComments || '';
-    purchaseOrder.ceoDigitalSignature = digitalSignature || '';
+    purchaseOrder.ceoDigitalSignature = ''; // returned / rejected: no CEO signature on the PO
     purchaseOrder.updatedBy = req.user.id;
     await purchaseOrder.save();
     res.json({

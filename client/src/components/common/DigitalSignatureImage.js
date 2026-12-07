@@ -43,27 +43,28 @@ function personLabel(user) {
   return n || user.email || '';
 }
 
+const looksLikeImagePath = (v) => /^\/?uploads\/|\.(png|jpe?g|gif|webp|svg)$/i.test(String(v || '').trim());
+
 /**
- * Purchase order print / view: show on-file signature images (and CEO typed fallback when no image).
+ * Purchase order print / view: on-file signatures of Pre-Audit and the CEO.
+ * The CEO signs only by approving — a PO the CEO returned or rejected shows no CEO signature.
  */
 export function ProcurementDigitalSignaturesRow({ purchaseOrder }) {
   const po = purchaseOrder || {};
+  const ceoSigned = Boolean(po.ceoApprovedAt || po.ceoApprovedBy);
+  const ceoSaved = ceoSigned ? String(po.ceoDigitalSignature || '').trim() : '';
   const slots = [
-    { label: 'Pre-Audit', user: po.auditApprovedBy, date: po.auditApprovedAt, typedFallback: null },
-    {
+    { label: 'Pre-Audit', user: po.auditApprovedBy, date: po.auditApprovedAt, image: po.auditApprovedBy?.digitalSignature },
+    ceoSigned && {
       label: 'CEO',
       user: po.ceoApprovedBy,
       date: po.ceoApprovedAt,
-      typedFallback: po.ceoDigitalSignature
+      // Profile signature, else the one saved with the approval (an image path, or a typed name)
+      image: po.ceoApprovedBy?.digitalSignature || (looksLikeImagePath(ceoSaved) ? ceoSaved : ''),
+      typed: !po.ceoApprovedBy?.digitalSignature && ceoSaved && !looksLikeImagePath(ceoSaved) ? ceoSaved : ''
     }
-  ];
-
-  const hasAny = slots.some(
-    (s) =>
-      (s.user && s.user.digitalSignature) ||
-      (s.typedFallback && String(s.typedFallback).trim() && s.label === 'CEO')
-  );
-  if (!hasAny) return null;
+  ].filter((slot) => slot && (slot.image || slot.typed));
+  if (!slots.length) return null;
 
   return (
     <Box
@@ -75,40 +76,25 @@ export function ProcurementDigitalSignaturesRow({ purchaseOrder }) {
         '@media print': { mt: 1.5, pt: 1.5, pageBreakInside: 'avoid' }
       }}
     >
-      <Typography
-        variant="caption"
-        color="text.secondary"
-        sx={{ display: 'block', mb: 1, fontWeight: 600 }}
-      >
+      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5, fontWeight: 600 }}>
         Electronic signatures (on file)
       </Typography>
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, justifyContent: 'flex-start' }}>
-        {slots.map((s) => {
-          const hasImg = s.user && s.user.digitalSignature;
-          const typed =
-            s.label === 'CEO' && !hasImg && s.typedFallback && String(s.typedFallback).trim()
-              ? String(s.typedFallback).trim()
-              : '';
-          if (!hasImg && !typed) return null;
-          return (
-            <Box key={s.label} sx={{ textAlign: 'center', minWidth: 110, maxWidth: 180 }}>
-              {hasImg ? <DigitalSignatureImage userOrPath={s.user} alt={s.label} /> : null}
-              {typed ? (
-                <Typography
-                  variant="body2"
-                  sx={{
-                    fontStyle: 'italic',
-                    minHeight: 36,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    px: 0.5
-                  }}
-                >
-                  {typed}
-                </Typography>
-              ) : null}
-              <Typography variant="caption" display="block" sx={{ mt: 0.5, fontWeight: 600 }}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 220px))', gap: 3 }}>
+        {slots.map((s) => (
+          <Box key={s.label} sx={{ textAlign: 'center' }}>
+            <Box sx={{ height: 64, display: 'flex', alignItems: 'flex-end', justifyContent: 'center', overflow: 'hidden' }}>
+              {s.image ? (
+                <DigitalSignatureImage
+                  userOrPath={s.image}
+                  alt={`${s.label} signature`}
+                  sx={{ maxHeight: 60, maxWidth: '100%', objectPosition: 'center bottom', '@media print': { maxHeight: 52, maxWidth: '100%' } }}
+                />
+              ) : (
+                <Typography variant="body1" sx={{ fontStyle: 'italic', fontFamily: 'cursive' }}>{s.typed}</Typography>
+              )}
+            </Box>
+            <Box sx={{ borderTop: '1px solid', borderColor: 'text.secondary', mt: 0.5, pt: 0.5 }}>
+              <Typography variant="caption" display="block" sx={{ fontWeight: 700 }}>
                 {s.label}
               </Typography>
               {s.user ? (
@@ -118,12 +104,12 @@ export function ProcurementDigitalSignaturesRow({ purchaseOrder }) {
               ) : null}
               {s.date ? (
                 <Typography variant="caption" color="text.secondary" display="block">
-                  {new Date(s.date).toLocaleDateString()}
+                  {new Date(s.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
                 </Typography>
               ) : null}
             </Box>
-          );
-        })}
+          </Box>
+        ))}
       </Box>
     </Box>
   );

@@ -1620,6 +1620,26 @@ const PurchaseOrders = () => {
               </Grid>
             )}
             
+            {/* CEO Office / CEO Secretariat return remarks - shown while procurement revises the PO */}
+            {formDialog.mode === 'edit' && ['Returned from CEO Office', 'Returned from CEO Secretariat'].includes(formDialog.data?.status) && (
+              <Grid item xs={12}>
+                <Alert severity="warning" sx={{ mb: 2 }}>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 'bold', mb: 1 }}>
+                    {formDialog.data.status === 'Returned from CEO Office' ? 'Returned by the CEO' : 'Returned by the CEO Secretariat'} — please address before resubmitting:
+                  </Typography>
+                  <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
+                    {formDialog.data.ceoReturnComments || 'No remarks were written.'}
+                  </Typography>
+                  {(formDialog.data.ceoReturnedBy || formDialog.data.ceoReturnedAt) && (
+                    <Typography variant="caption" sx={{ display: 'block', mt: 1, color: 'text.secondary' }}>
+                      Returned by: {formDialog.data.ceoReturnedBy?.firstName || ''} {formDialog.data.ceoReturnedBy?.lastName || ''}
+                      {formDialog.data.ceoReturnedAt && ` on ${formatDate(formDialog.data.ceoReturnedAt)}`}
+                    </Typography>
+                  )}
+                </Alert>
+              </Grid>
+            )}
+
             {/* CEO Rejection Observations - Show in edit mode if PO was rejected by CEO */}
             {formDialog.mode === 'edit' && formDialog.data?.status === 'Rejected' && formDialog.data?.ceoRejectionComments && (
               <Grid item xs={12}>
@@ -2195,6 +2215,24 @@ const PurchaseOrders = () => {
                       </Typography>
                     )}
                   </Alert>
+                )}
+
+                {/* CEO Office / CEO Secretariat return remarks - what procurement has to address */}
+                {['Returned from CEO Office', 'Returned from CEO Secretariat'].includes(viewDialog.data.status) && (
+                  <Box sx={{ mb: 3, p: 2, bgcolor: alpha(theme.palette.warning.main, 0.1), border: `1px solid ${theme.palette.warning.main}`, borderRadius: 1, '@media print': { display: 'none' } }}>
+                    <Typography variant="h6" sx={{ mb: 1, color: 'warning.dark', fontWeight: 'bold' }}>
+                      {viewDialog.data.status === 'Returned from CEO Office' ? 'Returned by the CEO' : 'Returned by the CEO Secretariat'} — Observations
+                    </Typography>
+                    <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
+                      {viewDialog.data.ceoReturnComments || 'No remarks were written.'}
+                    </Typography>
+                    {(viewDialog.data.ceoReturnedBy || viewDialog.data.ceoReturnedAt) && (
+                      <Typography variant="caption" sx={{ display: 'block', mt: 1, color: 'text.secondary' }}>
+                        Returned by: {viewDialog.data.ceoReturnedBy?.firstName || ''} {viewDialog.data.ceoReturnedBy?.lastName || ''}
+                        {viewDialog.data.ceoReturnedAt && ` on ${formatDate(viewDialog.data.ceoReturnedAt)}`}
+                      </Typography>
+                    )}
+                  </Box>
                 )}
 
                 {/* Rejection Observations - Show if status is Rejected */}
