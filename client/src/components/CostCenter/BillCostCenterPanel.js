@@ -8,7 +8,18 @@ import api from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import CostCenterSelect from './CostCenterSelect';
 
-const FINANCE_ROLES = ['super_admin', 'admin', 'finance_manager'];
+const FINANCE_ROLES = ['super_admin', 'developer', 'admin', 'finance_manager'];
+/**
+ * Any Finance user: an admin / finance base role, or an assigned Finance role
+ * (Manager Finance, Sr Manager Finance, GM Finance, General Finance, …).
+ */
+const isFinanceUser = (user) => {
+  if (!user) return false;
+  if (FINANCE_ROLES.includes(user.role) || /financ/i.test(String(user.role || ''))) return true;
+  const assigned = [user.roleRef, ...(Array.isArray(user.roles) ? user.roles : [])]
+    .filter((r) => r && typeof r === 'object' && r.isActive !== false);
+  return assigned.some((r) => /financ/i.test(`${r.name || ''} ${r.displayName || ''}`));
+};
 
 const labelOf = (cc) => (cc && typeof cc === 'object' ? `${cc.code} — ${cc.path || cc.name}` : '');
 const idOf = (v) => String((v && typeof v === 'object' ? v._id : v) || '');
@@ -274,7 +285,7 @@ function LineCostCentersPanel({ bill, canEdit, onUpdated }) {
 export default function BillCostCenterPanel({ bill, onUpdated }) {
   const { user } = useAuth();
   if (!bill?._id) return null;
-  const canEdit = FINANCE_ROLES.includes(user?.role) && bill.status !== 'cancelled';
+  const canEdit = isFinanceUser(user) && bill.status !== 'cancelled';
   if ((bill.lineItems || []).length > 1) {
     return <LineCostCentersPanel bill={bill} canEdit={canEdit} onUpdated={onUpdated} />;
   }
