@@ -52,6 +52,11 @@ const loanSchema = new mongoose.Schema({
     enum: ['Pending', 'Approved', 'Pending Finance', 'Rejected', 'Disbursed', 'Active', 'Completed', 'Defaulted'],
     default: 'Pending'
   },
+  /** Company that pays the loan (Finance bill); defaults to the employee's company */
+  companyId: { type: mongoose.Schema.Types.ObjectId, ref: 'PlacementCompany', default: null },
+  companyName: { type: String, trim: true, default: '' },
+  /** Store cost center (utils/costCenterPolicy) — copied to the Finance bill */
+  costCenter: { type: mongoose.Schema.Types.ObjectId, ref: 'CostCenter', default: null },
   // Finance payment (server/utils/loanFinance.js): bill to the employee raised on final approval
   financeApBillId: { type: mongoose.Schema.Types.ObjectId, ref: 'AccountsPayable' },
   financeApBillNumber: { type: String, trim: true },

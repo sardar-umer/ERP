@@ -127,6 +127,7 @@ const CaseDialog = ({ id, onClose }) => {
               <Field label="Amount">{pkr(c.amount)}</Field>
               <Field label="Payment method">{c.paymentMethod}</Field>
               <Field label="Company">{c.companyName}</Field>
+              <Field label="Cost center">{c.costCenter?.code ? `${c.costCenter.code} — ${c.costCenter.path || c.costCenter.name}` : ''}</Field>
               {c.paymentMethod !== 'Cash' && <Field label="Bank">{[c.bankName, c.accountTitle, c.accountNumber].filter(Boolean).join(' / ')}</Field>}
             </Grid>
             <Divider sx={{ my: 2 }} />

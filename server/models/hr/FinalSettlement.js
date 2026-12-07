@@ -43,6 +43,8 @@ const finalSettlementSchema = new mongoose.Schema({
     trim: true,
     default: ''
   },
+  /** Store cost center (utils/costCenterPolicy) — copied to the Finance bill */
+  costCenter: { type: mongoose.Schema.Types.ObjectId, ref: 'CostCenter', default: null },
 
   // Settlement Details
   settlementType: {

@@ -145,7 +145,8 @@ const fieldsFrom = async (body) => {
     accountTitle: t(body.accountTitle),
     accountNumber: t(body.accountNumber),
     remarks: t(body.remarks),
-    companyId: isId(body.companyId) ? body.companyId : null
+    companyId: isId(body.companyId) ? body.companyId : null,
+    costCenter: isId(body.costCenter) ? body.costCenter : null
   };
   if (out.companyId) {
     const co = await mongoose.model('PlacementCompany').findById(out.companyId).select('name').lean().catch(() => null);
@@ -169,6 +170,7 @@ const attachFiles = (doc, req) => {
   }));
 };
 const POPULATE = [
+  { path: 'costCenter', select: 'code name path' },
   { path: 'createdBy', select: 'firstName lastName' },
   { path: 'financePostedBy', select: 'firstName lastName' },
   { path: 'assignedGmHr', select: 'firstName lastName' },
@@ -188,6 +190,18 @@ const draftOnly = (doc) => {
 };
 const fail = (msg, code = 400) => { throw Object.assign(new Error(msg), { statusCode: code }); };
 
+/**
+ * Cost center (utils/costCenterPolicy): a picked one must be active and belong to the paying company.
+ * `required`: none at all is refused for cases started on/after the go-live date (drafts may save without it).
+ */
+const checkCostCenter = async (doc, required) => {
+  const { hrCostCenterProblem } = require('../utils/costCenterPolicy');
+  const problem = await hrCostCenterProblem({
+    costCenter: doc.costCenter, companyId: doc.companyId, startedAt: doc.createdAt || new Date(), required
+  });
+  if (problem) fail(problem.startsWith('Select') ? `${problem} that this assistance is charged to` : `Cost center: ${problem}`);
+};
+
 /** Everything that must be filled in before GM HR sees the case */
 const checkReady = async (doc) => {
   if (!doc.employeeName) fail('Enter the employee name');
@@ -195,6 +209,7 @@ const checkReady = async (doc) => {
   if (doc.caseType === 'relative' && !doc.deceasedRelation) fail('Select the relation of the deceased to the employee');
   if (!(doc.amount > 0)) fail('Enter the assistance amount');
   if (!doc.companyId) fail('Select the company that pays this assistance');
+  await checkCostCenter(doc, true);
   if (!doc.documents.length) fail('Attach the death certificate / supporting documents before forwarding');
   if (doc.caseType === 'employee' && doc.employee) {
     const dup = await DeathAssistance.findOne({
@@ -229,6 +244,7 @@ router.get('/:id', guardOrApprover, handle(async (req, res) => {
 // POST /api/hr/death-assistance — new case (Draft), multipart with optional attachments
 router.post('/', guard, handleUpload, handle(async (req, res) => {
   const doc = new DeathAssistance({ ...(await fieldsFrom(req.body)), status: 'Draft', createdBy: uid(req), updatedBy: uid(req) });
+  await checkCostCenter(doc, false);
   attachFiles(doc, req);
   doc.history.push({ action: `Created (${TYPE_LABEL[doc.caseType]})`, by: uid(req) });
   await doc.save();
@@ -241,6 +257,7 @@ router.put('/:id', guard, handleUpload, handle(async (req, res) => {
   const doc = await loadOne(req.params.id);
   draftOnly(doc);
   Object.assign(doc, await fieldsFrom(req.body), { updatedBy: uid(req) });
+  await checkCostCenter(doc, false);
   attachFiles(doc, req);
   await doc.save();
   res.json({ success: true, message: `${doc.caseNumber} updated`, data: doc });

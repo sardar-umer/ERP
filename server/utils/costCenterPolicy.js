@@ -254,7 +254,9 @@ const resolvePurchaseOrderChain = async (poId) => {
 const BILL_SOURCE_MODELS = {
   utility_bill: 'UtilityBill',
   project_ipc: 'ProjectInvoice',
-  final_settlement: 'FinalSettlement'
+  final_settlement: 'FinalSettlement',
+  death_assistance: 'DeathAssistance',
+  employee_loan: 'Loan'
 };
 
 /** Same for a bill: GRN / PO bills follow their PO chain; bills from other modules follow their source document */
@@ -285,6 +287,17 @@ const resolveBillChain = async (bill) => {
     if (source?.createdAt) return { costCenter: grnCostCenter, chainStartDate: source.createdAt };
   }
   return { costCenter: grnCostCenter, chainStartDate: bill.createdAt || null };
+};
+
+/**
+ * HR documents that Finance pays (death assistance, employee loans): a picked cost center must be active and suit
+ * the paying company; none at all is refused once the document's start date is on/after go-live.
+ * Returns a readable problem, or null when fine.
+ */
+const hrCostCenterProblem = async ({ costCenter, companyId = null, startedAt = null, required = true }) => {
+  if (costCenter) return costCenterProblem(costCenter, companyId);
+  if (required && await isCostCenterMandatory(startedAt || new Date())) return 'Select the cost center';
+  return null;
 };
 
 /**
@@ -343,6 +356,7 @@ module.exports = {
   findSourceStoreCostCenter,
   resolvePurchaseOrderChain,
   resolveBillChain,
+  hrCostCenterProblem,
   assertBillsHaveCostCenter,
   listCostCenterOptions,
   checkDocumentCostCenter,

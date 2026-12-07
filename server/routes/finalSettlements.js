@@ -61,6 +61,29 @@ const resolveSettlementCompany = async (companyId) => {
   return { companyId: company._id, companyName: company.name };
 };
 
+/** Cost center id from the form, or null */
+const costCenterIdFrom = (v) => {
+  const id = v && typeof v === 'object' ? v._id : v;
+  return id && require('mongoose').Types.ObjectId.isValid(String(id)) ? String(id) : null;
+};
+
+/**
+ * Cost center (utils/costCenterPolicy): a picked one must be active and belong to the settlement's company.
+ * `required`: none at all is refused for settlements started on/after the go-live date. Throws a readable 400.
+ */
+const checkSettlementCostCenter = async (settlement, required) => {
+  const { hrCostCenterProblem } = require('../utils/costCenterPolicy');
+  const problem = await hrCostCenterProblem({
+    costCenter: settlement.costCenter,
+    companyId: settlement.companyId,
+    startedAt: settlement.createdAt || new Date(),
+    required
+  });
+  if (problem) {
+    throw Object.assign(new Error(problem.startsWith('Select') ? `${problem} that this settlement is charged to` : `Cost center: ${problem}`), { statusCode: 400 });
+  }
+};
+
 // ─── Approval workflow: HR forwards → GM HR → Audit (Pre-Audit, then Audit Director) → Finance ───
 // CEO removed 2026-11-30: Audit Director approval is final. An older record still 'Forwarded to CEO' can be finished by the CEO.
 // AVP removed 2026-11-24; an older record still at 'Pending AVP' can be approved by that AVP and then goes to Audit.
@@ -270,6 +293,7 @@ router.put('/:id/forward', authMiddleware, checkPermission('settlement_managemen
     if (!assignedHod) {
       return res.status(400).json({ success: false, message: 'Select the GM HR who will approve this settlement.' });
     }
+    await checkSettlementCostCenter(settlement, true);
     const fromWorkflow = settlement.workflowStatus || 'Draft';
     settlement.assignedHod = assignedHod;
     settlement.assignedAvp = undefined; // AVP no longer in the chain
@@ -287,6 +311,7 @@ router.put('/:id/forward', authMiddleware, checkPermission('settlement_managemen
     const data = await FinalSettlement.findById(settlement._id).populate(approverPopulate).lean();
     res.json({ success: true, message: 'Settlement forwarded to GM HR for approval', data });
   } catch (error) {
+    if (error.statusCode && error.statusCode < 500) return res.status(error.statusCode).json({ success: false, message: error.message });
     console.error('Error forwarding settlement:', error);
     res.status(500).json({ success: false, message: 'Error forwarding settlement', error: error.message });
   }
@@ -484,6 +509,7 @@ router.get('/:id', authMiddleware, async (req, res) => {
         ]
       })
       .populate('loans.loanId')
+      .populate('costCenter', 'code name path')
       .populate('documents.uploadedBy', 'firstName lastName')
       .populate(approverPopulate)
       .populate('approvedBy', 'name')
@@ -665,6 +691,7 @@ router.post('/', authMiddleware, checkPermission('settlement_create'), async (re
       designation: employee.placementDesignation?.title || employee.position?.title || 'Unknown',
       companyId: company.companyId,
       companyName: company.companyName,
+      costCenter: costCenterIdFrom(req.body.costCenter),
       settlementType,
       reason,
       noticePeriod,
@@ -692,6 +719,7 @@ router.post('/', authMiddleware, checkPermission('settlement_create'), async (re
       createdBy: req.user._id
     });
 
+    await checkSettlementCostCenter(settlement, false);
     await settlement.save();
 
     res.status(201).json({
@@ -700,6 +728,7 @@ router.post('/', authMiddleware, checkPermission('settlement_create'), async (re
       data: settlement
     });
   } catch (error) {
+    if (error.statusCode && error.statusCode < 500) return res.status(error.statusCode).json({ success: false, message: error.message });
     console.error('Error creating settlement:', error);
     res.status(500).json({
       success: false,
@@ -762,12 +791,14 @@ router.put('/:id', authMiddleware, checkPermission('settlement_management'), asy
     if (body.monthSalaries !== undefined) {
       body.monthSalaries = cleanMonthSalaries(body.monthSalaries);
     }
+    if (body.costCenter !== undefined) body.costCenter = costCenterIdFrom(body.costCenter);
 
     Object.keys(body).forEach((key) => {
       if (key === 'updatedBy' || key === '_id' || key === 'createdBy' || key === 'createdAt') return;
       settlement[key] = body[key];
     });
     settlement.updatedBy = req.user._id;
+    if (settlement.isModified('costCenter') || settlement.isModified('companyId')) await checkSettlementCostCenter(settlement, false);
     await settlement.save();
 
     res.json({
@@ -776,6 +807,7 @@ router.put('/:id', authMiddleware, checkPermission('settlement_management'), asy
       data: settlement
     });
   } catch (error) {
+    if (error.statusCode && error.statusCode < 500) return res.status(error.statusCode).json({ success: false, message: error.message });
     console.error('Error updating settlement:', error);
     res.status(500).json({
       success: false,

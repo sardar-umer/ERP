@@ -15,6 +15,7 @@ import { toast } from 'react-hot-toast';
 import api from '../../services/api';
 import { getImageUrl } from '../../utils/imageService';
 import { printDeathAssistance } from '../../utils/deathAssistancePrint';
+import CostCenterSelect from '../../components/CostCenter/CostCenterSelect';
 
 /**
  * HR → Death Assistance, two types:
@@ -77,7 +78,7 @@ const emptyForm = () => ({
   deceasedName: '', deceasedRelation: '',
   recipientName: '', recipientRelation: '', recipientCnic: '', recipientPhone: '',
   amount: '50000', paymentMethod: 'Cash', bankName: '', accountTitle: '', accountNumber: '',
-  remarks: '', companyId: ''
+  remarks: '', companyId: '', costCenter: ''
 });
 const formFrom = (c) => ({
   ...emptyForm(),
@@ -86,6 +87,7 @@ const formFrom = (c) => ({
   employee: c.employee || null,
   amount: String(c.amount || ''),
   companyId: c.companyId ? String(c.companyId) : '',
+  costCenter: c.costCenter ? String(c.costCenter._id || c.costCenter) : '',
   dateOfDeath: toInput(c.dateOfDeath)
 });
 
@@ -264,6 +266,16 @@ const CaseForm = ({ open, editing, employees, companies, onClose, onSaved }) => 
                 {companies.map((c) => <MenuItem key={c._id} value={String(c._id)}>{c.name}</MenuItem>)}
               </Select>
             </FormControl>
+          </Grid>
+          <Grid item xs={12} md={4}>
+            <CostCenterSelect
+              size="small"
+              value={form.costCenter}
+              onChange={(id) => setForm((f) => ({ ...f, costCenter: id || '' }))}
+              companyId={form.companyId || undefined}
+              disabled={!form.companyId}
+              helperText={!form.companyId ? 'Pick the company first' : undefined}
+            />
           </Grid>
           {form.paymentMethod !== 'Cash' && (
             <>
@@ -474,6 +486,7 @@ const CaseView = ({ id, onClose, onEdit, onChanged }) => {
               <Field label="Amount">{pkr(c.amount)}</Field>
               <Field label="Payment method">{c.paymentMethod}</Field>
               <Field label="Company">{c.companyName}</Field>
+              <Field label="Cost center">{c.costCenter?.code ? `${c.costCenter.code} — ${c.costCenter.path || c.costCenter.name}` : ''}</Field>
               {c.paymentMethod !== 'Cash' && <Field label="Bank">{[c.bankName, c.accountTitle, c.accountNumber].filter(Boolean).join(' / ')}</Field>}
             </Grid>
             <Divider sx={{ my: 2 }} />

@@ -401,6 +401,20 @@ const LoanDetail = () => {
             </Box>
             <Box sx={{ mb: 2 }}>
               <Typography variant="body2" color="text.secondary">
+                Company
+              </Typography>
+              <Typography variant="body1">{loan.companyName || '—'}</Typography>
+            </Box>
+            <Box sx={{ mb: 2 }}>
+              <Typography variant="body2" color="text.secondary">
+                Cost Center
+              </Typography>
+              <Typography variant="body1">
+                {loan.costCenter?.code ? `${loan.costCenter.code} — ${loan.costCenter.path || loan.costCenter.name}` : '—'}
+              </Typography>
+            </Box>
+            <Box sx={{ mb: 2 }}>
+              <Typography variant="body2" color="text.secondary">
                 Purpose
               </Typography>
               <Typography variant="body1">{loan.purpose}</Typography>

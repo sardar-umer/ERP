@@ -2,6 +2,7 @@ const express = require('express');
 const path = require('path');
 const fs = require('fs');
 const multer = require('multer');
+const mongoose = require('mongoose');
 const router = express.Router();
 const Loan = require('../models/hr/Loan');
 const { assertPauseAllowed } = require('../utils/loanPauseSchedule');
@@ -10,7 +11,16 @@ const { authMiddleware } = require('../middleware/auth');
 const { checkPermission } = require('../middleware/permissions');
 const { isDesignatedCeoApprover } = require('../utils/executiveAccess');
 const { canDirectApproveLoan } = require('../utils/loanDirectApproval');
-const { sendLoanToFinance, companyOfLoan, syncLoanDisbursements, PENDING_FINANCE } = require('../utils/loanFinance');
+const { sendLoanToFinance, companyOfLoan, checkLoanCostCenter, syncLoanDisbursements, PENDING_FINANCE } = require('../utils/loanFinance');
+/** Company chosen on the loan form → { companyId, companyName } (empty when none / unknown) */
+const loanCompanyFrom = async (value) => {
+  const id = idOrNull(value);
+  if (!id) return { companyId: null, companyName: '' };
+  require('../models/hr/Company'); // registers PlacementCompany
+  const co = await mongoose.model('PlacementCompany').findById(id).select('name').lean();
+  return co ? { companyId: co._id, companyName: co.name || '' } : { companyId: null, companyName: '' };
+};
+const idOrNull = (v) => (v && mongoose.Types.ObjectId.isValid(String(v._id || v)) ? String(v._id || v) : null);
 
 // ─── Attachments (PDF / image / Word / Excel, 10 MB each, up to 10 at a time) ───
 const loanUploadDir = path.join(__dirname, '../uploads/loans');
@@ -96,7 +106,7 @@ const workflowRoleFor = (loan, user) => {
 
 const EMPLOYEE_DETAIL_POPULATE = {
   path: 'employee',
-  select: 'employeeId firstName lastName email phone department position placementDepartment placementDesignation',
+  select: 'employeeId firstName lastName email phone department position placementDepartment placementDesignation placementCompany',
   populate: [
     { path: 'department', select: 'name code' },
     { path: 'placementDepartment', select: 'name code' },
@@ -317,6 +327,7 @@ router.put('/:id/forward', authMiddleware, async (req, res) => {
     if (!assignedHod) {
       return res.status(400).json({ message: 'Select the GM HR who will approve this loan.' });
     }
+    await checkLoanCostCenter(loan);
     Object.assign(loan, {
       assignedHod,
       assignedAvp: undefined,
@@ -331,6 +342,7 @@ router.put('/:id/forward', authMiddleware, async (req, res) => {
     const data = await Loan.findById(loan._id).populate(approverPopulate).populate('employee', 'employeeId firstName lastName').lean();
     res.json({ message: 'Loan forwarded to GM HR for approval', loan: data });
   } catch (error) {
+    if (error.statusCode && error.statusCode < 500) return res.status(error.statusCode).json({ message: error.message });
     console.error('Error forwarding loan:', error);
     res.status(500).json({ message: 'Error forwarding loan', error: error.message });
   }
@@ -362,6 +374,7 @@ router.put('/:id/activate-direct', authMiddleware, async (req, res) => {
     }
 
     await companyOfLoan(loan); // Finance pays from the employee's company — stop here if it is not set
+    await checkLoanCostCenter(loan);
 
     const uid = req.user.id;
     const now = new Date();
@@ -485,6 +498,7 @@ router.get('/:id', authMiddleware, async (req, res) => {
       .populate('createdBy', 'firstName lastName')
       .populate('updatedBy', 'firstName lastName')
       .populate('documents.uploadedBy', 'firstName lastName')
+      .populate('costCenter', 'code name path')
       .populate(approverPopulate);
 
     if (!loan) {
@@ -626,6 +640,8 @@ router.post('/', authMiddleware, async (req, res) => {
       guarantor,
       salaryDeduction,
       documents,
+      costCenter: idOrNull(req.body.costCenter),
+      ...(await loanCompanyFrom(req.body.companyId || employeeExists.placementCompany)),
       createdBy: req.user.id
     };
 
@@ -644,6 +660,8 @@ router.post('/', authMiddleware, async (req, res) => {
     }
 
     const loan = new Loan(loanData);
+    // A picked cost center must suit the employee's company; it becomes required when the loan is forwarded / activated
+    await checkLoanCostCenter(loan, false);
 
     // Generate loan schedule (balances last installment)
     loan.generateLoanSchedule();
@@ -679,6 +697,7 @@ router.post('/', authMiddleware, async (req, res) => {
       loan
     });
   } catch (error) {
+    if (error.statusCode && error.statusCode < 500) return res.status(error.statusCode).json({ message: error.message });
     console.error('Error creating loan:', error);
     res.status(500).json({ message: 'Error creating loan', error: error.message });
   }
@@ -732,6 +751,9 @@ router.put('/:id', authMiddleware, async (req, res) => {
     editable.forEach((k) => {
       if (updateData[k] !== undefined) loan[k] = updateData[k];
     });
+    if (updateData.costCenter !== undefined) loan.costCenter = idOrNull(updateData.costCenter);
+    if (updateData.companyId !== undefined) Object.assign(loan, await loanCompanyFrom(updateData.companyId));
+    if (loan.isModified('costCenter') || loan.isModified('employee') || loan.isModified('companyId')) await checkLoanCostCenter(loan, false);
 
     // Turn Direct Approval on/off while the loan is still a draft (not out for approval)
     if (updateData.directApproval !== undefined && !loan.isOngoingLoan && FORWARDABLE.includes(loan.workflowStatus)) {
@@ -782,6 +804,7 @@ router.put('/:id', authMiddleware, async (req, res) => {
       loan
     });
   } catch (error) {
+    if (error.statusCode && error.statusCode < 500) return res.status(error.statusCode).json({ message: error.message });
     console.error('Error updating loan:', error);
     res.status(500).json({ message: 'Error updating loan', error: error.message });
   }

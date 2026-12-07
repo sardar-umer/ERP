@@ -131,9 +131,13 @@ const sendDeathAssistanceToFinance = async (c, user) => {
       createdBy,
       debitAccountNumber: EXPENSE_ACCOUNT,
       company: c.companyName || '',
-      project: ''
+      project: '',
+      costCenter: c.costCenter?._id || c.costCenter || null
     });
     await notifyFinance(c, bill, createdBy);
+  } else if (!bill.costCenter && c.costCenter) {
+    // Bill raised before the case had a cost center: tag it now
+    await AccountsPayable.updateOne({ _id: bill._id, costCenter: null }, { $set: { costCenter: c.costCenter?._id || c.costCenter } }).catch(() => {});
   }
   await AccountsPayable.updateOne({ _id: bill._id }, { $set: { attachments: docsForBill(c) } }).catch(() => {});
 

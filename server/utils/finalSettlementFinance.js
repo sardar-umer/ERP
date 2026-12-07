@@ -128,9 +128,13 @@ const postFinalSettlementToFinance = async (settlement, user) => {
         createdBy,
         debitAccountNumber: SALARIES_EXPENSE,
         company: settlement.companyName || '',
-        project: ''
+        project: '',
+        costCenter: settlement.costCenter?._id || settlement.costCenter || null
       });
       await notifyFinance(settlement, bill, createdBy);
+    } else if (!bill.costCenter && settlement.costCenter) {
+      // Bill raised before the settlement had a cost center: tag it now
+      await AccountsPayable.updateOne({ _id: bill._id, costCenter: null }, { $set: { costCenter: settlement.costCenter?._id || settlement.costCenter } }).catch(() => {});
     }
 
     await syncSettlementDocumentsToBill(settlement, bill._id);

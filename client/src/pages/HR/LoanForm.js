@@ -34,6 +34,7 @@ import {
   Description as DescriptionIcon
 } from '@mui/icons-material';
 import { useNavigate, useParams } from 'react-router-dom';
+import CostCenterSelect, { isCostCenterRequiredNow, loadCostCenterPolicy } from '../../components/CostCenter/CostCenterSelect';
 import { loanService } from '../../services/loanService';
 import { formatPKR } from '../../utils/currency';
 import api from '../../services/api';
@@ -74,10 +75,19 @@ const LoanForm = () => {
   const [activeStep, setActiveStep] = useState(0);
   const [employees, setEmployees] = useState([]);
   const [employeesLoading, setEmployeesLoading] = useState(true);
+  // Cost center go-live (Procurement → Store → Cost Center): new loans after it must carry one
+  const [costCenterRequired, setCostCenterRequired] = useState(false);
+  const [companies, setCompanies] = useState([]);
+  useEffect(() => {
+    loadCostCenterPolicy().then((p) => setCostCenterRequired(isCostCenterRequiredNow(p))).catch(() => {});
+    api.get('/indents/companies').then((r) => setCompanies(r.data?.data || [])).catch(() => setCompanies([]));
+  }, []);
 
   const [formData, setFormData] = useState({
     deductionStartMonth: defaultDeductionStartMonth(),
     employee: '',
+    companyId: '',
+    costCenter: '',
     loanType: '',
     loanAmount: '',
     interestRate: '',
@@ -160,6 +170,9 @@ const LoanForm = () => {
       setExistingWorkflow(loan.workflowStatus || '');
       setFormData({
         employee: loan.employee._id,
+        companyId: loan.companyId ? String(loan.companyId._id || loan.companyId)
+          : String(loan.employee?.placementCompany?._id || loan.employee?.placementCompany || ''),
+        costCenter: loan.costCenter ? String(loan.costCenter._id || loan.costCenter) : '',
         loanType: loan.loanType,
         loanAmount: loan.loanAmount,
         interestRate: loan.interestRate,
@@ -266,10 +279,16 @@ const LoanForm = () => {
   };
 
   const handleInputChange = (field, value) => {
-    setFormData(prev => ({
-      ...prev,
-      [field]: value
-    }));
+    setFormData(prev => {
+      const next = { ...prev, [field]: value };
+      // Picking the employee fills in their company (HR may change it)
+      if (field === 'employee') {
+        const emp = (employees || []).find((e) => String(e._id) === String(value));
+        const empCompany = String(emp?.placementCompany?._id || emp?.placementCompany || '');
+        if (empCompany) next.companyId = empCompany;
+      }
+      return next;
+    });
 
     // Clear field-specific errors
     if (errors[field]) {
@@ -306,6 +325,7 @@ const LoanForm = () => {
     switch (step) {
       case 0: // Basic Information
         if (!formData.employee) newErrors.employee = 'Employee is required';
+        if (!formData.isOngoingLoan && !formData.companyId) newErrors.companyId = 'Company is required';
         if (!formData.loanType) newErrors.loanType = 'Loan type is required';
         if (!formData.purpose || formData.purpose.trim() === '') {
           newErrors.purpose = 'Loan purpose is required';
@@ -379,6 +399,13 @@ const LoanForm = () => {
 
   const handleSubmit = async () => {
     if (!validateStep(activeStep)) {
+      return;
+    }
+    // Checked here, not on step 1: whether the loan is ongoing (no cost center needed) is chosen on step 2
+    if (costCenterRequired && !formData.isOngoingLoan && !formData.costCenter) {
+      setErrors((prev) => ({ ...prev, costCenter: 'Cost center is required' }));
+      setError('Select the cost center this loan is charged to (Basic Information).');
+      setActiveStep(0);
       return;
     }
 
@@ -483,6 +510,35 @@ const LoanForm = () => {
                 </Select>
                 {errors.loanType && <FormHelperText>{errors.loanType}</FormHelperText>}
               </FormControl>
+            </Grid>
+
+            <Grid item xs={12} md={6}>
+              <FormControl fullWidth required error={!!errors.companyId}>
+                <InputLabel>Company (pays it)</InputLabel>
+                <Select
+                  value={formData.companyId}
+                  label="Company (pays it)"
+                  onChange={(e) => handleInputChange('companyId', e.target.value)}
+                >
+                  {companies.length === 0 && <MenuItem disabled value="">Loading companies…</MenuItem>}
+                  {companies.map((c) => <MenuItem key={c._id} value={String(c._id)}>{c.name}</MenuItem>)}
+                </Select>
+                <FormHelperText>{errors.companyId || "Filled from the employee's company — Finance pays the loan from it"}</FormHelperText>
+              </FormControl>
+            </Grid>
+
+            <Grid item xs={12} md={6}>
+              <CostCenterSelect
+                value={formData.costCenter}
+                onChange={(ccId) => handleInputChange('costCenter', ccId || '')}
+                companyId={formData.companyId || undefined}
+                disabled={!formData.companyId}
+                required={formData.isOngoingLoan ? false : undefined}
+                error={!!errors.costCenter}
+                helperText={errors.costCenter || (!formData.companyId
+                  ? 'Pick the company first'
+                  : formData.isOngoingLoan ? 'Optional for an ongoing loan (it is not paid by Finance)' : undefined)}
+              />
             </Grid>
 
             <Grid item xs={12}>

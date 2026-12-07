@@ -361,6 +361,12 @@ const FinalSettlementDetail = () => {
                   <Typography variant="body2" color="textSecondary">Company</Typography>
                   <Typography variant="body1">{settlement.companyName || 'Not selected — edit to choose'}</Typography>
                 </Grid>
+                <Grid item xs={6}>
+                  <Typography variant="body2" color="textSecondary">Cost Center</Typography>
+                  <Typography variant="body1">
+                    {settlement.costCenter?.code ? `${settlement.costCenter.code} — ${settlement.costCenter.path || settlement.costCenter.name}` : 'Not selected'}
+                  </Typography>
+                </Grid>
                 {(settlement.financeApBillNumber || settlement.financePostError) && (
                   <Grid item xs={6}>
                     <Typography variant="body2" color="textSecondary">Finance</Typography>

@@ -23,7 +23,29 @@ const models = () => ({
 
 const billNumberOf = (loan, emp) => `LN-${emp?.employeeId || 'EMP'}-${String(loan._id).slice(-6).toUpperCase()}`;
 
-/** Company that pays the loan: the employee's placement company. Throws a readable 400 when missing. */
+/**
+ * Cost center of a loan (utils/costCenterPolicy): a picked one must be active and belong to the employee's company.
+ * `required`: none at all is refused for new loans started on/after the go-live date. Ongoing (imported) loans never
+ * go to Finance, so they never need one. Throws a readable 400.
+ */
+const checkLoanCostCenter = async (loan, required = true) => {
+  const { hrCostCenterProblem } = require('./costCenterPolicy');
+  let companyId = loan.companyId || null;
+  if (loan.costCenter && !companyId) {
+    const Employee = mongoose.model('Employee');
+    const emp = await Employee.findById(loan.employee?._id || loan.employee).select('placementCompany').lean();
+    companyId = emp?.placementCompany || null;
+  }
+  const problem = await hrCostCenterProblem({
+    costCenter: loan.costCenter,
+    companyId,
+    startedAt: loan.createdAt || new Date(),
+    required: required && !loan.isOngoingLoan
+  });
+  if (problem) throw httpError(problem.startsWith('Select') ? `${problem} that this loan is charged to` : `Cost center: ${problem}`);
+};
+
+/** Company that pays the loan: the one chosen on the loan, else the employee's placement company. Throws a readable 400 when missing. */
 const companyOfLoan = async (loan) => {
   require('../models/hr/Bank');
   require('../models/hr/Company'); // registers PlacementCompany
@@ -34,8 +56,12 @@ const companyOfLoan = async (loan) => {
     .populate('bankName', 'name')
     .lean();
   if (!emp) throw httpError('Employee not found', 404);
+  if (loan.companyId) {
+    const co = await mongoose.model('PlacementCompany').findById(loan.companyId).select('name').lean();
+    if (co) return { emp, companyId: co._id, companyName: co.name || '' };
+  }
   if (!emp.placementCompany?._id) {
-    throw httpError(`Set the company of ${employeeName(emp)} (${emp.employeeId || ''}) in HR first — Finance pays the loan from that company.`);
+    throw httpError(`Select the company that pays the loan of ${employeeName(emp)} (${emp.employeeId || ''}) — edit the loan, or set the employee's company in HR.`);
   }
   return { emp, companyId: emp.placementCompany._id, companyName: emp.placementCompany.name || '' };
 };
@@ -118,9 +144,13 @@ const sendLoanToFinance = async (loan, user, how = 'final approval') => {
       createdBy,
       debitAccountNumber: FinanceHelper.ACCOUNTS.EMPLOYEE_LOAN,
       company: companyName,
-      project: ''
+      project: '',
+      costCenter: loan.costCenter?._id || loan.costCenter || null
     });
     created = true;
+  } else if (!bill.costCenter && loan.costCenter) {
+    // Bill raised before the loan had a cost center: tag it now
+    await AccountsPayable.updateOne({ _id: bill._id, costCenter: null }, { $set: { costCenter: loan.costCenter?._id || loan.costCenter } }).catch(() => {});
   }
 
   const isNewLink = String(loan.financeApBillId || '') !== String(bill._id);
@@ -233,4 +263,4 @@ const syncEmployeeLoans = async (employeeId) => {
   }
 };
 
-module.exports = { sendLoanToFinance, syncLoanDisbursements, syncEmployeeLoans, companyOfLoan, PENDING_FINANCE };
+module.exports = { sendLoanToFinance, syncLoanDisbursements, syncEmployeeLoans, companyOfLoan, checkLoanCostCenter, PENDING_FINANCE };

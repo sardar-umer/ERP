@@ -47,6 +47,8 @@ const deathAssistanceSchema = new mongoose.Schema({
   // Finance company the bill posts to
   companyId: { type: mongoose.Schema.Types.ObjectId, ref: 'PlacementCompany', default: null },
   companyName: { type: String, trim: true, default: '' },
+  /** Store cost center (utils/costCenterPolicy) — copied to the Finance bill */
+  costCenter: { type: mongoose.Schema.Types.ObjectId, ref: 'CostCenter', default: null },
 
   documents: [{
     name: { type: String, trim: true, required: true },

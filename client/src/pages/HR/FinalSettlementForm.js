@@ -51,6 +51,7 @@ import {
   prorateSettlementAmountExact
 } from '../../utils/finalSettlementDays';
 import { PageLoading, LoadingSpinner } from '../../components/LoadingSpinner';
+import CostCenterSelect from '../../components/CostCenter/CostCenterSelect';
 import LoanAttachments, { LOAN_ATTACHMENT_ACCEPT, splitLoanFiles } from '../../components/HR/LoanAttachments';
 
 const SETTLEMENT_MONTH_OPTIONS = [
@@ -223,6 +224,7 @@ const FinalSettlementForm = () => {
     return {
       employeeId: values.employeeId,
       companyId: values.companyId,
+      costCenter: values.costCenter || null,
       settlementType: values.settlementType,
       reason: values.reason,
       lastWorkingDate: values.lastWorkingDate,
@@ -317,6 +319,7 @@ const FinalSettlementForm = () => {
     initialValues: {
       employeeId: '',
       companyId: '',
+      costCenter: '',
       settlementType: '',
       reason: '',
       lastWorkingDate: '',
@@ -651,6 +654,7 @@ const FinalSettlementForm = () => {
       formik.setValues({
         employeeId: settlement.employeeId,
         companyId: settlement.companyId?._id || settlement.companyId || '',
+        costCenter: settlement.costCenter?._id || settlement.costCenter || '',
         settlementType: settlement.settlementType,
         reason: settlement.reason,
         lastWorkingDate: settlement.lastWorkingDate.split('T')[0],
@@ -1121,6 +1125,16 @@ const FinalSettlementForm = () => {
                     : 'Company whose name is printed on the settlement and whose books Finance pays it from'}
                 </FormHelperText>
               </FormControl>
+            </Grid>
+
+            <Grid item xs={12} md={6}>
+              <CostCenterSelect
+                value={formik.values.costCenter}
+                onChange={(ccId) => formik.setFieldValue('costCenter', ccId || '')}
+                companyId={formik.values.companyId || undefined}
+                disabled={!formik.values.companyId}
+                helperText={!formik.values.companyId ? 'Pick the company first' : undefined}
+              />
             </Grid>
 
             {selectedEmployee && (

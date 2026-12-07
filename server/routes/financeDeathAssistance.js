@@ -40,6 +40,7 @@ router.get('/:id', financeOnly, handle(async (req, res) => {
   if (!mongoose.Types.ObjectId.isValid(req.params.id)) throw Object.assign(new Error('Invalid case'), { statusCode: 400 });
   const c = await DeathAssistance.findById(req.params.id)
     .populate('createdBy', 'firstName lastName')
+    .populate('costCenter', 'code name path')
     .populate('financePostedBy', 'firstName lastName')
     .populate('gmHrApprovedBy', 'firstName lastName digitalSignature')
     .populate('assignedGmHr', 'firstName lastName')
