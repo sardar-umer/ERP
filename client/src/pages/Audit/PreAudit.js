@@ -67,8 +67,11 @@ import {
   ZoomOut as ZoomOutIcon,
   RestartAlt as RestartAltIcon,
   Store as StoreIcon,
-  Business as VendorIcon
+  Business as VendorIcon,
+  TrendingDown as ReduceRateIcon
 } from '@mui/icons-material';
+import AuditRateReductionDialog from '../../components/Procurement/AuditRateReductionDialog';
+import AuditRateRevisionPanel from '../../components/Procurement/AuditRateRevisionPanel';
 import IpcReviewDialog from '../../components/ProjectManagement/IpcReviewDialog';
 import BudgetReviewDialog from '../../components/ProjectManagement/BudgetReviewDialog';
 import ManualSalaryAuditView from '../../components/Audit/ManualSalaryAuditView';
@@ -226,6 +229,8 @@ const PreAudit = () => {
   const [imageOffset, setImageOffset] = useState({ x: 0, y: 0 });
   const [dragState, setDragState] = useState({ active: false, startX: 0, startY: 0 });
   const [approveDialog, setApproveDialog] = useState({ open: false, document: null });
+  // Audit Director lowers PO item rates before final approval
+  const [reduceRatesPoId, setReduceRatesPoId] = useState(null);
   const [forwardDialog, setForwardDialog] = useState({ open: false, document: null });
   const [observationDialog, setObservationDialog] = useState({ open: false, document: null });
   const [returnDialog, setReturnDialog] = useState({ open: false, document: null });
@@ -1964,6 +1969,7 @@ const PreAudit = () => {
       >
         <ChargedToPanel chargeTo={poData?.chargeTo} items={poData?.items} />
         <ProjectBudgetCheck poId={poData?._id} chargeTo={poData?.chargeTo} />
+        <AuditRateRevisionPanel po={poData} />
         <PurchaseOrderAttachmentsPanel attachments={poData?.attachments} indentAttachments={poData?.indent?.attachments} />
 
         {/* Title - Centered */}
@@ -3267,6 +3273,17 @@ const PreAudit = () => {
                                                     {/* Audit Director: final approval after forwarding */}
                                                     {isAuditDirectorUser() && (
                                                       <>
+                                                        {doc.isPurchaseOrder && !doc.isPostGrnAudit && (
+                                                          <Tooltip title="Reduce PO rates">
+                                                            <IconButton
+                                                              size="small"
+                                                              color="warning"
+                                                              onClick={() => setReduceRatesPoId(doc._id)}
+                                                            >
+                                                              <ReduceRateIcon fontSize="small" />
+                                                            </IconButton>
+                                                          </Tooltip>
+                                                        )}
                                                         <Tooltip title="Final Approve">
                                                           <IconButton
                                                             size="small"
@@ -5303,6 +5320,18 @@ const PreAudit = () => {
           }}
         />
       )}
+
+      {/* Audit Director: reduce PO rates */}
+      <AuditRateReductionDialog
+        open={Boolean(reduceRatesPoId)}
+        purchaseOrderId={reduceRatesPoId}
+        onClose={() => setReduceRatesPoId(null)}
+        onSaved={(_, message) => {
+          setReduceRatesPoId(null);
+          setSuccess(message);
+          fetchDocuments();
+        }}
+      />
 
       {/* Workflow History Dialog */}
       <WorkflowHistoryDialog

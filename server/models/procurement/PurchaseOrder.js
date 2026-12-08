@@ -132,6 +132,37 @@ const purchaseOrderSchema = new mongoose.Schema({
   // Items/vendor/total when the CEO returned the PO (compared on resend: unchanged → back to CEO, changed → Pre-Audit)
   ceoSnapshotAtReturn: { type: mongoose.Schema.Types.Mixed },
   ceoResubmittedAt: { type: Date },
+  // Audit Director reduced item rates (only down) before final audit approval. The PO's own items/total
+  // are the revised (payable) figures; the original figures are kept here for CEO / procurement / finance.
+  auditRateRevision: {
+    originalSubtotal: Number,
+    originalTotal: Number,
+    originalItems: [{
+      itemId: { type: mongoose.Schema.Types.ObjectId },
+      itemName: String,
+      quantity: Number,
+      unit: String,
+      unitPrice: Number,
+      amount: Number
+    }],
+    revisedTotal: Number,
+    lastRevisedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    lastRevisedAt: Date,
+    rounds: [{
+      revisedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      revisedAt: Date,
+      reason: { type: String, trim: true },
+      fromTotal: Number,
+      toTotal: Number,
+      changes: [{
+        itemId: { type: mongoose.Schema.Types.ObjectId },
+        itemName: String,
+        quantity: Number,
+        fromUnitPrice: Number,
+        toUnitPrice: Number
+      }]
+    }]
+  },
   // Every CEO return and procurement's answer, kept round by round (nothing overwritten)
   ceoReturnRounds: [{
     returnedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

@@ -1364,6 +1364,7 @@ router.get('/purchase-orders/:id',
       .populate('ceoReturnedBy', 'firstName lastName email digitalSignature')
       .populate('ceoReturnRounds.returnedBy', 'firstName lastName')
       .populate('ceoReturnRounds.respondedBy', 'firstName lastName')
+      .populate('auditRateRevision.rounds.revisedBy', 'firstName lastName')
       .populate('financeApprovedBy', 'firstName lastName email digitalSignature')
       .populate('auditObservations.addedBy', 'firstName lastName email digitalSignature')
       .populate('auditObservations.answeredBy', 'firstName lastName email digitalSignature')
@@ -2798,6 +2799,137 @@ router.put('/purchase-orders/:id/audit-approve',
       success: true,
       message: 'Purchase order audit-approved successfully and sent to CEO Office',
       data: updatedOrder
+    });
+  })
+);
+
+// @route   PUT /api/procurement/purchase-orders/:id/audit-director-reduce-rates
+// @desc    Audit Director lowers item rates (never raises) while the PO is Forwarded to Audit Director.
+//          Body: { reason, items: [{ itemId, unitPrice }] }. The PO's items / totals become the revised
+//          (payable) figures; the first original figures are kept in auditRateRevision for everyone to see.
+// @access  Private (Audit Director)
+router.put('/purchase-orders/:id/audit-director-reduce-rates',
+  authMiddleware,
+  asyncHandler(async (req, res) => {
+    if (!canActAsAuditDirector(req.user)) {
+      return res.status(403).json({ success: false, message: 'Only the Audit Director can reduce PO rates.' });
+    }
+    const reason = String(req.body?.reason || '').trim();
+    if (reason.length < 5) {
+      return res.status(400).json({ success: false, message: 'Write the reason for reducing the rates.' });
+    }
+    const purchaseOrder = await PurchaseOrder.findById(req.params.id);
+    if (!purchaseOrder) {
+      return res.status(404).json({ success: false, message: 'Purchase order not found' });
+    }
+    if (purchaseOrder.status !== 'Forwarded to Audit Director') {
+      return res.status(400).json({ success: false, message: 'Rates can be reduced only while the PO is with the Audit Director.' });
+    }
+
+    const requested = Array.isArray(req.body?.items) ? req.body.items : [];
+    const changes = [];
+    for (const r of requested) {
+      const item = purchaseOrder.items.id(r?.itemId);
+      if (!item) continue;
+      const from = Math.round((Number(item.unitPrice) || 0) * 100) / 100;
+      const to = Math.round(Number(r.unitPrice) * 100) / 100;
+      if (!Number.isFinite(to) || Math.abs(to - from) < 0.005) continue;
+      const name = item.itemName || item.description || 'Item';
+      if (to <= 0) {
+        return res.status(400).json({ success: false, message: `${name}: the new rate must be more than 0.` });
+      }
+      if (to > from) {
+        return res.status(400).json({ success: false, message: `${name}: the rate can only be reduced (now ${from}, entered ${to}).` });
+      }
+      if ((Number(item.quantity) || 0) * to < (Number(item.discount) || 0)) {
+        return res.status(400).json({ success: false, message: `${name}: the new rate is lower than the item's discount.` });
+      }
+      changes.push({ item, from, to, name });
+    }
+    if (!changes.length) {
+      return res.status(400).json({ success: false, message: 'Lower at least one item rate.' });
+    }
+
+    const fromTotal = Number(purchaseOrder.totalAmount) || 0;
+    const rev = purchaseOrder.auditRateRevision && purchaseOrder.auditRateRevision.originalItems?.length
+      ? purchaseOrder.auditRateRevision
+      : {
+        // First reduction: keep the PO as it stood before the Audit Director touched it
+        originalSubtotal: purchaseOrder.subtotal,
+        originalTotal: fromTotal,
+        originalItems: purchaseOrder.items.map((it) => ({
+          itemId: it._id,
+          itemName: it.itemName || it.description || '',
+          quantity: it.quantity,
+          unit: it.unit,
+          unitPrice: it.unitPrice,
+          amount: it.amount
+        })),
+        rounds: []
+      };
+
+    changes.forEach(({ item, to }) => {
+      item.unitPrice = to;
+      const net = (item.quantity * to) - (item.discount || 0);
+      item.amount = Math.round((net + (net * (item.taxRate || 0) / 100)) * 100) / 100;
+    });
+    purchaseOrder.markModified('items');
+    await purchaseOrder.save(); // pre-save recalculates subtotal / tax / total from the new rates
+
+    const now = new Date();
+    rev.rounds = rev.rounds || [];
+    rev.rounds.push({
+      revisedBy: req.user.id,
+      revisedAt: now,
+      reason,
+      fromTotal,
+      toTotal: purchaseOrder.totalAmount,
+      changes: changes.map(({ item, from, to, name }) => ({
+        itemId: item._id, itemName: name, quantity: item.quantity, fromUnitPrice: from, toUnitPrice: to
+      }))
+    });
+    rev.revisedTotal = purchaseOrder.totalAmount;
+    rev.lastRevisedBy = req.user.id;
+    rev.lastRevisedAt = now;
+    purchaseOrder.auditRateRevision = rev;
+    purchaseOrder.markModified('auditRateRevision');
+
+    const fmt = (n) => Number(n || 0).toLocaleString('en-PK', { maximumFractionDigits: 2 });
+    pushPOWorkflowHistory(
+      purchaseOrder, purchaseOrder.status, purchaseOrder.status, req.user.id,
+      [
+        `Audit Director reduced rates: ${reason}`,
+        ...changes.map(({ name, from, to }) => `• ${name}: ${fmt(from)} → ${fmt(to)}`),
+        `Total: ${fmt(fromTotal)} → ${fmt(purchaseOrder.totalAmount)}`
+      ].join('\n'),
+      'Pre-Audit'
+    );
+    purchaseOrder.updatedBy = req.user.id;
+    await purchaseOrder.save();
+
+    // Tell procurement (PO creator + procurement team) the PO amount went down
+    const docNumber = purchaseOrder.orderNumber || purchaseOrder.poNumber || '';
+    const procurementRecipients = await getProcurementWorkflowRecipients().catch(() => []);
+    const recipientIds = [...new Set([String(purchaseOrder.createdBy || ''), ...(procurementRecipients || []).map(String)].filter(Boolean))];
+    await notifyDocumentRecipients({
+      recipientIds,
+      actorId: req.user.id,
+      title: 'PO rates reduced by Audit Director',
+      message: `Audit Director reduced the rates on Purchase Order ${docNumber}: total ${fmt(fromTotal)} → ${fmt(purchaseOrder.totalAmount)}.`,
+      actionUrl: '/procurement/purchase-orders',
+      entityId: purchaseOrder._id,
+      entityType: 'PurchaseOrder',
+      module: 'procurement',
+      metadata: { queueStage: 'forwarded_to_director', targetModule: 'procurement' }
+    }).catch(() => {});
+
+    const updated = await PurchaseOrder.findById(purchaseOrder._id)
+      .populate('vendor', 'name email phone')
+      .populate('auditRateRevision.rounds.revisedBy', 'firstName lastName');
+    res.json({
+      success: true,
+      message: `Rates reduced. PO total ${fmt(fromTotal)} → ${fmt(purchaseOrder.totalAmount)}.`,
+      data: updated
     });
   })
 );

@@ -75,6 +75,7 @@ import { formatDate, formatDateTime } from '../../utils/dateUtils';
 import BillSupportingDocuments from '../Finance/BillSupportingDocuments';
 import { PurchaseOrderAttachmentsPanel, attachmentHref } from '../Procurement/PurchaseOrderAttachments';
 import CeoReturnHistory from '../Procurement/CeoReturnHistory';
+import AuditRateRevisionPanel, { AuditReducedChip } from '../Procurement/AuditRateRevisionPanel';
 import toast from 'react-hot-toast';
 import WorkflowHistoryDialog from '../WorkflowHistoryDialog';
 import { DigitalSignatureImage } from '../common/DigitalSignatureImage';
@@ -2086,6 +2087,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
                         <Typography variant="subtitle2" sx={{ fontWeight: 800, wordBreak: 'break-word' }}>
                           {item.displayRef}
                         </Typography>
+                        {item.isPurchaseOrder && <AuditReducedChip po={item} />}
                         {item.isPurchaseOrder && item.ceoResubmittedAt && resolveDocStatus(item) === 'Forwarded to CEO' && (
                           <Tooltip title="Procurement answered your return with a justification — open to read it">
                             <Chip label="Re-submitted" size="small" color="warning" sx={{ fontWeight: 700, fontSize: '0.68rem', height: 22 }} />
@@ -2179,6 +2181,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
                           <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.primary' }}>
                             {item.displayRef}
                           </Typography>
+                          {item.isPurchaseOrder && <AuditReducedChip po={item} />}
                           {item.isPurchaseOrder && item.ceoResubmittedAt && resolveDocStatus(item) === 'Forwarded to CEO' && (
                             <Tooltip title="Procurement answered your return with a justification — open to read it">
                               <Chip label="Re-submitted" size="small" color="warning" sx={{ fontWeight: 700, fontSize: '0.68rem', height: 22 }} />
@@ -2451,6 +2454,8 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
                 <>
                   {/* Procurement's justification + attachments after the CEO returned this PO */}
                   <CeoReturnHistory po={viewDialog.settlement} sx={{ mx: 2, mt: 2 }} />
+                  {/* Original vs reduced amounts when the Audit Director lowered the rates */}
+                  <AuditRateRevisionPanel po={viewDialog.settlement} sx={{ mx: 2, mt: 2 }} />
                   <Tabs
                     value={viewDialog.poAuditTab ?? 0}
                     onChange={(_, v) => setViewDialog((prev) => ({ ...prev, poAuditTab: v }))}
@@ -2565,7 +2570,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
 
                   {/* Tab 1: Purchase Order View */}
                   {viewDialog.poAuditTab === 1 && (
-                    <PODocumentView data={viewDialog.settlement} />
+                    <PODocumentView data={viewDialog.settlement} hideAuditRevision />
                   )}
 
                   {/* Tab 2: Comparative Statement */}

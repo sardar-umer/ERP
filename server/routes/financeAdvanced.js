@@ -3560,6 +3560,8 @@ router.get('/accounts-payable/vendor-advance-po-queue',
           company: comp.name || po.company || '—',
           companyId: comp._id || po.companyId || null,
           totalAmount: total,
+          // Audit Director reduced the rates: Finance sees original vs reduced (pays the reduced total)
+          auditRateRevision: po.auditRateRevision?.rounds?.length ? po.auditRateRevision : undefined,
           advanceRecordedAmount: recorded,
           remainingAdvanceDue: Math.max(0, remaining),
           needsPayment,

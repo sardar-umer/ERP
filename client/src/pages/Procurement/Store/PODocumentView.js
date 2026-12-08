@@ -6,6 +6,7 @@ import { sanitizeApprovalAuthorities, formatPurchaseOrderCostCenter } from '../.
 import { AuditActionAttachmentsPanel } from '../../../components/Audit/AuditActionAttachments';
 import { PurchaseOrderAttachmentsPanel } from '../../../components/Procurement/PurchaseOrderAttachments';
 import CeoReturnHistory from '../../../components/Procurement/CeoReturnHistory';
+import AuditRateRevisionPanel, { hasAuditRateRevision } from '../../../components/Procurement/AuditRateRevisionPanel';
 import { ChargedToPanel } from '../../../components/Procurement/ChargedToPanel';
 import { ProjectBudgetCheck } from '../../../components/Procurement/ProjectBudgetCheck';
 import { poAuthorityLabel } from '../../../utils/poAuthorityLabel';
@@ -59,7 +60,7 @@ const numberToWords = (num) => {
  * Used by Store Dashboard PO view dialog.
  * Includes audit observations, approval authority values, and supports workflow history from parent.
  */
-const PODocumentView = ({ data }) => {
+const PODocumentView = ({ data, hideAuditRevision = false }) => {
   const theme = useTheme();
   if (!data) return null;
 
@@ -202,6 +203,7 @@ const PODocumentView = ({ data }) => {
       <ChargedToPanel chargeTo={data?.chargeTo} items={data?.items} />
       <ProjectBudgetCheck poId={data?._id} chargeTo={data?.chargeTo} />
       <CeoReturnHistory po={data} />
+      {!hideAuditRevision && <AuditRateRevisionPanel po={data} />}
       <PurchaseOrderAttachmentsPanel attachments={data?.attachments} indentAttachments={data?.indent?.attachments} />
       <AuditActionAttachmentsPanel documentId={data?._id} title="Attachments from Audit" />
 
@@ -389,6 +391,11 @@ const PODocumentView = ({ data }) => {
             <Typography component="span">{formatNumber(data.shippingCost || 0)}</Typography>
           </Box>
           <Typography sx={{ fontSize: '0.85rem', fontWeight: 600, fontStyle: 'italic' }}>Rupees {numberToWords(data.totalAmount || 0)}</Typography>
+          {hasAuditRateRevision(data) && (
+            <Typography sx={{ mt: 0.5, fontSize: '0.8rem', fontStyle: 'italic', color: '#166534', '@media print': { fontSize: '11px', color: '#000' } }}>
+              Rates revised by Audit Director
+            </Typography>
+          )}
         </Box>
       </Box>
 

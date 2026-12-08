@@ -23,6 +23,7 @@ import api from '../../services/api';
 import AccountsPayable from './AccountsPayable';
 import VendorAdvance from './VendorAdvance';
 import PODocumentView from '../Procurement/Store/PODocumentView';
+import { AuditReducedChip } from '../../components/Procurement/AuditRateRevisionPanel';
 import { PO_A4_ONE_PAGE_PRINT_CSS, printPoFitToOneA4 } from '../../utils/poA4PrintStyles';
 import ChangeCompanyDialog, { COMPANY_CHANGE_KIND } from './payables/ChangeCompanyDialog';
 
@@ -394,6 +395,7 @@ export default function PayablesHub() {
                           </Typography>
                         </Tooltip>
                         <Stack direction="row" gap={0.5} flexWrap="wrap" sx={{ mt: 0.25 }}>
+                          {r.auditReducedPo && <AuditReducedChip po={r.auditReducedPo} sx={{ height: 18, fontSize: '0.65rem' }} />}
                           {(r.trail || []).filter((t) => t.number !== r.number).map((t) => (
                             <Chip key={`${t.type}-${t.number}`} size="small" variant="outlined" label={`${t.type} ${t.number}`} sx={{ height: 18, fontSize: '0.65rem' }} />
                           ))}

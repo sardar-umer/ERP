@@ -85,6 +85,7 @@ import { PO_A4_ONE_PAGE_PRINT_CSS, printPoFitToOneA4 } from '../../utils/poA4Pri
 import { scopeComparativeToDocumentLot } from '../../utils/comparativeQuoteItemMatch';
 import { PurchaseOrderAttachmentsPanel, attachmentHref } from '../../components/Procurement/PurchaseOrderAttachments';
 import CeoReturnHistory from '../../components/Procurement/CeoReturnHistory';
+import AuditRateRevisionPanel from '../../components/Procurement/AuditRateRevisionPanel';
 import { ChargedToPanel } from '../../components/Procurement/ChargedToPanel';
 import { ProjectBudgetCheck } from '../../components/Procurement/ProjectBudgetCheck';
 import { brandPrintHtml } from '../../utils/tovusPrintBrand';
@@ -1036,6 +1037,7 @@ const Payments = () => {
         <ChargedToPanel chargeTo={poData?.chargeTo} items={poData?.items} />
         <ProjectBudgetCheck poId={poData?._id} chargeTo={poData?.chargeTo} />
         <CeoReturnHistory po={poData} />
+        <AuditRateRevisionPanel po={poData} />
         <PurchaseOrderAttachmentsPanel attachments={poData?.attachments} indentAttachments={poData?.indent?.attachments} />
 
         {/* Title - Centered */}

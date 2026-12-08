@@ -83,6 +83,7 @@ import {
 } from '../../components/Procurement/PurchaseOrderAttachments';
 import { ChargedToPanel } from '../../components/Procurement/ChargedToPanel';
 import CeoReturnHistory from '../../components/Procurement/CeoReturnHistory';
+import AuditRateRevisionPanel, { AuditReducedChip, hasAuditRateRevision } from '../../components/Procurement/AuditRateRevisionPanel';
 import { ProjectBudgetCheck } from '../../components/Procurement/ProjectBudgetCheck';
 import CostCenterSelect, { loadCostCenterPolicy, isCostCenterRequiredNow } from '../../components/CostCenter/CostCenterSelect';
 import { scopeComparativeToDocumentLot } from '../../utils/comparativeQuoteItemMatch';
@@ -1301,7 +1302,10 @@ const PurchaseOrders = () => {
               ) : (
                 purchaseOrders.map((order) => (
                   <TableRow key={order._id} hover>
-                    <TableCell>{order.orderNumber}</TableCell>
+                    <TableCell>
+                      {order.orderNumber}
+                      <AuditReducedChip po={order} sx={{ ml: 0.75 }} />
+                    </TableCell>
                     <TableCell>{getDocCompanyName(order)}</TableCell>
                     <TableCell>{order.vendor?.name || 'N/A'}</TableCell>
                     <TableCell>
@@ -2268,6 +2272,7 @@ const PurchaseOrders = () => {
                 )}
 
                 <CeoReturnHistory po={viewDialog.data} />
+                <AuditRateRevisionPanel po={viewDialog.data} />
 
                 {/* CEO Office / CEO Secretariat return remarks - what procurement has to address */}
                 {['Returned from CEO Office', 'Returned from CEO Secretariat'].includes(viewDialog.data.status) && (
@@ -2556,6 +2561,11 @@ const PurchaseOrders = () => {
                   <Typography sx={{ fontSize: '0.85rem', textTransform: 'capitalize', fontStyle: 'italic', '@media print': { fontSize: '12.5px' } }}>
                     {numberToWords(viewDialog.data.totalAmount)}
                   </Typography>
+                  {hasAuditRateRevision(viewDialog.data) && (
+                    <Typography sx={{ mt: 0.5, fontSize: '0.8rem', fontStyle: 'italic', color: '#166534', '@media print': { fontSize: '11px', color: '#000' } }}>
+                      Rates revised by Audit Director
+                    </Typography>
+                  )}
                 </Box>
 
                 {/* Terms and Conditions — compact on print so rest of PO can stay larger */}

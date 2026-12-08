@@ -62,6 +62,7 @@ import { formatPurchaseOrderCostCenter } from '../../utils/purchaseOrderAuthorit
 import { fetchFinanceAuthorityCandidates } from '../../services/financeApprovalAuthorityService';
 
 import StoreVettingNotice from '../../components/Procurement/StoreVettingNotice';
+import AuditRateRevisionPanel, { AuditReducedChip } from '../../components/Procurement/AuditRateRevisionPanel';
 import toast from 'react-hot-toast';
 import CostCenterSelect, { loadCostCenterPolicy, isCostCenterRequiredNow } from '../../components/CostCenter/CostCenterSelect';
 import { scopeComparativeToDocumentLot } from '../../utils/comparativeQuoteItemMatch';
@@ -1526,7 +1527,10 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
               <TableBody>
                 {poQueue.map((row) => (
                   <TableRow key={row._id} hover>
-                    <TableCell>{row.orderNumber || row._id}</TableCell>
+                    <TableCell>
+                      {row.orderNumber || row._id}
+                      <AuditReducedChip po={row} sx={{ ml: 0.75 }} />
+                    </TableCell>
                     <TableCell>{row.company || '—'}</TableCell>
                     <TableCell>
                       {row.vendor?.name || '—'}
@@ -1875,6 +1879,8 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
             </Box>
           ) : viewDialog.po ? (
             <Box sx={{ p: 0, background: '#ffffff', fontFamily: 'Arial, sans-serif' }} className="print-content">
+              {/* Original vs reduced amounts when the Audit Director lowered the rates */}
+              <AuditRateRevisionPanel po={viewDialog.po} sx={{ mx: 2, mt: 2 }} />
               <Tabs
                 value={viewDialog.poAuditTab ?? 0}
                 onChange={(_, v) => setViewDialog((prev) => ({ ...prev, poAuditTab: v }))}

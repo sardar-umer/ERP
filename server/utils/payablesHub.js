@@ -60,6 +60,11 @@ const billArrivedAtFinance = (b) => {
 /** Cash approvals and POs land at Finance when the previous desk moves them to 'Pending Finance'. */
 const arrivedAtPendingFinance = (doc, fallback) => lastHistoryAt(doc.workflowHistory, (to) => to === 'Pending Finance') || fallback || null;
 
+/** PO whose rates the Audit Director reduced → { auditRateRevision, totalAmount } for the "Reduced by Audit" tag */
+const auditReducedPo = (po) => (po?.auditRateRevision?.rounds?.length
+  ? { auditRateRevision: po.auditRateRevision, totalAmount: po.totalAmount }
+  : undefined);
+
 const row = (r) => {
   const balance = round2(r.balance ?? (r.amount - (r.paid || 0)));
   const due = r.dueDate ? new Date(r.dueDate) : null;
@@ -102,7 +107,7 @@ const buildPayablesHub = async ({ companyId = null, paidDays = 60 } = {}) => {
       .limit(500)
       .lean(),
     PurchaseOrder.find(scoped({ status: 'Pending Finance' }))
-      .select('orderNumber vendor totalAmount orderDate expectedDeliveryDate companyId status paymentTerms updatedAt workflowHistory.toStatus workflowHistory.changedAt')
+      .select('orderNumber vendor totalAmount orderDate expectedDeliveryDate companyId status paymentTerms updatedAt workflowHistory.toStatus workflowHistory.changedAt auditRateRevision.originalTotal auditRateRevision.revisedTotal auditRateRevision.rounds.revisedAt')
       .populate('vendor', 'name').populate('companyId', 'name')
       .limit(500)
       .lean(),
@@ -126,9 +131,9 @@ const buildPayablesHub = async ({ companyId = null, paidDays = 60 } = {}) => {
   const grnIds = bills.filter((b) => b.referenceType === 'grn').map((b) => b.referenceId)
     .concat(bills.flatMap((b) => (b.linkedGRNs || []).map((g) => g.grn || g.grnId || g)));
   const [pos, grns] = await Promise.all([
-    PurchaseOrder.find({ _id: { $in: poIds } }).select('orderNumber').lean(),
+    PurchaseOrder.find({ _id: { $in: poIds } }).select('orderNumber totalAmount auditRateRevision.originalTotal auditRateRevision.revisedTotal auditRateRevision.rounds.revisedAt').lean(),
     GoodsReceive.find({ _id: { $in: grnIds.filter((id) => mongoose.Types.ObjectId.isValid(String(id))) } })
-      .select('receiveNumber grnNumber purchaseOrder').populate('purchaseOrder', 'orderNumber').lean()
+      .select('receiveNumber grnNumber purchaseOrder').populate('purchaseOrder', 'orderNumber totalAmount auditRateRevision.originalTotal auditRateRevision.revisedTotal auditRateRevision.rounds.revisedAt').lean()
   ]);
   const poById = new Map(pos.map((p) => [String(p._id), p]));
   const grnById = new Map(grns.map((g) => [String(g._id), g]));
@@ -157,7 +162,10 @@ const buildPayablesHub = async ({ companyId = null, paidDays = 60 } = {}) => {
       b.vendorInvoiceNumber && { type: 'Vendor invoice', number: b.vendorInvoiceNumber },
       { type: 'Bill', number: b.billNumber }
     ].filter(Boolean).filter((t, i, all) => all.findIndex((x) => x.type === t.type && x.number === t.number) === i);
+    const billPo = (b.referenceType === 'purchase_order' && poById.get(String(b.referenceId))) ||
+      grnDoc?.purchaseOrder || linkedGrns.find((g) => g.purchaseOrder?.auditRateRevision)?.purchaseOrder || null;
     rows.push(row({
+      auditReducedPo: auditReducedPo(billPo),
       key: `ap:${b._id}`,
       id: b._id,
       source: src.key,
@@ -234,6 +242,7 @@ const buildPayablesHub = async ({ companyId = null, paidDays = 60 } = {}) => {
     if (st.reason === 'PO is not on advance payment terms') return;
     if (st.remaining <= 0.009 && st.pending <= 0.009) return;
     rows.push(row({
+      auditReducedPo: auditReducedPo(po),
       key: `po:${po._id}`,
       id: po._id,
       source: 'po_advance',
