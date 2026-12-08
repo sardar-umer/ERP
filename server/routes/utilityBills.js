@@ -355,42 +355,10 @@ const applyDraftApprovalSlotsToPayload = (payload, body, { isCentralized }) => {
 };
 
 /**
- * Leadership / oversight roles may see all centralized-store bills.
- * Everyone else only sees bills they created or are assigned to approve.
+ * See all centralized-store bills: Super Admin, Developer, CEO, Audit, or a role with the
+ * General → centralized_store_view_all tick. Everyone else: bills they created or are named to approve.
  */
-const canViewAllCentralizedStoreBills = (user) => {
-  if (!user) return false;
-  const role = String(user.role || '').toLowerCase().trim();
-  const privilegedRoles = new Set([
-    'super_admin',
-    'admin',
-    'developer',
-    'higher_management',
-    'ceo',
-    'hr_manager',
-    'director',
-    'president',
-    'chairman',
-    'commercial_director',
-    'audit_director'
-  ]);
-  if (privilegedRoles.has(role)) return true;
-  if (role.includes('director') || role.includes('president') || role.includes('chairman')) {
-    return true;
-  }
-  const titleBlob = [
-    user.position,
-    user.designation,
-    user.jobTitle,
-    user.title,
-    user.employeeCategory
-  ]
-    .filter(Boolean)
-    .join(' ')
-    .toLowerCase();
-  if (/\b(director|president|chairman|ceo|avp)\b/.test(titleBlob)) return true;
-  return false;
-};
+const { canViewAllCentralizedStoreBills } = require('../utils/documentVisibility');
 
 const mergeQueryAnd = (query, condition) => {
   if (!condition || !Object.keys(condition).length) return query;

@@ -1368,7 +1368,7 @@ const PurchaseOrders = () => {
                           <ViewIcon fontSize="small" />
                         </IconButton>
                       </Tooltip>
-                      {(order.status === 'Draft' || order.status === 'Returned from Audit' || order.status === 'Returned from CEO Secretariat' || order.status === 'Returned from CEO Office' || order.status === 'Returned from Finance') && (
+                      {(order.status === 'Draft' || order.status === 'Returned from Audit' || order.status === 'Returned from CEO Secretariat' || order.status === 'Returned from Finance') && (
                         <Tooltip title="Edit">
                           <IconButton size="small" onClick={() => handleEdit(order)}>
                             <EditIcon fontSize="small" />
@@ -1684,11 +1684,6 @@ const PurchaseOrders = () => {
                     <Typography variant="caption" sx={{ display: 'block', mt: 1, color: 'text.secondary' }}>
                       Returned by: {formDialog.data.ceoReturnedBy?.firstName || ''} {formDialog.data.ceoReturnedBy?.lastName || ''}
                       {formDialog.data.ceoReturnedAt && ` on ${formatDate(formDialog.data.ceoReturnedAt)}`}
-                    </Typography>
-                  )}
-                  {formDialog.data.status === 'Returned from CEO Office' && (
-                    <Typography variant="caption" sx={{ display: 'block', mt: 1 }}>
-                      Save your changes, then use <strong>Answer the CEO &amp; send back</strong> (orange arrow in the list) to write your response and send it.
                     </Typography>
                   )}
                 </Alert>
@@ -3030,14 +3025,17 @@ const PurchaseOrders = () => {
             const d = viewDialog.data;
             if (!d) return null;
             const closeView = () => setViewDialog({ open: false, data: null, attachedGrns: [], quotations: [], poDetailTab: 0 });
-            const returned = ['Draft', 'Returned from Audit', 'Returned from CEO Secretariat', 'Returned from CEO Office', 'Returned from Finance'].includes(d.status);
+            const editable = ['Draft', 'Returned from Audit', 'Returned from CEO Secretariat', 'Returned from Finance'].includes(d.status);
             const openRejected = d.status === 'Rejected' && !d.supersededBy && !d.resourcingReleasedAt;
-            if (!returned && !openRejected) return null;
+            const ceoReturned = d.status === 'Returned from CEO Office';
+            if (!editable && !openRejected && !ceoReturned) return null;
             return (
               <>
-                <Button startIcon={<EditIcon />} onClick={() => { closeView(); handleEdit(d); }}>
-                  {openRejected ? 'Edit & resubmit' : 'Edit'}
-                </Button>
+                {(editable || openRejected) && (
+                  <Button startIcon={<EditIcon />} onClick={() => { closeView(); handleEdit(d); }}>
+                    {openRejected ? 'Edit & resubmit' : 'Edit'}
+                  </Button>
+                )}
                 {d.status === 'Returned from CEO Office' && (
                   <Button variant="contained" color="warning" startIcon={<ResendIcon />} onClick={() => { closeView(); openResendDialog(d); }}>
                     Answer the CEO & send back
@@ -3196,11 +3194,11 @@ const PurchaseOrders = () => {
           </Box>
           <TextField
             fullWidth required multiline rows={4} sx={{ mb: 2 }}
-            label="Response to CEO"
+            label="Justification to CEO"
             value={resendDialog.response}
             onChange={(e) => setResendDialog((d) => ({ ...d, response: e.target.value }))}
-            placeholder="Your justification / what was done about the CEO's remarks"
-            helperText="The CEO sees this under his remarks."
+            placeholder="Your justification on the CEO's remarks"
+            helperText="The CEO sees this under the remarks, on the dashboard."
           />
           <PurchaseOrderAttachmentsEditor
             purchaseOrderId={resendDialog.order?._id}
@@ -3211,8 +3209,8 @@ const PurchaseOrders = () => {
             onError={setError}
           />
           <Alert severity="info" sx={{ mt: 2 }}>
-            Goes straight to the CEO. If you edited the vendor, items, quantities, rates or total after the return,
-            it goes to Pre-Audit first and reaches the CEO after audit. To change the PO itself, use Edit before sending.
+            The PO itself cannot be edited after a CEO return. Add your justification and any supporting
+            attachments; it goes straight back to the CEO's dashboard for approval.
           </Alert>
         </DialogContent>
         <DialogActions>

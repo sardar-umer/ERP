@@ -385,8 +385,10 @@ export const SUBMODULES = {
   [MODULE_KEYS.GENERAL]: [
     'document_tracking',
     'indents',
+    'indents_view_all',
     'general_cash_approvals',
     'centralized_store',
+    'centralized_store_view_all',
     'user_tracking',
     'general_reports',
     'project_management',
@@ -1257,6 +1259,13 @@ export const pathToSubmoduleKey = (path) => {
  * Merges static SUBMODULES with keys derived from MODULES menu paths,
  * so newly added menu tabs appear automatically for permission assignment.
  */
+/**
+ * "See every record" ticks (otherwise users see only what they started or are named on).
+ * Never ticked by bulk actions (grant all / full access): an admin ticks them one by one on purpose.
+ */
+export const VIEW_ALL_SUBMODULES = new Set(['indents_view_all', 'centralized_store_view_all']);
+export const isViewAllSubmodule = (key) => VIEW_ALL_SUBMODULES.has(key);
+
 export const getCatalogSubmodules = (moduleKey) => {
   const ordered = [];
   const seen = new Set();

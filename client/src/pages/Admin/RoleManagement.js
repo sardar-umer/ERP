@@ -39,7 +39,7 @@ import {
 import RolePermissionMatrix from '../../components/Admin/RolePermissionMatrix';
 import RoleTemplates from '../../components/Admin/RoleTemplates';
 import api from '../../services/api';
-import { MODULES, getCatalogSubmodules } from '../../utils/permissions';
+import { MODULES, getCatalogSubmodules, isViewAllSubmodule } from '../../utils/permissions';
 
 const HIGHER_MANAGEMENT = 'higher_management';
 const ALL_ACTIONS = ['read', 'create', 'update', 'delete', 'approve'];
@@ -50,7 +50,9 @@ const buildFullPermissions = () => Object.keys(MODULES)
   .map((module) => ({
     module,
     actions: [...ALL_ACTIONS],
-    submodules: getCatalogSubmodules(module).map((submodule) => ({ submodule, actions: [...ALL_ACTIONS] }))
+    submodules: getCatalogSubmodules(module)
+      .filter((submodule) => !isViewAllSubmodule(submodule)) // "see all" never granted in bulk
+      .map((submodule) => ({ submodule, actions: [...ALL_ACTIONS] }))
   }));
 
 const RoleManagement = () => {

@@ -15,7 +15,7 @@ import {
   Stack
 } from '@mui/material';
 import { ExpandMore as ExpandMoreIcon, ExpandLess as ExpandLessIcon } from '@mui/icons-material';
-import { MODULES, getCatalogSubmodules } from '../../utils/permissions';
+import { MODULES, getCatalogSubmodules, isViewAllSubmodule } from '../../utils/permissions';
 
 const PERMISSION_ACTIONS = [
   { value: 'read', label: 'Read' },
@@ -207,6 +207,7 @@ const RolePermissionMatrix = ({ permissions = [], onChange }) => {
       const modulePerms = prev[module] || { submodules: {}, actions: [] };
       const submoduleMap = { ...modulePerms.submodules };
       catalog.forEach((key) => {
+        if (isViewAllSubmodule(key)) return; // "see all" is ticked on purpose only
         const acts = submoduleMap[key] || [];
         if (acts.length === 0) submoduleMap[key] = ['read'];
       });
@@ -226,6 +227,7 @@ const RolePermissionMatrix = ({ permissions = [], onChange }) => {
       const modulePerms = prev[module] || { submodules: {}, actions: [] };
       const submoduleMap = { ...modulePerms.submodules };
       catalog.forEach((key) => {
+        if (isViewAllSubmodule(key)) return; // "see all" is ticked on purpose only
         submoduleMap[key] = [...allActions];
       });
       const newPerms = {
@@ -385,6 +387,9 @@ const RolePermissionMatrix = ({ permissions = [], onChange }) => {
                                     </Typography>
                                     {isNew && (
                                       <Chip label="NEW" size="small" color="warning" />
+                                    )}
+                                    {isViewAllSubmodule(submodule) && (
+                                      <Chip label="Sees every record, not only own / assigned" size="small" color="error" variant="outlined" />
                                     )}
                                     {submoduleActions.length > 0 && (
                                       <Chip

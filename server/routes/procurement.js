@@ -1867,9 +1867,12 @@ router.put('/purchase-orders/:id', [
     if (editSummary) purchaseOrder.resubmissionChangeSummary = editSummary;
   } else {
     // Standard update
-    // CEO-returned PO from before return snapshots existed: record how it stood before procurement's first edit
-    if (purchaseOrder.status === 'Returned from CEO Office' && !purchaseOrder.ceoSnapshotAtReturn) {
-      purchaseOrder.ceoSnapshotAtReturn = snapshotPOItemsAndTotals(purchaseOrder);
+    // Returned by the CEO: the PO itself is locked; procurement only answers (justification + attachments)
+    if (purchaseOrder.status === 'Returned from CEO Office') {
+      return res.status(400).json({
+        success: false,
+        message: 'A PO returned by the CEO cannot be edited. Use "Answer the CEO & send back" to add your justification and attachments.'
+      });
     }
     // If items are being updated, recalculate amounts
     if (req.body.items) {
@@ -3186,16 +3189,16 @@ router.put('/purchase-orders/:id/ceo-return',
 );
 
 // @route   PUT /api/procurement/purchase-orders/:id/resubmit-to-ceo
-// @desc    Procurement answers a CEO return and sends the PO straight back to the CEO (not via CEO Secretariat).
-//          Body: { response }. If vendor / items / quantities / rates / total changed since the return, the PO
-//          goes to Pre-Audit first (normal route to the CEO after audit); otherwise straight to 'Forwarded to CEO'.
+// @desc    Procurement answers a CEO return (justification + optional attachments) and sends the PO straight
+//          back to the CEO (Forwarded to CEO, shows on the CEO's dashboard). The PO itself is not editable
+//          after a CEO return. Body: { response }.
 // @access  Private (Procurement and Admin)
 router.put('/purchase-orders/:id/resubmit-to-ceo',
   authorize('super_admin', 'admin', 'procurement_manager'),
   asyncHandler(async (req, res) => {
     const response = String(req.body?.response || '').trim();
     if (response.length < 10) {
-      return res.status(400).json({ success: false, message: 'Write your response to the CEO (at least 10 characters)' });
+      return res.status(400).json({ success: false, message: 'Write your justification for the CEO (at least 10 characters)' });
     }
     const purchaseOrder = await PurchaseOrder.findById(req.params.id);
     if (!purchaseOrder) {
@@ -3217,8 +3220,6 @@ router.put('/purchase-orders/:id/resubmit-to-ceo',
       round = purchaseOrder.ceoReturnRounds[purchaseOrder.ceoReturnRounds.length - 1];
     }
 
-    const changeSummary = describePOCommercialChanges(purchaseOrder, purchaseOrder.ceoSnapshotAtReturn);
-    const nextStatus = changeSummary ? 'Pending Audit' : 'Forwarded to CEO';
     const now = new Date();
     const returnedAt = round.returnedAt ? new Date(round.returnedAt) : null;
     const newFiles = (purchaseOrder.attachments || [])
@@ -3228,64 +3229,37 @@ router.put('/purchase-orders/:id/resubmit-to-ceo',
     round.response = response;
     round.respondedBy = req.user.id;
     round.respondedAt = now;
-    round.resubmittedTo = nextStatus;
-    round.changeSummary = changeSummary;
+    round.resubmittedTo = 'Forwarded to CEO';
     round.attachmentsAdded = newFiles;
 
     pushPOWorkflowHistory(
-      purchaseOrder, 'Returned from CEO Office', nextStatus, req.user.id,
-      changeSummary
-        ? `Response to CEO: ${response}\nChanged after the CEO's return, sent to Pre-Audit first:\n${changeSummary}`
-        : `Response to CEO: ${response}`,
+      purchaseOrder, 'Returned from CEO Office', 'Forwarded to CEO', req.user.id,
+      `Justification to CEO: ${response}${newFiles.length ? `\nAttachments added: ${newFiles.join(', ')}` : ''}`,
       'Procurement'
     );
-    purchaseOrder.status = nextStatus;
+    purchaseOrder.status = 'Forwarded to CEO';
     purchaseOrder.ceoResubmittedAt = now;
     purchaseOrder.ceoSnapshotAtReturn = undefined;
-    if (changeSummary) purchaseOrder.resubmissionChangeSummary = changeSummary;
     purchaseOrder.updatedBy = req.user.id;
     await purchaseOrder.save();
 
     const docNumber = purchaseOrder.orderNumber || purchaseOrder.poNumber || '';
-    if (nextStatus === 'Forwarded to CEO') {
-      const ceoRecipients = await getCeoRecipients();
-      await notifyDocumentRecipients({
-        recipientIds: ceoRecipients,
-        actorId: req.user.id,
-        title: 'PO re-submitted after your return',
-        message: `Procurement answered your remarks on Purchase Order ${docNumber} and sent it back for your approval.`,
-        actionUrl: '/general/ceo-secretariat/payments',
-        entityId: purchaseOrder._id,
-        entityType: 'PurchaseOrder',
-        module: 'procurement',
-        metadata: { queueStage: 'forwarded_to_ceo', targetModule: 'procurement', targetTab: 'ceo_approval' }
-      });
-      notifyApprovers(ceoRecipients, { docType: 'Purchase Order', docNumber, fromUser: req.user }).catch(() => {});
-      notifyChatApprovers(ceoRecipients, { docType: 'Purchase Order', docNumber, url: '/dashboard', fromUser: req.user }).catch(() => {});
-    } else {
-      const auditRecipients = await getAuditWorkflowRecipients();
-      await notifyDocumentRecipients({
-        recipientIds: auditRecipients,
-        actorId: req.user.id,
-        title: 'PO pending Audit review',
-        message: `Purchase Order ${docNumber} was changed after the CEO returned it and needs Pre-Audit review before going back to the CEO.`,
-        actionUrl: '/audit',
-        entityId: purchaseOrder._id,
-        entityType: 'PurchaseOrder',
-        module: 'procurement',
-        metadata: { queueStage: 'pending_audit', targetModule: 'audit', targetTab: 'pre_audit' }
-      });
-      notifyApprovers(auditRecipients, { docType: 'Purchase Order', docNumber, fromUser: req.user }).catch(() => {});
-      notifyChatApprovers(auditRecipients, { docType: 'Purchase Order', docNumber, url: '/audit', fromUser: req.user }).catch(() => {});
-    }
+    const ceoRecipients = await getCeoRecipients();
+    await notifyDocumentRecipients({
+      recipientIds: ceoRecipients,
+      actorId: req.user.id,
+      title: 'PO re-submitted after your return',
+      message: `Procurement answered your remarks on Purchase Order ${docNumber} and sent it back for your approval.`,
+      actionUrl: '/dashboard',
+      entityId: purchaseOrder._id,
+      entityType: 'PurchaseOrder',
+      module: 'procurement',
+      metadata: { queueStage: 'forwarded_to_ceo', targetModule: 'procurement', targetTab: 'ceo_approval' }
+    });
+    notifyApprovers(ceoRecipients, { docType: 'Purchase Order', docNumber, fromUser: req.user }).catch(() => {});
+    notifyChatApprovers(ceoRecipients, { docType: 'Purchase Order', docNumber, url: '/dashboard', fromUser: req.user }).catch(() => {});
 
-    res.json({
-      success: true,
-      message: nextStatus === 'Forwarded to CEO'
-        ? 'Sent back to the CEO with your response'
-        : 'PO was changed after the CEO\'s return, so it went to Pre-Audit first; it reaches the CEO after audit',
-      data: purchaseOrder
-    })
+    res.json({ success: true, message: 'Sent back to the CEO with your justification', data: purchaseOrder });
   })
 );
 

@@ -158,7 +158,9 @@ const SUBMODULES = {
   general: [
     'document_tracking',
     'indents',
+    'indents_view_all', // sees every indent (otherwise only own / named on)
     'centralized_store',
+    'centralized_store_view_all', // sees every centralized-store bill
     'user_tracking',
     'general_reports',
     'ceo_secretariat',

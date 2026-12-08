@@ -23,7 +23,7 @@ export default function CeoReturnHistory({ po, sx }) {
       <Stack direction="row" alignItems="center" gap={1} sx={{ mb: 1 }} flexWrap="wrap">
         <ReplyIcon fontSize="small" sx={{ color: '#c2410c' }} />
         <Typography variant="subtitle2" fontWeight={800} sx={{ color: '#9a3412' }}>
-          CEO returns &amp; procurement's response
+          CEO returns &amp; procurement's justification
         </Typography>
         {awaitingCeo && <Chip size="small" color="warning" label="Re-submitted after your return" />}
       </Stack>
@@ -36,7 +36,7 @@ export default function CeoReturnHistory({ po, sx }) {
           <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', mb: 0.75 }}>{r.comments || '—'}</Typography>
           <Box sx={{ pl: 1.25, borderLeft: '3px solid #16a34a' }}>
             <Typography variant="caption" display="block" sx={{ color: 'text.secondary' }}>
-              Procurement's response{personName(r.respondedBy) ? ` — ${personName(r.respondedBy)}` : ''}{r.respondedAt ? `, ${fmtDate(r.respondedAt)}` : ''}
+              Procurement's justification{personName(r.respondedBy) ? ` — ${personName(r.respondedBy)}` : ''}{r.respondedAt ? `, ${fmtDate(r.respondedAt)}` : ''}
             </Typography>
             <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{r.response}</Typography>
             {r.changeSummary && (

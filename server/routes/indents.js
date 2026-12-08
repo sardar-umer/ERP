@@ -82,41 +82,11 @@ const mapUploadedAttachments = (files = []) => files.map((file) => ({
 }));
 
 /**
- * Higher management / CEO / director / president (and ops admins) see all indents.
- * Everyone else only sees own + indents they are assigned to approve or already approved.
+ * See all indents: Super Admin, Developer, CEO, Audit, or a role with the General → indents_view_all tick.
+ * Procurement / store staff see indents once they reach the store / procurement stage.
+ * Everyone else: only indents they started or are named on (approval authority, comparative, assignment, history).
  */
-const canViewAllIndents = (user) => {
-  if (!user) return false;
-  const role = String(user.role || '').toLowerCase().trim();
-  const privilegedRoles = new Set([
-    'super_admin',
-    'admin',
-    'developer',
-    'higher_management',
-    'ceo',
-    'hr_manager',
-    'director',
-    'president',
-    'chairman',
-    'commercial_director'
-  ]);
-  if (privilegedRoles.has(role)) return true;
-  if (role.includes('director') || role.includes('president') || role.includes('chairman')) {
-    return true;
-  }
-  const titleBlob = [
-    user.position,
-    user.designation,
-    user.jobTitle,
-    user.title,
-    user.employeeCategory
-  ]
-    .filter(Boolean)
-    .join(' ')
-    .toLowerCase();
-  if (/\b(director|president|chairman|ceo)\b/.test(titleBlob)) return true;
-  return false;
-};
+const { canViewAllIndents, isProcurementUser, buildIndentPrivacyOr, INDENT_PROCUREMENT_STAGE: PROCUREMENT_STAGE } = require('../utils/documentVisibility');
 
 const mergeIndentQueryAnd = (filter, condition) => {
   if (!condition || !Object.keys(condition).length) return filter;
@@ -129,27 +99,6 @@ const mergeIndentQueryAnd = (filter, condition) => {
     Object.assign(filter, condition);
   }
   return filter;
-};
-
-const buildIndentPrivacyOr = (user) => {
-  const uid = user?._id || user?.id;
-  if (!uid) return [];
-  return [
-    { requestedBy: uid },
-    { createdBy: uid },
-    { approvedBy: uid },
-    { 'approvalChain.approver': uid },
-    { draftApproverIds: uid },
-    { 'comparativeStatementApprovals.preparedByUser': uid },
-    { 'comparativeStatementApprovals.verifiedByUser': uid },
-    { 'comparativeStatementApprovals.authorisedRepUser': uid },
-    { 'comparativeStatementApprovals.financeRepUser': uid },
-    { 'comparativeStatementApprovals.managerProcurementUser': uid },
-    { 'comparativeApproval.approvers.approver': uid },
-    { 'comparativeApprovals.approvers.approver': uid },
-    { 'procurementAssignment.assignedTo': uid },
-    { 'workflowHistory.changedBy': uid }
-  ];
 };
 
 const applyIndentPrivacyFilter = (filter, user) => {
@@ -192,8 +141,11 @@ const userCanViewIndent = (user, indent) => {
   if (Array.isArray(indent.workflowHistory) && indent.workflowHistory.some((h) => same(h.changedBy))) {
     return true;
   }
+  if (isProcurementUser(user) && PROCUREMENT_STAGE.includes(indent.storeRoutingStatus)) return true;
   return false;
 };
+
+const INDENT_ACCESS_DENIED = 'Access denied. You can only view your own indents or ones assigned to you.';
 
 const parseRemovedAttachmentIds = (body) => {
   const raw = body.removedAttachmentIds;
@@ -640,10 +592,6 @@ router.get('/dashboard',
     // Get scoped indents for statistics
     const allIndents = await Indent.find(scopeFilter);
 
-    // Get user's department
-    const user = await User.findById(userId).populate('department');
-    const userDepartment = user?.department?._id || null;
-
     // Calculate statistics
     const stats = {
       total: allIndents.length,
@@ -678,11 +626,14 @@ router.get('/dashboard',
       .limit(10);
 
     // Get my indents
+    // Mine = started by me or named on it (not the whole department)
     const myIndents = await Indent.find({
       isActive: true,
       $or: [
         { requestedBy: userId },
-        ...(userDepartment ? [{ department: userDepartment }] : [])
+        { createdBy: userId },
+        { 'approvalChain.approver': userId },
+        { draftApproverIds: userId }
       ]
     })
       .populate('department', 'name code')
@@ -2057,6 +2008,9 @@ router.post('/:id/comment',
         message: 'Indent not found'
       });
     }
+    if (!userCanViewIndent(req.user, indent)) {
+      return res.status(403).json({ success: false, message: INDENT_ACCESS_DENIED });
+    }
 
     indent.comments.push({
       user: req.user.id,
@@ -2084,9 +2038,12 @@ router.post('/:id/comment',
 router.get('/:id/purchase-orders',
   authMiddleware,
   asyncHandler(async (req, res) => {
-    const indent = await Indent.findById(req.params.id).select('_id').lean();
-    if (!indent) {
+    const indent = await Indent.findById(req.params.id).lean();
+    if (!indent || !indent.isActive) {
       return res.status(404).json({ success: false, message: 'Indent not found' });
+    }
+    if (!userCanViewIndent(req.user, indent)) {
+      return res.status(403).json({ success: false, message: INDENT_ACCESS_DENIED });
     }
     const pos = await PurchaseOrder.find({ indent: req.params.id })
       .populate('vendor', 'name email phone')

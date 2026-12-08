@@ -11,6 +11,7 @@ const JournalEntry = require('../models/finance/JournalEntry');
 const GoodsReceive = require('../models/procurement/GoodsReceive');
 const UtilityBill = require('../models/hr/UtilityBill');
 const { tryAuthorize } = require('../middleware/auth');
+const { indentVisibilityCondition } = require('./documentVisibility');
 const {
   resolveCompanyFromRequest,
   companyQuery,
@@ -777,6 +778,9 @@ async function searchIndents(intent, limit) {
   const st = statusFilterForType('indent', intent.status);
   if (st) filter.status = st;
   filter = withOwnerScope(filter, intent, ['createdBy', 'requestedBy']);
+  // Same indent privacy as the Indents list: only indents the user started or is named on
+  const visibility = indentVisibilityCondition(intent.user);
+  if (visibility) filter = { $and: [filter, visibility] };
 
   const docs = await Indent.find(filter)
     .populate('companyId', 'name companyCode')
@@ -1227,7 +1231,8 @@ async function searchRelatedTrail(intent, limit, company) {
         .select('indent')
         .lean();
       if (poDoc?.indent) {
-        const indentDoc = await Indent.findById(poDoc.indent)
+        const indentVis = indentVisibilityCondition(intent.user);
+        const indentDoc = await Indent.findOne(indentVis ? { $and: [{ _id: poDoc.indent }, indentVis] } : { _id: poDoc.indent })
           .populate('createdBy', USER_POPULATE)
           .populate('requestedBy', USER_POPULATE)
           .populate('approvalChain.approver', USER_POPULATE)
@@ -1385,6 +1390,7 @@ async function searchDocuments(req, rawQuery, options = {}) {
 
   const intent = await parseIntent(rawQuery);
   const userId = req.user?._id || req.user?.id || null;
+  intent.user = req.user || null; // indent privacy
   if (intent.mine && userId) {
     intent.userId = userId;
   } else {
