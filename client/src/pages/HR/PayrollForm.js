@@ -1128,7 +1128,7 @@ const PayrollForm = () => {
                   </Grid>
 
                   {/* Manual Override Option */}
-                  <Box sx={{ mt: 2, p: 2, bgcolor: '#fff3e0', borderRadius: 1, border: '1px solid #ffb74d' }}>
+                  <Box sx={{ mt: 2, p: 2, bgcolor: 'tint.orange', borderRadius: 1, border: '1px solid #ffb74d' }}>
                     <Typography variant="body2" color="warning.dark" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                       <span>⚠️</span>
                       <strong>Manual Override:</strong> If you need to adjust individual components, uncheck the auto-calculation below
@@ -1702,7 +1702,7 @@ const PayrollForm = () => {
                         helperText="Calculated automatically: Total Days - Present Days - Leave Days"
                         sx={{
                           '& .MuiInputBase-input.Mui-readOnly': {
-                            backgroundColor: '#f5f5f5',
+                            backgroundColor: 'grey.100',
                             cursor: 'not-allowed'
                           }
                         }}
@@ -1827,7 +1827,7 @@ const PayrollForm = () => {
                   {/* Pay Period Information */}
                   <Grid container spacing={2}>
                     <Grid item xs={12}>
-                      <Box sx={{ mb: 2, p: 2, bgcolor: '#f5f5f5', borderRadius: 1 }}>
+                      <Box sx={{ mb: 2, p: 2, bgcolor: 'grey.100', borderRadius: 1 }}>
                         <Typography variant="subtitle1" color="primary" gutterBottom>
                           Pay Period Information
                         </Typography>
@@ -1854,7 +1854,7 @@ const PayrollForm = () => {
                           </Typography>
 
                           {/* Gross Salary (Base) */}
-                          <Box sx={{ mb: 2, p: 2, bgcolor: '#e3f2fd', borderRadius: 1 }}>
+                          <Box sx={{ mb: 2, p: 2, bgcolor: 'tint.blue', borderRadius: 1 }}>
                             <Typography variant="subtitle2" color="primary" gutterBottom>
                               Gross Salary (Base)
                             </Typography>
@@ -1948,7 +1948,7 @@ const PayrollForm = () => {
                           </Typography>
 
                           {/* Tax Calculation */}
-                          <Box sx={{ mb: 2, p: 2, bgcolor: '#ffebee', borderRadius: 1 }}>
+                          <Box sx={{ mb: 2, p: 2, bgcolor: 'tint.red', borderRadius: 1 }}>
                             <Typography variant="subtitle2" color="error" gutterBottom>
                               Income Tax
                             </Typography>
@@ -1975,7 +1975,7 @@ const PayrollForm = () => {
                           </Typography>
 
                           {/* Provident Fund */}
-                          <Box sx={{ mb: 2, p: 2, bgcolor: '#fff3e0', borderRadius: 1, border: '1px solid #ffb74d' }}>
+                          <Box sx={{ mb: 2, p: 2, bgcolor: 'tint.orange', borderRadius: 1, border: '1px solid #ffb74d' }}>
                             <Typography variant="subtitle2" color="warning.dark" gutterBottom>
                               Provident Fund
                             </Typography>
@@ -2082,7 +2082,7 @@ const PayrollForm = () => {
 
                   {/* Tax Calculation Details */}
                   <Grid item xs={12}>
-                    <Card variant="outlined" sx={{ bgcolor: '#f8f9fa' }}>
+                    <Card variant="outlined" sx={{ bgcolor: 'grey.50' }}>
                       <CardContent>
                         <Typography variant="h6" gutterBottom color="primary">
                           🧮 Pakistan FBR Tax Calculation (FY 2026-27)
@@ -2117,7 +2117,7 @@ const PayrollForm = () => {
                             </Typography>
                           </Grid>
                         </Grid>
-                        <Box sx={{ mt: 2, p: 2, bgcolor: '#e3f2fd', borderRadius: 1 }}>
+                        <Box sx={{ mt: 2, p: 2, bgcolor: 'tint.blue', borderRadius: 1 }}>
                           <Typography variant="body2" color="primary">
                             <strong>Note:</strong> Tax is calculated on Total Gross Amount (Basic + All Allowances) minus 10% Medical Allowance (tax-exempt)
                           </Typography>
@@ -2176,7 +2176,7 @@ const PayrollForm = () => {
 
           {/* Tax Calculation Information */}
           {taxInfo && (
-            <Card sx={{ mb: 3, bgcolor: '#f8f9fa' }}>
+            <Card sx={{ mb: 3, bgcolor: 'grey.50' }}>
               <CardContent>
                 <Typography variant="h6" gutterBottom sx={{ color: '#1976d2', display: 'flex', alignItems: 'center' }}>
                   <CalculateIcon sx={{ mr: 1 }} />
@@ -2218,7 +2218,7 @@ const PayrollForm = () => {
           {/* Pakistan FBR Tax Calculation Display */}
           {taxInfo && (
             <Grid item xs={12}>
-              <Card variant="outlined" sx={{ bgcolor: '#f8f9fa' }}>
+              <Card variant="outlined" sx={{ bgcolor: 'grey.50' }}>
                 <CardContent>
                   <Typography variant="h6" gutterBottom color="primary" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                     🧮 Pakistan FBR Tax Calculation (FY 2026-27)
@@ -2253,7 +2253,7 @@ const PayrollForm = () => {
                       </Typography>
                     </Grid>
                   </Grid>
-                  <Box sx={{ mt: 2, p: 2, bgcolor: '#e3f2fd', borderRadius: 1 }}>
+                  <Box sx={{ mt: 2, p: 2, bgcolor: 'tint.blue', borderRadius: 1 }}>
                     <Typography variant="body2" color="primary">
                       <strong>Note:</strong> Tax is calculated on Total Gross Amount (Basic + All Allowances) minus 10% Medical Allowance (tax-exempt)
                     </Typography>

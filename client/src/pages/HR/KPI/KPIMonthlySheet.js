@@ -54,6 +54,7 @@ import {
 import DownloadIcon from '@mui/icons-material/Download';
 import toast from 'react-hot-toast';
 import html2canvas from 'html2canvas';
+import { withLightForPrint } from '../../../theme/printLight';
 import { jsPDF } from 'jspdf';
 import KPITabNavigation from '../../../components/HR/KPITabNavigation';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -974,7 +975,7 @@ const KPIMonthlySheet = () => {
         cell.style.display = 'none';
       });
 
-      const canvas = await html2canvas(input, { scale: 2, useCORS: true });
+      const canvas = await withLightForPrint(() => html2canvas(input, { scale: 2, useCORS: true }));
 
       actionCells.forEach((cell) => {
         cell.style.display = '';

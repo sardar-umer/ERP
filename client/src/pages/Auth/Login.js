@@ -13,6 +13,7 @@ import {
   Alert,
   CircularProgress
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import {
   Visibility,
   VisibilityOff,
@@ -82,7 +83,10 @@ const Login = () => {
         minHeight: '100vh',
         // Modern mobile browsers: account for dynamic toolbars
         '@supports (min-height: 100dvh)': { minHeight: '100dvh' },
-        background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+        // Dark mode: deep background tinted with the chosen theme colour
+        background: (t) => (t.palette.mode === 'dark'
+          ? `linear-gradient(135deg, #0b0f14 0%, #0b0f14 35%, ${alpha(t.palette.primary.dark, 0.3)} 100%)`
+          : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)'),
         display: 'flex',
         alignItems: { xs: 'flex-start', sm: 'center' },
         justifyContent: 'center',
@@ -109,14 +113,19 @@ const Login = () => {
           sx={{
             borderRadius: { xs: 3, sm: 4 },
             overflow: 'hidden',
-            background: 'rgba(255, 255, 255, 0.95)',
+            background: (t) => (t.palette.mode === 'dark'
+              ? alpha(t.palette.background.paper, 0.96)
+              : 'rgba(255, 255, 255, 0.95)'),
             backdropFilter: 'blur(10px)'
           }}
         >
           {/* Header */}
           <Box
             sx={{
-              background: 'linear-gradient(135deg, #1976d2 0%, #1565c0 100%)',
+              // Header in the user's theme colour (Classic Blue = the original #1976d2 → #1565c0)
+              background: (t) => (t.palette.mode === 'dark'
+                ? `linear-gradient(135deg, ${alpha(t.palette.primary.dark, 0.85)} 0%, #121820 100%)`
+                : `linear-gradient(135deg, ${t.palette.primary.main} 0%, ${t.palette.primary.dark} 100%)`),
               color: 'white',
               p: { xs: 2.5, sm: 4 },
               textAlign: 'center'
@@ -242,9 +251,9 @@ const Login = () => {
                   py: { xs: 1.35, sm: 1.5 },
                   fontSize: { xs: '1rem', sm: '1.05rem' },
                   minHeight: 48,
-                  background: 'linear-gradient(135deg, #1976d2 0%, #1565c0 100%)',
+                  background: (t) => `linear-gradient(135deg, ${t.palette.primary.main} 0%, ${t.palette.primary.dark} 100%)`,
                   '&:hover': {
-                    background: 'linear-gradient(135deg, #1565c0 0%, #0d47a1 100%)',
+                    background: (t) => `linear-gradient(135deg, ${t.palette.primary.dark} 0%, ${t.palette.primary.dark} 100%)`,
                   }
                 }}
                 disabled={loading || !formik.isValid}
@@ -258,8 +267,8 @@ const Login = () => {
                 mt: { xs: 2, sm: 3 },
                 p: { xs: 1.5, sm: 2 },
                 borderRadius: 2,
-                background: 'linear-gradient(135deg, rgba(25, 118, 210, 0.05) 0%, rgba(25, 118, 210, 0.02) 100%)',
-                border: '1px solid rgba(25, 118, 210, 0.1)',
+                background: (t) => `linear-gradient(135deg, ${alpha(t.palette.primary.main, 0.06)} 0%, ${alpha(t.palette.primary.main, 0.02)} 100%)`,
+                border: (t) => `1px solid ${alpha(t.palette.primary.main, 0.15)}`,
                 display: { xs: 'none', sm: 'block' }
               }}>
                 <Typography variant="h6" sx={{ 

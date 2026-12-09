@@ -885,7 +885,8 @@ const BiometricIntegration = () => {
               ) : (
                 /* Show raw JSON for other data types */
                 <pre style={{ 
-                  backgroundColor: '#f5f5f5', 
+                  // neutral grey that works in light and dark mode
+                  backgroundColor: 'rgba(127,127,127,0.12)', 
                   padding: '10px', 
                   borderRadius: '4px',
                   overflow: 'auto',

@@ -429,7 +429,7 @@ const OrgChartVisioWorkspace = ({
     : null;
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, bgcolor: '#FAFAFA' }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, bgcolor: 'grey.50' }}>
       <Paper
         square
         elevation={0}
@@ -441,7 +441,7 @@ const OrgChartVisioWorkspace = ({
           gap: 1,
           borderBottom: 1,
           borderColor: 'divider',
-          bgcolor: '#EAE9E8',
+          bgcolor: 'grey.200',
           flexShrink: 0,
           flexWrap: 'wrap'
         }}
@@ -575,7 +575,7 @@ const OrgChartVisioWorkspace = ({
                       ? 'not-allowed'
                       : 'default',
             position: 'relative',
-            bgcolor: '#FFFFFF',
+            bgcolor: 'background.paper',
             backgroundImage: showGrid ? 'radial-gradient(circle, #D0D0D0 1px, transparent 1px)' : 'none',
             backgroundSize: `${GRID_SIZE * zoom}px ${GRID_SIZE * zoom}px`,
             backgroundPosition: `${pan.x}px ${pan.y}px`
@@ -593,7 +593,7 @@ const OrgChartVisioWorkspace = ({
               transformOrigin: '0 0',
               width: bounds.width,
               height: bounds.height,
-              bgcolor: '#FFFFFF'
+              bgcolor: 'background.paper'
             }}
           >
             <svg
@@ -676,7 +676,7 @@ const OrgChartVisioWorkspace = ({
                             width: 10,
                             height: 10,
                             borderRadius: '50%',
-                            bgcolor: '#fff',
+                            bgcolor: 'background.paper',
                             border: '2px solid #0078D4',
                             cursor: 'crosshair',
                             zIndex: 3,

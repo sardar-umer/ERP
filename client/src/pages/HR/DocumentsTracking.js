@@ -1081,7 +1081,7 @@ const DocumentsTracking = () => {
                           border: 1, 
                           borderColor: 'divider',
                           p: 1,
-                          bgcolor: 'white'
+                          bgcolor: 'background.paper'
                         }}
                       />
                       <Box>

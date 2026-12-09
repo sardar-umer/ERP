@@ -405,7 +405,7 @@ const Level0AuthoritiesManager = () => {
             </Typography>
 
             {formData.authorities.map((auth, index) => (
-              <Box key={index} sx={{ mb: 2, p: 2, border: '1px solid #e0e0e0', borderRadius: 1 }}>
+              <Box key={index} sx={{ mb: 2, p: 2, border: (t) => `1px solid ${t.palette.divider}`, borderRadius: 1 }}>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
                   <Typography variant="subtitle2">Authority {index + 1}</Typography>
                   {formData.authorities.length > 1 && (

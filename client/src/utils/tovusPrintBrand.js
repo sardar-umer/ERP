@@ -15,6 +15,7 @@
  *     ${tovusPrintFooterHtml({ company, docRef: 'NHA-0012' })}
  *   </body>
  */
+import { ensureLightForPrint } from '../theme/printLight';
 
 export const TOVUS_NAVY = '#10546c';
 export const TOVUS_ORANGE = '#da6c20';
@@ -352,6 +353,8 @@ export const printTovusElement = async (target, opts = {}) => {
     fit = true,
     header = true
   } = opts;
+  // Dark mode: switch to the light look before copying the page (back again after printing)
+  await ensureLightForPrint();
   const el = typeof target === 'string' ? document.querySelector(target) : target;
   if (!el) {
     window.print();

@@ -261,7 +261,7 @@ export const LoanApprovalDialog = ({ loan, onClose, onDone }) => {
         <Grid container spacing={1.5} sx={{ mb: 2 }}>
           {figures.map(([label, v]) => (
             <Grid item xs={6} md={3} key={label}>
-              <Paper variant="outlined" sx={{ p: 1.25, bgcolor: label === 'Loan Amount' ? '#fffde7' : undefined }}>
+              <Paper variant="outlined" sx={{ p: 1.25, bgcolor: label === 'Loan Amount' ? 'tint.yellow' : undefined }}>
                 <Typography variant="caption" color="text.secondary">{label}</Typography>
                 <Typography variant="body1" fontWeight={label === 'Loan Amount' ? 700 : 600}>{v}</Typography>
               </Paper>

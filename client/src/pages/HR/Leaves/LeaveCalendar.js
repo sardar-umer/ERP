@@ -105,7 +105,7 @@ const LeaveCalendar = () => {
     // Add empty cells for days before month start
     const startDay = monthStart.getDay();
     const emptyCells = Array.from({ length: startDay }, (_, i) => (
-      <Box key={`empty-${i}`} sx={{ height: 120, border: '1px solid #e0e0e0' }} />
+      <Box key={`empty-${i}`} sx={{ height: 120, border: (t) => `1px solid ${t.palette.divider}` }} />
     ));
 
     const dayCells = days.map((day) => {
@@ -118,13 +118,13 @@ const LeaveCalendar = () => {
           key={day.toISOString()}
           sx={{
             height: 120,
-            border: '1px solid #e0e0e0',
+            border: (t) => `1px solid ${t.palette.divider}`,
             p: 1,
-            backgroundColor: isToday ? '#e3f2fd' : isCurrentMonth ? 'white' : '#f5f5f5',
+            backgroundColor: isToday ? 'tint.blue' : isCurrentMonth ? 'background.paper' : 'grey.100',
             position: 'relative',
             cursor: 'pointer',
             '&:hover': {
-              backgroundColor: '#f0f0f0'
+              backgroundColor: 'grey.100'
             }
           }}
           onClick={() => {
@@ -253,7 +253,7 @@ const LeaveCalendar = () => {
                     sx={{ 
                       minHeight: 100, 
                       p: 1, 
-                      border: '1px solid #e0e0e0',
+                      border: (t) => `1px solid ${t.palette.divider}`,
                       position: 'relative'
                     }}
                   >

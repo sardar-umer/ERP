@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { withLightForPrint } from '../../../theme/printLight';
 import {
   Alert,
   Box,
@@ -293,7 +294,7 @@ const DocumentFlowGraphs = ({ kinds, from, to, reloadKey }) => {
         // The snapshot draws each chart's SVG on its own, where text no longer inherits the page's
         // font — so copy the font each label really has onto the label itself first
         const liveTexts = Array.from(card.querySelectorAll('svg text, svg tspan'));
-        const canvas = await html2canvas(card, {
+        const canvas = await withLightForPrint(() => html2canvas(card, {
           scale: 2,
           backgroundColor: '#ffffff',
           useCORS: true,
@@ -308,7 +309,7 @@ const DocumentFlowGraphs = ({ kinds, from, to, reloadKey }) => {
               node.style.fontWeight = cs.fontWeight;
             });
           }
-        });
+        }));
         // A card that takes part of the row on screen keeps that share of the page width,
         // so a small graph is not blown up to the full width
         let w = usableW * Math.min(1, card.offsetWidth / gridWidth);

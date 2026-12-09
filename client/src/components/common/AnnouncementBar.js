@@ -48,9 +48,10 @@ const AnnouncementBar = () => {
         alignItems: 'center',
         overflow: 'hidden',
         position: 'relative',
-        bgcolor: theme.palette.primary.main,
-        color: theme.palette.primary.contrastText,
-        borderBottom: `1px solid ${alpha(theme.palette.primary.contrastText, 0.15)}`
+        // Dark mode: deeper theme shade with white text
+        bgcolor: theme.palette.mode === 'dark' ? theme.palette.primary.dark : theme.palette.primary.main,
+        color: theme.palette.mode === 'dark' ? '#fff' : theme.palette.primary.contrastText,
+        borderBottom: `1px solid ${alpha(theme.palette.mode === 'dark' ? '#fff' : theme.palette.primary.contrastText, 0.15)}`
       }}
     >
       <Box

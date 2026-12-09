@@ -450,6 +450,33 @@ router.get('/me', authMiddleware, asyncHandler(async (req, res) => {
   });
 }));
 
+// @route   PUT /api/auth/preferences
+// @desc    Save the logged-in user's own display preferences (colour theme and/or Light/Dark/System mode)
+// @access  Private
+router.put('/preferences', authMiddleware, asyncHandler(async (req, res) => {
+  const { UI_THEME_KEYS, UI_MODES } = require('../utils/uiThemes');
+  const set = {};
+  if (req.body?.uiTheme !== undefined) {
+    const uiTheme = String(req.body.uiTheme || '').trim();
+    if (!UI_THEME_KEYS.includes(uiTheme)) {
+      return res.status(400).json({ success: false, message: 'Unknown theme' });
+    }
+    set.uiTheme = uiTheme;
+  }
+  if (req.body?.uiMode !== undefined) {
+    const uiMode = String(req.body.uiMode || '').trim();
+    if (!UI_MODES.includes(uiMode)) {
+      return res.status(400).json({ success: false, message: 'Unknown mode' });
+    }
+    set.uiMode = uiMode;
+  }
+  if (!Object.keys(set).length) {
+    return res.status(400).json({ success: false, message: 'Nothing to save' });
+  }
+  await User.updateOne({ _id: req.user.id || req.user._id }, { $set: set });
+  res.json({ success: true, data: set });
+}));
+
 // @route   GET /api/auth/reporting-options
 // @desc    Get active employees for manager/HOD selection
 // @access  Private

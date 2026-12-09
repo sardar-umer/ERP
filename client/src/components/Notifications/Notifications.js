@@ -13,6 +13,7 @@ import {
   Tooltip,
   Divider
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import {
   NotificationsNone as NotificationsIcon,
   CheckCircle,
@@ -44,8 +45,8 @@ const NotificationRow = ({ notification, onOpen, onMenu }) => {
         borderRadius: 1.5,
         cursor: 'pointer',
         position: 'relative',
-        bgcolor: unread ? 'rgba(24,119,242,0.06)' : 'transparent',
-        '&:hover': { bgcolor: unread ? 'rgba(24,119,242,0.11)' : 'action.hover' },
+        bgcolor: unread ? (t) => alpha(t.palette.primary.main, 0.08) : 'transparent',
+        '&:hover': { bgcolor: unread ? (t) => alpha(t.palette.primary.main, 0.14) : 'action.hover' },
         '&:hover .notif-more': { opacity: 1 }
       }}
     >
@@ -76,7 +77,7 @@ const NotificationRow = ({ notification, onOpen, onMenu }) => {
         )}
         <Typography
           variant="caption"
-          sx={{ color: unread ? '#1877f2' : 'text.disabled', fontWeight: unread ? 600 : 400 }}
+          sx={{ color: unread ? 'primary.main' : 'text.disabled', fontWeight: unread ? 600 : 400 }}
         >
           {shortTimeAgo(notification.createdAt)}
         </Typography>
@@ -91,7 +92,7 @@ const NotificationRow = ({ notification, onOpen, onMenu }) => {
             width: 10,
             height: 10,
             borderRadius: '50%',
-            bgcolor: '#1877f2'
+            bgcolor: 'primary.main'
           }}
         />
       )}
@@ -268,7 +269,7 @@ const Notifications = ({ onNotificationAction, onClose }) => {
           px: 1.5,
           minHeight: 36,
           '& .MuiTab-root': { minHeight: 32, py: 0.5, px: 1.5, mr: 0.5, textTransform: 'none', fontWeight: 600, borderRadius: 4 },
-          '& .Mui-selected': { bgcolor: 'rgba(24,119,242,0.1)', color: '#1877f2 !important' },
+          '& .Mui-selected': { bgcolor: (t) => alpha(t.palette.primary.main, 0.12), color: (t) => `${t.palette.primary.main} !important` },
           '& .MuiTabs-indicator': { display: 'none' }
         }}
       >

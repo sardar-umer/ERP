@@ -1038,8 +1038,9 @@ const Sidebar = () => {
           p: 2,
           borderBottom: '1px solid',
           borderColor: 'divider',
-          bgcolor: 'primary.main',
-          color: 'primary.contrastText',
+          // Dark mode: the deeper theme shade with white text (the bright shade is too loud as a bar)
+          bgcolor: (t) => (t.palette.mode === 'dark' ? t.palette.primary.dark : t.palette.primary.main),
+          color: (t) => (t.palette.mode === 'dark' ? '#fff' : t.palette.primary.contrastText),
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between'
@@ -1262,17 +1263,20 @@ const Sidebar = () => {
                 selected={item.subItems ? isSubmenuActive(item.subItems) : itemActive(item)}
                 sx={{
                   '&.Mui-selected': {
-                    bgcolor: 'primary.light',
-                    color: 'primary.contrastText',
+                    // Dark mode: soft tint with the theme colour as text instead of a bright block
+                    bgcolor: (t) => (t.palette.mode === 'dark' ? alpha(t.palette.primary.main, 0.18) : t.palette.primary.light),
+                    color: (t) => (t.palette.mode === 'dark' ? t.palette.primary.light : t.palette.primary.contrastText),
                     '&:hover': {
-                      bgcolor: 'primary.light',
+                      bgcolor: (t) => (t.palette.mode === 'dark' ? alpha(t.palette.primary.main, 0.24) : t.palette.primary.light),
                     },
                   },
                 }}
               >
                 <ListItemIcon
                   sx={{
-                    color: itemActive(item) ? 'primary.contrastText' : 'inherit',
+                    color: itemActive(item)
+                      ? (t) => (t.palette.mode === 'dark' ? t.palette.primary.light : t.palette.primary.contrastText)
+                      : 'inherit',
                   }}
                 >
                   {item.icon}

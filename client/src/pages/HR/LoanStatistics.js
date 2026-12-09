@@ -120,7 +120,7 @@ const LoanStatistics = () => {
       {/* Overview Cards */}
       <Grid container spacing={3} sx={{ mb: 4 }}>
         <Grid item xs={12} sm={6} md={3}>
-          <Card sx={{ bgcolor: '#e3f2fd' }}>
+          <Card sx={{ bgcolor: 'tint.blue' }}>
             <CardContent>
               <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
                 <AccountBalanceIcon sx={{ color: '#1976d2', mr: 1 }} />
@@ -139,10 +139,10 @@ const LoanStatistics = () => {
         </Grid>
 
         <Grid item xs={12} sm={6} md={3}>
-          <Card sx={{ bgcolor: '#f3e5f5' }}>
+          <Card sx={{ bgcolor: 'tint.purple' }}>
             <CardContent>
               <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
-                <TrendingUpIcon sx={{ color: '#9c27b0', mr: 1 }} />
+                <TrendingUpIcon sx={{ color: 'accent.9c27b0', mr: 1 }} />
                 <Typography variant="h6" color="secondary">
                   Total Amount
                 </Typography>
@@ -158,7 +158,7 @@ const LoanStatistics = () => {
         </Grid>
 
         <Grid item xs={12} sm={6} md={3}>
-          <Card sx={{ bgcolor: '#fff3e0' }}>
+          <Card sx={{ bgcolor: 'tint.orange' }}>
             <CardContent>
               <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
                 <PaymentIcon sx={{ color: '#ff9800', mr: 1 }} />
@@ -177,7 +177,7 @@ const LoanStatistics = () => {
         </Grid>
 
         <Grid item xs={12} sm={6} md={3}>
-          <Card sx={{ bgcolor: '#e8f5e8' }}>
+          <Card sx={{ bgcolor: 'tint.green' }}>
             <CardContent>
               <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
                 <CheckCircleIcon sx={{ color: '#4caf50', mr: 1 }} />

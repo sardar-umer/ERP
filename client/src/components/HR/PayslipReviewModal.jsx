@@ -44,14 +44,14 @@ const PayslipReviewModal = ({
       fullWidth
       PaperProps={{ sx: { minHeight: '80vh', borderRadius: 2 } }}
     >
-      <DialogTitle sx={{ textAlign: 'center', borderBottom: '2px solid #f0f0f0', pb: 2, mb: 2 }}>
-        <Typography variant="h4" sx={{ fontWeight: 600, color: '#2c3e50' }}>
+      <DialogTitle sx={{ textAlign: 'center', borderBottom: (t) => `2px solid ${t.palette.divider}`, pb: 2, mb: 2 }}>
+        <Typography variant="h4" sx={{ fontWeight: 600, color: 'text.primary' }}>
           SARDAR GROUP OF COMPANIES
         </Typography>
-        <Typography variant="h6" sx={{ fontWeight: 600, color: '#2c3e50', mt: 1 }}>
+        <Typography variant="h6" sx={{ fontWeight: 600, color: 'text.primary', mt: 1 }}>
           PAY SLIP
         </Typography>
-        <Typography variant="subtitle1" sx={{ mt: 1, color: '#666' }}>
+        <Typography variant="subtitle1" sx={{ mt: 1, color: 'text.secondary' }}>
           For the month of {period?.monthName} {period?.year}
         </Typography>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 2, flexWrap: 'wrap', gap: 1 }}>
@@ -70,7 +70,7 @@ const PayslipReviewModal = ({
       </DialogTitle>
 
       <DialogContent sx={{ p: 3 }}>
-        <Typography variant="h6" sx={{ fontWeight: 600, mb: 2, color: '#2c3e50' }}>
+        <Typography variant="h6" sx={{ fontWeight: 600, mb: 2, color: 'text.primary' }}>
           Employee Information
         </Typography>
         <TableContainer component={Paper} sx={{ mb: 3 }}>
@@ -94,14 +94,14 @@ const PayslipReviewModal = ({
           </Table>
         </TableContainer>
 
-        <Typography variant="h6" sx={{ fontWeight: 700, mb: 2, color: '#2c3e50' }}>
+        <Typography variant="h6" sx={{ fontWeight: 700, mb: 2, color: 'text.primary' }}>
           Earnings & Deductions
         </Typography>
         <Grid container spacing={2} sx={{ mb: 3 }}>
           <Grid item xs={12} md={6}>
             <TableContainer component={Paper}>
               <Table size="small">
-                <TableHead sx={{ bgcolor: '#f5f5f5' }}>
+                <TableHead sx={{ bgcolor: 'grey.100' }}>
                   <TableRow>
                     <TableCell><strong>EARNINGS</strong></TableCell>
                     <TableCell align="right"><strong>AMOUNT</strong></TableCell>
@@ -141,7 +141,7 @@ const PayslipReviewModal = ({
           <Grid item xs={12} md={6}>
             <TableContainer component={Paper}>
               <Table size="small">
-                <TableHead sx={{ bgcolor: '#f5f5f5' }}>
+                <TableHead sx={{ bgcolor: 'grey.100' }}>
                   <TableRow>
                     <TableCell><strong>DEDUCTIONS</strong></TableCell>
                     <TableCell align="right"><strong>AMOUNT</strong></TableCell>
@@ -193,7 +193,7 @@ const PayslipReviewModal = ({
           </Grid>
         </Grid>
 
-        <Typography variant="h6" sx={{ fontWeight: 700, mb: 2, color: '#2c3e50' }}>
+        <Typography variant="h6" sx={{ fontWeight: 700, mb: 2, color: 'text.primary' }}>
           Summary of Earnings and Deductions
         </Typography>
         <TableContainer component={Paper} sx={{ mb: 3 }}>
@@ -211,7 +211,7 @@ const PayslipReviewModal = ({
                   <strong>{formatAmount(totals?.totalDeductions)}</strong>
                 </TableCell>
               </TableRow>
-              <TableRow sx={{ bgcolor: '#e8f5e8' }}>
+              <TableRow sx={{ bgcolor: 'tint.green' }}>
                 <TableCell><strong>Net Salary</strong></TableCell>
                 <TableCell align="right">
                   <strong>{formatAmount(totals?.netSalary)}</strong>
@@ -221,7 +221,7 @@ const PayslipReviewModal = ({
           </Table>
         </TableContainer>
 
-        <Typography variant="h6" sx={{ fontWeight: 700, mb: 2, color: '#2c3e50' }}>
+        <Typography variant="h6" sx={{ fontWeight: 700, mb: 2, color: 'text.primary' }}>
           Attendance Summary
         </Typography>
         <TableContainer component={Paper} sx={{ mb: 3 }}>
@@ -240,18 +240,18 @@ const PayslipReviewModal = ({
         </TableContainer>
 
         {data.remarks && (
-          <Typography variant="body2" sx={{ mb: 3, fontStyle: 'italic', color: '#666' }}>
+          <Typography variant="body2" sx={{ mb: 3, fontStyle: 'italic', color: 'text.secondary' }}>
             {data.remarks}
           </Typography>
         )}
-        <Typography variant="body2" sx={{ mb: 3, fontStyle: 'italic', color: '#666' }}>
+        <Typography variant="body2" sx={{ mb: 3, fontStyle: 'italic', color: 'text.secondary' }}>
           Payroll period: {period?.monthName} {period?.year}
         </Typography>
       </DialogContent>
 
-      <DialogActions sx={{ borderTop: '2px solid #f0f0f0', p: 2 }}>
+      <DialogActions sx={{ borderTop: (t) => `2px solid ${t.palette.divider}`, p: 2 }}>
         <Box sx={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Typography variant="caption" sx={{ color: '#666' }}>
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>
             Generated on {new Date().toLocaleDateString('en-PK')}
           </Typography>
           <Box>

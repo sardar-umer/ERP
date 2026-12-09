@@ -35,7 +35,7 @@ const OrgChartNode = ({ node, highlighted, collapsed, hasChildren, onToggle }) =
           </Typography>
         )}
         {node.isVacant && !displayName && (
-          <Typography component="div" sx={{ mt: 0.25, fontSize: '0.85em', color: '#D32F2F', fontStyle: 'italic' }}>
+          <Typography component="div" sx={{ mt: 0.25, fontSize: '0.85em', color: 'accent.d32f2f', fontStyle: 'italic' }}>
             Vacant
           </Typography>
         )}

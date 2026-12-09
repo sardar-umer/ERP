@@ -66,7 +66,7 @@ const CustomTooltip = ({ active, payload, label }) => {
     return (
       <Box
         sx={{
-          background: 'rgba(255, 255, 255, 0.95)',
+          bgcolor: 'background.paper',
           backdropFilter: 'blur(10px)',
           border: '1px solid rgba(0, 0, 0, 0.1)',
           borderRadius: 2,

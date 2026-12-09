@@ -50,6 +50,7 @@ import {
 import KPITabNavigation from '../../../components/HR/KPITabNavigation';
 import { fetchKpiDashboard } from '../../../services/kpiWorksheetService';
 
+import { readableAccent } from '../../../theme/readable';
 const MONTHS = [
   { v: 1, label: 'January' },
   { v: 2, label: 'February' },
@@ -357,7 +358,7 @@ const KPIDashboard = () => {
                         outerRadius={90}
                       >
                         {categoryBreakdown.map((entry, idx) => (
-                          <Cell key={entry.key} fill={CATEGORY_COLORS[idx % CATEGORY_COLORS.length]} />
+                          <Cell key={entry.key} fill={readableAccent(theme, CATEGORY_COLORS[idx % CATEGORY_COLORS.length], 0.3)} />
                         ))}
                       </Pie>
                       <RechartsTooltip />

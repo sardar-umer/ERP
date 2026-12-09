@@ -61,6 +61,7 @@ import {
   canForwardLoan
 } from '../../components/HR/LoanWorkflow';
 
+import { readableAccent } from '../../theme/readable';
 const LoanManagement = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -210,14 +211,14 @@ const LoanManagement = () => {
               <CardContent>
                 <Box display="flex" alignItems="center" justifyContent="space-between">
                   <Box>
-                    <Typography variant="h6" component="div" sx={{ color: card.color }}>
+                    <Typography variant="h6" component="div" sx={{ color: (t) => readableAccent(t, card.color) }}>
                       {card.value}
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
                       {card.title}
                     </Typography>
                   </Box>
-                  <Typography variant="h4" sx={{ color: card.color }}>
+                  <Typography variant="h4" sx={{ color: (t) => readableAccent(t, card.color) }}>
                     {card.icon}
                   </Typography>
                 </Box>

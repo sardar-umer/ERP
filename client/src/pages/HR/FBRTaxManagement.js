@@ -456,7 +456,7 @@ const FBRTaxManagement = () => {
           />
           
           {calculationResult && (
-            <Card sx={{ p: 2, bgcolor: '#f8f9fa' }}>
+            <Card sx={{ p: 2, bgcolor: 'grey.50' }}>
               <Typography variant="h6" gutterBottom>Calculation Result</Typography>
               <List dense>
                 <ListItem>

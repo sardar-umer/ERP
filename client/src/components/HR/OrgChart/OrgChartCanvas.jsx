@@ -38,7 +38,7 @@ const OrgChartCanvas = ({ children, scale }) => {
         border: '1px solid',
         borderColor: 'divider',
         borderRadius: 2,
-        bgcolor: '#FAFAFA'
+        bgcolor: 'grey.50'
       }}
     >
       <Box

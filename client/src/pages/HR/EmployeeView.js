@@ -989,7 +989,7 @@ const EmployeeView = () => {
                 <Grid container spacing={2}>
                   {employee.academicBackground.map((record, index) => (
                     <Grid item xs={12} key={index}>
-                      <Paper sx={{ p: 2, backgroundColor: '#f8f9fa', mb: 2 }}>
+                      <Paper sx={{ p: 2, backgroundColor: 'grey.50', mb: 2 }}>
                         <Typography variant="subtitle1" fontWeight="bold" gutterBottom>
                           Record #{index + 1}
                         </Typography>
@@ -1064,7 +1064,7 @@ const EmployeeView = () => {
                 <Grid container spacing={2}>
                   {employee.professionalEducation.map((course, index) => (
                     <Grid item xs={12} key={index}>
-                      <Paper sx={{ p: 2, backgroundColor: '#f8f9fa', mb: 2 }}>
+                      <Paper sx={{ p: 2, backgroundColor: 'grey.50', mb: 2 }}>
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
                           <Typography variant="subtitle1" fontWeight="bold">
                             Course #{index + 1}
@@ -1138,7 +1138,7 @@ const EmployeeView = () => {
                 <Grid container spacing={2}>
                   {employee.employmentHistory.map((record, index) => (
                     <Grid item xs={12} key={index}>
-                      <Paper sx={{ p: 2, backgroundColor: '#f8f9fa', mb: 2 }}>
+                      <Paper sx={{ p: 2, backgroundColor: 'grey.50', mb: 2 }}>
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
                           <Typography variant="subtitle1" fontWeight="bold">
                             Employment Record #{index + 1}
@@ -1616,20 +1616,20 @@ const EmployeeView = () => {
           <Box sx={{ overflow: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
-                <tr style={{ backgroundColor: '#f5f5f5' }}>
-                  <th style={{ padding: '12px', textAlign: 'left', borderBottom: '1px solid #ddd' }}>Month/Year</th>
-                  <th style={{ padding: '12px', textAlign: 'left', borderBottom: '1px solid #ddd' }}>Type</th>
-                  <th style={{ padding: '12px', textAlign: 'right', borderBottom: '1px solid #ddd' }}>Amount</th>
-                  <th style={{ padding: '12px', textAlign: 'center', borderBottom: '1px solid #ddd' }}>Status</th>
-                  <th style={{ padding: '12px', textAlign: 'left', borderBottom: '1px solid #ddd' }}>Description</th>
-                  <th style={{ padding: '12px', textAlign: 'left', borderBottom: '1px solid #ddd' }}>Created Date</th>
-                  <th style={{ padding: '12px', textAlign: 'left', borderBottom: '1px solid #ddd' }}>Actions</th>
+                <tr style={{ backgroundColor: 'rgba(127,127,127,0.12)' }}>
+                  <th style={{ padding: '12px', textAlign: 'left', borderBottom: '1px solid rgba(127,127,127,0.3)' }}>Month/Year</th>
+                  <th style={{ padding: '12px', textAlign: 'left', borderBottom: '1px solid rgba(127,127,127,0.3)' }}>Type</th>
+                  <th style={{ padding: '12px', textAlign: 'right', borderBottom: '1px solid rgba(127,127,127,0.3)' }}>Amount</th>
+                  <th style={{ padding: '12px', textAlign: 'center', borderBottom: '1px solid rgba(127,127,127,0.3)' }}>Status</th>
+                  <th style={{ padding: '12px', textAlign: 'left', borderBottom: '1px solid rgba(127,127,127,0.3)' }}>Description</th>
+                  <th style={{ padding: '12px', textAlign: 'left', borderBottom: '1px solid rgba(127,127,127,0.3)' }}>Created Date</th>
+                  <th style={{ padding: '12px', textAlign: 'left', borderBottom: '1px solid rgba(127,127,127,0.3)' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {employee.arrearsMonths && employee.arrearsMonths.length > 0 ? (
                   employee.arrearsMonths.map((arrear, index) => (
-                    <tr key={index} style={{ borderBottom: '1px solid #eee' }}>
+                    <tr key={index} style={{ borderBottom: '1px solid rgba(127,127,127,0.2)' }}>
                       <td style={{ padding: '12px' }}>
                         <Typography variant="body2" fontWeight="medium">
                           {arrear.monthName} {arrear.year}
@@ -1749,7 +1749,7 @@ const EmployeeView = () => {
             <Grid container spacing={2}>
               {loans.map((loan) => (
                 <Grid item xs={12} md={6} key={loan._id}>
-                  <Paper sx={{ p: 2, border: '1px solid #e0e0e0' }}>
+                  <Paper sx={{ p: 2, border: (t) => `1px solid ${t.palette.divider}` }}>
                     <Box display="flex" justifyContent="space-between" alignItems="start" mb={1}>
                       <Typography variant="subtitle1" fontWeight="bold">
                         {loan.loanType} Loan

@@ -1962,7 +1962,7 @@ const EmployeeForm = () => {
         return (
           <Grid container spacing={3}>
             <Grid item xs={12}>
-              <Card variant="outlined" sx={{ p: 3, backgroundColor: '#f8f9fa' }}>
+              <Card variant="outlined" sx={{ p: 3, backgroundColor: 'grey.50' }}>
                 <Box sx={{ textAlign: 'center', mb: 3 }}>
                   <Box sx={{ display: 'flex', justifyContent: 'center', mb: 1 }}>
                     <Box
@@ -2304,7 +2304,7 @@ const EmployeeForm = () => {
               <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', mb: 2 }}>
                 <Avatar
                   src={imagePreview || getImageUrl(formik.values.profileImage) || undefined}
-                  sx={{ width: 120, height: 120, border: '2px solid #e0e0e0' }}
+                  sx={{ width: 120, height: 120, border: (t) => `2px solid ${t.palette.divider}` }}
                   imgProps={{
                     onError: (e) => {
                       e.target.style.display = 'none';
@@ -2636,7 +2636,7 @@ const EmployeeForm = () => {
                 {formik.values.academicBackground?.map((record, index) => (
                   <React.Fragment key={index}>
                     <Grid item xs={12}>
-                      <Paper sx={{ p: 2, backgroundColor: '#f8f9fa' }}>
+                      <Paper sx={{ p: 2, backgroundColor: 'grey.50' }}>
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
                           <Typography variant="subtitle1" fontWeight="bold">
                             Academic Record #{index + 1}
@@ -2784,7 +2784,7 @@ const EmployeeForm = () => {
                 {formik.values.professionalEducation?.map((course, index) => (
                   <React.Fragment key={index}>
                     <Grid item xs={12}>
-                      <Paper sx={{ p: 2, backgroundColor: '#f8f9fa' }}>
+                      <Paper sx={{ p: 2, backgroundColor: 'grey.50' }}>
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
                           <Typography variant="subtitle1" fontWeight="bold">
                             Professional Course #{index + 1}
@@ -2940,7 +2940,7 @@ const EmployeeForm = () => {
                 {formik.values.employmentHistory?.map((record, index) => (
                   <React.Fragment key={index}>
                     <Grid item xs={12}>
-                      <Paper sx={{ p: 2, backgroundColor: '#f8f9fa' }}>
+                      <Paper sx={{ p: 2, backgroundColor: 'grey.50' }}>
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
                           <Typography variant="subtitle1" fontWeight="bold">
                             Employment Record #{index + 1}
@@ -3094,7 +3094,7 @@ const EmployeeForm = () => {
             )}
             {/* Current Placement Summary */}
             <Grid item xs={12}>
-              <Card variant="outlined" sx={{ p: 2, backgroundColor: '#e3f2fd' }}>
+              <Card variant="outlined" sx={{ p: 2, backgroundColor: 'tint.blue' }}>
                 <Typography variant="h6" gutterBottom>
                   Current Placement Summary
                 </Typography>
@@ -3177,10 +3177,10 @@ const EmployeeForm = () => {
                   <MenuItem 
                     value="add_new" 
                     sx={{ 
-                      borderTop: '1px solid #e0e0e0',
-                      backgroundColor: '#f5f5f5',
+                      borderTop: (t) => `1px solid ${t.palette.divider}`,
+                      backgroundColor: 'grey.100',
                       '&:hover': {
-                        backgroundColor: '#e3f2fd'
+                        backgroundColor: 'tint.blue'
                       }
                     }}
                   >
@@ -3222,10 +3222,10 @@ const EmployeeForm = () => {
                   <MenuItem 
                     value="add_new" 
                     sx={{ 
-                      borderTop: '1px solid #e0e0e0',
-                      backgroundColor: '#f5f5f5',
+                      borderTop: (t) => `1px solid ${t.palette.divider}`,
+                      backgroundColor: 'grey.100',
                       '&:hover': {
-                        backgroundColor: '#e3f2fd'
+                        backgroundColor: 'tint.blue'
                       }
                     }}
                   >
@@ -3270,10 +3270,10 @@ const EmployeeForm = () => {
                                       <MenuItem 
                     value="add_new" 
                     sx={{ 
-                      borderTop: '1px solid #e0e0e0',
-                      backgroundColor: '#f5f5f5',
+                      borderTop: (t) => `1px solid ${t.palette.divider}`,
+                      backgroundColor: 'grey.100',
                       '&:hover': {
-                        backgroundColor: '#e3f2fd'
+                        backgroundColor: 'tint.blue'
                       }
                     }}
                   >
@@ -3324,10 +3324,10 @@ const EmployeeForm = () => {
                                       <MenuItem 
                     value="add_new" 
                     sx={{ 
-                      borderTop: '1px solid #e0e0e0',
-                      backgroundColor: '#f5f5f5',
+                      borderTop: (t) => `1px solid ${t.palette.divider}`,
+                      backgroundColor: 'grey.100',
                       '&:hover': {
-                        backgroundColor: '#e3f2fd'
+                        backgroundColor: 'tint.blue'
                       }
                     }}
                   >
@@ -3376,10 +3376,10 @@ const EmployeeForm = () => {
                                       <MenuItem 
                     value="add_new" 
                     sx={{ 
-                      borderTop: '1px solid #e0e0e0',
-                      backgroundColor: '#f5f5f5',
+                      borderTop: (t) => `1px solid ${t.palette.divider}`,
+                      backgroundColor: 'grey.100',
                       '&:hover': {
-                        backgroundColor: '#e3f2fd'
+                        backgroundColor: 'tint.blue'
                       }
                     }}
                   >
@@ -3440,10 +3440,10 @@ const EmployeeForm = () => {
                                       <MenuItem 
                     value="add_new" 
                     sx={{ 
-                      borderTop: '1px solid #e0e0e0',
-                      backgroundColor: '#f5f5f5',
+                      borderTop: (t) => `1px solid ${t.palette.divider}`,
+                      backgroundColor: 'grey.100',
                       '&:hover': {
-                        backgroundColor: '#e3f2fd'
+                        backgroundColor: 'tint.blue'
                       }
                     }}
                   >
@@ -3522,10 +3522,10 @@ const EmployeeForm = () => {
                   <MenuItem 
                     value="add_new" 
                     sx={{ 
-                      borderTop: '1px solid #e0e0e0',
-                      backgroundColor: '#f5f5f5',
+                      borderTop: (t) => `1px solid ${t.palette.divider}`,
+                      backgroundColor: 'grey.100',
                       '&:hover': {
-                        backgroundColor: '#e3f2fd'
+                        backgroundColor: 'tint.blue'
                       }
                     }}
                   >
@@ -4605,7 +4605,7 @@ const EmployeeForm = () => {
 
             {/* Auto-Calculated Salary Breakdown */}
             <Grid item xs={12}>
-              <Card variant="outlined" sx={{ p: 2, backgroundColor: '#f8f9fa', mt: 2 }}>
+              <Card variant="outlined" sx={{ p: 2, backgroundColor: 'grey.50', mt: 2 }}>
                 <Typography variant="h6" gutterBottom>
                   Auto-Calculated Salary Breakdown
                 </Typography>

@@ -275,8 +275,9 @@ const AssistantWidget = () => {
             sx={{
               px: 2,
               py: 1.25,
-              bgcolor: 'secondary.main',
-              color: 'secondary.contrastText',
+              // Dark mode: deeper shade with white text (the bright dark-mode shade is too loud as a header)
+              bgcolor: (t) => (t.palette.mode === 'dark' ? t.palette.secondary.dark : t.palette.secondary.main),
+              color: (t) => (t.palette.mode === 'dark' ? '#fff' : t.palette.secondary.contrastText),
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between'

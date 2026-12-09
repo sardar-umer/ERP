@@ -716,6 +716,65 @@ async function callLlm(provider, messages, { json = false, timeoutMs = LLM_TIMEO
   }
 }
 
+// Grok with live web search (xAI Responses API + web_search tool), for today's rates, prices, news and laws.
+// About US$0.02–0.04 per question (tokens + a few searches). Model: XAI_SEARCH_MODEL.
+async function callGrokWithWebSearch(provider, messages, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch('https://api.x.ai/v1/responses', {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        Authorization: `Bearer ${provider.apiKey}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        model: process.env.XAI_SEARCH_MODEL || 'grok-4.20-0309-non-reasoning',
+        input: messages,
+        tools: [{ type: 'web_search' }],
+        include: ['no_inline_citations']
+      })
+    });
+    if (!res.ok) {
+      let detail = '';
+      try {
+        const errBody = await res.json();
+        detail = errBody?.error?.message || errBody?.error || errBody?.message || '';
+      } catch { /* not JSON */ }
+      console.warn('[aiAssistant] Grok web search failed:', res.status);
+      return { error: `HTTP ${res.status}${detail ? ` — ${String(detail).slice(0, 200)}` : ''}` };
+    }
+    const data = await res.json();
+    const blocks = (data?.output || [])
+      .filter((o) => o?.type === 'message')
+      .flatMap((o) => o.content || [])
+      .filter((c) => c?.type === 'output_text');
+    const content = blocks.map((c) => c.text || '').join('\n').trim();
+    const sources = [...new Set([
+      ...(Array.isArray(data?.citations) ? data.citations : []),
+      ...blocks.flatMap((c) => (c.annotations || []).map((a) => a?.url))
+    ].filter((u) => typeof u === 'string' && /^https?:\/\//.test(u)))].slice(0, 3);
+    const searches = Number(data?.usage?.server_side_tool_usage_details?.web_search_calls) || 0;
+    return { content, sources, searches };
+  } catch (err) {
+    const msg = err.name === 'AbortError' ? `timed out after ${timeoutMs / 1000}s` : err.message;
+    console.warn('[aiAssistant] Grok web search error:', msg);
+    return { error: msg };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// The chat box shows plain text: drop markdown bold/headings the model sometimes adds anyway
+const toPlainText = (text) => String(text || '')
+  .replace(/\*\*(.+?)\*\*/g, '$1')
+  .replace(/__(.+?)__/g, '$1')
+  .replace(/^#{1,6}\s+/gm, '')
+  .replace(/^\s*\*\s+/gm, '- ')
+  .replace(/\[\[(\d+)\]\]\([^)]*\)/g, '')
+  .trim();
+
 async function askLlmForIntent(provider, system, rawQuery) {
   const { content, error } = await callLlm(
     provider,
@@ -1509,11 +1568,12 @@ const GENERAL_ANSWER_PER_HOUR = 40;
 const generalAnswerUsage = new Map(); // userId -> timestamps in the last hour
 
 const GENERAL_SYSTEM_PROMPT = `You are Tovus AI, the assistant inside SGC ERP (Sardar Group of Companies, Pakistan).
-Answer the user's question helpfully, accurately and concisely from your own knowledge.
+Answer the user's question helpfully, accurately and concisely.
+You can search the web: for anything current (exchange rates, gold/fuel prices, news, weather, tax rates, laws, schedules) search first and answer with the actual figures, saying the date and the source (e.g. "SBP interbank, 9 Dec 2026"). Prefer Pakistani official sources (SBP, FBR, PBS, government sites) for Pakistan questions.
 Write plain text only: no markdown, no tables, no ** or # symbols; short paragraphs or simple "- " lists are fine.
 Reply in the language the user writes in or asks for (Urdu in Urdu script, Roman Urdu if they write Roman Urdu).
 Use earlier messages for follow-ups like "make it shorter" or "translate it".
-If you are not sure, or the answer depends on very recent events (rates, laws, news), say so plainly and give the date your knowledge is from.
+If you could not find a reliable figure, say so plainly instead of guessing.
 In this mode you cannot see the company's ERP records. If the user asks about their documents, tell them to ask like "pending purchase orders" or "where is PO-202610-0022".`;
 
 const cleanHistory = (history = []) =>
@@ -1537,11 +1597,27 @@ async function answerGeneralQuestion(req, rawQuery, history = []) {
   }
 
   const messages = [
-    { role: 'system', content: GENERAL_SYSTEM_PROMPT },
+    {
+      role: 'system',
+      content: `${GENERAL_SYSTEM_PROMPT}\nToday is ${new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Karachi', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} (Pakistan time).`
+    },
     ...cleanHistory(history),
     { role: 'user', content: String(rawQuery || '').slice(0, 500) }
   ];
   for (const provider of providers) {
+    // Grok: live web search first; if that fails, Grok without search, then the next provider
+    if (provider.name === 'Grok') {
+      const web = await callGrokWithWebSearch(provider, messages, { timeoutMs: GENERAL_ANSWER_TIMEOUT_MS });
+      if (!web.error && web.content) {
+        recent.push(now);
+        generalAnswerUsage.set(userKey, recent);
+        const sourceLine = web.sources.length ? `\n\nSources: ${web.sources.join(' , ')}` : '';
+        return {
+          message: `${toPlainText(web.content)}${sourceLine}`,
+          provider: web.searches ? 'Grok + web search' : 'Grok'
+        };
+      }
+    }
     const { content, error } = await callLlm(provider, messages, {
       timeoutMs: GENERAL_ANSWER_TIMEOUT_MS,
       temperature: 0.4
@@ -1549,7 +1625,7 @@ async function answerGeneralQuestion(req, rawQuery, history = []) {
     if (!error && content.trim()) {
       recent.push(now);
       generalAnswerUsage.set(userKey, recent);
-      return { message: content.trim(), provider: provider.name };
+      return { message: toPlainText(content), provider: provider.name };
     }
   }
   return null;

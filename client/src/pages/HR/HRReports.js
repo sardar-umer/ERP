@@ -660,7 +660,16 @@ const HRReports = () => {
   return (
     <Container maxWidth="xl" sx={{ py: 3 }}>
       {/* Light Header */}
-      <Card sx={{ mb: 3, background: 'linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%)', color: '#1976d2' }}>
+      <Card
+        sx={{
+          mb: 3,
+          // Dark mode: deep blue tint instead of the light blue panel
+          background: (t) => (t.palette.mode === 'dark'
+            ? `linear-gradient(135deg, ${t.palette.tint.blue} 0%, ${t.palette.tint.indigo} 100%)`
+            : 'linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%)'),
+          color: (t) => (t.palette.mode === 'dark' ? '#90caf9' : '#1976d2')
+        }}
+      >
         <CardContent>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <Box>
@@ -706,7 +715,17 @@ const HRReports = () => {
       </Card>
 
       {/* Quick Access Payroll Reports */}
-      <Card sx={{ mb: 3, background: 'linear-gradient(135deg, #fff3e0 0%, #ffe0b2 100%)', border: '1px solid', borderColor: '#ffb74d' }}>
+      <Card
+        sx={{
+          mb: 3,
+          // Dark mode: deep orange tint instead of the light orange panel
+          background: (t) => (t.palette.mode === 'dark'
+            ? `linear-gradient(135deg, ${t.palette.tint.orange} 0%, ${t.palette.tint.amber} 100%)`
+            : 'linear-gradient(135deg, #fff3e0 0%, #ffe0b2 100%)'),
+          border: '1px solid',
+          borderColor: '#ffb74d'
+        }}
+      >
         <CardContent>
           <Typography variant="h6" gutterBottom sx={{ color: '#f57c00', fontWeight: 600 }}>
             🚀 Quick Access - Payroll Reports
@@ -750,7 +769,7 @@ const HRReports = () => {
                 }}
                 sx={{ 
                   borderColor: '#7b1fa2', 
-                  color: '#7b1fa2',
+                  color: 'accent.7b1fa2',
                   '&:hover': { borderColor: '#4a148c', backgroundColor: 'rgba(123,31,162,0.1)' }
                 }}
               >
@@ -771,7 +790,7 @@ const HRReports = () => {
                 }}
                 sx={{ 
                   borderColor: '#d32f2f', 
-                  color: '#d32f2f',
+                  color: 'accent.d32f2f',
                   '&:hover': { borderColor: '#b71c1c', backgroundColor: 'rgba(211,47,47,0.1)' }
                 }}
               >
@@ -1233,7 +1252,7 @@ const HRReports = () => {
                   
                   <Grid container spacing={3}>
                     <Grid item xs={12} sm={6} md={3}>
-                      <Box sx={{ textAlign: 'center', p: 2, bgcolor: 'white', borderRadius: 1, border: '1px solid', borderColor: 'primary.300' }}>
+                      <Box sx={{ textAlign: 'center', p: 2, bgcolor: 'background.paper', borderRadius: 1, border: '1px solid', borderColor: 'primary.300' }}>
                         <Typography variant="h4" color="primary.main" sx={{ fontWeight: 'bold' }}>
                           {reportData.summary.totalEmployees || 0}
                         </Typography>
@@ -1244,7 +1263,7 @@ const HRReports = () => {
                     </Grid>
                     
                     <Grid item xs={12} sm={6} md={3}>
-                      <Box sx={{ textAlign: 'center', p: 2, bgcolor: 'white', borderRadius: 1, border: '1px solid', borderColor: 'success.300' }}>
+                      <Box sx={{ textAlign: 'center', p: 2, bgcolor: 'background.paper', borderRadius: 1, border: '1px solid', borderColor: 'success.300' }}>
                         <Typography variant="h4" color="success.main" sx={{ fontWeight: 'bold' }}>
                           {formatPKR(reportData.summary.totalGrossSalary || 0)}
                         </Typography>
@@ -1255,7 +1274,7 @@ const HRReports = () => {
                     </Grid>
                     
                     <Grid item xs={12} sm={6} md={3}>
-                      <Box sx={{ textAlign: 'center', p: 2, bgcolor: 'white', borderRadius: 1, border: '1px solid', borderColor: 'warning.300' }}>
+                      <Box sx={{ textAlign: 'center', p: 2, bgcolor: 'background.paper', borderRadius: 1, border: '1px solid', borderColor: 'warning.300' }}>
                         <Typography variant="h4" color="warning.main" sx={{ fontWeight: 'bold' }}>
                           {formatPKR(reportData.summary.totalDeductions || 0)}
                         </Typography>
@@ -1266,7 +1285,7 @@ const HRReports = () => {
                     </Grid>
                     
                     <Grid item xs={12} sm={6} md={3}>
-                      <Box sx={{ textAlign: 'center', p: 2, bgcolor: 'white', borderRadius: 1, border: '1px solid', borderColor: 'info.300' }}>
+                      <Box sx={{ textAlign: 'center', p: 2, bgcolor: 'background.paper', borderRadius: 1, border: '1px solid', borderColor: 'info.300' }}>
                         <Typography variant="h4" color="info.main" sx={{ fontWeight: 'bold' }}>
                           {formatPKR(reportData.summary.totalNetSalary || 0)}
                         </Typography>
@@ -1357,12 +1376,12 @@ const HRReports = () => {
                           p: 2,
                           textAlign: 'center',
                           transition: 'all 0.3s ease',
-                          backgroundColor: '#fafafa',
-                          borderColor: '#e0e0e0',
+                          backgroundColor: 'grey.50',
+                          borderColor: 'divider',
                           '&:hover': {
                             transform: 'translateY(-2px)',
                             boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
-                            backgroundColor: '#f5f5f5'
+                            backgroundColor: 'grey.100'
                           }
                         }}
                       >
@@ -1483,7 +1502,7 @@ const HRReports = () => {
                                          sx={{ 
                        maxHeight: 600,
                        '& .MuiTableHead-root': {
-                         backgroundColor: '#f5f5f5'
+                         backgroundColor: 'grey.100'
                        }
                      }}
                   >
@@ -1495,7 +1514,7 @@ const HRReports = () => {
                               key={header}
                                                              sx={{ 
                                  fontWeight: 'bold',
-                                 backgroundColor: '#f5f5f5'
+                                 backgroundColor: 'grey.100'
                                }}
                             >
                               {header.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase())}
@@ -1508,8 +1527,8 @@ const HRReports = () => {
                           <TableRow 
                             key={index}
                                                          sx={{ 
-                               '&:nth-of-type(odd)': { backgroundColor: '#fafafa' },
-                               '&:hover': { backgroundColor: '#f0f0f0' }
+                               '&:nth-of-type(odd)': { backgroundColor: 'grey.50' },
+                               '&:hover': { backgroundColor: 'grey.100' }
                              }}
                           >
                             {Object.values(row).map((cell, cellIndex) => (

@@ -263,13 +263,13 @@ const KPICycles = () => {
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
                 <FolderIcon />
                 <Typography variant="h6" sx={{ fontWeight: '600' }}>{group.title}</Typography>
-                <Chip label={`${group.cycles.length} Cycles`} size="small" sx={{ bgcolor: 'white', color: 'primary.main', fontWeight: 'bold' }} />
+                <Chip label={`${group.cycles.length} Cycles`} size="small" sx={{ bgcolor: 'background.paper', color: 'primary.main', fontWeight: 'bold' }} />
               </Box>
             </AccordionSummary>
             <AccordionDetails sx={{ p: 0 }}>
               <TableContainer>
                 <Table>
-                  <TableHead sx={{ bgcolor: '#f5f5f5' }}>
+                  <TableHead sx={{ bgcolor: 'grey.100' }}>
                     <TableRow>
                       <TableCell sx={{ fontWeight: 'bold' }}>Cycle Title</TableCell>
                       <TableCell sx={{ fontWeight: 'bold' }}>Period</TableCell>

@@ -230,7 +230,7 @@ export const SettlementProcessDialog = ({ settlement, onClose, onDone, onEdit, s
         <Grid container spacing={1.5} sx={{ mb: 2 }}>
           {figures.map(([label, v]) => (
             <Grid item xs={6} md={3} key={label}>
-              <Paper variant="outlined" sx={{ p: 1.25, bgcolor: label === 'Net Settlement' ? '#fffde7' : undefined }}>
+              <Paper variant="outlined" sx={{ p: 1.25, bgcolor: label === 'Net Settlement' ? 'tint.yellow' : undefined }}>
                 <Typography variant="caption" color="text.secondary">{label}</Typography>
                 <Typography variant="body1" fontWeight={label === 'Net Settlement' ? 700 : 600}>{formatPKR(v || 0)}</Typography>
               </Paper>

@@ -46,9 +46,12 @@ import { useNavigate } from 'react-router-dom';
 import finalSettlementService from '../../services/finalSettlementService';
 import { formatPKR } from '../../utils/currency';
 
+import { useTheme } from '@mui/material/styles';
+import { readableAccent } from '../../theme/readable';
 const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884D8', '#82CA9D'];
 
 const FinalSettlementStatistics = () => {
+  const theme = useTheme();
   const navigate = useNavigate();
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -103,7 +106,7 @@ const FinalSettlementStatistics = () => {
     { name: 'Approved', value: overview.approvedSettlements, color: '#2196f3' },
     { name: 'Processed', value: overview.processedSettlements, color: '#9c27b0' },
     { name: 'Paid', value: overview.paidSettlements, color: '#4caf50' }
-  ];
+  ].map((d) => ({ ...d, color: readableAccent(theme, d.color, 0.3) }));
 
   const typeData = settlementsByType.map((item, index) => ({
     name: finalSettlementService.getSettlementTypeLabel(item._id),

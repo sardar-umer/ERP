@@ -555,7 +555,7 @@ const CandidateApprovals = () => {
                 <Grid item xs={12}>
                   <Typography variant="h6">Approval Levels</Typography>
                   {selectedApproval.approvalLevels.map((level, index) => (
-                    <Box key={index} sx={{ mb: 2, p: 2, border: '1px solid #ddd', borderRadius: 1 }}>
+                    <Box key={index} sx={{ mb: 2, p: 2, border: (t) => `1px solid ${t.palette.divider}`, borderRadius: 1 }}>
                       <Box display="flex" justifyContent="space-between" alignItems="center">
                         <Typography variant="subtitle1">
                           Level {level.level}: {level.title}

@@ -44,6 +44,7 @@ import {
   downloadEmployeeHistoryExcel
 } from '../../utils/employeeHistoryExport';
 
+import { readableAccent } from '../../theme/readable';
 const pkr = (n) => `Rs ${Math.round(Number(n) || 0).toLocaleString('en-PK')}`;
 
 const StatTile = ({ icon, label, value, sub, color }) => (
@@ -54,7 +55,7 @@ const StatTile = ({ icon, label, value, sub, color }) => (
     <Box
       sx={{
         width: 40, height: 40, borderRadius: '50%', flexShrink: 0, display: 'grid', placeItems: 'center',
-        bgcolor: alpha(color, 0.12), color
+        bgcolor: alpha(color, 0.12), color: (t) => readableAccent(t, color)
       }}
     >
       {icon}
@@ -110,7 +111,7 @@ const EventTimeline = ({ events, empty }) => {
                   <Chip
                     label={meta.label}
                     size="small"
-                    sx={{ height: 20, fontSize: 11, fontWeight: 600, bgcolor: alpha(meta.color, 0.12), color: meta.color }}
+                    sx={{ height: 20, fontSize: 11, fontWeight: 600, bgcolor: alpha(meta.color, 0.12), color: (th) => readableAccent(th, meta.color) }}
                   />
                   <Typography variant="body2" fontWeight={600}>{t.title}</Typography>
                 </Stack>

@@ -37,6 +37,7 @@ import { format, eachDayOfInterval } from 'date-fns';
 
 import api from '../../../services/api';
 
+import { readableAccent } from '../../../theme/readable';
 const currentYear = new Date().getFullYear();
 const monthOptions = [
   { value: 'all', label: 'Full Year' },
@@ -811,7 +812,7 @@ const LeaveReports = () => {
                   <Typography variant="subtitle2" color="text.secondary" gutterBottom>
                     {card.title}
                   </Typography>
-                  <Typography variant="h4" sx={{ fontWeight: 700, color: card.color, mb: 1 }}>
+                  <Typography variant="h4" sx={{ fontWeight: 700, color: (t) => readableAccent(t, card.color), mb: 1 }}>
                     {card.value}
                   </Typography>
                   <Typography variant="body2" color="text.secondary">

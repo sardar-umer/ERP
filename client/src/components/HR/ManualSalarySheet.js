@@ -395,7 +395,7 @@ const ManualSalarySheet = ({ manualSalaries, loading, onRefresh }) => {
                                 color={statusColor(row.workflowStatus)}
                               />
                             </TableCell>
-                            <TableCell align="right" sx={{ fontWeight: 'bold', bgcolor: '#fffde7' }}>
+                            <TableCell align="right" sx={{ fontWeight: 'bold', bgcolor: 'tint.yellow' }}>
                               {formatCurrency(row.netPayable)}
                             </TableCell>
                             <TableCell align="center" sx={{ whiteSpace: 'nowrap' }}>
@@ -487,7 +487,7 @@ const ManualSalarySheet = ({ manualSalaries, loading, onRefresh }) => {
               <Grid container spacing={1.5} sx={{ mb: 2 }}>
                 {AMOUNT_FIELDS.filter(([, k]) => Number(detailRecord[k]) > 0 || ['grossSalary', 'netPayable'].includes(k)).map(([label, k]) => (
                   <Grid item xs={6} sm={4} md={3} key={k}>
-                    <Paper variant="outlined" sx={{ p: 1.25, bgcolor: k === 'netPayable' ? '#fffde7' : undefined }}>
+                    <Paper variant="outlined" sx={{ p: 1.25, bgcolor: k === 'netPayable' ? 'tint.yellow' : undefined }}>
                       <Typography variant="caption" color="text.secondary">{label}</Typography>
                       <Typography variant="body2" fontWeight={k === 'netPayable' || k === 'grossSalary' ? 700 : 500}>
                         {formatCurrency(detailRecord[k])}

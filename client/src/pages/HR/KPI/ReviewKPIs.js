@@ -147,7 +147,7 @@ const ReviewKPIs = () => {
               Reviewing: {activeEval.employee?.firstName} {activeEval.employee?.lastName}
             </DialogTitle>
             <DialogContent dividers>
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 3, bgcolor: '#f1f5f9', p: 2, borderRadius: 1 }}>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 3, bgcolor: 'grey.100', p: 2, borderRadius: 1 }}>
                 <Typography variant="subtitle1"><strong>Cycle:</strong> {activeEval.cycle?.title}</Typography>
                 <Typography variant="subtitle1"><strong>Template:</strong> {activeEval.template?.title}</Typography>
               </Box>
@@ -162,7 +162,7 @@ const ReviewKPIs = () => {
                     <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>{item.description}</Typography>
 
                     {/* Employee's Self Assessment */}
-                    <Box sx={{ p: 2, bgcolor: '#fef3c7', borderRadius: 1, borderLeft: '4px solid #f59e0b', mb: 3 }}>
+                    <Box sx={{ p: 2, bgcolor: 'tint.amber', borderRadius: 1, borderLeft: '4px solid #f59e0b', mb: 3 }}>
                       <Typography variant="subtitle2" fontWeight="bold">Employee's Self-Assessment</Typography>
                       <Typography variant="body1" sx={{ mt: 1 }}>Score: <strong>{item.selfScore !== undefined ? item.selfScore : 'Not provided'}</strong></Typography>
                       {item.selfComment && (

@@ -43,7 +43,7 @@ const OrgChartPropertiesPanel = ({
       borderRight: 0
     }}
   >
-    <Box sx={{ px: 1.5, py: 1.25, borderBottom: 1, borderColor: 'divider', bgcolor: '#EAE9E8' }}>
+    <Box sx={{ px: 1.5, py: 1.25, borderBottom: 1, borderColor: 'divider', bgcolor: 'grey.200' }}>
       <Typography variant="caption" fontWeight={700} sx={{ letterSpacing: '0.06em' }}>
         PROPERTIES
       </Typography>

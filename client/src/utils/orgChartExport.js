@@ -1,4 +1,5 @@
 import html2canvas from 'html2canvas';
+import { withLightForPrint } from '../theme/printLight';
 import jsPDF from 'jspdf';
 
 const defaultFilenameBase = () => {
@@ -10,7 +11,7 @@ const defaultFilenameBase = () => {
 const captureDiagram = async (sourceEl) => {
   if (!sourceEl) throw new Error('Nothing to export');
 
-  return html2canvas(sourceEl, {
+  return withLightForPrint(() => html2canvas(sourceEl, {
     scale: 2,
     backgroundColor: '#ffffff',
     logging: false,
@@ -27,7 +28,7 @@ const captureDiagram = async (sourceEl) => {
         parent = parent.parentElement;
       }
     }
-  });
+  }));
 };
 
 export const exportOrgChartToPng = async (sourceEl, filename) => {

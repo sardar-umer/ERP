@@ -1057,34 +1057,34 @@ const PayrollDetail = () => {
               <TableContainer 
                 sx={{ 
                   borderRadius: 2,
-                  border: '1px solid #e0e0e0',
+                  border: (t) => `1px solid ${t.palette.divider}`,
                   boxShadow: '0 2px 8px rgba(0,0,0,0.05)'
                 }}
               >
                 <Table>
                   <TableHead>
-                    <TableRow sx={{ backgroundColor: '#f8f9fa' }}>
+                    <TableRow sx={{ backgroundColor: 'grey.50' }}>
                       <TableCell sx={{ 
                         fontWeight: 600, 
                         fontSize: '1rem',
-                        color: '#495057',
-                        borderBottom: '2px solid #dee2e6'
+                        color: 'text.secondary',
+                        borderBottom: (t) => `2px solid ${t.palette.divider}`
                       }}>
                         📅 Date
                       </TableCell>
                       <TableCell sx={{ 
                         fontWeight: 600, 
                         fontSize: '1rem',
-                        color: '#495057',
-                        borderBottom: '2px solid #dee2e6'
+                        color: 'text.secondary',
+                        borderBottom: (t) => `2px solid ${t.palette.divider}`
                       }}>
                         🕐 Check In
                       </TableCell>
                       <TableCell sx={{ 
                         fontWeight: 600, 
                         fontSize: '1rem',
-                        color: '#495057',
-                        borderBottom: '2px solid #dee2e6'
+                        color: 'text.secondary',
+                        borderBottom: (t) => `2px solid ${t.palette.divider}`
                       }}>
                         🕕 Check Out
                       </TableCell>
@@ -1098,17 +1098,17 @@ const PayrollDetail = () => {
                           key={index}
                           sx={{ 
                             '&:hover': { 
-                              backgroundColor: '#f8f9fa' 
+                              backgroundColor: 'grey.50' 
                             },
                             '&:nth-of-type(even)': {
-                              backgroundColor: '#fafbfc'
+                              backgroundColor: 'grey.50'
                             }
                           }}
                         >
                           <TableCell sx={{ 
                             fontSize: '1rem',
                             fontWeight: 500,
-                            color: '#495057'
+                            color: 'text.secondary'
                           }}>
                             {record.date ? format(new Date(record.date), 'MMM dd, yyyy') : 'N/A'}
                           </TableCell>
@@ -1137,7 +1137,7 @@ const PayrollDetail = () => {
         
         <DialogActions sx={{ 
           p: 3, 
-          backgroundColor: '#f8f9fa',
+          backgroundColor: 'grey.50',
           borderRadius: '0 0 12px 12px',
           flexDirection: 'column',
           gap: 2
@@ -1147,7 +1147,7 @@ const PayrollDetail = () => {
             width: '100%',
             display: 'flex', 
             justifyContent: 'center',
-            backgroundColor: 'white',
+            backgroundColor: 'background.paper',
             borderRadius: 2,
             p: 2,
             boxShadow: '0 2px 8px rgba(0,0,0,0.1)'
@@ -1275,7 +1275,7 @@ const PayrollDetail = () => {
               p: 6,
               gap: 2
             }}>
-              <Typography variant="h4" sx={{ color: '#6c757d', mb: 2 }}>
+              <Typography variant="h4" sx={{ color: 'text.secondary', mb: 2 }}>
                 📋
               </Typography>
               <Typography variant="h6" color="text.secondary">
@@ -1290,50 +1290,50 @@ const PayrollDetail = () => {
               <TableContainer 
                 sx={{ 
                   borderRadius: 2,
-                  border: '1px solid #e0e0e0',
+                  border: (t) => `1px solid ${t.palette.divider}`,
                   boxShadow: '0 2px 8px rgba(0,0,0,0.05)'
                 }}
               >
                 <Table>
                   <TableHead>
-                    <TableRow sx={{ backgroundColor: '#f8f9fa' }}>
+                    <TableRow sx={{ backgroundColor: 'grey.50' }}>
                       <TableCell sx={{ 
                         fontWeight: 600, 
                         fontSize: '1rem',
-                        color: '#495057',
-                        borderBottom: '2px solid #dee2e6'
+                        color: 'text.secondary',
+                        borderBottom: (t) => `2px solid ${t.palette.divider}`
                       }}>
                         🏷️ Leave Type
                       </TableCell>
                       <TableCell sx={{ 
                         fontWeight: 600, 
                         fontSize: '1rem',
-                        color: '#495057',
-                        borderBottom: '2px solid #dee2e6'
+                        color: 'text.secondary',
+                        borderBottom: (t) => `2px solid ${t.palette.divider}`
                       }}>
                         📅 Start Date
                       </TableCell>
                       <TableCell sx={{ 
                         fontWeight: 600, 
                         fontSize: '1rem',
-                        color: '#495057',
-                        borderBottom: '2px solid #dee2e6'
+                        color: 'text.secondary',
+                        borderBottom: (t) => `2px solid ${t.palette.divider}`
                       }}>
                         📅 End Date
                       </TableCell>
                       <TableCell sx={{ 
                         fontWeight: 600, 
                         fontSize: '1rem',
-                        color: '#495057',
-                        borderBottom: '2px solid #dee2e6'
+                        color: 'text.secondary',
+                        borderBottom: (t) => `2px solid ${t.palette.divider}`
                       }}>
                         📊 Days
                       </TableCell>
                       <TableCell sx={{ 
                         fontWeight: 600, 
                         fontSize: '1rem',
-                        color: '#495057',
-                        borderBottom: '2px solid #dee2e6'
+                        color: 'text.secondary',
+                        borderBottom: (t) => `2px solid ${t.palette.divider}`
                       }}>
                         📝 Reason
                       </TableCell>
@@ -1347,17 +1347,17 @@ const PayrollDetail = () => {
                           key={leave.id}
                           sx={{ 
                             '&:hover': { 
-                              backgroundColor: '#f8f9fa' 
+                              backgroundColor: 'grey.50' 
                             },
                             '&:nth-of-type(even)': {
-                              backgroundColor: '#fafbfc'
+                              backgroundColor: 'grey.50'
                             }
                           }}
                         >
                           <TableCell sx={{ 
                             fontSize: '1rem',
                             fontWeight: 500,
-                            color: '#495057'
+                            color: 'text.secondary'
                           }}>
                             {leave.leaveType}
                           </TableCell>
@@ -1384,7 +1384,7 @@ const PayrollDetail = () => {
                           </TableCell>
                           <TableCell sx={{ 
                             fontSize: '1rem',
-                            color: '#6c757d',
+                            color: 'text.secondary',
                             fontStyle: 'italic'
                           }}>
                             {leave.reason}
@@ -1417,7 +1417,7 @@ const PayrollDetail = () => {
         
         <DialogActions sx={{ 
           p: 3, 
-          backgroundColor: '#f8f9fa',
+          backgroundColor: 'grey.50',
           borderRadius: '0 0 12px 12px'
         }}>
           <Button 

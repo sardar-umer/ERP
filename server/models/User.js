@@ -138,6 +138,20 @@ const userSchema = new mongoose.Schema({
   lastLogin: {
     type: Date
   },
+  // Colour theme picked by the user (keys in server/utils/uiThemes.js); null = default Classic Blue
+  uiTheme: {
+    type: String,
+    default: null,
+    trim: true,
+    maxlength: 40
+  },
+  // Light / Dark / system (keys in server/utils/uiThemes.js); null = light
+  uiMode: {
+    type: String,
+    default: null,
+    trim: true,
+    maxlength: 20
+  },
   permissions: [{
     module: {
       type: String,
@@ -261,6 +275,8 @@ userSchema.methods.getProfile = function() {
     digitalSignature: this.digitalSignature,
     approvalStamp: this.approvalStamp,
     lastLogin: this.lastLogin,
+    uiTheme: this.uiTheme || null,
+    uiMode: this.uiMode || null,
     permissions: this.permissions,
     hmPermissionsEnforced: Boolean(this.$locals && this.$locals.hmPermissionsEnforced),
     createdAt: this.createdAt,

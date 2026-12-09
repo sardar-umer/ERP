@@ -21,7 +21,10 @@ import {
   Person,
   Menu as MenuIcon,
   MenuOpen as MenuOpenIcon,
-  HelpOutline as HelpOutlineIcon
+  HelpOutline as HelpOutlineIcon,
+  Palette as PaletteIcon,
+  LightMode as LightModeIcon,
+  DarkMode as DarkModeIcon
 } from '@mui/icons-material';
 import { styled, alpha } from '@mui/material/styles';
 import { useAuth } from '../../contexts/AuthContext';
@@ -30,6 +33,8 @@ import { useNotifications } from '../../contexts/NotificationContext';
 import { useSidebar } from '../../contexts/SidebarContext';
 import Notifications from '../Notifications/Notifications';
 import AnnouncementBar from '../common/AnnouncementBar';
+import ThemePickerDialog from '../common/ThemePickerDialog';
+import { useAppTheme } from '../../theme/AppThemeContext';
 
 const SearchWrapper = styled('div')(({ theme }) => ({
   position: 'relative',
@@ -75,6 +80,9 @@ const Header = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [anchorEl, setAnchorEl] = useState(null);
+  const [themePickerOpen, setThemePickerOpen] = useState(false);
+  const { resolvedMode, setMode } = useAppTheme();
+  const isDark = resolvedMode === 'dark';
   const [notificationsAnchor, setNotificationsAnchor] = useState(null);
   const { getUnreadCount } = useNotifications();
   const { sidebarOpen, toggleSidebar } = useSidebar();
@@ -148,6 +156,17 @@ const Header = () => {
         </SearchWrapper>
 
         <Box sx={{ flexGrow: 1 }} />
+
+        {/* Quick Light / Dark switch (full choice incl. Follow system: user menu → Theme) */}
+        <IconButton
+          size="large"
+          color="inherit"
+          title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          onClick={() => setMode(isDark ? 'light' : 'dark')}
+        >
+          {isDark ? <LightModeIcon /> : <DarkModeIcon />}
+        </IconButton>
 
         {/* Help Center — how-to guides */}
         <IconButton
@@ -228,6 +247,15 @@ const Header = () => {
             <Person sx={{ mr: 2 }} />
             Profile
           </MenuItem>
+          <MenuItem
+            onClick={() => {
+              handleMenuClose();
+              setThemePickerOpen(true);
+            }}
+          >
+            <PaletteIcon sx={{ mr: 2 }} />
+            Theme
+          </MenuItem>
           <MenuItem onClick={handleSettings}>
             <Settings sx={{ mr: 2 }} />
             Settings
@@ -239,6 +267,7 @@ const Header = () => {
           </MenuItem>
         </Menu>
       </Toolbar>
+      <ThemePickerDialog open={themePickerOpen} onClose={() => setThemePickerOpen(false)} />
     </AppBar>
   );
 };
