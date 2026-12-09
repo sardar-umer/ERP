@@ -69,12 +69,14 @@ const postDraftJournal = async (je, userId) => {
   throw new Error(`Journal entry cannot be finalized from status: ${je.status}`);
 };
 
-const getPendingPayrollsForPeriod = async (month, year) => {
+/** advance = true: only advance salary payrolls; false: only the month's regular payrolls (never mixed) */
+const getPendingPayrollsForPeriod = async (month, year, { advance = false } = {}) => {
   const { month: m, year: y } = parsePeriod(month, year);
   return Payroll.find({
     month: m,
     year: y,
     status: { $in: PAYROLL_FINAL_APPROVED_STATUSES },
+    isAdvancePayroll: advance ? true : { $ne: true },
     // A salary on hold is never picked up by a new payment; it is paid only when released
     'salaryHold.isHeld': { $ne: true }
   }).populate({
@@ -146,7 +148,7 @@ const finalizeApplication = async (app, userId) => {
   const payrolls = payrollIds.length
     // GM Finance Approved too: a signed payment whose voucher was replaced after a salary hold is signed again
     ? await Payroll.find({ _id: { $in: payrollIds }, status: { $in: [...PAYROLL_FINAL_APPROVED_STATUSES, PAYROLL_FINANCE_APPROVED_STATUS] } })
-    : filterPayrollsByProject(filterPayrollsByCompany(await getPendingPayrollsForPeriod(app.month, app.year), app.companyName), app.projectId);
+    : filterPayrollsByProject(filterPayrollsByCompany(await getPendingPayrollsForPeriod(app.month, app.year, { advance: Boolean(app.isAdvance) }), app.companyName), app.projectId);
 
   if (!payrolls.length) {
     throw new Error(`No pending payroll records remain for ${app.companyName}`);
@@ -353,15 +355,17 @@ const returnApplicationToSrManager = async (app, user, observation) => {
   return app;
 };
 
-const assertNoConflictingPaymentApplication = async (month, year, companyName, { excludeId = null, projectId = null, projectName = '' } = {}) => {
+const assertNoConflictingPaymentApplication = async (month, year, companyName, { excludeId = null, projectId = null, projectName = '', advance = false } = {}) => {
   const query = {
     month,
     year,
     companyName,
     projectId: projectId || null,
+    // An advance salary payment and the month's regular payment of the same company are separate payments
+    isAdvance: advance ? true : { $ne: true },
     workflowStatus: { $in: ['draft', 'pending_authority'] }
   };
-  companyName = scopeLabel(companyName, projectName);
+  companyName = `${scopeLabel(companyName, projectName)}${advance ? ' (advance salary)' : ''}`;
   if (excludeId) {
     query._id = { $ne: excludeId };
   }
@@ -388,7 +392,8 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
     bankAccountId = null,
     costCenterId = null,
     projectId = null,
-    excludeApplicationId = null
+    excludeApplicationId = null,
+    advance = false
   } = options;
 
   const normalizedCompany = normalizeCompanyName(companyName);
@@ -427,7 +432,7 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
       throw err;
     }
   } else {
-    const allPending = await getPendingPayrollsForPeriod(m, y);
+    const allPending = await getPendingPayrollsForPeriod(m, y, { advance });
     const scoped = filterPayrollsByProject(filterPayrollsByCompany(allPending, normalizedCompany), projectId);
     // Skip employees already in another open payment (e.g. a project paid on its own, or the whole company)
     const taken = await payrollIdsInOtherOpenPayments(m, y, excludeApplicationId);
@@ -436,7 +441,9 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
       const inOther = scoped.map((row) => taken.get(String(row._id))).find(Boolean);
       const err = new Error(inOther
         ? `All pending payrolls of ${label} are already in another open payment (${scopeLabel(inOther.companyName, inOther.projectName)}). Open, submit or delete that one first.`
-        : `No pending AVP-approved payrolls to pay for ${label}`);
+        : advance
+          ? `No approved advance salary payrolls to pay for ${label}`
+          : `No pending AVP-approved payrolls to pay for ${label}`);
       err.statusCode = 400;
       throw err;
     }
@@ -538,10 +545,11 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
     costCenter = costCenterDoc._id;
   }
 
-  const periodLabel = `${MONTH_NAMES[m]} ${y}`;
+  // Vouchers of an advance salary payment say so in every line ("Payroll December 2026 (advance salary) …")
+  const periodLabel = `${MONTH_NAMES[m]} ${y}${advance ? ' (advance salary)' : ''}`;
   const isCash = paymentMethod === 'cash';
   const postingDate = paymentDate ? new Date(paymentDate) : new Date();
-  const payRef = reference || `PAYROLL-${m}-${y}-${label.replace(/[\s—]+/g, '-').replace(/-+/g, '-').toUpperCase()}`;
+  const payRef = reference || `${advance ? 'ADV-' : ''}PAYROLL-${m}-${y}-${label.replace(/[\s—]+/g, '-').replace(/-+/g, '-').toUpperCase()}`;
   const narrationText = String(narration || '').trim();
 
   let journalLines = await buildDetailedPayrollPaymentLines({
@@ -643,6 +651,8 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
     month: m,
     year: y,
     periodLabel,
+    plainPeriodLabel: `${MONTH_NAMES[m]} ${y}`,
+    advance: Boolean(advance),
     normalizedCompany,
     costCenter,
     payingCompanyId: isIntercompany ? payingCompanyId : null,
@@ -811,11 +821,14 @@ const savePayrollPeriodPaymentDraft = async (month, year, options = {}) => {
   } = options;
 
   // A draft with salaries on hold keeps them on hold (in the voucher's expense, not in the bank payment)
-  const existingHeld = draftId
-    ? ((await PayrollPeriodPaymentApplication.findById(draftId).select('heldPayrollIds').lean())?.heldPayrollIds || [])
-    : [];
+  const existingDraft = draftId
+    ? await PayrollPeriodPaymentApplication.findById(draftId).select('heldPayrollIds isAdvance').lean()
+    : null;
+  const existingHeld = existingDraft?.heldPayrollIds || [];
   const ctx = await buildPayrollPaymentContext(month, year, {
     ...options,
+    // An existing draft stays what it is (advance or regular)
+    advance: existingDraft ? Boolean(existingDraft.isAdvance) : Boolean(options.advance),
     excludeApplicationId: draftId || null,
     heldPayrollIds: existingHeld
   });
@@ -839,7 +852,7 @@ const savePayrollPeriodPaymentDraft = async (month, year, options = {}) => {
       throw err;
     }
 
-    await assertNoConflictingPaymentApplication(ctx.month, ctx.year, ctx.normalizedCompany, { excludeId: app._id, projectId: ctx.projectId, projectName: ctx.projectName });
+    await assertNoConflictingPaymentApplication(ctx.month, ctx.year, ctx.normalizedCompany, { excludeId: app._id, projectId: ctx.projectId, projectName: ctx.projectName, advance: ctx.advance });
 
     const { journalEntry: je, payingJournalEntry } = await syncPaymentVouchers(
       app,
@@ -876,7 +889,7 @@ const savePayrollPeriodPaymentDraft = async (month, year, options = {}) => {
     };
   }
 
-  await assertNoConflictingPaymentApplication(ctx.month, ctx.year, ctx.normalizedCompany, { projectId: ctx.projectId, projectName: ctx.projectName });
+  await assertNoConflictingPaymentApplication(ctx.month, ctx.year, ctx.normalizedCompany, { projectId: ctx.projectId, projectName: ctx.projectName, advance: ctx.advance });
 
   const payloads = buildJournalPayloadFromContext(ctx, { createdBy, submitted: false });
   const journalEntry = await createJournalFromPayload(payloads.main);
@@ -885,7 +898,8 @@ const savePayrollPeriodPaymentDraft = async (month, year, options = {}) => {
   const app = await PayrollPeriodPaymentApplication.create({
     month: ctx.month,
     year: ctx.year,
-    periodLabel: ctx.periodLabel,
+    periodLabel: ctx.plainPeriodLabel,
+    isAdvance: ctx.advance,
     companyName: ctx.normalizedCompany,
     companyId: ctx.companyId || null,
     projectId: ctx.projectId || null,
@@ -952,6 +966,7 @@ const submitPayrollPeriodPaymentDraft = async (draftId, options = {}) => {
   const ctx = await buildPayrollPaymentContext(app.month, app.year, {
     companyName: app.companyName,
     projectId: app.projectId || null,
+    advance: Boolean(app.isAdvance),
     excludeApplicationId: app._id,
     paymentMethod: paymentMethod || app.paymentMeta?.paymentMethod || 'bank_transfer',
     reference: reference || app.paymentMeta?.reference || '',
@@ -1029,7 +1044,8 @@ const resolvePayrollVoucherSummaryForJournalEntry = async (journalEntryId) => {
 
   return {
     companyName: scopeLabel(app.companyName, app.projectName),
-    periodLabel: app.periodLabel,
+    periodLabel: `${app.periodLabel || ''}${app.isAdvance ? ' (advance salary)' : ''}`,
+    isAdvance: Boolean(app.isAdvance),
     employeeCount: app.employeeCount || 0,
     breakdown
   };
@@ -1117,6 +1133,7 @@ const holdSalariesInPayment = async (appId, { payrollIds = [], reason = '', deci
   const ctx = await buildPayrollPaymentContext(app.month, app.year, {
     companyName: app.companyName,
     projectId: app.projectId || null,
+    advance: Boolean(app.isAdvance),
     excludeApplicationId: app._id,
     payrollIdsOverride: [...remainingIds, ...heldIds],
     heldPayrollIds: heldIds,

@@ -9,6 +9,9 @@ const payrollPeriodPaymentApplicationSchema = new mongoose.Schema({
   /** Project-wise payment: only this project's employees of the company. null = the company's remaining employees */
   projectId: { type: mongoose.Schema.Types.ObjectId, ref: 'Project', default: null },
   projectName: { type: String, trim: true, default: '' },
+  /** Advance salary payment: only advance payrolls of the month (made early for selected employees). Kept apart
+   * from the month's regular payment of the same company — neither blocks nor includes the other. */
+  isAdvance: { type: Boolean, default: false, index: true },
   amount: { type: Number, required: true, min: 0.01 },
   employeeCount: { type: Number, default: 0 },
   payrollIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Payroll' }],

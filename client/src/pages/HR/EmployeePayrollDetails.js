@@ -903,6 +903,9 @@ const EmployeePayrollDetails = () => {
                             : undefined}
                           size="small"
                         />
+                        {payroll.isAdvancePayroll && (
+                          <Chip label="Advance" size="small" color="success" sx={{ ml: 0.5 }} />
+                        )}
                       </TableCell>
                       <TableCell align="center">
                         <Box sx={{ display: 'flex', gap: 1, justifyContent: 'center' }}>

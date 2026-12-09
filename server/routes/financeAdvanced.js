@@ -12490,6 +12490,7 @@ router.post('/payroll-queue/:month/:year/bank-letter/generate',
       {
         projectId: mongoose.Types.ObjectId.isValid(String(req.body.projectId || '')) ? req.body.projectId : null,
         format: req.body.format || 'print',
+        advance: req.body.advance === true || req.body.advance === 'true',
         generatedBy: req.user._id || req.user.id
       }
     );
@@ -12579,6 +12580,8 @@ router.post('/payroll-queue/:month/:year/save-draft',
         payingCompanyId: req.body.payingCompanyId || null,
         draftId: req.body.draftId || null,
         projectId: mongoose.Types.ObjectId.isValid(String(req.body.projectId || '')) ? req.body.projectId : null,
+        // Advance salary payment: only the month's advance payrolls, kept apart from the regular payment
+        advance: req.body.advance === true || req.body.advance === 'true',
         createdBy: req.user._id
       }
     );
@@ -12672,6 +12675,8 @@ router.post('/payroll-queue/:month/:year/make-payment',
         payingCompanyId: req.body.payingCompanyId || null,
         draftId: req.body.draftId || null,
         projectId: mongoose.Types.ObjectId.isValid(String(req.body.projectId || '')) ? req.body.projectId : null,
+        // Advance salary payment: only the month's advance payrolls, kept apart from the regular payment
+        advance: req.body.advance === true || req.body.advance === 'true',
         createdBy: req.user._id
       }
     );

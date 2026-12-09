@@ -28,7 +28,9 @@ import {
   TableHead,
   TableRow,
   TextField,
-  Typography
+  Typography,
+  ToggleButton,
+  ToggleButtonGroup,
 } from '@mui/material';
 import {
   Print as PrintIcon,
@@ -160,6 +162,10 @@ export default function FinancePayroll() {
   const [processing, setProcessing] = useState(false);
   const [companyFilter, setCompanyFilter] = useState('');
   const [projectFilter, setProjectFilter] = useState('');
+  // Advance salary payrolls (made early for selected employees) are paid in their own payment, apart from the month's
+  // regular payroll: 'regular' | 'advance' scopes the employee list, payments and bank letters below
+  const [paymentKind, setPaymentKind] = useState('regular');
+  const isAdvanceMode = paymentKind === 'advance';
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
   const { selectedCompanyId, companies: financeCompanies } = useFinanceCompany();
   const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
@@ -231,7 +237,15 @@ export default function FinancePayroll() {
   useEffect(() => {
     setCompanyFilter('');
     setProjectFilter('');
+    setPaymentKind('regular');
   }, [selected?.month, selected?.year]);
+
+  const periodHasAdvance = useMemo(
+    () => (detail?.payrolls || []).some((row) => row.isAdvancePayroll)
+      || (detail?.companyPayments || []).some((row) => row.isAdvance),
+    [detail]
+  );
+  const isKindRow = useCallback((row) => Boolean(row.isAdvancePayroll) === isAdvanceMode, [isAdvanceMode]);
 
   const payFromCompanyId = useMemo(() => {
     if (!companyFilter) return selectedCompanyId;
@@ -305,8 +319,9 @@ export default function FinancePayroll() {
     if (!companyFilter || !detail?.companyPayments?.length) return null;
     return detail.companyPayments.find(
       (row) => row.companyName === companyFilter && String(row.projectId || '') === String(scopeProjectId || '')
+        && Boolean(row.isAdvance) === isAdvanceMode
     ) || null;
-  }, [detail, companyFilter, scopeProjectId]);
+  }, [detail, companyFilter, scopeProjectId, isAdvanceMode]);
 
   // Pending payrolls of this company / project that are not already in another open payment
   const ownOpenPaymentIds = useMemo(() => new Set([
@@ -317,9 +332,10 @@ export default function FinancePayroll() {
     if (!companyFilter) return [];
     return (detail?.payrolls || []).filter((row) => row.status !== 'Paid' && row.status !== PAYROLL_FINANCE_APPROVED
       && !row.salaryHold?.isHeld
+      && isKindRow(row)
       && row.employee?.company === companyFilter
       && (!scopeProjectId || row.employee?.projectId === scopeProjectId));
-  }, [detail, companyFilter, scopeProjectId]);
+  }, [detail, companyFilter, scopeProjectId, isKindRow]);
   const companyPendingPayrolls = useMemo(
     () => scopePayrolls.filter((row) => !row.openPayment || ownOpenPaymentIds.has(String(row.openPayment._id))),
     [scopePayrolls, ownOpenPaymentIds]
@@ -344,11 +360,13 @@ export default function FinancePayroll() {
   // This company's payments that were made per project (e.g. Royal Crete Services → "Royal Creat Services")
   const companyProjectPayments = useMemo(() => {
     if (!companyFilter) return [];
-    return (detail?.companyPayments || []).filter((row) => row.companyName === companyFilter && row.projectId);
-  }, [detail, companyFilter]);
+    return (detail?.companyPayments || []).filter((row) => row.companyName === companyFilter && row.projectId
+      && Boolean(row.isAdvance) === isAdvanceMode);
+  }, [detail, companyFilter, isAdvanceMode]);
   const companyHasCompanyLevelPayment = useMemo(
-    () => Boolean(companyFilter) && (detail?.companyPayments || []).some((row) => row.companyName === companyFilter && !row.projectId),
-    [detail, companyFilter]
+    () => Boolean(companyFilter) && (detail?.companyPayments || []).some((row) => row.companyName === companyFilter && !row.projectId
+      && Boolean(row.isAdvance) === isAdvanceMode),
+    [detail, companyFilter, isAdvanceMode]
   );
   // A company paid through exactly one project payment: open that project, so its bank letter / Excel work
   useEffect(() => {
@@ -362,11 +380,11 @@ export default function FinancePayroll() {
   const canGenerateBankLetter = Boolean(companyFilter && approvedCompanyPayment);
 
   const companyBankLetters = useMemo(() => {
-    const letters = detail?.bankLetters || [];
+    const letters = (detail?.bankLetters || []).filter((row) => Boolean(row.paymentApplicationId?.isAdvance) === isAdvanceMode);
     if (!companyFilter) return letters;
     return letters.filter((row) => row.companyName === companyFilter
       && (!scopeProjectId || String(row.projectId || '') === String(scopeProjectId)));
-  }, [detail, companyFilter, scopeProjectId]);
+  }, [detail, companyFilter, scopeProjectId, isAdvanceMode]);
 
   const companyHasPendingPayment = Boolean(selectedCompanyPaymentMeta?.pendingPayment);
   const companyHasDraftPayment = Boolean(companyDraftPayment);
@@ -419,7 +437,7 @@ export default function FinancePayroll() {
       amount: pendingAmount,
       grossAmount: pendingGross,
       paymentMethod: 'bank_transfer',
-      reference: selected?.periodLabel ? `PAYROLL-${selected.month}-${selected.year}-${scopeLabel.replace(/[\s—]+/g, '-').replace(/-+/g, '-').toUpperCase()}` : '',
+      reference: selected?.periodLabel ? `${isAdvanceMode ? 'ADV-' : ''}PAYROLL-${selected.month}-${selected.year}-${scopeLabel.replace(/[\s—]+/g, '-').replace(/-+/g, '-').toUpperCase()}` : '',
       narration: '',
       paymentDate: new Date().toISOString().split('T')[0],
       bankAccountId: '',
@@ -477,6 +495,7 @@ export default function FinancePayroll() {
     bankAccountId: paymentData.bankAccountId || null,
     costCenterId: paymentData.costCenterId || null,
     payingCompanyId: payingCompanyId || null,
+    advance: isAdvanceMode,
     draftId: activeDraftId || null
   });
 
@@ -593,9 +612,17 @@ export default function FinancePayroll() {
 
   const companyOptions = useMemo(() => {
     if (!detail?.payrolls?.length) return [];
-    return [...new Set(detail.payrolls.map((row) => row.employee?.company).filter(Boolean))]
+    return [...new Set(detail.payrolls.filter(isKindRow).map((row) => row.employee?.company).filter(Boolean))]
       .sort((a, b) => a.localeCompare(b));
-  }, [detail]);
+  }, [detail, isKindRow]);
+
+  // Switching Regular / Advance: drop a company that has no payrolls of that kind
+  useEffect(() => {
+    if (companyFilter && detail && !companyOptions.includes(companyFilter)) {
+      setCompanyFilter('');
+      setProjectFilter('');
+    }
+  }, [companyFilter, companyOptions, detail]);
 
   // Projects of the chosen company (all projects when no company is chosen)
   const projectOptions = useMemo(() => {
@@ -610,11 +637,11 @@ export default function FinancePayroll() {
 
   const filteredPayrolls = useMemo(() => {
     if (!detail?.payrolls?.length) return [];
-    let rows = detail.payrolls;
+    let rows = detail.payrolls.filter(isKindRow);
     if (companyFilter) rows = rows.filter((row) => row.employee?.company === companyFilter);
     if (projectFilter) rows = rows.filter((row) => row.employee?.projectId === projectFilter);
     return rows;
-  }, [detail, companyFilter, projectFilter]);
+  }, [detail, companyFilter, projectFilter, isKindRow]);
 
   const projectName = projectOptions.find((p) => p.id === projectFilter)?.name
     || (detail?.payrolls || []).find((r) => r.employee?.projectId === projectFilter)?.employee?.project || '';
@@ -662,10 +689,10 @@ export default function FinancePayroll() {
     }
     const res = await api.post(
       `/finance/payroll-queue/${selected.month}/${selected.year}/bank-letter/generate`,
-      { companyName: companyFilter, projectId: scopeProjectId || null, format }
+      { companyName: companyFilter, projectId: scopeProjectId || null, advance: isAdvanceMode, format }
     );
     return res.data?.data || {};
-  }, [selected, companyFilter, scopeProjectId]);
+  }, [selected, companyFilter, scopeProjectId, isAdvanceMode]);
 
   const previewBankLetterFromPayment = useCallback(async (paymentApplicationId) => {
     const res = await api.get(`/finance/payroll-period-payments/${paymentApplicationId}/bank-letter/preview`);
@@ -860,6 +887,9 @@ export default function FinancePayroll() {
                       {statusChip(row.financeStatus)}
                       {row.heldCount ? (
                         <Chip size="small" color="warning" label={`${row.heldCount} on hold`} sx={{ ml: 0.5 }} />
+                      ) : null}
+                      {row.advanceCount ? (
+                        <Chip size="small" color="success" label={`${row.advanceCount} advance`} sx={{ ml: 0.5 }} />
                       ) : null}
                     </TableCell>
                     <TableCell align="right">{row.pendingCount}</TableCell>
@@ -1114,6 +1144,26 @@ export default function FinancePayroll() {
                 </Alert>
               ) : null}
 
+              {periodHasAdvance ? (
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }} sx={{ mb: 2 }}>
+                  <ToggleButtonGroup
+                    size="small"
+                    exclusive
+                    color={isAdvanceMode ? 'success' : 'primary'}
+                    value={paymentKind}
+                    onChange={(e, value) => { if (value) { setPaymentKind(value); setProjectFilter(''); } }}
+                  >
+                    <ToggleButton value="regular">Regular payroll</ToggleButton>
+                    <ToggleButton value="advance">Advance salary</ToggleButton>
+                  </ToggleButtonGroup>
+                  <Typography variant="body2" color="text.secondary">
+                    {isAdvanceMode
+                      ? 'Advance salary: payrolls HR made early for selected employees. Paid in its own BPV and bank letter, apart from the month\'s regular payroll.'
+                      : 'Regular payroll of the month. Advance salary employees are paid separately — switch to Advance salary.'}
+                  </Typography>
+                </Stack>
+              ) : null}
+
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 2 }}>
                 <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 220 } }}>
                   <InputLabel>Company</InputLabel>
@@ -1283,6 +1333,9 @@ export default function FinancePayroll() {
                             {row.employee?.name || '—'}
                             {row.isCashSalary && (
                               <Chip label="Cash" size="small" color="warning" variant="outlined" sx={{ height: 18, fontSize: '0.65rem' }} />
+                            )}
+                            {row.isAdvancePayroll && (
+                              <Chip label="Advance" size="small" color="success" sx={{ height: 18, fontSize: '0.65rem' }} />
                             )}
                           </Box>
                         </TableCell>

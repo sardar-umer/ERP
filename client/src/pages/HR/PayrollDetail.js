@@ -423,6 +423,13 @@ const PayrollDetail = () => {
           {payroll.isCashSalary && (
             <Chip label="Cash Salary" size="small" color="warning" variant="filled" />
           )}
+          {payroll.isAdvancePayroll && (
+            <Chip
+              label={`Advance salary${payroll.advancePayrollDate ? ` · made ${new Date(payroll.advancePayrollDate).toLocaleDateString('en-GB')}` : ''}${payroll.advancePayrollReason ? ` · ${payroll.advancePayrollReason}` : ''}`}
+              size="small"
+              color="success"
+            />
+          )}
         </Box>
         <Box sx={{ display: 'flex', gap: 1 }}>
           <Button

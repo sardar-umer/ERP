@@ -134,7 +134,12 @@ class PayrollUpdateService {
         console.log(`🔒 Skipping leave deduction update — payroll locked for ${month + 1}/${year} (status: ${payroll.status})`);
         return payroll;
       }
-      
+      // Advance salary is paid for the full month: later leaves of that month are not deducted
+      if (payroll.isAdvancePayroll) {
+        console.log(`⏭️ Skipping leave deduction update — advance salary payroll for ${month + 1}/${year}`);
+        return payroll;
+      }
+
       console.log(`📊 Current Leave Deductions for ${month + 1}/${year}:`);
       console.log(`   Unpaid Leave: ${leaveDeductions.unpaidLeave || 0}`);
       console.log(`   Sick Leave: ${leaveDeductions.sickLeave || 0}`);

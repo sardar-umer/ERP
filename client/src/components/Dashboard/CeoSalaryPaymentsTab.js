@@ -101,7 +101,10 @@ function PaymentsTable({ title, rows, onView, emptyText }) {
                     <Typography variant="caption" color="text.secondary" display="block">Paid by {p.payingCompanyName}</Typography>
                   ) : null}
                 </TableCell>
-                <TableCell>{p.periodLabel}</TableCell>
+                <TableCell>
+                  {p.periodLabel}
+                  {p.isAdvance ? <Chip label="Advance salary" size="small" color="success" sx={{ ml: 0.5, height: 20, fontSize: '0.7rem' }} /> : null}
+                </TableCell>
                 <TableCell align="right">{p.employeeCount}</TableCell>
                 <TableCell align="right">{p.grossAmount ? fmt(p.grossAmount) : '—'}</TableCell>
                 <TableCell align="right" sx={{ fontWeight: 700 }}>{fmt(p.netAmount)}</TableCell>
@@ -166,6 +169,7 @@ function PayrollEmployeesTable({ rows, periodLabel }) {
               <TableCell>
                 {row.employee?.name || '—'}
                 {row.isCashSalary ? <Chip label="Cash" size="small" color="warning" variant="outlined" sx={{ ml: 0.5, height: 18, fontSize: '0.65rem' }} /> : null}
+                {row.isAdvancePayroll ? <Chip label="Advance" size="small" color="success" sx={{ ml: 0.5, height: 18, fontSize: '0.65rem' }} /> : null}
               </TableCell>
               <TableCell>{row.employee?.company || '—'}</TableCell>
               <TableCell>{row.employee?.project || '—'}</TableCell>
@@ -381,7 +385,7 @@ export default function CeoSalaryPaymentsTab() {
         PaperProps={{ sx: { width: 'min(96vw, 1400px)', maxWidth: '96vw' } }}
       >
         <DialogTitle sx={{ pb: 1 }}>
-          {view.payment ? `${view.payment.kind === 'manual' ? 'Manual Salary' : 'Payroll'} — ${scopeOf(view.payment)} — ${view.payment.periodLabel}` : ''}
+          {view.payment ? `${view.payment.kind === 'manual' ? 'Manual Salary' : view.payment.isAdvance ? 'Advance Salary' : 'Payroll'} — ${scopeOf(view.payment)} — ${view.payment.periodLabel}` : ''}
         </DialogTitle>
         <DialogContent dividers>
           {view.payment ? (

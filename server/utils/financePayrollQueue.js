@@ -137,10 +137,10 @@ const listCompanyPaymentStatus = async (month, year) => {
     .populate('replacedVouchers.reversalEntryId', 'entryNumber')
     .lean();
 
-  // One entry per company + project (projectId '' = company-level payment)
+  // One entry per company + project (projectId '' = company-level payment) + advance salary or regular payment
   const byCompany = new Map();
   apps.forEach((app) => {
-    const key = `${normalizeCompanyName(app.companyName)}|${app.projectId ? String(app.projectId) : ''}`;
+    const key = `${normalizeCompanyName(app.companyName)}|${app.projectId ? String(app.projectId) : ''}|${app.isAdvance ? '1' : ''}`;
     if (!byCompany.has(key)) byCompany.set(key, []);
     byCompany.get(key).push(app);
   });
@@ -148,6 +148,7 @@ const listCompanyPaymentStatus = async (month, year) => {
   return [...byCompany.entries()].map(([key, companyApps]) => ({
     companyName: key.split('|')[0],
     projectId: key.split('|')[1] || '',
+    isAdvance: key.split('|')[2] === '1',
     projectName: companyApps[0]?.projectName || '',
     draftPayment: companyApps.find((app) => app.workflowStatus === 'draft') || null,
     pendingPayment: companyApps.find((app) => app.workflowStatus === 'pending_authority') || null,
@@ -177,6 +178,14 @@ const listFinancePayrollQueue = async () => {
         },
         heldCount: {
           $sum: { $cond: [{ $eq: ['$salaryHold.isHeld', true] }, 1, 0] }
+        },
+        advanceCount: {
+          $sum: { $cond: [{ $eq: ['$isAdvancePayroll', true] }, 1, 0] }
+        },
+        advancePendingCount: {
+          $sum: {
+            $cond: [{ $and: [{ $eq: ['$isAdvancePayroll', true] }, { $in: ['$status', PAYROLL_FINAL_APPROVED_STATUSES] }, { $ne: ['$salaryHold.isHeld', true] }] }, 1, 0]
+          }
         },
         paidCount: {
           $sum: {
@@ -240,6 +249,8 @@ const listFinancePayrollQueue = async () => {
         paidCount: row.paidCount,
         financeApprovedCount: row.financeApprovedCount,
         heldCount: row.heldCount || 0,
+        advanceCount: row.advanceCount || 0,
+        advancePendingCount: row.advancePendingCount || 0,
         financeStatus,
         comparisonStatus: comparisonDoc?.status || '—',
         comparisonGeneratedAt: comparisonDoc?.generatedAt || null,
@@ -316,13 +327,14 @@ const getFinancePayrollPeriodDetail = async (month, year) => {
       .sort({ generatedAt: -1 })
       .populate('generatedBy', 'firstName lastName email')
       .populate('journalEntryId', 'entryNumber reference status')
-      .populate('paymentApplicationId', 'workflowStatus amount finalizedAt')
+      .populate('paymentApplicationId', 'workflowStatus amount finalizedAt isAdvance')
       .lean()
   ]);
 
   const openPaymentByPayroll = new Map();
   [...draftPayments, ...pendingPayments].forEach((app) => (app.payrollIds || []).forEach((id) => openPaymentByPayroll.set(String(id), {
     _id: app._id,
+    isAdvance: Boolean(app.isAdvance),
     workflowStatus: app.workflowStatus,
     projectId: app.projectId ? String(app.projectId) : '',
     projectName: app.projectName || ''
@@ -354,6 +366,9 @@ const getFinancePayrollPeriodDetail = async (month, year) => {
     payrolls: payrolls.map((row) => ({
       _id: row._id,
       status: row.status,
+      isAdvancePayroll: Boolean(row.isAdvancePayroll),
+      advancePayrollReason: row.advancePayrollReason || '',
+      advancePayrollDate: row.advancePayrollDate || null,
       salaryHold: row.salaryHold?.isHeld ? {
         isHeld: true,
         reason: row.salaryHold.reason || '',

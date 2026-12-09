@@ -295,6 +295,17 @@ const buildEmployeeCurrentPayrollPayload = (employee, gross, figures, month, yea
  */
 /** A held salary says so on every payslip: earned, but not paid until released */
 function withSalaryHoldRemark(payroll, remarks = '') {
+  // Advance salary says so on the payslip: paid early (date) for the month, with the reason
+  if (payroll?.isAdvancePayroll) {
+    const fmt = (d) => new Date(d).toLocaleDateString('en-GB');
+    const when = payroll.status === 'Paid' && payroll.paymentDate
+      ? `paid on ${fmt(payroll.paymentDate)}`
+      : payroll.advancePayrollDate ? `made on ${fmt(payroll.advancePayrollDate)}` : 'paid early';
+    const advanceNote = `ADVANCE SALARY — ${when}${payroll.advancePayrollReason ? ` (${payroll.advancePayrollReason})` : ''}. Full month salary paid before month end.`;
+    // The generated remark "Advance salary for M/YYYY — reason" would only repeat it
+    const rest = /^Advance salary for /.test(String(remarks || '')) ? '' : remarks;
+    remarks = rest ? `${advanceNote}\n${rest}` : advanceNote;
+  }
   const hold = payroll?.salaryHold;
   if (!hold?.isHeld) return remarks;
   const note = `SALARY ON HOLD — not paid${hold.decidedBy ? ` (decided by ${hold.decidedBy})` : ''}${hold.reason ? `: ${hold.reason}` : ''}. It will be paid when released.`;
@@ -814,7 +825,7 @@ router.get('/monthly',
 
     // Select only essential fields for list view to improve performance
     const query = Payroll.find(matchStage)
-      .select('month year basicSalary grossSalary totalEarnings salaryPercentageCut netSalary status employee createdAt remarks isCashSalary proration salaryHold')
+      .select('month year basicSalary grossSalary totalEarnings salaryPercentageCut netSalary status employee createdAt remarks isCashSalary proration salaryHold isAdvancePayroll advancePayrollReason advancePayrollDate')
       .populate({
         path: 'employee',
         select: 'firstName lastName employeeId placementProject placementDepartment cashSalary',
@@ -1749,7 +1760,11 @@ router.post('/', [
   authorize('super_admin', 'admin', 'hr_manager'),
   body('month').isInt({ min: 1, max: 12 }).withMessage('Month must be between 1 and 12'),
   body('year').isInt({ min: 2020 }).withMessage('Year must be 2020 or later'),
-  body('forceRegenerate').optional().isBoolean().withMessage('Force regenerate must be a boolean')
+  body('forceRegenerate').optional().isBoolean().withMessage('Force regenerate must be a boolean'),
+  body('advance').optional().isBoolean().withMessage('Advance must be true or false'),
+  body('employeeIds').optional().isArray().withMessage('employeeIds must be a list'),
+  body('employeeIds.*').optional().isMongoId().withMessage('Invalid employee'),
+  body('advanceReason').optional().isString().isLength({ max: 300 }).withMessage('Reason is too long')
 ], asyncHandler(async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
@@ -1760,7 +1775,16 @@ router.post('/', [
     });
   }
 
-  const { month, year, forceRegenerate = false } = req.body;
+  const { month, year } = req.body;
+  // Advance salary: this month's payroll made early for the selected employees only — full month,
+  // no attendance / absence deduction, never overwrites an existing payroll
+  const isAdvance = req.body.advance === true;
+  const advanceReason = String(req.body.advanceReason || '').trim();
+  const forceRegenerate = isAdvance ? false : Boolean(req.body.forceRegenerate);
+  const selectedEmployeeIds = Array.isArray(req.body.employeeIds) ? [...new Set(req.body.employeeIds.map(String))] : null;
+  if (isAdvance && (!selectedEmployeeIds || selectedEmployeeIds.length === 0)) {
+    return res.status(400).json({ success: false, message: 'Select at least one employee for advance salary' });
+  }
 
   try {
     console.log(`🚀 Starting payroll generation for ${month}/${year}...`);
@@ -1777,12 +1801,40 @@ router.post('/', [
     }
 
     // Get all active employees with salary information
-    const activeEmployees = await Employee.find({
+    const employeeFilter = {
       employmentStatus: { $in: ['Active', 'Reinstated'] },
       'salary.gross': { $exists: true, $gt: 0 }
-    }).select(PAYROLL_EMPLOYEE_SELECT);
+    };
+    if (selectedEmployeeIds) {
+      employeeFilter._id = { $in: selectedEmployeeIds };
+      // A lookup by id would otherwise also find "Approval not given" employees
+      employeeFilter.approvalNotGiven = { $ne: true };
+    }
+    const activeEmployees = await Employee.find(employeeFilter).select(PAYROLL_EMPLOYEE_SELECT);
+
+    // Selected employees that cannot get a payroll (not active, no salary, approval not given)
+    const notEligibleEmployees = [];
+    if (selectedEmployeeIds) {
+      const found = new Set(activeEmployees.map((e) => String(e._id)));
+      const missingIds = selectedEmployeeIds.filter((id) => !found.has(id));
+      if (missingIds.length) {
+        const missing = await Employee.find({ _id: { $in: missingIds } }).select('employeeId firstName lastName').lean();
+        missing.forEach((e) => notEligibleEmployees.push({
+          employeeId: e.employeeId,
+          name: `${e.firstName || ''} ${e.lastName || ''}`.trim(),
+          reason: 'Not active, no salary set, or approval not given'
+        }));
+      }
+    }
 
     if (activeEmployees.length === 0) {
+      if (isAdvance) {
+        return res.status(400).json({
+          success: false,
+          message: 'None of the selected employees can get advance salary (not active, no salary set, or approval not given)',
+          data: { skippedEmployees: notEligibleEmployees }
+        });
+      }
       return res.status(404).json({
         success: false,
         message: 'No active employees found with salary information'
@@ -1792,8 +1844,11 @@ router.post('/', [
     console.log(`📊 Found ${activeEmployees.length} active employees for payroll generation`);
 
     // 🔧 CHECK ZKBIO TIME SERVER STATUS ONCE BEFORE PROCESSING ALL EMPLOYEES
+    // Advance salary ignores attendance (the month is not over yet): every employee gets full days
     console.log('🔍 Checking ZKBio Time server status before bulk payroll generation...');
-    const serverStatus = await AttendanceIntegrationService.checkZKBioServerStatus();
+    const serverStatus = isAdvance
+      ? { isOnline: false, message: 'Attendance not used for advance salary (full month paid)' }
+      : await AttendanceIntegrationService.checkZKBioServerStatus();
     const zkbioServerOnline = serverStatus.isOnline;
 
     if (zkbioServerOnline) {
@@ -1805,7 +1860,7 @@ router.post('/', [
 
     const createdPayrolls = [];
     const errors = [];
-    const skippedEmployees = [];
+    const skippedEmployees = [...notEligibleEmployees];
     let totalGrossSalary = 0;
     let totalNetSalary = 0;
     let totalTax = 0;
@@ -1831,12 +1886,14 @@ router.post('/', [
       grossSalary: emp.salary.gross
     }));
 
-    const bulkAttendanceData = await AttendanceIntegrationService.getBulkAttendanceIntegration(
-      employeeDataForAttendance,
-      month,
-      year,
-      zkbioServerOnline
-    );
+    const bulkAttendanceData = isAdvance
+      ? {} // full attendance fallback below for every employee
+      : await AttendanceIntegrationService.getBulkAttendanceIntegration(
+        employeeDataForAttendance,
+        month,
+        year,
+        zkbioServerOnline
+      );
 
     console.log(`✅ Bulk attendance data fetched for ${activeEmployees.length} employees`);
 
@@ -2079,12 +2136,20 @@ router.post('/', [
               usesAllowanceTaxPolicy: taxCalculation.usesAllowanceTaxPolicy
             },
             currency: 'PKR',
-            remarks: `Monthly payroll generated for ${month}/${year}${buildPayrollProrationRemarksSuffix(proration)}`,
+            remarks: isAdvance
+              ? `Advance salary for ${month}/${year}${advanceReason ? ` — ${advanceReason}` : ''}${buildPayrollProrationRemarksSuffix(proration)}`
+              : `Monthly payroll generated for ${month}/${year}${buildPayrollProrationRemarksSuffix(proration)}`,
             proration: proration?.isProrated ? proration : undefined,
             isCashSalary: Boolean(employee.cashSalary),
             createdBy: req.user.id,
             status: 'Draft'
           };
+          if (isAdvance) {
+            payrollData.isAdvancePayroll = true;
+            payrollData.advancePayrollReason = advanceReason;
+            payrollData.advancePayrollDate = new Date();
+            payrollData.advancePayrollBy = req.user.id;
+          }
 
           const cutPct = salaryCutByEmployee.get(String(employee._id));
           if (cutPct > 0) {
@@ -2151,6 +2216,23 @@ router.post('/', [
 
           if (existingPayroll) {
             const { isPayrollRecordLocked } = require('../utils/payrollLock');
+            // Advance salary already made for this month: never regenerated or overwritten by the normal run
+            if (existingPayroll.isAdvancePayroll) {
+              skippedEmployees.push({
+                employeeId: employee.employeeId,
+                name: `${employee.firstName} ${employee.lastName}`,
+                reason: `Advance salary already made for ${month}/${year}`
+              });
+              continue;
+            }
+            if (isAdvance) {
+              skippedEmployees.push({
+                employeeId: employee.employeeId,
+                name: `${employee.firstName} ${employee.lastName}`,
+                reason: `Payroll already exists for ${month}/${year} (status: ${existingPayroll.status})`
+              });
+              continue;
+            }
             if (isPayrollRecordLocked(existingPayroll)) {
               skippedEmployees.push({
                 employeeId: employee.employeeId,
@@ -2279,18 +2361,23 @@ router.post('/', [
     console.log(`   Total Net Salary: Rs. ${totalNetSalary.toLocaleString()}`);
     console.log(`   Total Tax Collected: Rs. ${totalTax.toLocaleString()}`);
 
-    try {
-      await savePayrollMonthlyComparisonReport(month, year, req.user.id);
-      console.log(`📋 Monthly comparison report saved for ${month}/${year}`);
-      // Clear late-entry/late-termination flags so they don't bleed into next month's report
-      await clearLateEntryFlags(month, year);
-    } catch (comparisonErr) {
-      console.error('⚠️ Failed to save monthly comparison report:', comparisonErr.message);
+    // The month's comparison report and late-entry flags belong to the normal run, not an early advance
+    if (!isAdvance) {
+      try {
+        await savePayrollMonthlyComparisonReport(month, year, req.user.id);
+        console.log(`📋 Monthly comparison report saved for ${month}/${year}`);
+        // Clear late-entry/late-termination flags so they don't bleed into next month's report
+        await clearLateEntryFlags(month, year);
+      } catch (comparisonErr) {
+        console.error('⚠️ Failed to save monthly comparison report:', comparisonErr.message);
+      }
     }
 
     res.status(201).json({
       success: true,
-      message: `Successfully generated ${populatedPayrolls.length} payrolls for ${month}/${year}`,
+      message: isAdvance
+        ? `Advance salary made for ${populatedPayrolls.length} employee(s) for ${month}/${year}`
+        : `Successfully generated ${populatedPayrolls.length} payrolls for ${month}/${year}`,
       data: {
         payrolls: populatedPayrolls,
         summary: {

@@ -75,6 +75,7 @@ import {
 } from '../../utils/payrollStatusHelpers';
 import PayrollProrationBadge from '../../components/HR/PayrollProrationBadge';
 import SalaryAdvanceManagement from '../../components/HR/SalaryAdvanceManagement';
+import AdvanceSalaryDialog from '../../components/HR/AdvanceSalaryDialog';
 import ManualSalarySheet from '../../components/HR/ManualSalarySheet';
 import {
   generateEobiContributionPdf,
@@ -128,6 +129,7 @@ const Payroll = () => {
   const [fuelDialogOpen, setFuelDialogOpen] = useState(false);
   const [salaryCutDialogOpen, setSalaryCutDialogOpen] = useState(false);
   const [bulkCreateLoading, setBulkCreateLoading] = useState(false);
+  const [advanceSalaryDialogOpen, setAdvanceSalaryDialogOpen] = useState(false);
   const [bulkCreateForm, setBulkCreateForm] = useState({
     month: (new Date().getMonth() + 1).toString().padStart(2, '0'),
     year: new Date().getFullYear()
@@ -1705,6 +1707,14 @@ Do you want to:
           >
             Bulk Create Payroll
           </Button>
+          <Button
+            variant="outlined"
+            startIcon={<GroupWorkIcon />}
+            onClick={() => setAdvanceSalaryDialogOpen(true)}
+            color="success"
+          >
+            Advance Salary
+          </Button>
         </Box>
       </Box>
 
@@ -2827,6 +2837,11 @@ Do you want to:
                                                   {payroll.isManual && (
                                                     <Chip label="Manual" size="small" color="secondary" variant="outlined" sx={{ height: 20, fontSize: '0.7rem' }} />
                                                   )}
+                                                  {payroll.isAdvancePayroll && (
+                                                    <Tooltip title={`Advance salary${payroll.advancePayrollDate ? ` made ${new Date(payroll.advancePayrollDate).toLocaleDateString('en-GB')}` : ''}${payroll.advancePayrollReason ? ` — ${payroll.advancePayrollReason}` : ''}`}>
+                                                      <Chip label="Advance" size="small" color="success" sx={{ height: 20, fontSize: '0.7rem' }} />
+                                                    </Tooltip>
+                                                  )}
                                                 </Box>
                                                 <Typography variant="caption" color="textSecondary">
                                                   {formatEmployeeId(payroll.employee?.employeeId)}
@@ -2991,6 +3006,13 @@ Do you want to:
               }}
             />
           </Paper>
+
+          <AdvanceSalaryDialog
+            open={advanceSalaryDialogOpen}
+            onClose={() => setAdvanceSalaryDialogOpen(false)}
+            employees={employees}
+            onDone={() => { fetchPayrolls(); fetchStats(); }}
+          />
 
           {/* Bulk Create Payroll Dialog */}
           <Dialog open={bulkCreateDialogOpen} onClose={() => setBulkCreateDialogOpen(false)} maxWidth="sm" fullWidth>

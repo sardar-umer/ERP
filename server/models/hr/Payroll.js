@@ -88,6 +88,23 @@ const payrollSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  // Advance salary: this month's payroll made early for selected employees (special occasions).
+  // Full month, no absence deduction; the month's normal payroll run skips it and never overwrites it.
+  isAdvancePayroll: {
+    type: Boolean,
+    default: false,
+    index: true
+  },
+  advancePayrollReason: {
+    type: String,
+    trim: true,
+    default: ''
+  },
+  advancePayrollDate: Date,
+  advancePayrollBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  },
   // Basic salary components
   basicSalary: {
     type: Number,

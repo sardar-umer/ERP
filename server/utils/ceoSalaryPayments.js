@@ -32,6 +32,7 @@ const mapApp = (app, kind) => ({
   month: app.month,
   year: app.year,
   periodLabel: app.periodLabel || `${MONTH_NAMES[app.month]} ${app.year}`,
+  isAdvance: Boolean(app.isAdvance),
   companyName: app.companyName || '—',
   projectName: app.projectName || '',
   payingCompanyName: app.payingCompanyName || '',
@@ -121,6 +122,7 @@ async function getCeoSalaryPaymentDetail(kind, id) {
         netSalary: row.netSalary,
         grossSalary: row.grossSalary,
         isCashSalary: Boolean(row.isCashSalary),
+        isAdvancePayroll: Boolean(row.isAdvancePayroll),
         ...extractPayrollBreakdown(row),
         employee: mapFinancePayrollEmployee(row.employee, projectByEmployeeId)
       }))

@@ -97,7 +97,8 @@ const resolveVoucherHeaderDetails = (entry, { apPaymentApp, vendorAdvanceDoc, ca
     payeeType = cashApproval.advanceToName ? 'Employee' : 'Vendor';
   } else if (payrollPeriodPaymentApp || manualSalaryPaymentApp) {
     const n = payrollPeriodPaymentApp?.employeeCount ?? manualSalaryPaymentApp?.employeeCount;
-    payee = n != null ? `Payroll — ${n} employees` : 'Payroll';
+    const what = payrollPeriodPaymentApp?.isAdvance ? 'Advance salary' : 'Payroll';
+    payee = n != null ? `${what} — ${n} employees` : what;
     payeeType = 'Employees';
   }
   if (!payee) {
