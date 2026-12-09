@@ -8,6 +8,8 @@ const rateLimit = require('express-rate-limit');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
+// Secrets kept only on this machine (git-ignored), e.g. XAI_API_KEY — loaded first so they win over .env
+require('dotenv').config({ path: path.join(__dirname, '..', '.env.local') });
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 
 const { connectDB } = require('./config/database');

@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
-const { searchDocuments } = require('../utils/aiDocumentSearch');
+const { searchDocuments, testLlmProviders, canUseGrok } = require('../utils/aiDocumentSearch');
+const { authorize } = require('../middleware/auth');
 
 /**
  * POST /api/ai/assistant
@@ -32,7 +33,9 @@ router.post('/assistant', async (req, res) => {
       q: query.slice(0, 120)
     });
 
-    const { intent, results, message, llmUsed } = await searchDocuments(req, query, { limit });
+    // Last few chat lines, so Grok can follow up on a general question
+    const history = Array.isArray(req.body?.history) ? req.body.history.slice(-6) : [];
+    const { intent, results, message, llmUsed, general } = await searchDocuments(req, query, { limit, history });
 
     return res.json({
       success: true,
@@ -40,7 +43,13 @@ router.post('/assistant', async (req, res) => {
       data: {
         intent,
         results,
-        llmUsed: Boolean(llmUsed)
+        llmUsed: Boolean(llmUsed),
+        // Which engine read the question: Grok / OpenAI, or the keyword rules
+        engine: general
+          ? `${intent?.provider || 'AI'} (general answer, not from ERP data)`
+          : llmUsed ? (intent?.provider || 'AI') : (intent?.source === 'tovus_chat' ? 'Chat reply' : 'Keyword rules'),
+        general: Boolean(general),
+        grokAllowed: canUseGrok(req.user)
       }
     });
   } catch (error) {
@@ -49,6 +58,20 @@ router.post('/assistant', async (req, res) => {
       success: false,
       message: error.message || 'Assistant search failed'
     });
+  }
+});
+
+/**
+ * GET /api/ai/status — Super Admin / Developer: is Grok (or OpenAI) set up and answering?
+ * Sends one sample question to each configured provider. Keys are never returned.
+ */
+router.get('/status', authorize('super_admin', 'developer'), async (req, res) => {
+  try {
+    const result = await testLlmProviders(String(req.query.q || '').trim().slice(0, 200) || undefined);
+    return res.json({ success: true, data: result });
+  } catch (error) {
+    console.error('[aiAssistant] status error:', error);
+    return res.status(500).json({ success: false, message: error.message || 'AI status check failed' });
   }
 });
 

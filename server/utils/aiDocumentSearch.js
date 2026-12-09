@@ -622,7 +622,21 @@ function parseIntentRules(rawQuery) {
  * Only the typed question is sent — never ERP documents or data.
  * With no key set (or if every provider fails) search falls back to the keyword rules.
  */
-const LLM_TIMEOUT_MS = 8000;
+const LLM_TIMEOUT_MS = 15000;
+
+/**
+ * Grok (AI) in Tovus AI is only for Developer, Super Admin (CEO) and users with the "director" role.
+ * Everyone else gets document search with the keyword rules (no AI cost, no general questions).
+ */
+const GROK_ALLOWED_ROLES = ['super_admin', 'developer'];
+const GROK_ALLOWED_RBAC_ROLE_NAMES = ['director'];
+const canUseGrok = (user) => {
+  if (!user) return false;
+  if (GROK_ALLOWED_ROLES.includes(user.role)) return true;
+  const rbacRoles = [user.roleRef, ...(Array.isArray(user.roles) ? user.roles : [])];
+  return rbacRoles.some((r) => r && typeof r === 'object' && r.isActive !== false
+    && GROK_ALLOWED_RBAC_ROLE_NAMES.includes(String(r.name || '').trim().toLowerCase()));
+};
 
 const llmProviders = () => {
   const list = [];
@@ -663,9 +677,10 @@ const extractJsonObject = (content) => {
   }
 };
 
-async function askLlmForIntent(provider, system, rawQuery) {
+// One chat call to an AI provider. Returns { content } or { error }.
+async function callLlm(provider, messages, { json = false, timeoutMs = LLM_TIMEOUT_MS, temperature = 0 } = {}) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), LLM_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(provider.url, {
       method: 'POST',
@@ -676,34 +691,50 @@ async function askLlmForIntent(provider, system, rawQuery) {
       },
       body: JSON.stringify({
         model: provider.model,
-        temperature: 0,
-        ...(provider.jsonMode ? { response_format: { type: 'json_object' } } : {}),
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: String(rawQuery || '').slice(0, 500) }
-        ]
+        temperature,
+        ...(json && provider.jsonMode ? { response_format: { type: 'json_object' } } : {}),
+        messages
       })
     });
     if (!res.ok) {
-      console.warn(`[aiAssistant] ${provider.name} intent failed:`, res.status);
-      return null;
+      console.warn(`[aiAssistant] ${provider.name} call failed:`, res.status);
+      let detail = '';
+      try {
+        const errBody = await res.json();
+        detail = errBody?.error?.message || errBody?.error || errBody?.message || '';
+      } catch { /* not JSON */ }
+      return { error: `HTTP ${res.status}${detail ? ` — ${String(detail).slice(0, 200)}` : ''}` };
     }
     const data = await res.json();
-    return extractJsonObject(data?.choices?.[0]?.message?.content);
+    return { content: String(data?.choices?.[0]?.message?.content || '') };
   } catch (err) {
-    console.warn(`[aiAssistant] ${provider.name} intent error:`, err.name === 'AbortError' ? 'timed out' : err.message);
-    return null;
+    const msg = err.name === 'AbortError' ? `timed out after ${timeoutMs / 1000}s` : err.message;
+    console.warn(`[aiAssistant] ${provider.name} call error:`, msg);
+    return { error: msg };
   } finally {
     clearTimeout(timer);
   }
 }
 
-async function parseIntentWithLlm(rawQuery) {
-  const providers = llmProviders();
-  if (!providers.length) return null;
+async function askLlmForIntent(provider, system, rawQuery) {
+  const { content, error } = await callLlm(
+    provider,
+    [
+      { role: 'system', content: system },
+      { role: 'user', content: String(rawQuery || '').slice(0, 500) }
+    ],
+    { json: true }
+  );
+  if (error) return { parsed: null, error };
+  const parsed = extractJsonObject(content);
+  return parsed && typeof parsed === 'object'
+    ? { parsed }
+    : { parsed: null, error: 'Reply was not JSON', reply: String(content || '').slice(0, 200) };
+}
 
-  const system = `You extract ERP document search filters. Reply with JSON only:
-{"types":["indent"|"purchase_order"|"cash_approval"|"bill"|"voucher"|"grn"|"utility_bill"],"number":string|null,"status":"pending"|"approved"|"draft"|"rejected"|"returned"|"paid"|"unpaid"|null,"searchText":string|null,"mine":boolean,"focus":"where"|"who"|"next"|"related"|null,"vendor":string|null,"relatedPo":string|null,"stuckDays":number|null}
+const INTENT_SYSTEM_PROMPT = `You extract ERP document search filters. Reply with JSON only:
+{"types":["indent"|"purchase_order"|"cash_approval"|"bill"|"voucher"|"grn"|"utility_bill"],"number":string|null,"status":"pending"|"approved"|"draft"|"rejected"|"returned"|"paid"|"unpaid"|null,"searchText":string|null,"mine":boolean,"focus":"where"|"who"|"next"|"related"|null,"vendor":string|null,"relatedPo":string|null,"stuckDays":number|null,"erp":boolean}
+erp=true when the question is about this company's ERP documents/records (indents, POs, bills, vouchers, GRNs, cash approvals, utility bills, approvals, vendors, payments). erp=false for any general question (knowledge, how-to, maths, writing, news, advice) — then the other fields can be null.
 types may be multiple. number is a document number if present.
 mine=true for "my …" docs. focus=where/who/next/related for those question types.
 vendor=name when asking bills for a vendor. relatedPo=PO number when asking GRN/related docs for a PO.
@@ -711,10 +742,39 @@ stuckDays=N when asking documents stuck/older than N days (default 7 if "stuck" 
 Map synonyms: PO→purchase_order; CA→cash_approval; GRN/grin→grn; utility bill→utility_bill; vendor bill→bill; my bills→bill+utility_bill.
 Never invent Mongo queries.`;
 
+/**
+ * Live check of each configured AI provider (Grok, OpenAI) with a sample question.
+ * Returns names, models, timing and the filters read — never the keys.
+ */
+async function testLlmProviders(sampleQuery = 'unpaid bills for Ali Traders') {
+  const providers = llmProviders();
+  const checks = [];
+  for (const provider of providers) {
+    const started = Date.now();
+    const { parsed, error, reply } = await askLlmForIntent(provider, INTENT_SYSTEM_PROMPT, sampleQuery);
+    checks.push({
+      provider: provider.name,
+      model: provider.model,
+      ok: Boolean(parsed),
+      ms: Date.now() - started,
+      error: error || null,
+      reply: reply || null,
+      filters: parsed || null
+    });
+  }
+  return { sampleQuery, configured: providers.map((p) => p.name), checks };
+}
+
+async function parseIntentWithLlm(rawQuery) {
+  const providers = llmProviders();
+  if (!providers.length) return null;
+
+  const system = INTENT_SYSTEM_PROMPT;
+
   let parsed = null;
   let usedProvider = null;
   for (const provider of providers) {
-    parsed = await askLlmForIntent(provider, system, rawQuery);
+    parsed = (await askLlmForIntent(provider, system, rawQuery)).parsed;
     if (parsed && typeof parsed === 'object') {
       usedProvider = provider.name;
       break;
@@ -743,28 +803,33 @@ Never invent Mongo queries.`;
     relatedPo: parsed.relatedPo ? String(parsed.relatedPo).trim().toUpperCase() : null,
     stuckDays: stuck,
     rawQuery: String(rawQuery || '').trim(),
+    erp: parsed.erp === false ? false : true,
     source: 'llm',
     provider: usedProvider
   };
 }
 
-async function parseIntent(rawQuery) {
+async function parseIntent(rawQuery, { allowLlm = true } = {}) {
   const rules = parseIntentRules(rawQuery);
-  const llm = await parseIntentWithLlm(rawQuery);
+  const llm = allowLlm ? await parseIntentWithLlm(rawQuery) : null;
   if (!llm) return { ...rules, source: 'rules' };
 
-  // Prefer explicit number/types from rules when present; fill gaps from LLM
+  // The AI reads the whole sentence, so its filters win (keyword rules misread e.g. "not paid" as paid,
+  // or "indents" as a document number). Rules only supply a real document number (has digits) or a gap.
+  const realNumber = (v) => (v && /\d/.test(String(v)) ? v : null);
   return {
-    types: rules.types.length && rules.types.length < DOC_TYPES.length ? rules.types : llm.types,
-    number: rules.number || llm.number,
-    status: rules.status || llm.status,
-    searchText: rules.searchText || llm.searchText,
-    mine: Boolean(rules.mine || llm.mine),
-    focus: rules.focus || llm.focus || null,
-    vendor: rules.vendor || llm.vendor || null,
-    relatedPo: rules.relatedPo || llm.relatedPo || null,
-    stuckDays: rules.stuckDays || llm.stuckDays || null,
+    // AI gives all types when it found none; then keep the rules' narrower pick if any
+    types: llm.types && llm.types.length && llm.types.length < DOC_TYPES.length ? llm.types : rules.types,
+    number: realNumber(llm.number) || realNumber(rules.number),
+    status: llm.status || rules.status,
+    searchText: llm.searchText || rules.searchText,
+    mine: Boolean(llm.mine || rules.mine),
+    focus: llm.focus || rules.focus || null,
+    vendor: llm.vendor || rules.vendor || null,
+    relatedPo: realNumber(llm.relatedPo) || realNumber(rules.relatedPo),
+    stuckDays: llm.stuckDays || rules.stuckDays || null,
     rawQuery: rules.rawQuery,
+    erp: llm.erp,
     source: 'rules+llm',
     provider: llm.provider || null
   };
@@ -1436,6 +1501,61 @@ function tryTovusConversation(rawQuery) {
 }
 
 /**
+ * General questions (not about ERP records): Grok answers from its own knowledge.
+ * Only the question and the last few chat lines are sent — never ERP data.
+ */
+const GENERAL_ANSWER_TIMEOUT_MS = 30000;
+const GENERAL_ANSWER_PER_HOUR = 40;
+const generalAnswerUsage = new Map(); // userId -> timestamps in the last hour
+
+const GENERAL_SYSTEM_PROMPT = `You are Tovus AI, the assistant inside SGC ERP (Sardar Group of Companies, Pakistan).
+Answer the user's question helpfully, accurately and concisely from your own knowledge.
+Write plain text only: no markdown, no tables, no ** or # symbols; short paragraphs or simple "- " lists are fine.
+Reply in the language the user writes in or asks for (Urdu in Urdu script, Roman Urdu if they write Roman Urdu).
+Use earlier messages for follow-ups like "make it shorter" or "translate it".
+If you are not sure, or the answer depends on very recent events (rates, laws, news), say so plainly and give the date your knowledge is from.
+In this mode you cannot see the company's ERP records. If the user asks about their documents, tell them to ask like "pending purchase orders" or "where is PO-202610-0022".`;
+
+const cleanHistory = (history = []) =>
+  (Array.isArray(history) ? history : [])
+    .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string' && m.text.trim())
+    .slice(-6)
+    .map((m) => ({ role: m.role, content: m.text.trim().slice(0, 1500) }));
+
+async function answerGeneralQuestion(req, rawQuery, history = []) {
+  const providers = llmProviders();
+  if (!providers.length) return null;
+
+  const userKey = String(req.user?._id || req.user?.id || 'anon');
+  const now = Date.now();
+  const recent = (generalAnswerUsage.get(userKey) || []).filter((t) => now - t < 60 * 60 * 1000);
+  if (recent.length >= GENERAL_ANSWER_PER_HOUR) {
+    return {
+      message: `You have asked ${GENERAL_ANSWER_PER_HOUR} general questions in the last hour. Please try again a little later — document search still works.`,
+      provider: null
+    };
+  }
+
+  const messages = [
+    { role: 'system', content: GENERAL_SYSTEM_PROMPT },
+    ...cleanHistory(history),
+    { role: 'user', content: String(rawQuery || '').slice(0, 500) }
+  ];
+  for (const provider of providers) {
+    const { content, error } = await callLlm(provider, messages, {
+      timeoutMs: GENERAL_ANSWER_TIMEOUT_MS,
+      temperature: 0.4
+    });
+    if (!error && content.trim()) {
+      recent.push(now);
+      generalAnswerUsage.set(userKey, recent);
+      return { message: content.trim(), provider: provider.name };
+    }
+  }
+  return null;
+}
+
+/**
  * Run permission-aware search for a user query.
  * @returns {{ intent, results, message, llmUsed }}
  */
@@ -1453,7 +1573,23 @@ async function searchDocuments(req, rawQuery, options = {}) {
     };
   }
 
-  const intent = await parseIntent(rawQuery);
+  // Grok only for Developer / Super Admin (CEO) / director role; others use the keyword rules
+  const intent = await parseIntent(rawQuery, { allowLlm: canUseGrok(req.user) });
+
+  // Not about ERP records (and no real document number): let Grok answer from its own knowledge
+  if (intent.erp === false && !(intent.number && /\d/.test(String(intent.number)))) {
+    const general = await answerGeneralQuestion(req, rawQuery, options.history);
+    if (general) {
+      return {
+        intent: { types: [], number: null, status: null, searchText: null, source: 'general', provider: general.provider },
+        results: [],
+        message: general.message,
+        llmUsed: Boolean(general.provider),
+        general: true
+      };
+    }
+  }
+
   const userId = req.user?._id || req.user?.id || null;
   intent.user = req.user || null; // indent privacy
   if (intent.mine && userId) {
@@ -1483,7 +1619,8 @@ async function searchDocuments(req, rawQuery, options = {}) {
         searchText: intent.searchText,
         mine: false,
         focus: intent.focus || null,
-        source: 'tovus_unknown'
+        source: 'tovus_unknown',
+        provider: intent.provider || null
       },
       results: [],
       message: tovusUnknownReply(rawQuery),
@@ -1662,7 +1799,8 @@ async function searchDocuments(req, rawQuery, options = {}) {
       vendor: intent.vendor || null,
       relatedPo: intent.relatedPo || null,
       stuckDays: intent.stuckDays || null,
-      source: intent.source
+      source: intent.source,
+      provider: intent.provider || null
     },
     results,
     message,
@@ -1675,6 +1813,8 @@ module.exports = {
   parseIntentRules,
   parseIntent,
   searchDocuments,
+  canUseGrok,
+  testLlmProviders,
   tryTovusConversation,
   tovusUnknownReply,
   hasFinanceAccess,

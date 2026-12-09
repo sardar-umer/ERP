@@ -168,18 +168,23 @@ const AssistantWidget = () => {
     if (!query || loading) return;
 
     setInput('');
+    const history = messages
+      .filter((m) => m.role === 'user' || m.role === 'assistant')
+      .slice(-6)
+      .map((m) => ({ role: m.role, text: String(m.text || '').slice(0, 1500) }));
     setMessages((prev) => [...prev, { role: 'user', text: query }]);
     setLoading(true);
 
     try {
-      const res = await aiAssistantService.ask(query);
+      const res = await aiAssistantService.ask(query, { history });
       const results = res?.data?.results || [];
       setMessages((prev) => [
         ...prev,
         {
           role: 'assistant',
           text: res?.message || 'Here are the results.',
-          results
+          results,
+          engine: res?.data?.engine || null
         }
       ]);
     } catch (err) {
@@ -187,6 +192,39 @@ const AssistantWidget = () => {
         err?.response?.data?.message ||
         err?.message ||
         'Search failed. Please try again.';
+      setMessages((prev) => [...prev, { role: 'assistant', text: msg, results: [] }]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const canTestAi = ['super_admin', 'developer'].includes(user?.role);
+  // Same rule as the server (canUseGrok): Developer, Super Admin (CEO) or the "director" role
+  const canUseGrok = canTestAi || [user?.roleRef, ...(Array.isArray(user?.roles) ? user.roles : [])]
+    .some((r) => r && typeof r === 'object' && r.isActive !== false
+      && String(r.name || '').trim().toLowerCase() === 'director');
+
+  // Super Admin / Developer: ask the server to try Grok (and OpenAI) with a sample question
+  const handleTestAi = async () => {
+    if (loading) return;
+    setMessages((prev) => [...prev, { role: 'user', text: 'Test AI connection' }]);
+    setLoading(true);
+    try {
+      const res = await aiAssistantService.status();
+      const data = res?.data || {};
+      let text;
+      if (!data.configured?.length) {
+        text = 'No AI key is set on the server (XAI_API_KEY / OPENAI_API_KEY), so search uses the keyword rules only.';
+      } else {
+        text = [`Sample question: "${data.sampleQuery}"`, ''].concat(
+          (data.checks || []).map((c) => (c.ok
+            ? `✅ ${c.provider} (${c.model}) answered in ${(c.ms / 1000).toFixed(1)}s\nRead as: ${JSON.stringify(c.filters)}`
+            : `❌ ${c.provider} (${c.model}) failed after ${(c.ms / 1000).toFixed(1)}s: ${c.error}${c.reply ? `\nReply: ${c.reply}` : ''}`))
+        ).join('\n');
+      }
+      setMessages((prev) => [...prev, { role: 'assistant', text, results: [] }]);
+    } catch (err) {
+      const msg = err?.response?.data?.message || err?.message || 'AI test failed.';
       setMessages((prev) => [...prev, { role: 'assistant', text: msg, results: [] }]);
     } finally {
       setLoading(false);
@@ -252,6 +290,15 @@ const AssistantWidget = () => {
                 SGC ERP document assistant
               </Typography>
             </Box>
+            {canTestAi ? (
+              <Chip
+                label="Test AI"
+                size="small"
+                onClick={handleTestAi}
+                disabled={loading}
+                sx={{ ml: 'auto', mr: 1, bgcolor: 'rgba(255,255,255,0.2)', color: 'inherit', cursor: 'pointer' }}
+              />
+            ) : null}
             <IconButton
               size="small"
               onClick={() => setOpen(false)}
@@ -297,6 +344,11 @@ const AssistantWidget = () => {
                       ))}
                     </Box>
                   ) : null}
+                  {m.role === 'assistant' && m.engine ? (
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5, fontStyle: 'italic' }}>
+                      Understood by: {m.engine}
+                    </Typography>
+                  ) : null}
                 </Box>
               </Box>
             ))}
@@ -311,7 +363,7 @@ const AssistantWidget = () => {
             <TextField
               size="small"
               fullWidth
-              placeholder="where are my bills?"
+              placeholder={canUseGrok ? 'Ask about documents or anything else…' : 'where are my bills?'}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
