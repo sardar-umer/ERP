@@ -232,6 +232,52 @@ const AdvanceSalaryTable = ({ title, rows, totalAmount, emptyMessage }) => (
   </Box>
 );
 
+// Advance salary = this month's payroll made early for selected employees (special occasion)
+const AdvancePayrollTable = ({ title, rows, totalAmount, emptyMessage }) => (
+  <Box sx={{ mt: 3 }}>
+    <Typography variant="subtitle1" fontWeight={600} gutterBottom>
+      {title} ({rows?.length || 0}) — Net: {formatCurrency(totalAmount)}
+    </Typography>
+    {!rows?.length ? (
+      <Alert severity="info" sx={{ mt: 1 }}>{emptyMessage}</Alert>
+    ) : (
+      <>
+        <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
+          Full month salary paid early in its own payment. Already counted in this month's payroll totals above — not paid again with the month's payroll.
+        </Typography>
+        <TableContainer component={Paper} variant="outlined">
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell sx={{ width: '11%' }}>Employee ID</TableCell>
+                <TableCell sx={{ width: '20%' }}>Name</TableCell>
+                <TableCell sx={{ width: '17%' }}>Department</TableCell>
+                <TableCell align="right" sx={{ width: '12%' }}>Gross Salary</TableCell>
+                <TableCell align="right" sx={{ width: '12%' }}>Net Salary</TableCell>
+                <TableCell sx={{ width: '10%' }}>Made On</TableCell>
+                <TableCell sx={{ width: '18%' }}>Reason</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {rows.map((row, index) => (
+                <TableRow key={`${row.employeeId}-${index}`}>
+                  <TableCell>{row.employeeId}</TableCell>
+                  <TableCell><b>{row.name}</b></TableCell>
+                  <TableCell>{row.department}</TableCell>
+                  <TableCell align="right">{formatCurrency(row.grossSalary)}</TableCell>
+                  <TableCell align="right" sx={{ fontWeight: 'bold' }}>{formatCurrency(row.netSalary)}</TableCell>
+                  <TableCell>{formatDate(row.advanceDate)}</TableCell>
+                  <TableCell>{row.reason || '—'}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      </>
+    )}
+  </Box>
+);
+
 const PayrollMonthlyComparisonDialog = ({
   open,
   onClose,
@@ -320,7 +366,11 @@ const PayrollMonthlyComparisonDialog = ({
                 <SummaryCard
                   title="This Month (Payroll)"
                   value={current?.payrollCount ?? 0}
-                  subtitle={displayPeriodLabel}
+                  subtitle={
+                    report?.advanceSalary?.current?.count
+                      ? `${displayPeriodLabel} · incl. ${report.advanceSalary.current.count} Advance Salary`
+                      : displayPeriodLabel
+                  }
                 />
               </Grid>
               <Grid item xs={12} sm={6} md={3}>
@@ -394,6 +444,25 @@ const PayrollMonthlyComparisonDialog = ({
                         <ChangeChip value={comparison?.netSalaryChange} />
                       </TableCell>
                     </TableRow>
+                    {(report?.advanceSalary?.current?.count || report?.advanceSalary?.previous?.count) ? (
+                      <TableRow>
+                        <TableCell>
+                          Advance Salary (paid early) — employees / net
+                          <Typography variant="caption" color="text.secondary" display="block">
+                            Included in the totals above
+                          </Typography>
+                        </TableCell>
+                        <TableCell align="right">
+                          {report?.advanceSalary?.previous?.count || 0} / {formatCurrency(report?.advanceSalary?.previous?.totalNetSalary)}
+                        </TableCell>
+                        <TableCell align="right">
+                          {report?.advanceSalary?.current?.count || 0} / {formatCurrency(report?.advanceSalary?.current?.totalNetSalary)}
+                        </TableCell>
+                        <TableCell align="right">
+                          <ChangeChip value={(report?.advanceSalary?.current?.totalNetSalary || 0) - (report?.advanceSalary?.previous?.totalNetSalary || 0)} />
+                        </TableCell>
+                      </TableRow>
+                    ) : null}
                     <TableRow>
                       <TableCell>Salary Advances Disbursed</TableCell>
                       <TableCell align="right">{formatCurrency(report?.salaryAdvances?.previous?.totalAmount)}</TableCell>
@@ -424,6 +493,13 @@ const PayrollMonthlyComparisonDialog = ({
               title="Salary Increments This Month"
               rows={report?.salaryIncrements}
               emptyMessage="No salary increments effective in this month."
+            />
+
+            <AdvancePayrollTable
+              title="Advance Salary (paid early) This Month"
+              rows={report?.advanceSalary?.current?.items}
+              totalAmount={report?.advanceSalary?.current?.totalNetSalary || 0}
+              emptyMessage="No advance salary made for this month."
             />
 
             <AdvanceSalaryTable

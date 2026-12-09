@@ -104,6 +104,30 @@ const aggregatePayrollTotals = (payrolls = []) => {
   };
 };
 
+// Advance salary: the month's payroll made early for selected employees (special occasion)
+const summarizeAdvancePayrolls = (payrolls = [], { withItems = false } = {}) => {
+  const advances = payrolls.filter((row) => row?.isAdvancePayroll);
+  const netOf = (row) => Math.round((Number(row.netSalary) || 0) + (Number(row.attendanceDeduction) || 0));
+  const summary = {
+    count: advances.length,
+    totalGrossSalary: advances.reduce((sum, row) => sum + payrollExportGross(row), 0),
+    totalNetSalary: advances.reduce((sum, row) => sum + netOf(row), 0)
+  };
+  if (withItems) {
+    summary.items = advances.map((row) => ({
+      employeeId: row.employee?.employeeId || '—',
+      name: employeeName(row.employee),
+      department: employeeDepartment(row.employee),
+      grossSalary: payrollExportGross(row),
+      netSalary: netOf(row),
+      advanceDate: row.advancePayrollDate || row.createdAt || null,
+      reason: row.advancePayrollReason || '',
+      status: row.status || 'Draft'
+    }));
+  }
+  return summary;
+};
+
 const uniqueEmployeesById = (rows = []) => {
   const map = new Map();
   rows.forEach((row) => {
@@ -369,6 +393,10 @@ const buildPayrollMonthlyComparisonReport = async (month, year) => {
       headcountChangePercent,
       grossSalaryChange: current.totalGrossSalary - previous.totalGrossSalary,
       netSalaryChange: current.totalNetSalary - previous.totalNetSalary
+    },
+    advanceSalary: {
+      current: summarizeAdvancePayrolls(currentUnique, { withItems: true }),
+      previous: summarizeAdvancePayrolls(previousUnique)
     },
     salaryAdvances: {
       current: {

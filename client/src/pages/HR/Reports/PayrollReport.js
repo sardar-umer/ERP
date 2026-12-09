@@ -260,6 +260,23 @@ const PayrollReport = () => {
         color: '#ff9800'
       }
     ];
+    // Month with advance salary: split the net pay into Payroll and Advance Salary
+    if (summary.advanceEmployees) {
+      cards.push(
+        {
+          title: `Payroll — ${summary.payrollEmployees} employees`,
+          value: formatPKR(summary.payrollNetPay || 0),
+          icon: <AccountBalance />,
+          color: '#607d8b'
+        },
+        {
+          title: `Advance Salary — ${summary.advanceEmployees} employees (paid early)`,
+          value: formatPKR(summary.advanceNetPay || 0),
+          icon: <AccountBalance />,
+          color: '#2e7d32'
+        }
+      );
+    }
 
     return (
       <Grid container spacing={3} sx={{ mb: 4 }}>
@@ -349,6 +366,7 @@ const PayrollReport = () => {
                   <TableCell sx={{ fontWeight: 'bold' }}>Gross Salary</TableCell>
                   <TableCell sx={{ fontWeight: 'bold' }}>Deductions</TableCell>
                   <TableCell sx={{ fontWeight: 'bold' }}>Net Pay</TableCell>
+                  <TableCell sx={{ fontWeight: 'bold' }}>Type</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -364,6 +382,13 @@ const PayrollReport = () => {
                     <TableCell>{formatPKR(row.deductions || 0)}</TableCell>
                     <TableCell sx={{ fontWeight: 'bold' }}>
                       {formatPKR(row.netPay || 0)}
+                    </TableCell>
+                    <TableCell>
+                      {row.isAdvancePayroll ? (
+                        <Chip label="Advance Salary" size="small" color="success" title={row.advancePayrollReason || undefined} />
+                      ) : (
+                        <Chip label="Payroll" size="small" variant="outlined" />
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}

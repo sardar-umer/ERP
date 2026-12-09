@@ -1446,6 +1446,9 @@ export default function FinancePayroll() {
                       <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>Net to Pay</TableCell>
                     </>
                   ) : null}
+                  {companySummary.hasAdvance ? (
+                    <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>Advance Salary (paid early)</TableCell>
+                  ) : null}
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -1469,6 +1472,9 @@ export default function FinancePayroll() {
                         <TableCell align="right">{row.heldCount ? `${fmt(row.heldAmount)} (${row.heldCount})` : '—'}</TableCell>
                         <TableCell align="right">{fmt(row.netToPay)}</TableCell>
                       </>
+                    ) : null}
+                    {companySummary.hasAdvance ? (
+                      <TableCell align="right">{row.advanceCount ? `${fmt(row.advanceAmount)} (${row.advanceCount})` : '—'}</TableCell>
                     ) : null}
                   </TableRow>
                 ))}
@@ -1498,6 +1504,11 @@ export default function FinancePayroll() {
                         <strong>{fmt(companySummary.totals.netToPay)}</strong>
                       </TableCell>
                     </>
+                  ) : null}
+                  {companySummary.hasAdvance ? (
+                    <TableCell align="right" sx={grandTotalRowSx}>
+                      <strong>{fmt(companySummary.totals.advanceAmount)} ({companySummary.totals.advanceCount})</strong>
+                    </TableCell>
                   ) : null}
                 </TableRow>
               </TableFooter>

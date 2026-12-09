@@ -363,6 +363,8 @@ const Payroll = () => {
             totalBasicSalary: 0,
             heldCount: 0,
             heldNetSalary: 0,
+            advanceCount: 0,
+            advanceNetSalary: 0,
             statuses: new Set()
           };
         }
@@ -379,6 +381,10 @@ const Payroll = () => {
         if (isPayrollHeld(payroll)) {
           acc[key].heldCount += 1;
           acc[key].heldNetSalary += Math.round(payroll.netSalary || 0);
+        }
+        if (payroll.isAdvancePayroll) {
+          acc[key].advanceCount += 1;
+          acc[key].advanceNetSalary += Math.round((payroll.netSalary || 0) + (payroll.attendanceDeduction || 0));
         }
         return acc;
       }, {});
@@ -723,7 +729,7 @@ const Payroll = () => {
 
       const headers = [
         'Sr No', 'ID', 'Name', 'CNIC', 'Bank', 'Account No', 'Project', 'Company', 'Department', 'Designation',
-        'Gross Salary', 'Arrears', 'Total Earn', 'Salary Ded', 'Total Ded', 'Net Payable'
+        'Gross Salary', 'Arrears', 'Total Earn', 'Salary Ded', 'Total Ded', 'Net Payable', 'Type'
       ];
 
       const rows = reportData.data.map((r, i) => [
@@ -742,8 +748,24 @@ const Payroll = () => {
         Math.round(r.totalEarnings || 0).toLocaleString('en-PK'),
         Math.round(r.salaryDeduction || 0).toLocaleString('en-PK'),
         Math.round(r.deductions || 0).toLocaleString('en-PK'),
-        Math.round(r.netPay || r.netPayable || 0).toLocaleString('en-PK')
+        Math.round(r.netPay || r.netPayable || 0).toLocaleString('en-PK'),
+        r.isAdvancePayroll ? 'Advance Salary' : 'Payroll'
       ]);
+
+      // Advance salary employees of the month (paid early) are named in the header
+      const advanceCount = reportData.data.filter((r) => r.isAdvancePayroll).length;
+      if (advanceCount) {
+        const advanceNet = reportData.data
+          .filter((r) => r.isAdvancePayroll)
+          .reduce((sum, r) => sum + Math.round(r.netPay || r.netPayable || 0), 0);
+        doc.setTextColor(46, 125, 50);
+        doc.text(
+          `Includes ${advanceCount} Advance Salary employee(s) — net ${advanceNet.toLocaleString('en-PK')} (paid early, Type = Advance Salary)`,
+          120,
+          33
+        );
+        doc.setTextColor(80, 80, 80);
+      }
 
       autoTable(doc, {
         startY: 42,
@@ -1014,13 +1036,19 @@ const Payroll = () => {
         totalBasicSalary: Math.round(monthly.totalBasicSalary || 0),
         totalGrossSalary: Math.round(monthly.totalGrossSalary || 0),
         totalNetSalary: Math.round(monthly.totalNetSalary || 0),
+        type: monthly.advanceCount
+          ? (monthly.advanceCount === monthly.totalEmployees
+            ? `Advance Salary (${monthly.advanceCount})`
+            : `Payroll (${monthly.totalEmployees - monthly.advanceCount}) + Advance Salary (${monthly.advanceCount}, net ${Math.round(monthly.advanceNetSalary || 0)})`)
+          : 'Payroll',
         status: getMonthStatusLabel(monthly.statuses || new Set())
           + (monthly.heldCount ? ` (${monthly.heldCount} on hold, ${Math.round(monthly.heldNetSalary || 0)} not paid)` : '')
       }));
 
-      const csvHeader = ['Pay Period', 'Employees', 'Total Basic Salary', 'Total Gross Pay', 'Total Net Pay', 'Status'];
+      const csvHeader = ['Pay Period', 'Type', 'Employees', 'Total Basic Salary', 'Total Gross Pay', 'Total Net Pay', 'Status'];
       const csvRows = rows.map((row) => ([
         row.period,
+        row.type,
         row.employees,
         row.totalBasicSalary,
         row.totalGrossSalary,
@@ -2550,9 +2578,27 @@ Do you want to:
                                 <Typography variant="subtitle2">
                                   {monthly.monthName} {monthly.year}
                                 </Typography>
-                                <Typography variant="caption" color="textSecondary">
-                                  Payroll Period
-                                </Typography>
+                                {/* Payroll, Advance Salary (made early for selected employees), or both in the month */}
+                                <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', mt: 0.25 }}>
+                                  {monthly.advanceCount < monthly.totalEmployees && (
+                                    <Chip
+                                      label={`Payroll · ${monthly.totalEmployees - monthly.advanceCount}`}
+                                      size="small"
+                                      variant="outlined"
+                                      sx={{ height: 20, fontSize: '0.7rem' }}
+                                    />
+                                  )}
+                                  {monthly.advanceCount > 0 && (
+                                    <Tooltip title={`Advance salary: ${monthly.advanceCount} employee(s), net ${formatCurrency(monthly.advanceNetSalary)} — paid early, apart from the month's payroll`}>
+                                      <Chip
+                                        label={`Advance Salary · ${monthly.advanceCount}`}
+                                        size="small"
+                                        color="success"
+                                        sx={{ height: 20, fontSize: '0.7rem' }}
+                                      />
+                                    </Tooltip>
+                                  )}
+                                </Box>
                               </Box>
                             </TableCell>
                             <TableCell>

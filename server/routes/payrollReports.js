@@ -471,7 +471,11 @@ router.get('/monthly',
             designation: 1,
             location: 1,
             employeeIdNumeric: 1,
-            arrears: 1
+            arrears: 1,
+            // Advance salary (made early for the employee)
+            isAdvancePayroll: 1,
+            advancePayrollReason: 1,
+            advancePayrollDate: 1
           }
         }
       ]);
@@ -548,7 +552,12 @@ router.get('/monthly',
           otherDeductions: employee.otherDeductions || 0,
           presentDays: employee.presentDays ?? null,
           totalWorkingDays: employee.totalWorkingDays ?? null,
-          proration: employee.proration || null
+          proration: employee.proration || null,
+          // Advance salary = this month's payroll made early for the employee (special occasion)
+          isAdvancePayroll: Boolean(employee.isAdvancePayroll),
+          payrollType: employee.isAdvancePayroll ? 'Advance Salary' : 'Payroll',
+          advancePayrollReason: employee.advancePayrollReason || '',
+          advancePayrollDate: employee.advancePayrollDate || null
         };
         const withCut = applySalaryCutPresentation(base, employee.salaryPercentageCut);
         return applyAttendanceExclusion(withCut, excludeAttendance);
@@ -561,6 +570,12 @@ router.get('/monthly',
         totalDeductions: transformedData.reduce((sum, emp) => sum + (emp.deductions || 0), 0),
         netPay: transformedData.reduce((sum, emp) => sum + (emp.netPay || 0), 0)
       };
+      // Advance salary vs regular payroll of the month
+      const advanceRows = transformedData.filter((emp) => emp.isAdvancePayroll);
+      summary.advanceEmployees = advanceRows.length;
+      summary.advanceNetPay = advanceRows.reduce((sum, emp) => sum + (emp.netPay || 0), 0);
+      summary.payrollEmployees = transformedData.length - advanceRows.length;
+      summary.payrollNetPay = summary.netPay - summary.advanceNetPay;
 
       const reportData = {
         summary,
@@ -951,7 +966,8 @@ function convertToCSV(reportData, options = {}) {
     'Company Loan Deduction',
     ...(excludeAttendanceDeduction ? [] : ['Attendance Deduction']),
     'Other Deductions',
-    'Net Payable'
+    'Net Payable',
+    'Payroll Type'
   ];
 
   const csvRows = [];
@@ -1006,7 +1022,8 @@ function convertToCSV(reportData, options = {}) {
       Math.round(row.companyLoanDeduction || 0), // Company Loan Deduction (from actual payroll)
       ...(excludeAttendanceDeduction ? [] : [Math.round(row.attendanceDeduction || 0)]),
       Math.round(row.otherDeductions || 0), // Other Deductions (from actual payroll)
-      Math.round(row.netPay || 0) // Net Payable (attendance excluded when applicable)
+      Math.round(row.netPay || 0), // Net Payable (attendance excluded when applicable)
+      row.payrollType || 'Payroll' // Payroll Type: Payroll / Advance Salary
     ];
 
     // Escape commas and quotes in CSV

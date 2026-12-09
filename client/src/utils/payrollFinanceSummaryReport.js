@@ -179,7 +179,9 @@ const createCompanySummaryRow = (company) => ({
   netPayable: 0,
   heldCount: 0,
   heldAmount: 0,
-  netToPay: 0
+  netToPay: 0,
+  advanceCount: 0,
+  advanceAmount: 0
 });
 
 const addPayrollToCompanySummary = (entry, payroll) => {
@@ -196,6 +198,11 @@ const addPayrollToCompanySummary = (entry, payroll) => {
   } else {
     entry.netToPay += net;
   }
+  // Advance salary: this month's salary paid early to selected employees (included in the columns above)
+  if (payroll.isAdvancePayroll) {
+    entry.advanceCount += 1;
+    entry.advanceAmount += net;
+  }
 };
 
 const roundCompanySummaryRow = (row) => {
@@ -206,6 +213,7 @@ const roundCompanySummaryRow = (row) => {
   rounded.netPayable = Math.round(rounded.netPayable || 0);
   rounded.heldAmount = Math.round(rounded.heldAmount || 0);
   rounded.netToPay = Math.round(rounded.netToPay || 0);
+  rounded.advanceAmount = Math.round(rounded.advanceAmount || 0);
   return rounded;
 };
 
@@ -229,7 +237,7 @@ export const buildPayrollCompanySummary = (payrollRows = []) => {
   payrollRows.forEach((row) => addPayrollToCompanySummary(totals, row));
   const roundedTotals = roundCompanySummaryRow(totals);
 
-  return { rows, totals: roundedTotals, hasHeld: roundedTotals.heldCount > 0 };
+  return { rows, totals: roundedTotals, hasHeld: roundedTotals.heldCount > 0, hasAdvance: roundedTotals.advanceCount > 0 };
 };
 
 /** @deprecated Use buildPayrollCompanySummary */
@@ -244,6 +252,7 @@ const buildSummaryHtml = ({ periodLabel, company = {}, summary }) => {
     ${PROJECT_SUMMARY_AMOUNT_COLUMNS.map((col) => `<th class="num">${esc(col.label)}</th>`).join('')}
     <th class="num">${esc(netPayableLabel)}</th>
     ${summary.hasHeld ? '<th class="num">On Hold (not paid)</th><th class="num">Net to Pay</th>' : ''}
+    ${summary.hasAdvance ? '<th class="num">Advance Salary (paid early)</th>' : ''}
   `;
 
   const rowsHtml = summary.rows.map((row, index) => {
@@ -258,6 +267,7 @@ const buildSummaryHtml = ({ periodLabel, company = {}, summary }) => {
         ${amountCells}
         <td class="num">${fmtMoney(row.netPayable)}</td>
         ${summary.hasHeld ? `<td class="num">${row.heldCount ? `${fmtMoney(row.heldAmount)} (${row.heldCount})` : '—'}</td><td class="num">${fmtMoney(row.netToPay)}</td>` : ''}
+        ${summary.hasAdvance ? `<td class="num">${row.advanceCount ? `${fmtMoney(row.advanceAmount)} (${row.advanceCount})` : '—'}</td>` : ''}
       </tr>
     `;
   }).join('');
@@ -322,9 +332,11 @@ const buildSummaryHtml = ({ periodLabel, company = {}, summary }) => {
         ${totalAmountCells}
         <td class="num"><strong>${fmtMoney(summary.totals.netPayable)}</strong></td>
         ${summary.hasHeld ? `<td class="num"><strong>${fmtMoney(summary.totals.heldAmount)} (${summary.totals.heldCount})</strong></td><td class="num"><strong>${fmtMoney(summary.totals.netToPay)}</strong></td>` : ''}
+        ${summary.hasAdvance ? `<td class="num"><strong>${fmtMoney(summary.totals.advanceAmount)} (${summary.totals.advanceCount})</strong></td>` : ''}
       </tr>
     </tfoot>
   </table>
+  ${summary.hasAdvance ? `<p style="font-size:10px;margin-top:8px">Advance Salary: this month's salary paid early to selected employees (special occasion) in its own payment — already included in the columns above, not paid again with the month's payroll.</p>` : ''}
   ${summary.hasHeld ? `<p style="font-size:10px;margin-top:8px">On Hold: salaries stopped by management — earned and included in the columns above, but not paid until released. Net to Pay is what goes to the bank / cash this month.</p>` : ''}
 </body>
 </html>`;
@@ -448,7 +460,8 @@ export const downloadPayrollCompanySummaryExcel = async ({ periodLabel, summary 
     'No of Employees',
     ...PROJECT_SUMMARY_AMOUNT_COLUMNS.map((col) => col.label),
     netPayableLabel,
-    ...(summary.hasHeld ? ['On Hold (not paid)', 'Held Employees', 'Net to Pay'] : [])
+    ...(summary.hasHeld ? ['On Hold (not paid)', 'Held Employees', 'Net to Pay'] : []),
+    ...(summary.hasAdvance ? ['Advance Salary (paid early)', 'Advance Employees'] : [])
   ];
   const colCount = headers.length;
 
@@ -463,7 +476,8 @@ export const downloadPayrollCompanySummaryExcel = async ({ periodLabel, summary 
     { width: 16 },
     ...PROJECT_SUMMARY_AMOUNT_COLUMNS.map(() => ({ width: 18 })),
     { width: 20 },
-    ...(summary.hasHeld ? [{ width: 18 }, { width: 12 }, { width: 18 }] : [])
+    ...(summary.hasHeld ? [{ width: 18 }, { width: 12 }, { width: 18 }] : []),
+    ...(summary.hasAdvance ? [{ width: 20 }, { width: 12 }] : [])
   ];
 
   styleTitleRow(worksheet, 1, colCount, 'SARDAR GROUP OF COMPANIES');
@@ -491,7 +505,8 @@ export const downloadPayrollCompanySummaryExcel = async ({ periodLabel, summary 
       row.employeeCount,
       ...PROJECT_SUMMARY_AMOUNT_COLUMNS.map((col) => row[col.key] ?? 0),
       row.netPayable ?? 0,
-      ...(summary.hasHeld ? [row.heldAmount ?? 0, row.heldCount ?? 0, row.netToPay ?? 0] : [])
+      ...(summary.hasHeld ? [row.heldAmount ?? 0, row.heldCount ?? 0, row.netToPay ?? 0] : []),
+      ...(summary.hasAdvance ? [row.advanceAmount ?? 0, row.advanceCount ?? 0] : [])
     ]);
     dataRow.height = 20;
     styleDataRow(dataRow, colCount);
@@ -503,7 +518,8 @@ export const downloadPayrollCompanySummaryExcel = async ({ periodLabel, summary 
     summary.totals.employeeCount,
     ...PROJECT_SUMMARY_AMOUNT_COLUMNS.map((col) => summary.totals[col.key] ?? 0),
     summary.totals.netPayable ?? 0,
-    ...(summary.hasHeld ? [summary.totals.heldAmount ?? 0, summary.totals.heldCount ?? 0, summary.totals.netToPay ?? 0] : [])
+    ...(summary.hasHeld ? [summary.totals.heldAmount ?? 0, summary.totals.heldCount ?? 0, summary.totals.netToPay ?? 0] : []),
+    ...(summary.hasAdvance ? [summary.totals.advanceAmount ?? 0, summary.totals.advanceCount ?? 0] : [])
   ]);
   footerRow.height = 22;
   styleDataRow(footerRow, colCount, {
