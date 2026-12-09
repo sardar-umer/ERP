@@ -24,6 +24,7 @@ import { resolveUploadPublicUrl, getCashApprovalCompanyLabel } from '../CashAppr
 import CashApprovalCompanyChip from '../CashApprovals/CashApprovalCompanyChip';
 import LineAttachmentsView from '../UtilityBill/LineAttachmentsView';
 
+import LightDocument from '../../theme/LightDocument';
 const formatDateForPrint = (date) => {
   if (!date) return '';
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -155,7 +156,7 @@ const CashApprovalDetailTabsView = ({
               No indent linked to this Cash Approval.
             </Typography>
           ) : (
-            <Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: '#fff', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
+            <LightDocument><Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: 'background.paper', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
               <Typography variant="h5" fontWeight={700} align="center" sx={{ textTransform: 'uppercase', mb: 1 }}>
                 Purchase Request Form
               </Typography>
@@ -220,13 +221,13 @@ const CashApprovalDetailTabsView = ({
               {renderIndentApprovalProgress(cashApproval.indent, {
                 title: 'Indent approval progress'
               })}
-            </Paper>
+            </Paper></LightDocument>
           )}
         </Box>
       )}
 
       {safeTabValue === 1 && (
-        <Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: '#fff', boxShadow: 'none', border: '1px solid', borderColor: 'divider', '@media print': { p: 2.5, maxWidth: '100%', mx: 0 } }}>
+        <LightDocument><Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: 'background.paper', boxShadow: 'none', border: '1px solid', borderColor: 'divider', '@media print': { p: 2.5, maxWidth: '100%', mx: 0 } }}>
           <Typography variant="h5" align="center" fontWeight={700} sx={{ mb: 2, letterSpacing: 1 }}>
             CASH APPROVAL
           </Typography>
@@ -436,7 +437,7 @@ const CashApprovalDetailTabsView = ({
             </Box>
           )}
 
-        </Paper>
+        </Paper></LightDocument>
       )}
 
       {safeTabValue === 2 && (
@@ -475,7 +476,7 @@ const CashApprovalDetailTabsView = ({
 
       {safeTabValue === 4 && (
         <Box sx={{ p: 2 }}>
-          <Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: '#fff', boxShadow: 'none', border: '1px solid', borderColor: 'divider', '@media print': { p: 2.5, maxWidth: '100%', mx: 0 } }}>
+          <LightDocument><Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: 'background.paper', boxShadow: 'none', border: '1px solid', borderColor: 'divider', '@media print': { p: 2.5, maxWidth: '100%', mx: 0 } }}>
             <Typography variant="h5" align="center" fontWeight={700} sx={{ mb: 2, letterSpacing: 0.8 }}>
               CASH APPROVAL BILL
             </Typography>
@@ -557,7 +558,7 @@ const CashApprovalDetailTabsView = ({
                 No purchase evidence attached yet.
               </Typography>
             )}
-          </Paper>
+          </Paper></LightDocument>
         </Box>
       )}
 
@@ -609,7 +610,7 @@ const CashApprovalDetailTabsView = ({
 
       {showFinanceOnlyTabs && safeTabValue === 6 && (
         <Box sx={{ p: 2 }}>
-          <Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: '#fff', boxShadow: 'none', border: '1px solid', borderColor: 'divider', '@media print': { p: 2.5, maxWidth: '100%', mx: 0 } }}>
+          <LightDocument><Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: 'background.paper', boxShadow: 'none', border: '1px solid', borderColor: 'divider', '@media print': { p: 2.5, maxWidth: '100%', mx: 0 } }}>
             <Typography variant="h5" align="center" fontWeight={700} sx={{ mb: 2, letterSpacing: 1 }}>
               LINKED DOCUMENTS
             </Typography>
@@ -784,7 +785,7 @@ const CashApprovalDetailTabsView = ({
                 </TableBody>
               </Table>
             </TableContainer>
-          </Paper>
+          </Paper></LightDocument>
         </Box>
       )}
     </>

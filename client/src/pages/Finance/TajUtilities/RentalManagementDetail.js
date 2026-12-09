@@ -904,7 +904,7 @@ const RentalManagementDetail = () => {
       {property && selectedPayment && (
         <Dialog open={paymentDetailsDialog} onClose={() => setPaymentDetailsDialog(false)} maxWidth="lg" fullWidth>
           <DialogTitle sx={{ 
-            borderBottom: '1px solid #e0e0e0',
+            borderBottom: (t) => `1px solid ${t.palette.divider}`,
             py: 2.5,
             display: 'flex',
             alignItems: 'center',
@@ -937,7 +937,7 @@ const RentalManagementDetail = () => {
                 <Card elevation={1} sx={{ borderRadius: 1 }}>
                   <Box sx={{ 
                     p: 2,
-                    borderBottom: '1px solid #e0e0e0',
+                    borderBottom: (t) => `1px solid ${t.palette.divider}`,
                     display: 'flex',
                     alignItems: 'center',
                     gap: 1.5
@@ -997,7 +997,7 @@ const RentalManagementDetail = () => {
                           <Box sx={{ 
                             p: 2, 
                             borderRadius: 1, 
-                            backgroundColor: '#e8f5e9',
+                            backgroundColor: 'tint.green',
                             borderLeft: '3px solid #4caf50'
                           }}>
                             <Typography variant="body2" color="text.secondary" gutterBottom>
@@ -1059,7 +1059,7 @@ const RentalManagementDetail = () => {
                           <Box sx={{ 
                             p: 2, 
                             borderRadius: 1, 
-                            backgroundColor: '#f5f5f5',
+                            backgroundColor: 'grey.100',
                             borderLeft: '3px solid #1976d2'
                           }}>
                             <Typography variant="body2" color="text.secondary" gutterBottom>
@@ -1081,7 +1081,7 @@ const RentalManagementDetail = () => {
                 <Card elevation={1} sx={{ borderRadius: 1, height: '100%' }}>
                   <Box sx={{ 
                     p: 2,
-                    borderBottom: '1px solid #e0e0e0',
+                    borderBottom: (t) => `1px solid ${t.palette.divider}`,
                     display: 'flex',
                     alignItems: 'center',
                     gap: 1.5
@@ -1203,7 +1203,7 @@ const RentalManagementDetail = () => {
                   <Card elevation={1} sx={{ borderRadius: 1, height: '100%' }}>
                     <Box sx={{ 
                       p: 2,
-                      borderBottom: '1px solid #e0e0e0',
+                      borderBottom: (t) => `1px solid ${t.palette.divider}`,
                       display: 'flex',
                       alignItems: 'center',
                       gap: 1.5
@@ -1265,7 +1265,7 @@ const RentalManagementDetail = () => {
                   <Card elevation={1} sx={{ borderRadius: 1, height: '100%' }}>
                     <Box sx={{ 
                       p: 2,
-                      borderBottom: '1px solid #e0e0e0',
+                      borderBottom: (t) => `1px solid ${t.palette.divider}`,
                       display: 'flex',
                       alignItems: 'center',
                       gap: 1.5
@@ -1332,7 +1332,7 @@ const RentalManagementDetail = () => {
               )}
             </Grid>
           </DialogContent>
-          <DialogActions sx={{ p: 2.5, borderTop: '1px solid #e0e0e0' }}>
+          <DialogActions sx={{ p: 2.5, borderTop: (t) => `1px solid ${t.palette.divider}` }}>
             <Button 
               onClick={() => setPaymentDetailsDialog(false)}
               variant="outlined"

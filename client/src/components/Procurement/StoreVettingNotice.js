@@ -47,7 +47,7 @@ export default function StoreVettingNotice({ indent, sx = {} }) {
         py: 0.55,
         border: '1.5px solid #b45309',
         borderRadius: 0.75,
-        bgcolor: '#fffbeb',
+        bgcolor: 'tint.amber',
         pageBreakInside: 'avoid',
         breakInside: 'avoid',
         WebkitPrintColorAdjust: 'exact',
@@ -58,7 +58,7 @@ export default function StoreVettingNotice({ indent, sx = {} }) {
           py: 0.4,
           border: '1px solid #333',
           borderRadius: 0,
-          bgcolor: '#f5f5f5',
+          bgcolor: 'grey.100',
           fontSize: '12.5px'
         },
         ...sx
@@ -70,8 +70,8 @@ export default function StoreVettingNotice({ indent, sx = {} }) {
           fontWeight: 800,
           fontSize: '0.72rem',
           lineHeight: 1.25,
-          color: '#92400e',
-          '@media print': { fontSize: '12.5px', color: '#111', lineHeight: 1.25 }
+          color: 'accent.92400e',
+          '@media print': { fontSize: '12.5px', color: 'text.primary', lineHeight: 1.25 }
         }}
       >
         Store Vetting — Store does not have the required item(s) in stock
@@ -92,7 +92,7 @@ export default function StoreVettingNotice({ indent, sx = {} }) {
             fontSize: '0.65rem',
             lineHeight: 1.2,
             color: 'text.secondary',
-            '@media print': { fontSize: '11px', color: '#333', mt: 0.15 }
+            '@media print': { fontSize: '11px', color: 'text.primary', mt: 0.15 }
           }}
         >
           {meta}

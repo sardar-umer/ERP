@@ -1007,7 +1007,7 @@ const MyTasks = () => {
                                       width: 6,
                                       height: 6,
                                       borderRadius: '50%',
-                                      bgcolor: 'white',
+                                      bgcolor: 'background.paper',
                                       opacity: 0.9
                                     }}
                                   />
@@ -1242,7 +1242,7 @@ const MyTasks = () => {
             </Box>
           )}
           {repliesRow?.mobileNumber && (
-            <Box sx={{ p: 1.5, bgcolor: '#F0F2F5', borderTop: '1px solid', borderColor: 'divider' }}>
+            <Box sx={{ p: 1.5, bgcolor: 'grey.100', borderTop: '1px solid', borderColor: 'divider' }}>
               <input
                 type="file"
                 ref={replyFileInputRef}
@@ -1278,7 +1278,7 @@ const MyTasks = () => {
                 </Box>
               )}
               {replyAttachment && !isRecording && (
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1, p: 1, bgcolor: 'white', borderRadius: 2, border: '1px solid', borderColor: 'divider' }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1, p: 1, bgcolor: 'background.paper', borderRadius: 2, border: '1px solid', borderColor: 'divider' }}>
                   {replyAttachment.mediaType === 'audio'
                     ? <MicIcon sx={{ color: '#25D366', fontSize: 28 }} />
                     : replyAttachment.preview
@@ -1290,7 +1290,7 @@ const MyTasks = () => {
               )}
               {/* Recording indicator */}
               {isRecording && (
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1, px: 1.5, py: 1, bgcolor: '#fff0f0', borderRadius: 2, border: '1px solid #ffcccc' }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1, px: 1.5, py: 1, bgcolor: 'tint.red', borderRadius: 2, border: '1px solid #ffcccc' }}>
                   <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: 'error.main', animation: 'pulse 1s infinite', '@keyframes pulse': { '0%,100%': { opacity: 1 }, '50%': { opacity: 0.3 } } }} />
                   <Typography variant="body2" color="error" sx={{ fontWeight: 600 }}>
                     Recording… {`${Math.floor(recordingSecs / 60)}:${String(recordingSecs % 60).padStart(2, '0')}`}
@@ -1319,7 +1319,7 @@ const MyTasks = () => {
                     size="small"
                     sx={{
                       '& .MuiOutlinedInput-root': {
-                        bgcolor: 'white', borderRadius: 8, fontSize: '0.95rem',
+                        bgcolor: 'background.paper', borderRadius: 8, fontSize: '0.95rem',
                         '& fieldset': { borderRadius: 8, borderColor: 'rgba(0,0,0,0.12)' },
                         '&:hover fieldset': { borderColor: 'rgba(0,0,0,0.2)' },
                         '&.Mui-focused fieldset': { borderWidth: 1, borderColor: '#25D366' }
@@ -1329,7 +1329,7 @@ const MyTasks = () => {
                 )}
                 {/* Right action button: Stop (recording) | Send (has content) | Mic (empty) */}
                 {isRecording ? (
-                  <IconButton onClick={handleStopRecording} sx={{ bgcolor: 'error.main', color: 'white', '&:hover': { bgcolor: 'error.dark' }, flexShrink: 0 }}>
+                  <IconButton onClick={handleStopRecording} sx={{ bgcolor: 'error.main', color: 'error.contrastText', '&:hover': { bgcolor: 'error.dark' }, flexShrink: 0 }}>
                     <StopIcon />
                   </IconButton>
                 ) : (replyText.trim() || replyAttachment) ? (

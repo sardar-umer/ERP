@@ -160,7 +160,7 @@ const MyKPIs = () => {
               <Divider sx={{ mb: 3 }} />
 
               {activeEval.kpiItems.map((item, index) => (
-                <Card key={item._id || index} sx={{ mb: 3, bgcolor: '#f8fafc', border: '1px solid #e2e8f0' }} elevation={0}>
+                <Card key={item._id || index} sx={{ mb: 3, bgcolor: 'grey.100', border: (t) => `1px solid ${t.palette.divider}` }} elevation={0}>
                   <CardContent>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
                       <Typography variant="h6" color="primary.main">{item.title}</Typography>
@@ -198,7 +198,7 @@ const MyKPIs = () => {
                       {/* Show Manager Review if completed */}
                       {(activeEval.status === 'completed' || activeEval.status === 'under_review') && item.evaluatorScore !== undefined && (
                         <Grid item xs={12}>
-                          <Box sx={{ p: 2, bgcolor: '#eff6ff', borderRadius: 1, borderLeft: '4px solid #3b82f6', mt: 1 }}>
+                          <Box sx={{ p: 2, bgcolor: 'tint.blue', borderRadius: 1, borderLeft: '4px solid #3b82f6', mt: 1 }}>
                             <Typography variant="subtitle2" fontWeight="bold">Manager Review</Typography>
                             <Typography variant="body1">Score: <strong>{item.evaluatorScore}</strong></Typography>
                             {item.evaluatorComment && (
@@ -213,7 +213,7 @@ const MyKPIs = () => {
               ))}
 
               {activeEval.hrRemarks && (
-                <Box sx={{ mt: 3, p: 2, bgcolor: '#fef2f2', borderRadius: 1, borderLeft: '4px solid #ef4444' }}>
+                <Box sx={{ mt: 3, p: 2, bgcolor: 'tint.red', borderRadius: 1, borderLeft: '4px solid #ef4444' }}>
                   <Typography variant="subtitle2" fontWeight="bold">HR / Final Remarks</Typography>
                   <Typography variant="body2">{activeEval.hrRemarks}</Typography>
                 </Box>

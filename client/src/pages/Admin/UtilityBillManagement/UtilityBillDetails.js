@@ -64,6 +64,7 @@ import {
 } from '../../../components/Admin/workflowAuditReturn';
 import { getCentralizedStoreDocumentTypeLabel } from '../../../utils/centralizedStoreBillKind';
 import { brandPrintHtml } from '../../../utils/tovusPrintBrand';
+import LightDocument from '../../../theme/LightDocument';
 import { auditSignatureEntries, isPreAuditAction, isAuditDirectorApproval } from '../../../utils/auditSignatureEntries';
 
 const formatMemoDate = (date) => {
@@ -1125,7 +1126,7 @@ const UtilityBillDetails = ({
         </Alert>
       )}
 
-      <Paper
+      <LightDocument><Paper
         elevation={2}
         sx={{
           maxWidth: 1050,
@@ -1276,7 +1277,7 @@ const UtilityBillDetails = ({
             </Box>
             <Box
               sx={{
-                bgcolor: '#ffe7c2',
+                bgcolor: 'tint.orange',
                 border: '1px solid #e8b86a',
                 p: 1.5,
                 mb: 2,
@@ -1671,9 +1672,9 @@ const UtilityBillDetails = ({
             <Typography sx={{ fontWeight: 900, fontSize: 17, mb: 2 }}>Approval Stamp</Typography>
             <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
               {getStampRows().map((stampRow) => (
-                <Box key={stampRow.authority} sx={{ flex: 1, minWidth: 260, p: 2, bgcolor: 'white', border: '1.5px solid', borderColor: 'grey.400', borderRadius: 1.5, boxShadow: '0 4px 14px rgba(15, 23, 42, 0.08)' }}>
+                <Box key={stampRow.authority} sx={{ flex: 1, minWidth: 260, p: 2, bgcolor: 'background.paper', border: '1.5px solid', borderColor: 'grey.400', borderRadius: 1.5, boxShadow: '0 4px 14px rgba(15, 23, 42, 0.08)' }}>
                   <Typography sx={{ fontWeight: 700, mb: 1 }}>{stampRow.authority}</Typography>
-                  <Box component="img" src={getImageUrl(stampRow.stampImage)} alt={stampRow.authority} sx={{ display: 'block', maxHeight: 170, width: '100%', objectFit: 'contain', border: '2px dashed', borderColor: 'grey.400', p: 1.5, backgroundColor: '#fff'  }} />
+                  <Box component="img" src={getImageUrl(stampRow.stampImage)} alt={stampRow.authority} sx={{ display: 'block', maxHeight: 170, width: '100%', objectFit: 'contain', border: '2px dashed', borderColor: 'grey.400', p: 1.5, backgroundColor: 'background.paper'  }} />
                   <Typography sx={{ mt: 1, fontSize: 12.5, color: 'grey.700' }}>{stampRow.dateTime || '-'}</Typography>
                 </Box>
               ))}
@@ -1699,7 +1700,7 @@ const UtilityBillDetails = ({
             />
           </Box>
         )}
-      </Paper>
+      </Paper></LightDocument>
 
       <ResendToPreAuditDialog
         open={workflowAudit.resendDialogOpen}

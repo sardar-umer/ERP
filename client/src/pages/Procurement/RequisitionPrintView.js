@@ -17,6 +17,7 @@ import dayjs from 'dayjs';
 import { DigitalSignatureImage } from '../../components/common/DigitalSignatureImage';
 import { TovusPrintDocument, TovusDocDetails } from '../../components/common/TovusDocumentBrand';
 
+import LightDocument from '../../theme/LightDocument';
 function renderIndentItemDescriptionCell(item) {
   const name = String(item?.itemName || '').trim();
   const desc = String(item?.description || '').trim();
@@ -107,6 +108,7 @@ const RequisitionPrintView = () => {
   const chainStep = (index) => requisition.approvalChain?.[index];
 
   return (
+    <LightDocument>
     <>
       {/* Print Controls - Hidden when printing */}
       <Box sx={{ p: 2, display: 'flex', gap: 2, '@media print': { display: 'none' } }}>
@@ -230,7 +232,7 @@ const RequisitionPrintView = () => {
           </Typography>
           <Box
             sx={{
-              border: '1px solid #ccc',
+              border: (t) => `1px solid ${t.palette.divider}`,
               p: 1.5,
               minHeight: '50px',
               fontSize: '0.9rem',
@@ -248,7 +250,7 @@ const RequisitionPrintView = () => {
             <Grid item xs={12} sm={6} md={6}>
               <Box
                 sx={{
-                  border: '1px solid #ccc',
+                  border: (t) => `1px solid ${t.palette.divider}`,
                   p: 0.75,
                   height: 150,
                   minHeight: 150,
@@ -311,7 +313,7 @@ const RequisitionPrintView = () => {
             <Grid item xs={12} sm={6} md={6}>
               <Box
                 sx={{
-                  border: '1px solid #ccc',
+                  border: (t) => `1px solid ${t.palette.divider}`,
                   p: 0.75,
                   height: 150,
                   minHeight: 150,
@@ -374,6 +376,7 @@ const RequisitionPrintView = () => {
       </TovusPrintDocument>
 
     </>
+    </LightDocument>
   );
 };
 

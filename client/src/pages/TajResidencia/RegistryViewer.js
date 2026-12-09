@@ -247,7 +247,7 @@ const RegistryViewer = () => {
             borderRadius: 2,
             border: '1px solid',
             borderColor: 'divider',
-            bgcolor: (theme) => theme.palette.mode === 'dark' ? 'grey.900' : 'grey.50',
+            bgcolor: 'grey.50',
             width: '100%',
             maxWidth: '100%',
             overflow: 'hidden'

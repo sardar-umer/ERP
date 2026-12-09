@@ -221,7 +221,7 @@ export default function TrialBalance() {
           <TableContainer component={Paper} variant="outlined" sx={{ maxHeight: 380 }}>
             <Table size="small" stickyHeader>
               <TableHead>
-                <TableRow sx={{ bgcolor: '#eef3f8' }}>
+                <TableRow sx={{ bgcolor: 'grey.100' }}>
                   <TableCell sx={{ py: 0.75, fontSize: 12 }}><b>Nature</b></TableCell>
                   <TableCell sx={{ py: 0.75, fontSize: 12 }}><b>Account Code</b></TableCell>
                   <TableCell sx={{ py: 0.75, fontSize: 12 }}><b>Account Head</b></TableCell>
@@ -274,7 +274,7 @@ export default function TrialBalance() {
                 )}
 
                 {/* Totals — always full report totals, not page slice */}
-                <TableRow sx={{ bgcolor: '#eef3f8', fontWeight: 800 }}>
+                <TableRow sx={{ bgcolor: 'grey.100', fontWeight: 800 }}>
                   <TableCell colSpan={3} align="right"><b>TOTALS</b></TableCell>
                   <TableCell align="right" sx={{ fontWeight: 800 }}>
                     <b>PKR {fmt(totalOpening)}</b>
@@ -316,7 +316,7 @@ export default function TrialBalance() {
               {ledgerError && <Alert severity="error" sx={{ mt: 1 }}>{ledgerError}</Alert>}
               <Table size="small" sx={{ mt: 1 }}>
                 <TableHead>
-                  <TableRow sx={{ bgcolor: '#eef3f8' }}>
+                  <TableRow sx={{ bgcolor: 'grey.100' }}>
                     <TableCell sx={{ py: 0.65, fontSize: 12 }}><b>Date</b></TableCell>
                     <TableCell sx={{ py: 0.65, fontSize: 12 }}><b>DocRef</b></TableCell>
                     <TableCell sx={{ py: 0.65, fontSize: 12 }}><b>Narration</b></TableCell>
@@ -395,7 +395,7 @@ export default function TrialBalance() {
                 <>
                   <Table size="small" sx={{ mt: 1 }}>
                     <TableHead>
-                      <TableRow sx={{ bgcolor: '#eef3f8' }}>
+                      <TableRow sx={{ bgcolor: 'grey.100' }}>
                         <TableCell sx={{ py: 0.65, fontSize: 12 }}><b>Sr.No.</b></TableCell>
                         <TableCell sx={{ py: 0.65, fontSize: 12 }}><b>Account Code</b></TableCell>
                         <TableCell sx={{ py: 0.65, fontSize: 12 }}><b>Narration</b></TableCell>

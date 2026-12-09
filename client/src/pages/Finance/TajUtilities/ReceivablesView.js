@@ -44,6 +44,7 @@ import {
 import { fetchReceivableRollForward } from '../../../services/propertyInvoiceService';
 import { fetchDepositCollections } from '../../../services/tajResidentsService';
 
+import { readableAccent } from '../../../theme/readable';
 const PRIMARY_BLUE = '#1565C0';
 const DEEP_BLUE = '#0D47A1';
 const GREEN = '#2E7D32';
@@ -124,7 +125,7 @@ const monthName = (key) => {
 };
 
 const KpiCard = ({ title, value, sub, color = PRIMARY_BLUE, loading, hint }) => (
-  <Paper elevation={0} sx={{ p: 1.5, border: BORDER, bgcolor: '#fff', flex: '1 1 170px', minWidth: 160 }}>
+  <Paper elevation={0} sx={{ p: 1.5, border: BORDER, bgcolor: 'background.paper', flex: '1 1 170px', minWidth: 160 }}>
     <Tooltip title={hint || ''} placement="top" arrow disableHoverListener={!hint}>
       <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ display: 'block', cursor: hint ? 'help' : 'default' }}>
         {title}
@@ -134,7 +135,7 @@ const KpiCard = ({ title, value, sub, color = PRIMARY_BLUE, loading, hint }) => 
       <Skeleton width="70%" height={34} />
     ) : (
       <>
-        <Typography variant="h6" fontWeight={700} sx={{ color, lineHeight: 1.3 }}>
+        <Typography variant="h6" fontWeight={700} sx={{ color: (t) => readableAccent(t, color), lineHeight: 1.3 }}>
           {value}
         </Typography>
         {sub && (
@@ -148,7 +149,7 @@ const KpiCard = ({ title, value, sub, color = PRIMARY_BLUE, loading, hint }) => 
 );
 
 const numCell = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
-const headCell = { fontWeight: 700, bgcolor: '#f5f7fa', whiteSpace: 'nowrap' };
+const headCell = { fontWeight: 700, bgcolor: 'grey.100', whiteSpace: 'nowrap' };
 
 const RollForwardHead = ({ first, showBroughtForward, extra = [] }) => (
   <TableHead>
@@ -169,7 +170,7 @@ const RollForwardHead = ({ first, showBroughtForward, extra = [] }) => (
         </Tooltip>
       </TableCell>
       <TableCell sx={headCell} align="right">− Received</TableCell>
-      <TableCell sx={{ ...headCell, color: DEEP_BLUE }} align="right">= Closing</TableCell>
+      <TableCell sx={{ ...headCell, color: (t) => readableAccent(t, DEEP_BLUE) }} align="right">= Closing</TableCell>
       {extra.map((e) => (
         <TableCell key={e} sx={headCell} align="right">{e}</TableCell>
       ))}
@@ -186,7 +187,7 @@ const RollForwardCells = ({ r, showBroughtForward, bold }) => {
       <TableCell align="right" sx={sx}>{money(r.billed)}</TableCell>
       <TableCell align="right" sx={sx}>{money(r.adjustments)}</TableCell>
       <TableCell align="right" sx={{ ...sx, color: GREEN }}>{money(r.received)}</TableCell>
-      <TableCell align="right" sx={{ ...sx, fontWeight: 700, color: DEEP_BLUE }}>{money(r.closing)}</TableCell>
+      <TableCell align="right" sx={{ ...sx, fontWeight: 700, color: (t) => readableAccent(t, DEEP_BLUE) }}>{money(r.closing)}</TableCell>
     </>
   );
 };
@@ -222,10 +223,10 @@ const MonthRow = ({ m, showBroughtForward, cash }) => {
         <TableCell align="right" sx={numCell}>{percent(t.received, t.billed + t.adjustments)}</TableCell>
       </TableRow>
       <TableRow>
-        <TableCell colSpan={colSpan} sx={{ p: 0, bgcolor: '#fbfcfe' }}>
+        <TableCell colSpan={colSpan} sx={{ p: 0, bgcolor: 'grey.50' }}>
           <Collapse in={open} timeout="auto" unmountOnExit>
             <Box sx={{ px: 2, py: 1.5 }}>
-              <Typography variant="subtitle2" fontWeight={700} color={PRIMARY_BLUE} sx={{ mb: 0.5 }}>
+              <Typography variant="subtitle2" fontWeight={700} color="accent.1565c0" sx={{ mb: 0.5 }}>
                 {m.monthLabel} by charge type
               </Typography>
               <Table size="small">
@@ -285,7 +286,7 @@ const LedgerCheck = ({ check, loading, onRun }) => {
           onClick={onRun}
           disabled={loading}
           startIcon={loading ? <CircularProgress size={16} /> : <CheckIcon />}
-          sx={{ borderColor: PRIMARY_BLUE, color: PRIMARY_BLUE, whiteSpace: 'nowrap' }}
+          sx={{ borderColor: PRIMARY_BLUE, color: (t) => readableAccent(t, PRIMARY_BLUE), whiteSpace: 'nowrap' }}
         >
           Run ledger check
         </Button>
@@ -403,7 +404,7 @@ const ReceivablesView = () => {
   return (
     <Box>
       {/* Filters */}
-      <Paper elevation={0} sx={{ p: 2, mb: 2, border: BORDER, bgcolor: '#fff' }}>
+      <Paper elevation={0} sx={{ p: 2, mb: 2, border: BORDER, bgcolor: 'background.paper' }}>
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ md: 'center' }} flexWrap="wrap" useFlexGap>
           <Stack direction="row" spacing={1} alignItems="center">
             <TextField
@@ -449,7 +450,7 @@ const ReceivablesView = () => {
             startIcon={loading ? <CircularProgress size={16} /> : <RefreshIcon />}
             onClick={() => load({ refresh: true })}
             disabled={loading}
-            sx={{ borderColor: PRIMARY_BLUE, color: PRIMARY_BLUE }}
+            sx={{ borderColor: PRIMARY_BLUE, color: (t) => readableAccent(t, PRIMARY_BLUE) }}
           >
             Refresh
           </Button>
@@ -501,7 +502,7 @@ const ReceivablesView = () => {
           title={`Opening receivable${firstLabel ? ` · 1 ${firstLabel}` : ''}`}
           value={`Rs ${compact(t?.opening)}`}
           sub={t ? fullIfShortened(t.opening) : ''}
-          color="#424242"
+          color="text.primary"
           hint="What residents owed at the start of the first month in the range."
         />
         <KpiCard
@@ -547,9 +548,9 @@ const ReceivablesView = () => {
       {/* Range roll-forward by charge type (left) + billed vs received chart (right); stacked on smaller screens */}
       <Grid container spacing={2} sx={{ mb: 2 }} alignItems="stretch">
         <Grid item xs={12} lg={8}>
-          <Paper elevation={0} sx={{ border: BORDER, bgcolor: '#fff', height: '100%' }}>
-            <Box sx={{ px: 2, py: 1.25, borderBottom: BORDER, bgcolor: '#f5f5f5' }}>
-              <Typography fontWeight={700} color={PRIMARY_BLUE}>
+          <Paper elevation={0} sx={{ border: BORDER, bgcolor: 'background.paper', height: '100%' }}>
+            <Box sx={{ px: 2, py: 1.25, borderBottom: BORDER, bgcolor: 'grey.100' }}>
+              <Typography fontWeight={700} color="accent.1565c0">
                 Receivable roll-forward{rangeLabel ? ` — ${rangeLabel}` : ''}
               </Typography>
             </Box>
@@ -569,7 +570,7 @@ const ReceivablesView = () => {
                         <RollForwardCells r={r} showBroughtForward={showBroughtForward} />
                       </TableRow>
                     ))}
-                    <TableRow sx={{ bgcolor: '#eef3fb' }}>
+                    <TableRow sx={{ bgcolor: 'grey.100' }}>
                       <TableCell sx={{ fontWeight: 700 }}>Total</TableCell>
                       <RollForwardCells r={t} showBroughtForward={showBroughtForward} bold />
                     </TableRow>
@@ -580,9 +581,9 @@ const ReceivablesView = () => {
           </Paper>
         </Grid>
         <Grid item xs={12} lg={4}>
-          <Paper elevation={0} sx={{ border: BORDER, bgcolor: '#fff', height: '100%', display: 'flex', flexDirection: 'column' }}>
-            <Box sx={{ px: 2, py: 1.25, borderBottom: BORDER, bgcolor: '#f5f5f5' }}>
-              <Typography fontWeight={700} color={PRIMARY_BLUE}>
+          <Paper elevation={0} sx={{ border: BORDER, bgcolor: 'background.paper', height: '100%', display: 'flex', flexDirection: 'column' }}>
+            <Box sx={{ px: 2, py: 1.25, borderBottom: BORDER, bgcolor: 'grey.100' }}>
+              <Typography fontWeight={700} color="accent.1565c0">
                 Billed vs received, with closing receivable
               </Typography>
             </Box>
@@ -623,9 +624,9 @@ const ReceivablesView = () => {
       </Grid>
 
       {/* Month by month */}
-      <Paper elevation={0} sx={{ border: BORDER, bgcolor: '#fff', mb: 2 }}>
-        <Box sx={{ px: 2, py: 1.25, borderBottom: BORDER, bgcolor: '#f5f5f5' }}>
-          <Typography fontWeight={700} color={PRIMARY_BLUE}>
+      <Paper elevation={0} sx={{ border: BORDER, bgcolor: 'background.paper', mb: 2 }}>
+        <Box sx={{ px: 2, py: 1.25, borderBottom: BORDER, bgcolor: 'grey.100' }}>
+          <Typography fontWeight={700} color="accent.1565c0">
             Month by month
           </Typography>
           <Typography variant="caption" color="text.secondary">
@@ -652,8 +653,8 @@ const ReceivablesView = () => {
 
       {/* Ledger check */}
       {data && (
-        <Paper elevation={0} sx={{ border: BORDER, bgcolor: '#fff', p: 2, mb: 2 }}>
-          <Typography fontWeight={700} color={PRIMARY_BLUE} sx={{ mb: 1 }}>
+        <Paper elevation={0} sx={{ border: BORDER, bgcolor: 'background.paper', p: 2, mb: 2 }}>
+          <Typography fontWeight={700} color="accent.1565c0" sx={{ mb: 1 }}>
             Check against Resident Ledgers
           </Typography>
           <LedgerCheck check={data.check} loading={checkLoading} onRun={() => load({ ledgerCheck: true })} />

@@ -144,7 +144,7 @@ export function PurchaseOrderAttachmentsPanel({ attachments, indentAttachments, 
         borderRadius: 1,
         border: '1px solid',
         borderColor: 'primary.light',
-        bgcolor: '#f5f9ff',
+        bgcolor: 'tint.blue',
         '@media print': { display: 'none' },
         ...sx
       }}

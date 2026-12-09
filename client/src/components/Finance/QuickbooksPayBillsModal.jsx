@@ -433,7 +433,7 @@ export default function QuickbooksPayBillsModal({
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="lg" fullWidth>
-      <DialogTitle sx={{ bgcolor: 'primary.dark', color: 'white', py: 1.5 }}>
+      <DialogTitle sx={{ bgcolor: 'primary.dark', color: 'primary.contrastText', py: 1.5 }}>
         <Stack direction="row" justifyContent="space-between" alignItems="center">
           <Box display="flex" alignItems="center" gap={1.5}>
             <PaymentIcon fontSize="medium" />
@@ -441,7 +441,7 @@ export default function QuickbooksPayBillsModal({
               Pay Bills — Multi-Bill Settlement
             </Typography>
           </Box>
-          <IconButton onClick={onClose} size="small" sx={{ color: 'white' }}>
+          <IconButton onClick={onClose} size="small" sx={{ color: 'primary.contrastText' }}>
             <CloseIcon />
           </IconButton>
         </Stack>

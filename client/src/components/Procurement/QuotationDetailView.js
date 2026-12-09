@@ -2,6 +2,7 @@ import React from 'react';
 import { Box, Typography, Paper, Stack, Button } from '@mui/material';
 import dayjs from 'dayjs';
 
+import LightDocument from '../../theme/LightDocument';
 /**
  * Shared Quotation detail view (same as Procurement > Quotations view dialog).
  * Used in Procurement (Quotations page view) and Pre-Audit (Quotations tab).
@@ -41,12 +42,12 @@ const QuotationDetailView = ({
   const effectiveDiscountAmount = Number(data.discountAmount ?? computedDiscountAmount) || 0;
 
   return (
-    <Paper
+    <LightDocument><Paper
       sx={{
         p: { xs: 3, sm: 3.5, md: 4 },
         maxWidth: '210mm',
         mx: 'auto',
-        backgroundColor: '#fff',
+        backgroundColor: 'background.paper',
         boxShadow: 'none',
         width: '100%',
         fontFamily: 'Arial, sans-serif',
@@ -56,7 +57,7 @@ const QuotationDetailView = ({
     >
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
         <Box sx={{ flex: 1 }}>
-          <Typography variant="h6" sx={{ fontSize: '1.2rem', fontWeight: 600, color: '#666', textTransform: 'uppercase' }}>
+          <Typography variant="h6" sx={{ fontSize: '1.2rem', fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase' }}>
             {data.vendor?.name || 'Vendor Name'}
           </Typography>
         </Box>
@@ -233,14 +234,14 @@ const QuotationDetailView = ({
         {data.vendor?.website && <Typography sx={{ mb: 0.5, color: '#0066cc' }}>{data.vendor.website}</Typography>}
       </Box>
 
-      <Box sx={{ textAlign: 'center', fontSize: '0.8rem', mt: 5, pt: 2.5, borderTop: '1px solid #ccc' }}>
+      <Box sx={{ textAlign: 'center', fontSize: '0.8rem', mt: 5, pt: 2.5, borderTop: (t) => `1px solid ${t.palette.divider}` }}>
         <Typography>
           {data.vendor?.address && <span>{data.vendor.address}</span>}
           {data.vendor?.phone && <span>{data.vendor?.address ? ' Cell: ' : ''}{data.vendor.phone}{data.vendor?.officePhone ? ` | Office: ${data.vendor.officePhone}` : ''}</span>}
           {!data.vendor?.address && !data.vendor?.phone && '—'}
         </Typography>
       </Box>
-    </Paper>
+    </Paper></LightDocument>
   );
 };
 

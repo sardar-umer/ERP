@@ -77,7 +77,7 @@ export default function CompanyProfile() {
       <Card sx={{ mb: 3, background: 'linear-gradient(135deg, #1565c0 0%, #0d47a1 100%)', color: 'white' }}>
         <CardContent sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
           {form.logoUrl ? (
-            <Avatar src={form.logoUrl} alt="Logo" sx={{ width: 64, height: 64, bgcolor: 'white' }} imgProps={{ style: { objectFit: 'contain' } }} />
+            <Avatar src={form.logoUrl} alt="Logo" sx={{ width: 64, height: 64, bgcolor: 'background.paper' }} imgProps={{ style: { objectFit: 'contain' } }} />
           ) : (
             <Avatar sx={{ width: 64, height: 64, bgcolor: 'rgba(255,255,255,0.2)', fontSize: 28 }}>
               {(form.name || 'S').charAt(0)}

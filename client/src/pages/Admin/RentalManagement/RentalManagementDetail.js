@@ -469,7 +469,7 @@ const RentalManagementDetail = ({
           sx: {
             borderRadius: 0,
             boxShadow: '0 4px 20px rgba(0,0,0,0.15)',
-            background: '#ffffff'
+            bgcolor: 'background.paper'
           }
         }}
       >
@@ -480,16 +480,16 @@ const RentalManagementDetail = ({
               justifyContent: 'space-between',
               alignItems: 'center',
               p: 2,
-              borderBottom: '1px solid #e0e0e0'
+              borderBottom: (t) => `1px solid ${t.palette.divider}`
             }}
           >
-            <Typography variant="h6" sx={{ fontWeight: 600, color: '#333' }}>
+            <Typography variant="h6" sx={{ fontWeight: 600, color: 'text.primary' }}>
               RENTAL MANAGEMENT
             </Typography>
             <IconButton
               onClick={onClose}
               size="small"
-              sx={{ color: '#666' }}
+              sx={{ color: 'text.secondary' }}
             >
               <CloseIcon />
             </IconButton>
@@ -515,7 +515,7 @@ const RentalManagementDetail = ({
                 maxWidth: 1050,
                 mx: 'auto',
                 p: { xs: 2.25, md: 5 },
-                background: '#ffffff',
+                bgcolor: 'background.paper',
                 color: '#151515',
                 borderRadius: 1.5,
                 border: '1px solid',
@@ -549,7 +549,7 @@ const RentalManagementDetail = ({
                 )}
               />
 
-              <Box sx={{ mb: 3.5, p: { xs: 1.5, md: 2 }, border: '1px solid', borderColor: 'grey.200', borderRadius: 1.5, background: 'linear-gradient(180deg, #fafafa 0%, #ffffff 100%)' }}>
+              <Box sx={{ mb: 3.5, p: { xs: 1.5, md: 2 }, border: '1px solid', borderColor: 'grey.200', borderRadius: 1.5, background: (t) => (t.palette.mode === 'dark' ? t.palette.grey[50] : 'linear-gradient(180deg, #fafafa 0%, #ffffff 100%)') }}>
                 <Grid container spacing={1.25}>
                   <Grid item xs={12} md={8}>
                     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '120px 1fr', sm: '140px 1fr' }, rowGap: 0.75, columnGap: 1 }}>
@@ -649,9 +649,9 @@ const RentalManagementDetail = ({
                   <Typography sx={{ fontWeight: 900, fontSize: 17, mb: 2 }}>Approval Stamp</Typography>
                   <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
                     {getStampRows(record).map((stampRow) => (
-                      <Box key={stampRow.authority} sx={{ flex: 1, minWidth: 260, p: 2, bgcolor: 'white', border: '1.5px solid', borderColor: 'grey.400', borderRadius: 1.5, boxShadow: '0 4px 14px rgba(15, 23, 42, 0.08)' }}>
+                      <Box key={stampRow.authority} sx={{ flex: 1, minWidth: 260, p: 2, bgcolor: 'background.paper', border: '1.5px solid', borderColor: 'grey.400', borderRadius: 1.5, boxShadow: '0 4px 14px rgba(15, 23, 42, 0.08)' }}>
                         <Typography sx={{ fontWeight: 700, mb: 1 }}>{stampRow.authority}</Typography>
-                        <Box component="img" src={getImageUrl(stampRow.stampImage)} alt={stampRow.authority} sx={{ display: 'block', maxHeight: 170, width: '100%', objectFit: 'contain', border: '2px dashed', borderColor: 'grey.400', p: 1.5, backgroundColor: '#fff'  }} />
+                        <Box component="img" src={getImageUrl(stampRow.stampImage)} alt={stampRow.authority} sx={{ display: 'block', maxHeight: 170, width: '100%', objectFit: 'contain', border: '2px dashed', borderColor: 'grey.400', p: 1.5, backgroundColor: 'background.paper'  }} />
                         <Typography sx={{ mt: 1, fontSize: 12.5, color: 'grey.700' }}>{stampRow.dateTime || '-'}</Typography>
                       </Box>
                     ))}
@@ -676,7 +676,7 @@ const RentalManagementDetail = ({
                     <Grid container spacing={1}>
                       {record.attachments.map((attachment, index) => (
                         <Grid item xs={12} key={attachment._id || index}>
-                          <Box sx={{ p: 1.5, border: '1px solid #ccc', cursor: 'pointer', '&:hover': { borderColor: '#000', background: '#f5f5f5' } }} onClick={() => handleAttachmentClick(attachment)}>
+                          <Box sx={{ p: 1.5, border: (t) => `1px solid ${t.palette.divider}`, cursor: 'pointer', '&:hover': { borderColor: '#000', bgcolor: 'grey.100' } }} onClick={() => handleAttachmentClick(attachment)}>
                             <Typography variant="body2" sx={{ fontSize: '12px', fontWeight: 500 }}>
                               {index + 1}. {attachment.originalName}
                             </Typography>

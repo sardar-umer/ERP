@@ -63,7 +63,7 @@ export default function CreditNotes() {
       {/* Summary */}
       <Grid container spacing={2} mb={3}>
         <Grid item xs={12} sm={4}>
-          <Card sx={{ background: 'linear-gradient(135deg, #fff3e0 0%, #ffe0b2 100%)', borderRadius: 2 }}>
+          <Card sx={{ background: (t) => (t.palette.mode === 'dark' ? t.palette.tint.orange : 'linear-gradient(135deg, #fff3e0 0%, #ffe0b2 100%)'), borderRadius: 2 }}>
             <CardContent>
               <Box display="flex" alignItems="center" gap={1} mb={0.5}>
                 <CreditNoteIcon color="warning" fontSize="small" />
@@ -115,7 +115,7 @@ export default function CreditNotes() {
             <TableHead>
               <TableRow sx={{ bgcolor: 'warning.main' }}>
                 {['Credit Note #', 'Customer', 'Date', 'Status', 'Notes', 'Credit Amount'].map(h => (
-                  <TableCell key={h} sx={{ color: 'white', fontWeight: 700 }}>{h}</TableCell>
+                  <TableCell key={h} sx={{ color: 'warning.contrastText', fontWeight: 700 }}>{h}</TableCell>
                 ))}
               </TableRow>
             </TableHead>

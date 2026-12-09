@@ -336,7 +336,7 @@ const LoanReceipts = () => {
       </Paper>
 
       <Dialog open={open} onClose={closeDetail} maxWidth="lg" fullWidth>
-        <DialogTitle sx={{ bgcolor: 'success.dark', color: 'white', py: 1.5 }}>
+        <DialogTitle sx={{ bgcolor: 'success.dark', color: 'success.contrastText', py: 1.5 }}>
           <Stack direction="row" justifyContent="space-between" alignItems="center">
             <Box display="flex" alignItems="center" gap={1.5}>
               <PaymentIcon fontSize="medium" />
@@ -344,7 +344,7 @@ const LoanReceipts = () => {
                 Receive Loan Payment{req ? ` — ${req.requestNumber}` : ''}
               </Typography>
             </Box>
-            <IconButton onClick={closeDetail} size="small" sx={{ color: 'white' }}>
+            <IconButton onClick={closeDetail} size="small" sx={{ color: 'success.contrastText' }}>
               <CloseIcon />
             </IconButton>
           </Stack>

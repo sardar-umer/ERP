@@ -1014,7 +1014,7 @@ const ChatPage = () => {
                 </Box>
               )}
 
-              <Box sx={{ flex: 1, overflow: 'auto', p: 2, bgcolor: theme.palette.mode === 'dark' ? 'grey.900' : 'grey.50' }}>
+              <Box sx={{ flex: 1, overflow: 'auto', p: 2, bgcolor: 'grey.50' }}>
                 {hasMore && (
                   <Button size="small" onClick={() => loadMessages(activeId, { before: messages[0]?.id, append: true })} sx={{ mb: 1 }}>
                     Load older

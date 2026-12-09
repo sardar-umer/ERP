@@ -115,7 +115,7 @@ const CentralizedStoreBillInvoiceBody = ({ bill, showChargesSummary = true }) =>
 
       <Box
         sx={{
-          bgcolor: '#ffe7c2',
+          bgcolor: 'tint.orange',
           border: '1px solid #e8b86a',
           p: 1.5,
           mb: 2,

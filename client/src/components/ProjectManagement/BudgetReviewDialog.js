@@ -6,8 +6,8 @@ import { BudgetDocumentFrame } from './ProjectBudgetPanel';
 import { budgetDocFromView, printBudgetDocument } from './budgetApprovalDocument';
 import { fmt } from './mainProjectUi';
 
-const LINE = '#e2e8f0';
-const MUTED = '#64748b';
+const LINE = 'var(--sgc-line, #e2e8f0)';
+const MUTED = 'var(--sgc-muted, #64748b)';
 
 /**
  * Read-only Main Project budget document, opened from Pre-Audit. Audit approves, forwards or returns it

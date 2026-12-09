@@ -16,6 +16,7 @@ import {
   ActionBar, InfoCard, JournalCard, NotesBlock, SectionHeading, StatusChip, TableCard, TotalsCard, fmtDate, money
 } from './PayablesDetailParts';
 
+import LightDocument from '../../../theme/LightDocument';
 const DETAILS_TITLE = { bill: 'Bill details', 'cash-approval': 'Cash approval details', po: 'Purchase order details' };
 
 const CashApprovals = lazy(() => import('../../Procurement/CashApprovals'));
@@ -202,7 +203,7 @@ export default function PayablesDocument() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={poView.open} onClose={() => setPoView({ open: false, data: null })} maxWidth={false} fullWidth
+      <LightDocument><Dialog open={poView.open} onClose={() => setPoView({ open: false, data: null })} maxWidth={false} fullWidth
         className="payables-po-print" PaperProps={{ sx: { width: '90%', maxWidth: '210mm', maxHeight: '95vh', m: 2 } }}>
         <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1, borderBottom: 1, borderColor: 'divider' }}>
           <Box component="span" sx={{ flex: 1 }}>Purchase Order {doc.number}</Box>
@@ -212,7 +213,7 @@ export default function PayablesDocument() {
         <DialogContent sx={{ p: 0 }}>
           {poView.data ? <PODocumentView data={poView.data} /> : <Box sx={{ p: 3 }}><Skeleton height={400} /></Box>}
         </DialogContent>
-      </Dialog>
+      </Dialog></LightDocument>
       {poView.open && (
         <Box component="style" dangerouslySetInnerHTML={{ __html: `
           @media print {

@@ -419,7 +419,7 @@ export default function InspectionReportDialog({ open, onClose, projectId, check
                       <Box component="img" src={f.preview} alt={f.file.name}
                         sx={{ width: 84, height: 84, objectFit: 'cover', borderRadius: 1, border: 1, borderColor: 'divider', display: 'block' }} />
                       <IconButton size="small" onClick={() => removeFile('image', idx)} disabled={saving}
-                        sx={{ position: 'absolute', top: 2, right: 2, bgcolor: 'rgba(255,255,255,0.85)', p: 0.25 }}>
+                        sx={{ position: 'absolute', top: 2, right: 2, bgcolor: 'background.paper', p: 0.25 }}>
                         <RemoveIcon fontSize="inherit" />
                       </IconButton>
                     </Box>
@@ -430,7 +430,7 @@ export default function InspectionReportDialog({ open, onClose, projectId, check
                         sx={{ width: 150, height: 84, objectFit: 'cover', borderRadius: 1, bgcolor: 'black', display: 'block' }} />
                       <Typography variant="caption" sx={{ position: 'absolute', bottom: 2, left: 4, color: '#fff' }}>{mb(f.file.size)}</Typography>
                       <IconButton size="small" onClick={() => removeFile('video', idx)} disabled={saving}
-                        sx={{ position: 'absolute', top: 2, right: 2, bgcolor: 'rgba(255,255,255,0.85)', p: 0.25 }}>
+                        sx={{ position: 'absolute', top: 2, right: 2, bgcolor: 'background.paper', p: 0.25 }}>
                         <RemoveIcon fontSize="inherit" />
                       </IconButton>
                     </Box>

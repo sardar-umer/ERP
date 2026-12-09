@@ -80,7 +80,7 @@ const CashApprovalDocumentView = () => {
       </Box>
 
       {/* Printable document */}
-      <Box sx={{ maxWidth: 900, mx: 'auto', p: 4, bgcolor: 'white', fontFamily: 'Arial, sans-serif' }}
+      <Box sx={{ maxWidth: 900, mx: 'auto', p: 4, bgcolor: 'background.paper', fontFamily: 'Arial, sans-serif' }}
         id="ca-print-area">
 
         {/* Header */}
@@ -113,58 +113,58 @@ const CashApprovalDocumentView = () => {
 
         {/* Items Table */}
         <Typography variant="subtitle1" fontWeight={700} mb={1}>Items</Typography>
-        <Table size="small" sx={{ border: '1px solid #ccc', mb: 2 }}>
+        <Table size="small" sx={{ border: (t) => `1px solid ${t.palette.divider}`, mb: 2 }}>
           <TableHead>
-            <TableRow sx={{ bgcolor: '#f5f5f5' }}>
-              <TableCell sx={{ fontWeight: 700, border: '1px solid #ccc', width: 40 }}>#</TableCell>
-              <TableCell sx={{ fontWeight: 700, border: '1px solid #ccc' }}>Description</TableCell>
-              <TableCell sx={{ fontWeight: 700, border: '1px solid #ccc' }}>Specification / Brand</TableCell>
-              <TableCell sx={{ fontWeight: 700, border: '1px solid #ccc', textAlign: 'center' }}>Qty</TableCell>
-              <TableCell sx={{ fontWeight: 700, border: '1px solid #ccc' }}>Unit</TableCell>
-              <TableCell sx={{ fontWeight: 700, border: '1px solid #ccc', textAlign: 'right' }}>Unit Price</TableCell>
-              <TableCell sx={{ fontWeight: 700, border: '1px solid #ccc', textAlign: 'right' }}>Tax %</TableCell>
-              <TableCell sx={{ fontWeight: 700, border: '1px solid #ccc', textAlign: 'right' }}>Amount</TableCell>
+            <TableRow sx={{ bgcolor: 'grey.100' }}>
+              <TableCell sx={{ fontWeight: 700, border: (t) => `1px solid ${t.palette.divider}`, width: 40 }}>#</TableCell>
+              <TableCell sx={{ fontWeight: 700, border: (t) => `1px solid ${t.palette.divider}` }}>Description</TableCell>
+              <TableCell sx={{ fontWeight: 700, border: (t) => `1px solid ${t.palette.divider}` }}>Specification / Brand</TableCell>
+              <TableCell sx={{ fontWeight: 700, border: (t) => `1px solid ${t.palette.divider}`, textAlign: 'center' }}>Qty</TableCell>
+              <TableCell sx={{ fontWeight: 700, border: (t) => `1px solid ${t.palette.divider}` }}>Unit</TableCell>
+              <TableCell sx={{ fontWeight: 700, border: (t) => `1px solid ${t.palette.divider}`, textAlign: 'right' }}>Unit Price</TableCell>
+              <TableCell sx={{ fontWeight: 700, border: (t) => `1px solid ${t.palette.divider}`, textAlign: 'right' }}>Tax %</TableCell>
+              <TableCell sx={{ fontWeight: 700, border: (t) => `1px solid ${t.palette.divider}`, textAlign: 'right' }}>Amount</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {(ca.items || []).map((item, i) => (
               <TableRow key={i}>
-                <TableCell sx={{ border: '1px solid #ccc' }}>{i + 1}</TableCell>
-                <TableCell sx={{ border: '1px solid #ccc' }}>{item.description}</TableCell>
-                <TableCell sx={{ border: '1px solid #ccc' }}>{[item.specification, item.brand].filter(Boolean).join(' / ') || '—'}</TableCell>
-                <TableCell sx={{ border: '1px solid #ccc', textAlign: 'center' }}>{item.quantity}</TableCell>
-                <TableCell sx={{ border: '1px solid #ccc' }}>{item.unit}</TableCell>
-                <TableCell sx={{ border: '1px solid #ccc', textAlign: 'right' }}>{formatPKR(item.unitPrice)}</TableCell>
-                <TableCell sx={{ border: '1px solid #ccc', textAlign: 'right' }}>{item.taxRate || 0}%</TableCell>
-                <TableCell sx={{ border: '1px solid #ccc', textAlign: 'right' }}>{formatPKR(item.amount)}</TableCell>
+                <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}` }}>{i + 1}</TableCell>
+                <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}` }}>{item.description}</TableCell>
+                <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}` }}>{[item.specification, item.brand].filter(Boolean).join(' / ') || '—'}</TableCell>
+                <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, textAlign: 'center' }}>{item.quantity}</TableCell>
+                <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}` }}>{item.unit}</TableCell>
+                <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, textAlign: 'right' }}>{formatPKR(item.unitPrice)}</TableCell>
+                <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, textAlign: 'right' }}>{item.taxRate || 0}%</TableCell>
+                <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, textAlign: 'right' }}>{formatPKR(item.amount)}</TableCell>
               </TableRow>
             ))}
             <TableRow>
-              <TableCell colSpan={7} sx={{ border: '1px solid #ccc', textAlign: 'right', fontWeight: 600 }}>Subtotal</TableCell>
-              <TableCell sx={{ border: '1px solid #ccc', textAlign: 'right', fontWeight: 600 }}>{formatPKR(ca.subtotal)}</TableCell>
+              <TableCell colSpan={7} sx={{ border: (t) => `1px solid ${t.palette.divider}`, textAlign: 'right', fontWeight: 600 }}>Subtotal</TableCell>
+              <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, textAlign: 'right', fontWeight: 600 }}>{formatPKR(ca.subtotal)}</TableCell>
             </TableRow>
             {ca.taxAmount > 0 && (
               <TableRow>
-                <TableCell colSpan={7} sx={{ border: '1px solid #ccc', textAlign: 'right' }}>Tax</TableCell>
-                <TableCell sx={{ border: '1px solid #ccc', textAlign: 'right' }}>{formatPKR(ca.taxAmount)}</TableCell>
+                <TableCell colSpan={7} sx={{ border: (t) => `1px solid ${t.palette.divider}`, textAlign: 'right' }}>Tax</TableCell>
+                <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, textAlign: 'right' }}>{formatPKR(ca.taxAmount)}</TableCell>
               </TableRow>
             )}
             {ca.shippingCost > 0 && (
               <TableRow>
-                <TableCell colSpan={7} sx={{ border: '1px solid #ccc', textAlign: 'right' }}>Shipping</TableCell>
-                <TableCell sx={{ border: '1px solid #ccc', textAlign: 'right' }}>{formatPKR(ca.shippingCost)}</TableCell>
+                <TableCell colSpan={7} sx={{ border: (t) => `1px solid ${t.palette.divider}`, textAlign: 'right' }}>Shipping</TableCell>
+                <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, textAlign: 'right' }}>{formatPKR(ca.shippingCost)}</TableCell>
               </TableRow>
             )}
-            <TableRow sx={{ bgcolor: '#f5f5f5' }}>
-              <TableCell colSpan={7} sx={{ border: '1px solid #ccc', textAlign: 'right', fontWeight: 700, fontSize: 15 }}>TOTAL AMOUNT</TableCell>
-              <TableCell sx={{ border: '1px solid #ccc', textAlign: 'right', fontWeight: 700, fontSize: 15 }}>{formatPKR(ca.totalAmount)}</TableCell>
+            <TableRow sx={{ bgcolor: 'grey.100' }}>
+              <TableCell colSpan={7} sx={{ border: (t) => `1px solid ${t.palette.divider}`, textAlign: 'right', fontWeight: 700, fontSize: 15 }}>TOTAL AMOUNT</TableCell>
+              <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, textAlign: 'right', fontWeight: 700, fontSize: 15 }}>{formatPKR(ca.totalAmount)}</TableCell>
             </TableRow>
           </TableBody>
         </Table>
 
         {/* Finance / Advance info (if issued) */}
         {ca.advanceAmount > 0 && (
-          <Box sx={{ border: '1px solid #ccc', p: 2, mb: 2, borderRadius: 1 }}>
+          <Box sx={{ border: (t) => `1px solid ${t.palette.divider}`, p: 2, mb: 2, borderRadius: 1 }}>
             <Typography variant="subtitle1" fontWeight={700} mb={1}>Advance Details</Typography>
             <Grid container spacing={1}>
               <Grid item xs={4}><InfoRow label="Advance To" value={ca.advanceToName || (ca.advanceTo ? `${ca.advanceTo.firstName} ${ca.advanceTo.lastName}` : '—')} /></Grid>
@@ -179,7 +179,7 @@ const CashApprovalDocumentView = () => {
 
         {/* Settlement info (if settled) */}
         {ca.actualAmountSpent > 0 && (
-          <Box sx={{ border: '1px solid #ccc', p: 2, mb: 2, borderRadius: 1 }}>
+          <Box sx={{ border: (t) => `1px solid ${t.palette.divider}`, p: 2, mb: 2, borderRadius: 1 }}>
             <Typography variant="subtitle1" fontWeight={700} mb={1}>Settlement Details</Typography>
             <Grid container spacing={1}>
               <Grid item xs={4}><InfoRow label="Actual Amount Spent" value={formatPKR(ca.actualAmountSpent)} /></Grid>
@@ -201,14 +201,14 @@ const CashApprovalDocumentView = () => {
 
         {/* Approval authorities — same layout as Purchase Order */}
         <Typography variant="subtitle1" fontWeight={700} mb={1.5} sx={{ textAlign: 'center' }}>APPROVAL AUTHORITIES</Typography>
-        <TableContainer component={Box} sx={{ border: '1px solid #ccc', mb: 4 }}>
+        <TableContainer component={Box} sx={{ border: (t) => `1px solid ${t.palette.divider}`, mb: 4 }}>
           <Table size="small">
             <TableHead>
-              <TableRow sx={{ bgcolor: '#f5f5f5' }}>
-                <TableCell sx={{ border: '1px solid #ccc', fontWeight: 700 }}>Authority</TableCell>
-                <TableCell sx={{ border: '1px solid #ccc', fontWeight: 700 }}>Name</TableCell>
-                <TableCell sx={{ border: '1px solid #ccc', fontWeight: 700, textAlign: 'center' }}>Digital Signature</TableCell>
-                <TableCell sx={{ border: '1px solid #ccc', fontWeight: 700 }}>Date &amp; Time</TableCell>
+              <TableRow sx={{ bgcolor: 'grey.100' }}>
+                <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, fontWeight: 700 }}>Authority</TableCell>
+                <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, fontWeight: 700 }}>Name</TableCell>
+                <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, fontWeight: 700, textAlign: 'center' }}>Digital Signature</TableCell>
+                <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, fontWeight: 700 }}>Date &amp; Time</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -218,16 +218,16 @@ const CashApprovalDocumentView = () => {
                 const approvalUser = step?.approver && typeof step.approver === 'object' ? step.approver : row.user;
                 return (
                   <TableRow key={row.label}>
-                    <TableCell sx={{ border: '1px solid #ccc', fontWeight: 600 }}>{row.label}</TableCell>
-                    <TableCell sx={{ border: '1px solid #ccc' }}>{personName(approvalUser, row.fallback)}</TableCell>
-                    <TableCell sx={{ border: '1px solid #ccc', textAlign: 'center', verticalAlign: 'middle' }}>
+                    <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, fontWeight: 600 }}>{row.label}</TableCell>
+                    <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}` }}>{personName(approvalUser, row.fallback)}</TableCell>
+                    <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, textAlign: 'center', verticalAlign: 'middle' }}>
                       {approvalUser?.digitalSignature ? (
                         <DigitalSignatureImage userOrPath={approvalUser} alt={`${row.label} signature`} />
                       ) : (
                         <Typography variant="body2" color="text.secondary">—</Typography>
                       )}
                     </TableCell>
-                    <TableCell sx={{ border: '1px solid #ccc' }}>
+                    <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}` }}>
                       {step?.actedAt ? formatDateTime(step.actedAt) : '—'}
                     </TableCell>
                   </TableRow>

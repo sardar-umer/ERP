@@ -624,7 +624,7 @@ const IndentDetail = ({
                         <Typography variant="body2" fontWeight={600}>
                           {indent.status === 'Rejected' ? 'Rejection / Correction Reason:' : 'Previous Rejection / Correction Requested by Senior:'}
                         </Typography>
-                        <Typography variant="body2" sx={{ bgcolor: 'rgba(255,255,255,0.9)', p: 1.5, borderRadius: 1.5, border: '1px solid', borderColor: 'divider', fontStyle: 'italic', fontWeight: 500 }}>
+                        <Typography variant="body2" sx={{ bgcolor: 'background.paper', p: 1.5, borderRadius: 1.5, border: '1px solid', borderColor: 'divider', fontStyle: 'italic', fontWeight: 500 }}>
                           "{indent.rejectionReason || indent.lastRejectionReason}"
                         </Typography>
                       </Stack>
@@ -657,7 +657,7 @@ const IndentDetail = ({
                           <Paper
                             key={att._id || idx}
                             variant="outlined"
-                            sx={{ p: 1.5, borderRadius: 1.5, bgcolor: '#fafafa' }}
+                            sx={{ p: 1.5, borderRadius: 1.5, bgcolor: 'grey.50' }}
                           >
                             <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1}>
                               <Stack direction="row" spacing={1.5} alignItems="center" sx={{ minWidth: 0 }}>
@@ -686,7 +686,7 @@ const IndentDetail = ({
                               )}
                             </Stack>
                             {isImage && fileHref && (
-                              <Box sx={{ mt: 1.5, pt: 1, borderTop: '1px dashed #e0e0e0' }}>
+                              <Box sx={{ mt: 1.5, pt: 1, borderTop: (t) => `1px dashed ${t.palette.divider}` }}>
                                 <Box
                                   component="img"
                                   src={fileHref}
@@ -696,7 +696,7 @@ const IndentDetail = ({
                                     maxWidth: '100%',
                                     objectFit: 'contain',
                                     borderRadius: 1,
-                                    border: '1px solid #eee'
+                                    border: (t) => `1px solid ${t.palette.divider}`
                                   }}
                                 />
                               </Box>
@@ -728,16 +728,16 @@ const IndentDetail = ({
                   size="small"
                   sx={{
                     '& th': {
-                      bgcolor: '#f1f5f9',
+                      bgcolor: 'grey.100',
                       fontWeight: 800,
                       fontSize: 12,
-                      border: '1px solid #cbd5e1',
+                      border: (t) => `1px solid ${t.palette.divider}`,
                       py: 0.5,
                       px: 0.8
                     },
                     '& td': {
                       fontSize: 12,
-                      border: '1px solid #cbd5e1',
+                      border: (t) => `1px solid ${t.palette.divider}`,
                       py: 0.45,
                       px: 0.8,
                       verticalAlign: 'middle'

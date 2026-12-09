@@ -17,7 +17,7 @@ const SETTLEMENT_PANEL_SX = {
   borderRadius: 1,
   border: '2px solid',
   borderColor: '#d32f2f',
-  bgcolor: '#ffebee'
+  bgcolor: 'tint.red'
 };
 
 // Same red look as the settlement panel and Pre-Audit observations
@@ -27,7 +27,7 @@ const DEFAULT_PANEL_SX = {
   borderRadius: 1,
   border: '2px solid',
   borderColor: '#d32f2f',
-  bgcolor: '#ffebee'
+  bgcolor: 'tint.red'
 };
 
 function severityIsElevated(sev) {
@@ -105,8 +105,8 @@ export function AuditReturnFeedbackSection({
         variant="subtitle1"
         sx={
           isSettlement
-            ? { fontWeight: 700, fontSize: '15px', color: '#d32f2f', textTransform: 'uppercase', mb: 2 }
-            : { fontWeight: 800, mb: 1, color: '#d32f2f' }
+            ? { fontWeight: 700, fontSize: '15px', color: 'accent.d32f2f', textTransform: 'uppercase', mb: 2 }
+            : { fontWeight: 800, mb: 1, color: 'accent.d32f2f' }
         }
       >
         {panelTitle}
@@ -146,13 +146,13 @@ export function AuditReturnFeedbackSection({
                     ? {
                         p: 1.5,
                         borderRadius: 1,
-                        bgcolor: critical ? '#ffcdd2' : '#fff',
+                        bgcolor: critical ? (t) => (t.palette.mode === 'dark' ? t.palette.tint.red : '#ffcdd2') : 'background.paper',
                         border: `1px solid ${critical ? '#d32f2f' : '#ef5350'}`,
                         ...(idx < obsList.length - 1
                           ? { borderBottom: '1px dashed', borderColor: 'error.light', pb: 2, mb: 0 }
                           : {})
                       }
-                    : { p: 1.5, borderRadius: 1, bgcolor: '#fff', border: '1px solid #ef5350' }
+                    : { p: 1.5, borderRadius: 1, bgcolor: 'background.paper', border: '1px solid #ef5350' }
                 }
               >
                 <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" sx={{ mb: 0.5 }}>
@@ -199,7 +199,7 @@ export function AuditReturnFeedbackSection({
                       mt: 2,
                       pt: 2,
                       borderTop: '1px solid #4caf50',
-                      bgcolor: '#e8f5e9',
+                      bgcolor: 'tint.green',
                       p: 1.5,
                       borderRadius: 1
                     }}
@@ -216,7 +216,7 @@ export function AuditReturnFeedbackSection({
                         fontSize: isSettlement ? '12px' : '0.875rem',
                         whiteSpace: 'pre-wrap',
                         lineHeight: 1.7,
-                        color: '#1b5e20'
+                        color: 'accent.1b5e20'
                       }}
                     >
                       {obs.answer}
@@ -244,7 +244,7 @@ export function AuditReturnFeedbackSection({
         </Typography>
       )}
       {documentId ? (
-        <AuditActionAttachmentsPanel documentId={documentId} sx={{ mt: 2, mb: 0, bgcolor: '#fff' }} />
+        <AuditActionAttachmentsPanel documentId={documentId} sx={{ mt: 2, mb: 0, bgcolor: 'background.paper' }} />
       ) : null}
     </Box>
   );

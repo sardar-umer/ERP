@@ -486,7 +486,7 @@ export default function QuickbooksReceivePaymentModal({
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="lg" fullWidth>
-      <DialogTitle sx={{ bgcolor: 'success.dark', color: 'white', py: 1.5 }}>
+      <DialogTitle sx={{ bgcolor: 'success.dark', color: 'success.contrastText', py: 1.5 }}>
         <Stack direction="row" justifyContent="space-between" alignItems="center">
           <Box display="flex" alignItems="center" gap={1.5}>
             <PaymentIcon fontSize="medium" />
@@ -494,7 +494,7 @@ export default function QuickbooksReceivePaymentModal({
               Receive Payment
             </Typography>
           </Box>
-          <IconButton onClick={onClose} size="small" sx={{ color: 'white' }}>
+          <IconButton onClick={onClose} size="small" sx={{ color: 'success.contrastText' }}>
             <CloseIcon />
           </IconButton>
         </Stack>

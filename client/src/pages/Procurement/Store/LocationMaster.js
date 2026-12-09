@@ -219,7 +219,7 @@ const Cell = ({ node, onClick, highlight, stock }) => (
       bgcolor: highlight ? '#fff59d' : node.isActive ? '#fff' : '#eee',
       color: node.isActive ? 'inherit' : '#999',
       textDecoration: node.isActive ? 'none' : 'line-through',
-      '&:hover': { bgcolor: '#e3f2fd' }
+      '&:hover': { bgcolor: 'tint.blue' }
     }}
   >
     {node.code}
@@ -392,7 +392,7 @@ const StockDialog = ({ open, onClose, store, node, onMove }) => {
         ) : rows.length === 0 ? (
           <Alert severity="info">Nothing is booked into this location.</Alert>
         ) : (
-          <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse', '& td, & th': { border: '1px solid #ddd', p: 0.75, fontSize: '0.8rem' }, '& th': { bgcolor: '#f5f5f5', textAlign: 'left' } }}>
+          <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse', '& td, & th': { border: (t) => `1px solid ${t.palette.divider}`, p: 0.75, fontSize: '0.8rem' }, '& th': { bgcolor: 'grey.100', textAlign: 'left' } }}>
             <thead>
               <tr><th>Bin</th><th>Item</th><th>Project</th><th style={{ textAlign: 'right' }}>Qty</th><th /></tr>
             </thead>

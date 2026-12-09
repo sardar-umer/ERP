@@ -7,6 +7,7 @@ import { getDocCompanyName } from '../../utils/documentCompany';
 import { resolveUploadFileHref } from '../../utils/uploadPaths';
 import { ChargedToPanel } from './ChargedToPanel';
 
+import LightDocument from '../../theme/LightDocument';
 /**
  * Full Goods Received Note, as on the GRN's own view (Procurement → Store → GRN), for a vendor bill's
  * GRN(s) tab — so the Procurement approver, Pre-Audit and Finance all see the complete GRN and its files.
@@ -52,7 +53,8 @@ const GrnCopyView = ({ grn, companyName, poNumber }) => {
   const attachments = Array.isArray(grn.attachments) ? grn.attachments : [];
 
   return (
-    <Paper sx={{ p: { xs: 2, md: 4 }, mb: 3, maxWidth: 1100, mx: 'auto', backgroundColor: '#fff', border: '1px solid', borderColor: 'divider' }}>
+    <LightDocument>
+    <Paper sx={{ p: { xs: 2, md: 4 }, mb: 3, maxWidth: 1100, mx: 'auto', backgroundColor: 'background.paper', border: '1px solid', borderColor: 'divider' }}>
       <Grid container sx={{ mb: 2, borderBottom: 1, borderColor: 'divider', pb: 2 }} alignItems="center">
         <Grid item xs={12} md={4}>
           <Typography variant="h6" fontWeight="bold">{company || '—'}</Typography>
@@ -167,6 +169,7 @@ const GrnCopyView = ({ grn, companyName, poNumber }) => {
         </Stack>
       )}
     </Paper>
+    </LightDocument>
   );
 };
 

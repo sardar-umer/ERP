@@ -55,6 +55,7 @@ import WorkflowHistoryDialog from '../../../components/WorkflowHistoryDialog';
 import { PO_A4_ONE_PAGE_PRINT_CSS, printPoFitToOneA4 } from '../../../utils/poA4PrintStyles';
 import StoreStockOverview from '../../../components/Procurement/Store/StoreStockOverview';
 
+import LightDocument from '../../../theme/LightDocument';
 const StoreDashboard = () => {
   const theme = useTheme();
   const navigate = useNavigate();
@@ -275,7 +276,7 @@ const StoreDashboard = () => {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                color: 'white'
+                color: 'primary.contrastText'
               }}
             >
               <InventoryIcon fontSize="large" />
@@ -639,7 +640,7 @@ const StoreDashboard = () => {
       )}
 
       {/* View Dialog */}
-      <Dialog 
+      <LightDocument><Dialog 
         open={viewDialog.open} 
         onClose={handleCloseView}
         maxWidth={false}
@@ -744,7 +745,7 @@ const StoreDashboard = () => {
         <DialogActions sx={{ '@media print': { display: 'none' } }}>
           <Button onClick={handleCloseView}>Close</Button>
         </DialogActions>
-      </Dialog>
+      </Dialog></LightDocument>
 
       <WorkflowHistoryDialog
         open={workflowHistoryDialog.open}

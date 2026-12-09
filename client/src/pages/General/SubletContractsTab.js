@@ -949,7 +949,7 @@ const SubletContractsTab = ({ projectId, project, onGoToTab }) => {
               const propertyAmount = Math.round((totalAmount * pct) / 100);
               return (
                 <Grid item xs={12}>
-                  <Paper variant="outlined" sx={{ p: 2, borderRadius: 2, bgcolor: '#fffbeb', borderColor: '#fde68a' }}>
+                  <Paper variant="outlined" sx={{ p: 2, borderRadius: 2, bgcolor: 'tint.amber', borderColor: '#fde68a' }}>
                     <Typography variant="subtitle2" fontWeight={700}>
                       Payment: {paymentMode === 'Barter' ? 'Barter — paid in property' : 'Mixed — part cash, part property'}
                     </Typography>

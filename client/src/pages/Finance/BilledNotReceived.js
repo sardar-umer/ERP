@@ -74,7 +74,7 @@ export default function BilledNotReceived() {
       {/* Summary */}
       <Grid container spacing={2} mb={3}>
         <Grid item xs={12} sm={4}>
-          <Card sx={{ background: 'linear-gradient(135deg, #fce4ec 0%, #f8bbd0 100%)', borderRadius: 2 }}>
+          <Card sx={{ background: (t) => (t.palette.mode === 'dark' ? t.palette.tint.pink : 'linear-gradient(135deg, #fce4ec 0%, #f8bbd0 100%)'), borderRadius: 2 }}>
             <CardContent>
               <Box display="flex" alignItems="center" gap={1} mb={0.5}>
                 <ReceiptIcon color="error" fontSize="small" />
@@ -126,7 +126,7 @@ export default function BilledNotReceived() {
             <TableHead>
               <TableRow sx={{ bgcolor: 'error.main' }}>
                 {['Bill #', 'Vendor', 'Bill Date', 'Due Date', 'Bill Status', 'GRN Status', 'Balance Due'].map(h => (
-                  <TableCell key={h} sx={{ color: 'white', fontWeight: 700 }}>{h}</TableCell>
+                  <TableCell key={h} sx={{ color: 'error.contrastText', fontWeight: 700 }}>{h}</TableCell>
                 ))}
               </TableRow>
             </TableHead>

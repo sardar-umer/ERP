@@ -31,6 +31,7 @@ import {
 } from '../../utils/comparativeQuoteItemMatch';
 import { printTovusElement } from '../../utils/tovusPrintBrand';
 
+import LightDocument from '../../theme/LightDocument';
 /** Tovus-branded print of the Comparative Statement (A4, auto-fit, footer pinned). Reused by every screen that shows it. */
 export const printComparativeStatement = (requisition) =>
   printTovusElement('.comparative-statement-view', {
@@ -210,12 +211,13 @@ const ComparativeStatementView = ({
   };
 
   return (
+    <LightDocument>
     <Paper
       sx={{
         p: { xs: 3, sm: 3.5, md: 4 },
         maxWidth: '297mm',
         mx: 'auto',
-        backgroundColor: '#fff',
+        backgroundColor: 'background.paper',
         boxShadow: 'none',
         width: '100%',
         fontFamily: 'Arial, sans-serif',
@@ -271,7 +273,7 @@ const ComparativeStatementView = ({
         <>
           {/* Per-item vendor assignment info bar */}
           {!readOnly && onCreateSplitPOs && (
-            <Box sx={{ mb: 2, p: 1.5, bgcolor: '#f0f4ff', borderRadius: 1, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', '@media print': { display: 'none' } }}>
+            <Box sx={{ mb: 2, p: 1.5, bgcolor: 'tint.indigo', borderRadius: 1, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', '@media print': { display: 'none' } }}>
               <Typography variant="body2" sx={{ fontWeight: 600 }}>
                 Split PO selection:
               </Typography>
@@ -376,7 +378,7 @@ const ComparativeStatementView = ({
                                 <>
                                   {rowQty}
                                   {differsFromReq && (
-                                    <Box component="span" sx={{ display: 'block', fontSize: '0.65rem', color: '#888', '@media print': { display: 'none' } }}>
+                                    <Box component="span" sx={{ display: 'block', fontSize: '0.65rem', color: 'text.secondary', '@media print': { display: 'none' } }}>
                                       Req. {reqQty}
                                     </Box>
                                   )}
@@ -808,6 +810,7 @@ const ComparativeStatementView = ({
         ) : null}
       </Box>
     </Paper>
+    </LightDocument>
   );
 };
 

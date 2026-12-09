@@ -18,6 +18,7 @@ import dayjs from 'dayjs';
 import { DigitalSignatureImage } from '../../../components/common/DigitalSignatureImage';
 import { TovusDocHeader, TovusDocFooter } from '../../../components/common/TovusDocumentBrand';
 
+import LightDocument from '../../../theme/LightDocument';
 const IndentPrintView = () => {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -111,7 +112,7 @@ const IndentPrintView = () => {
       </Box>
 
       {/* Print Content */}
-      <Paper
+      <LightDocument><Paper
         className="indent-print-doc"
         sx={{
           display: 'flex',
@@ -394,7 +395,7 @@ const IndentPrintView = () => {
         </Box>
 
         <TovusDocFooter company={indent.companyId} docRef={indent.indentNumber} pinToPageBottom />
-      </Paper>
+      </Paper></LightDocument>
 
       {/* Print Styles */}
       <style jsx global>{`

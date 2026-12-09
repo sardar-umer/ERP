@@ -15,14 +15,14 @@ import { getProjectCostDetail, getProjectSummary, getProjectTree } from '../../s
 import {
   CONTRACT_STATUS_COLOR, CR_STATUS_COLOR, ContractTypeTag, cancelledNote, HEALTH_COLOR, INK, IPC_APPROVAL_COLOR, STATUS_DOT, fmt, plural, progressColor
 } from './mainProjectUi';
-import { HEALTH_STYLE, ProgressRing } from './portfolioUi';
+import { useHealthStyle, ProgressRing } from './portfolioUi';
 import MainCostReport from './MainCostReport';
 import { ContractCost, CrCost, IpcCost, IrCost } from './PortfolioCostViews';
 import { getImageUrl } from '../../utils/imageService';
 import { DigitalSignatureImage } from '../common/DigitalSignatureImage';
 
-const MUTED = '#64748b';
-const LINE = '#e2e8f0';
+const MUTED = 'var(--sgc-muted, #64748b)';
+const LINE = 'var(--sgc-line, #e2e8f0)';
 const fmtDate = (d) => (d ? dayjs(d).format('DD MMM YYYY') : '—');
 const pct = (part, whole) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
 
@@ -31,7 +31,7 @@ const slideBack = keyframes`from { opacity: 0; transform: translateX(-28px); } t
 
 /** Small figure tile */
 const Stat = ({ label, value, tone, note }) => (
-  <Box sx={{ p: 1.5, borderRadius: 2.5, bgcolor: '#f8fafc', border: `1px solid ${LINE}`, minWidth: 0 }}>
+  <Box sx={{ p: 1.5, borderRadius: 2.5, bgcolor: 'grey.100', border: `1px solid ${LINE}`, minWidth: 0 }}>
     <Typography sx={{ fontSize: 10.5, fontWeight: 800, letterSpacing: 0.6, textTransform: 'uppercase', color: MUTED }}>{label}</Typography>
     <Typography sx={{ fontSize: 16, fontWeight: 900, color: tone || INK, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</Typography>
     {note && <Typography sx={{ fontSize: 11, color: MUTED }}>{note}</Typography>}
@@ -51,7 +51,7 @@ const SectionTitle = ({ children, count }) => (
 );
 
 const Empty = ({ children }) => (
-  <Box sx={{ py: 3, textAlign: 'center', color: MUTED, fontSize: 14, bgcolor: '#f8fafc', borderRadius: 2, border: `1px dashed ${LINE}` }}>{children}</Box>
+  <Box sx={{ py: 3, textAlign: 'center', color: MUTED, fontSize: 14, bgcolor: 'grey.100', borderRadius: 2, border: `1px dashed ${LINE}` }}>{children}</Box>
 );
 
 /** Clickable row that opens the next level */
@@ -59,7 +59,7 @@ const Row = ({ icon, title, subtitle, right, rightNote, chip, progress, color, o
   <Box
     onClick={onClick}
     sx={{
-      display: 'flex', alignItems: 'center', gap: 1.5, p: 1.5, mb: 1, borderRadius: 2.5, bgcolor: '#fff', border: `1px solid ${LINE}`,
+      display: 'flex', alignItems: 'center', gap: 1.5, p: 1.5, mb: 1, borderRadius: 2.5, bgcolor: 'background.paper', border: `1px solid ${LINE}`,
       cursor: onClick ? 'pointer' : 'default', animation: `${slideIn} .35s ${0.04 * Math.min(index, 10)}s both`,
       transition: 'border-color .15s, box-shadow .15s, transform .15s',
       '&:hover': onClick ? { borderColor: color, boxShadow: `0 6px 18px -8px ${color}`, transform: 'translateX(2px)' } : {}
@@ -117,8 +117,9 @@ const CrRows = ({ crs, color, open }) => (crs.length ? crs.map((c, n) => (
 // ─── Levels ──────────────────────────────────────────────────────────────────
 
 const MainLevel = ({ item, summary, tree, color, open }) => {
+  const HEALTH = useHealthStyle();
   const t = summary.totals;
-  const health = HEALTH_STYLE[item.health] || HEALTH_STYLE['On Track'];
+  const health = HEALTH[item.health] || HEALTH['On Track'];
   const money = new Map(summary.subProjects.map((s) => [String(s._id), s]));
   return (
     <>
@@ -393,7 +394,7 @@ const IrLevel = ({ ir, color }) => {
           <SectionTitle count={ir.items.length}>BOQ lines measured</SectionTitle>
           {ir.items.length ? (
             <Box sx={{ border: `1px solid ${LINE}`, borderRadius: 2.5, overflow: 'hidden' }}>
-              <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 90px 90px 110px', gap: 1, px: 1.5, py: 1, bgcolor: '#f8fafc', fontSize: 11, fontWeight: 800, color: MUTED, textTransform: 'uppercase' }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 90px 90px 110px', gap: 1, px: 1.5, py: 1, bgcolor: 'grey.100', fontSize: 11, fontWeight: 800, color: MUTED, textTransform: 'uppercase' }}>
                 <span>Item</span><Box sx={{ textAlign: 'right' }}>Claimed</Box><Box sx={{ textAlign: 'right' }}>Inspected</Box><Box sx={{ textAlign: 'right' }}>Value</Box>
               </Box>
               {ir.items.map((it, n) => {
@@ -402,7 +403,7 @@ const IrLevel = ({ ir, color }) => {
                   <Box key={n} sx={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 90px 90px 110px', gap: 1, px: 1.5, py: 1, borderTop: `1px solid ${LINE}`, fontSize: 13, alignItems: 'center' }}>
                     <Typography noWrap sx={{ fontSize: 13, fontWeight: 700, color: INK }} title={it.title}>{it.title || 'BOQ item'}</Typography>
                     <Box sx={{ textAlign: 'right', color: MUTED }}>{it.claimedQuantity} {it.unit}</Box>
-                    <Box sx={{ textAlign: 'right', fontWeight: 800, color: short ? '#dc2626' : INK }}>{it.inspectedQuantity} {it.unit}</Box>
+                    <Box sx={{ textAlign: 'right', fontWeight: 800, color: short ? 'accent.dc2626' : INK }}>{it.inspectedQuantity} {it.unit}</Box>
                     <Box sx={{ textAlign: 'right', fontWeight: 700 }}>{fmt(it.inspectedQuantity * it.unitPrice)}</Box>
                   </Box>
                 );
@@ -425,7 +426,7 @@ const IrLevel = ({ ir, color }) => {
                 </Box>
                 <Chip size="small" label={insp.status} sx={{ height: 22, fontWeight: 800, bgcolor: st.bg, color: st.fg }} />
               </Stack>
-              {insp.observations && <Typography sx={{ mt: 1, fontSize: 13, color: INK, bgcolor: '#f8fafc', p: 1, borderRadius: 1.5 }}>{insp.observations}</Typography>}
+              {insp.observations && <Typography sx={{ mt: 1, fontSize: 13, color: INK, bgcolor: 'grey.100', p: 1, borderRadius: 1.5 }}>{insp.observations}</Typography>}
               {(insp.attachments || []).length > 0 && (
                 <Box sx={{ mt: 1, display: 'grid', gap: 0.75, gridTemplateColumns: 'repeat(auto-fill, minmax(84px, 1fr))' }}>
                   {insp.attachments.map((a, k) => (
@@ -501,8 +502,8 @@ const IpcLevel = ({ ipc: i, color }) => {
             return (
               <Stack key={step} direction="row" gap={1.5} alignItems="stretch">
                 <Stack alignItems="center" sx={{ width: 18 }}>
-                  <Box sx={{ width: 14, height: 14, borderRadius: '50%', mt: 0.25, bgcolor: done ? color : '#fff', border: `2px solid ${done ? color : '#cbd5e1'}`, boxShadow: current ? `0 0 0 4px ${color}33` : 'none' }} />
-                  {n < APPROVAL_STEPS.length - 1 && <Box sx={{ flex: 1, width: 2, my: 0.25, minHeight: 14, bgcolor: n < reached ? color : '#e2e8f0' }} />}
+                  <Box sx={{ width: 14, height: 14, borderRadius: '50%', mt: 0.25, bgcolor: done ? color : 'background.paper', border: `2px solid ${done ? color : '#cbd5e1'}`, boxShadow: current ? `0 0 0 4px ${color}33` : 'none' }} />
+                  {n < APPROVAL_STEPS.length - 1 && <Box sx={{ flex: 1, width: 2, my: 0.25, minHeight: 14, bgcolor: n < reached ? color : 'grey.200' }} />}
                 </Stack>
                 <Typography sx={{ pb: 1, fontSize: 13, fontWeight: current ? 900 : 600, color: done ? INK : MUTED }}>{step}{current && ' · current'}</Typography>
               </Stack>
@@ -616,7 +617,7 @@ export default function PortfolioProjectDialog({ item, color, onClose, onPrev, o
       slotProps={{ backdrop: { sx: { backdropFilter: 'blur(4px)', bgcolor: 'rgba(15,23,42,0.45)' } } }}
     >
       {/* Top bar: back, breadcrumbs, project arrows, close */}
-      <Box sx={{ px: 2, py: 1.25, borderBottom: `1px solid ${LINE}`, bgcolor: '#fff', display: 'flex', alignItems: 'center', gap: 1 }}>
+      <Box sx={{ px: 2, py: 1.25, borderBottom: `1px solid ${LINE}`, bgcolor: 'background.paper', display: 'flex', alignItems: 'center', gap: 1 }}>
         {stack.length > 1 ? (
           <Tooltip title="Back"><IconButton size="small" onClick={back} sx={{ border: `1px solid ${LINE}` }}><BackIcon fontSize="small" /></IconButton></Tooltip>
         ) : (
@@ -645,7 +646,7 @@ export default function PortfolioProjectDialog({ item, color, onClose, onPrev, o
         value={view}
         onChange={(_, v) => setView(v)}
         sx={{
-          px: 2, minHeight: 0, borderBottom: `1px solid ${LINE}`, bgcolor: '#fff',
+          px: 2, minHeight: 0, borderBottom: `1px solid ${LINE}`, bgcolor: 'background.paper',
           '& .MuiTab-root': { minHeight: 42, textTransform: 'none', fontWeight: 800, fontSize: 13 },
           '& .Mui-selected': { color: `${color} !important` },
           '& .MuiTabs-indicator': { bgcolor: color, height: 3, borderRadius: 3 }
@@ -655,7 +656,7 @@ export default function PortfolioProjectDialog({ item, color, onClose, onPrev, o
         <Tab value="cost" icon={<CostIcon fontSize="small" />} iconPosition="start" label="Cost Report" />
       </Tabs>
 
-      <Box sx={{ p: { xs: 2, sm: 2.5 }, overflowY: 'auto', bgcolor: '#fff', minHeight: 360 }}>
+      <Box sx={{ p: { xs: 2, sm: 2.5 }, overflowY: 'auto', bgcolor: 'background.paper', minHeight: 360 }}>
         {loading ? (
           <Box sx={{ py: 10, textAlign: 'center' }}><CircularProgress size={30} sx={{ color }} /></Box>
         ) : error ? (

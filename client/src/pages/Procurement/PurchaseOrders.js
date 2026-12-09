@@ -90,6 +90,7 @@ import { scopeComparativeToDocumentLot } from '../../utils/comparativeQuoteItemM
 import { poAuthorityLabel } from '../../utils/poAuthorityLabel';
 import { AUDIT_RED_BOX_SX, AUDIT_RED_TITLE_SX, AUDIT_RED_ITEM_SX } from '../../components/Audit/auditRedBoxStyles';
 
+import LightDocument from '../../theme/LightDocument';
 const PO_APPROVAL_AUTHORITY_FIELDS = [
   { key: 'preparedBy', label: 'Prepared By' },
   { key: 'managerProcurement', label: 'Manager Procurement' },
@@ -2215,14 +2216,14 @@ const PurchaseOrders = () => {
               </Tabs>
               {viewDialog.poDetailTab === 0 && (
             <Box sx={{ width: '100%' }} className="print-content">
-              <Paper
+              <LightDocument><Paper
                 className="po-print-page"
         data-doc-ref={viewDialog.data?.orderNumber || undefined}
                 sx={{
                   p: { xs: 3, sm: 3.5, md: 4 },
                   maxWidth: '210mm',
                   mx: 'auto',
-                  backgroundColor: '#fff',
+                  backgroundColor: 'background.paper',
                   boxShadow: 'none',
                   width: '100%',
                   fontFamily: 'Arial, sans-serif',
@@ -2230,7 +2231,7 @@ const PurchaseOrders = () => {
                     boxShadow: 'none',
                     p: '7mm 9mm',
                     maxWidth: '100%',
-                    backgroundColor: '#fff',
+                    backgroundColor: 'background.paper',
                     mx: 0,
                     width: '100%'
                   }
@@ -2311,7 +2312,7 @@ const PurchaseOrders = () => {
                       </Box>
                     )}
                     {viewDialog.data.auditRejectObservations && viewDialog.data.auditRejectObservations.map((obs, index) => (
-                      <Box key={index} sx={{ mb: 1.5, p: 1.5, bgcolor: '#fff', borderRadius: 1, border: '1px solid', borderColor: 'error.light' }}>
+                      <Box key={index} sx={{ mb: 1.5, p: 1.5, bgcolor: 'background.paper', borderRadius: 1, border: '1px solid', borderColor: 'error.light' }}>
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 0.5 }}>
                           <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
                             Observation {index + 1}
@@ -2349,7 +2350,7 @@ const PurchaseOrders = () => {
                 </Box>
 
                 {/* Divider */}
-                <Divider sx={{ my: 2.5, borderWidth: 1, borderColor: '#ccc', '@media print': { my: 0.75 } }} />
+                <Divider sx={{ my: 2.5, borderWidth: 1, borderColor: 'divider', '@media print': { my: 0.75 } }} />
 
                 {/* Vendor and PO Details - Second Row in Columns */}
                 <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', gap: 3, '@media print': { mb: 1, gap: 2 } }}>
@@ -2461,9 +2462,9 @@ const PurchaseOrders = () => {
                       '@media print': { padding: '5px 7px', fontSize: '12px' }
                     },
                     '& .MuiTableHead-root .MuiTableCell-root': {
-                      backgroundColor: '#f5f5f5',
+                      backgroundColor: 'grey.100',
                       fontWeight: 700,
-                      color: '#000'
+                      color: 'text.primary'
                     }
                   }}
                 >
@@ -2506,14 +2507,14 @@ const PurchaseOrders = () => {
                         display: 'flex',
                         justifyContent: 'space-between',
                         p: 1,
-                        borderBottom: '1px solid #ccc',
+                        borderBottom: (t) => `1px solid ${t.palette.divider}`,
                         fontSize: '0.85rem',
                         '@media print': { p: '5px 7px', fontSize: '12px' },
                         '&:last-child': {
                           borderBottom: 'none',
                           borderTop: '2px solid #000',
                           fontWeight: 700,
-                          backgroundColor: '#f5f5f5'
+                          backgroundColor: 'grey.100'
                         }
                       }
                     }}
@@ -2554,7 +2555,7 @@ const PurchaseOrders = () => {
                 </Box>
 
                 {/* Amount in Words */}
-                <Box sx={{ mb: 3, p: 1.5, border: '1px solid #000', backgroundColor: '#fafafa', '@media print': { mb: 1, p: 1 } }}>
+                <Box sx={{ mb: 3, p: 1.5, border: '1px solid #000', backgroundColor: 'grey.50', '@media print': { mb: 1, p: 1 } }}>
                   <Typography sx={{ fontSize: '0.85rem', fontWeight: 600, mb: 0.5, '@media print': { fontSize: '12.5px', mb: 0.35 } }}>
                     Amount in Words:
                   </Typography>
@@ -2562,7 +2563,7 @@ const PurchaseOrders = () => {
                     {numberToWords(viewDialog.data.totalAmount)}
                   </Typography>
                   {hasAuditRateRevision(viewDialog.data) && (
-                    <Typography sx={{ mt: 0.5, fontSize: '0.8rem', fontStyle: 'italic', color: '#166534', '@media print': { fontSize: '11px', color: '#000' } }}>
+                    <Typography sx={{ mt: 0.5, fontSize: '0.8rem', fontStyle: 'italic', color: 'accent.166534', '@media print': { fontSize: '11px', color: 'text.primary' } }}>
                       Rates revised by Audit Director
                     </Typography>
                   )}
@@ -2692,7 +2693,7 @@ const PurchaseOrders = () => {
                         indent={viewDialog.data.indent}
                         sx={{ mb: 0.5, '@media print': { mb: 0.25 } }}
                       />
-                      <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 0.35, fontSize: '0.72rem', color: '#1e293b', '@media print': { fontSize: '13px', mb: 0.45 } }}>
+                      <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 0.35, fontSize: '0.72rem', color: 'text.primary', '@media print': { fontSize: '13px', mb: 0.45 } }}>
                         Finance Document Approval Authority
                       </Typography>
                       <TableContainer component={Box} sx={{ border: '1.5px solid #334155' }}>
@@ -2701,17 +2702,17 @@ const PurchaseOrders = () => {
                           className="po-authority-table"
                           sx={{
                             '& th': {
-                              bgcolor: '#f1f5f9',
+                              bgcolor: 'grey.100',
                               fontWeight: 800,
                               fontSize: 12,
-                              border: '1px solid #cbd5e1',
+                              border: (t) => `1px solid ${t.palette.divider}`,
                               py: 0.4,
                               px: 0.8,
                               '@media print': { py: '5px', px: '7px', fontSize: '12px', lineHeight: 1.3 }
                             },
                             '& td': {
                               fontSize: 12,
-                              border: '1px solid #cbd5e1',
+                              border: (t) => `1px solid ${t.palette.divider}`,
                               py: 0.35,
                               px: 0.8,
                               verticalAlign: 'middle',
@@ -2767,20 +2768,20 @@ const PurchaseOrders = () => {
                     <ProcurementDigitalSignaturesRow purchaseOrder={viewDialog.data} />
                   </Box>
                 </Box>
-              </Paper>
+              </Paper></LightDocument>
             </Box>
               )}
               {viewDialog.poDetailTab === 1 && (
             <Box sx={{ width: '100%', p: 2 }} className="print-content">
               {viewDialog.attachedGrns && viewDialog.attachedGrns.length > 0 ? viewDialog.attachedGrns.map((grn) => (
-                <Paper
+                <LightDocument><Paper
                   key={grn._id}
                   sx={{
                     p: { xs: 3, sm: 3.5, md: 4 },
                     maxWidth: '210mm',
                     mx: 'auto',
                     mt: 4,
-                    backgroundColor: '#fff',
+                    backgroundColor: 'background.paper',
                     boxShadow: 'none',
                     width: '100%',
                     fontFamily: 'Arial, sans-serif',
@@ -2886,7 +2887,7 @@ const PurchaseOrders = () => {
                     </Box>
                     <Box sx={{ width: 120, height: 40, border: '1px dashed', borderColor: 'divider' }} />
                   </Box>
-                </Paper>
+                </Paper></LightDocument>
               )) : (
                 <Typography color="textSecondary" sx={{ py: 4, textAlign: 'center' }}>
                   No GRN(s) attached to this Purchase Order.
@@ -2901,12 +2902,12 @@ const PurchaseOrders = () => {
                       No Indent / Requisition linked to this Purchase Order.
                     </Typography>
                   ) : (
-                    <Paper
+                    <LightDocument><Paper
                       sx={{
                         p: { xs: 3, sm: 3.5, md: 4 },
                         maxWidth: '210mm',
                         mx: 'auto',
-                        backgroundColor: '#fff',
+                        backgroundColor: 'background.paper',
                         boxShadow: 'none',
                         border: '1px solid',
                         borderColor: 'divider',
@@ -2979,7 +2980,7 @@ const PurchaseOrders = () => {
                       {renderIndentApprovalProgress(viewDialog.data.indent, {
                         title: 'Indent approval progress'
                       })}
-                    </Paper>
+                    </Paper></LightDocument>
                   )}
                 </Box>
               )}
@@ -3306,7 +3307,7 @@ const PurchaseOrders = () => {
           </Typography>
 
           {rejectObservations.map((obs, index) => (
-            <Box key={index} sx={{ mb: 2, p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: '#fafafa' }}>
+            <Box key={index} sx={{ mb: 2, p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'grey.50' }}>
               <Grid container spacing={2} alignItems="center">
                 <Grid item xs={12} md={8}>
                   <TextField

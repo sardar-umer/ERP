@@ -3,16 +3,16 @@ import React from 'react';
 import { Box, Chip, Paper, Typography } from '@mui/material';
 
 export const ACCENT = '#0f766e';
-export const INK = '#0f172a';
-export const BORDER = '#e2e8f0';
-export const SOFT = '#f8fafc';
+export const INK = 'var(--sgc-ink, #0f172a)';
+export const BORDER = 'var(--sgc-line, #e2e8f0)';
+export const SOFT = 'var(--sgc-soft, #f8fafc)';
 // Frosted pastel surface (blue → lavender → peach) shared by the header chart card and the sub project sidebar
-export const PASTEL_BG = 'linear-gradient(120deg, #dbeafe 0%, #e5e1fb 45%, #f3e3f1 70%, #fde7dc 100%)';
-export const PASTEL_BG_TALL = 'linear-gradient(170deg, #dbeafe 0%, #e5e1fb 40%, #f3e3f1 72%, #fde7dc 100%)';
-export const GLASS = 'rgba(255,255,255,0.62)';
-export const GLASS_EDGE = 'rgba(255,255,255,0.85)';
-export const PASTEL_SHADOW = '0 12px 32px rgba(99,102,241,0.12), inset 0 1px 0 rgba(255,255,255,0.9)';
-export const MUTED = '#475569';
+export const PASTEL_BG = 'var(--sgc-pastel, linear-gradient(120deg, #dbeafe 0%, #e5e1fb 45%, #f3e3f1 70%, #fde7dc 100%))';
+export const PASTEL_BG_TALL = 'var(--sgc-pastel-tall, linear-gradient(170deg, #dbeafe 0%, #e5e1fb 40%, #f3e3f1 72%, #fde7dc 100%))';
+export const GLASS = 'var(--sgc-glass, rgba(255,255,255,0.62))';
+export const GLASS_EDGE = 'var(--sgc-glass-edge, rgba(255,255,255,0.85))';
+export const PASTEL_SHADOW = 'var(--sgc-pastel-shadow, 0 12px 32px rgba(99,102,241,0.12), inset 0 1px 0 rgba(255,255,255,0.9))';
+export const MUTED = 'var(--sgc-muted, #475569)';
 
 export const fmt = (v) =>
   new Intl.NumberFormat('en-PK', { style: 'currency', currency: 'PKR', maximumFractionDigits: 0 })
@@ -52,7 +52,7 @@ export const progressColor = (pct) => (pct >= 80 ? 'success' : pct >= 40 ? 'warn
 
 /** White rounded card with an optional title row */
 export const Panel = ({ title, action, children, sx }) => (
-  <Paper elevation={0} sx={{ p: 2.5, borderRadius: 3, border: `1px solid ${BORDER}`, bgcolor: '#fff', ...sx }}>
+  <Paper elevation={0} sx={{ p: 2.5, borderRadius: 3, border: `1px solid ${BORDER}`, bgcolor: 'background.paper', ...sx }}>
     {(title || action) && (
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 1.5 }}>
         {title && <Typography variant="subtitle1" fontWeight={800} sx={{ color: INK }}>{title}</Typography>}
@@ -84,7 +84,7 @@ export const ContractTypeTag = ({ type }) => (
     sx={{
       fontWeight: 700,
       bgcolor: type === 'Slab' ? 'rgba(124,58,237,0.1)' : 'rgba(3,105,161,0.1)',
-      color: type === 'Slab' ? '#6d28d9' : '#0369a1'
+      color: type === 'Slab' ? 'accent.6d28d9' : 'accent.0369a1'
     }}
   />
 );

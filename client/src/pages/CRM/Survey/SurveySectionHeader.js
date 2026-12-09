@@ -30,7 +30,7 @@ const SurveySectionHeader = ({
         SECTION {sectionNumber}
       </Typography>
       {isInternal && (
-        <Typography variant="caption" sx={{ bgcolor: 'warning.main', color: '#fff', px: 1, py: 0.25, borderRadius: 1, fontWeight: 700, fontSize: '0.65rem' }}>
+        <Typography variant="caption" sx={{ bgcolor: 'warning.main', color: 'warning.contrastText', px: 1, py: 0.25, borderRadius: 1, fontWeight: 700, fontSize: '0.65rem' }}>
           INTERNAL ONLY
         </Typography>
       )}

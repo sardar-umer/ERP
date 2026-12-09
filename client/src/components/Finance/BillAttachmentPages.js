@@ -51,7 +51,7 @@ const pageSx = {
   mx: 'auto',
   mt: 3,
   p: { xs: 2, sm: 3 },
-  bgcolor: '#fff',
+  bgcolor: 'background.paper',
   boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
   borderRadius: 1,
   breakBefore: 'page',
@@ -69,7 +69,7 @@ const imgSx = {
 };
 
 const Header = ({ index, total, name, part }) => (
-  <Typography variant="caption" sx={{ display: 'block', color: '#475569', mb: 1, fontWeight: 600 }}>
+  <Typography variant="caption" sx={{ display: 'block', color: 'text.secondary', mb: 1, fontWeight: 600 }}>
     Attachment {index} of {total} — {name}{part ? ` (page ${part})` : ''}
   </Typography>
 );

@@ -237,7 +237,7 @@ export default function ProjectSummaryPanel({ project, summary, tree }) {
                 <Label>Schedule</Label>
                 {a.schedule ? (
                   <>
-                    <Typography sx={{ fontSize: 18, fontWeight: 800, color: a.schedule.overdue ? '#dc2626' : INK, mt: 0.25 }}>
+                    <Typography sx={{ fontSize: 18, fontWeight: 800, color: a.schedule.overdue ? 'accent.dc2626' : INK, mt: 0.25 }}>
                       {project.status === 'Completed'
                         ? 'Completed'
                         : a.schedule.overdue ? `Overdue by ${plural(-a.schedule.daysLeft, 'day')}`
@@ -250,7 +250,7 @@ export default function ProjectSummaryPanel({ project, summary, tree }) {
                           <Typography sx={{ fontSize: 13, color: MUTED }}>{label}</Typography>
                           <Typography sx={{ fontSize: 13, fontWeight: 800, color: INK }}>{value}%</Typography>
                         </Stack>
-                        <LinearProgress variant="determinate" value={Math.min(100, value)} color={color} sx={{ mt: 0.5, height: 8, borderRadius: 4, bgcolor: '#e2e8f0' }} />
+                        <LinearProgress variant="determinate" value={Math.min(100, value)} color={color} sx={{ mt: 0.5, height: 8, borderRadius: 4, bgcolor: 'grey.200' }} />
                       </Box>
                     ))}
                   </>
@@ -325,7 +325,7 @@ export default function ProjectSummaryPanel({ project, summary, tree }) {
                           </TableCell>
                           <TableCell>
                             <Stack direction="row" alignItems="center" gap={1}>
-                              <LinearProgress variant="determinate" value={Math.min(100, s.progress)} color={progressColor(s.progress)} sx={{ flex: 1, height: 6, borderRadius: 3, bgcolor: '#e2e8f0' }} />
+                              <LinearProgress variant="determinate" value={Math.min(100, s.progress)} color={progressColor(s.progress)} sx={{ flex: 1, height: 6, borderRadius: 3, bgcolor: 'grey.200' }} />
                               <Typography variant="caption" fontWeight={800}>{s.progress}%</Typography>
                             </Stack>
                           </TableCell>
@@ -437,7 +437,7 @@ export default function ProjectSummaryPanel({ project, summary, tree }) {
                   <Box
                     onClick={() => setPhoto(p.url)}
                     sx={{
-                      borderRadius: 2, overflow: 'hidden', border: `1px solid ${BORDER}`, cursor: 'pointer', bgcolor: '#fff',
+                      borderRadius: 2, overflow: 'hidden', border: `1px solid ${BORDER}`, cursor: 'pointer', bgcolor: 'background.paper',
                       '&:hover': { borderColor: ACCENT, boxShadow: '0 4px 12px rgba(15,23,42,0.08)' }
                     }}
                   >

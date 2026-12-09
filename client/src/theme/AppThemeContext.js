@@ -20,7 +20,11 @@ const AppThemeContext = createContext({
   mode: DEFAULT_MODE,
   resolvedMode: 'light',
   setThemeKey: async () => ({ success: false }),
-  setMode: async () => ({ success: false })
+  setMode: async () => ({ success: false }),
+  savedThemeKey: DEFAULT_THEME_KEY,
+  savedMode: DEFAULT_MODE,
+  setPreview: () => {},
+  clearPreview: () => {}
 });
 
 const readStored = (storageKey, isValid, fallback) => {
@@ -59,9 +63,15 @@ export const AppThemeProvider = ({ children }) => {
   const [themeKey, setThemeKeyState] = useState(() => readStored(THEME_STORAGE_KEY, isThemeKey, DEFAULT_THEME_KEY));
   const [mode, setModeState] = useState(() => readStored(MODE_STORAGE_KEY, isModeKey, DEFAULT_MODE));
   const [printLight, setPrintLight] = useState(false);
+  // Theme window: try a theme / mode on the whole app before saving (nothing stored until Save)
+  const [preview, setPreviewState] = useState(null);
+  const setPreview = useCallback((next) => setPreviewState((cur) => ({ ...(cur || {}), ...next })), []);
+  const clearPreview = useCallback(() => setPreviewState(null), []);
+  const activeThemeKey = preview?.themeKey && isThemeKey(preview.themeKey) ? preview.themeKey : themeKey;
+  const activeMode = preview?.mode && isModeKey(preview.mode) ? preview.mode : mode;
   const systemDark = useMediaQuery('(prefers-color-scheme: dark)', { noSsr: true });
 
-  const chosenMode = mode === 'system' ? (systemDark ? 'dark' : 'light') : mode;
+  const chosenMode = activeMode === 'system' ? (systemDark ? 'dark' : 'light') : activeMode;
   const resolvedMode = printLight ? 'light' : chosenMode;
 
   const setThemeKey = useCallback(async (key, { save = true } = {}) => {
@@ -97,10 +107,23 @@ export const AppThemeProvider = ({ children }) => {
     document.documentElement.setAttribute('data-color-mode', resolvedMode);
   }, [resolvedMode]);
 
-  const theme = useMemo(() => buildAppTheme(themeKey, resolvedMode), [themeKey, resolvedMode]);
+  const theme = useMemo(() => buildAppTheme(activeThemeKey, resolvedMode), [activeThemeKey, resolvedMode]);
+  // themeKey / mode = what is showing now (a preview while the theme window is trying one);
+  // savedThemeKey / savedMode = the user's saved choice
   const value = useMemo(
-    () => ({ themeKey, mode, resolvedMode, setThemeKey, setMode }),
-    [themeKey, mode, resolvedMode, setThemeKey, setMode]
+    () => ({
+      themeKey: activeThemeKey,
+      mode: activeMode,
+      resolvedMode,
+      setThemeKey,
+      setMode,
+      savedThemeKey: themeKey,
+      savedMode: mode,
+      setPreview,
+      clearPreview,
+      previewing: Boolean(preview)
+    }),
+    [activeThemeKey, activeMode, resolvedMode, setThemeKey, setMode, themeKey, mode, setPreview, clearPreview, preview]
   );
 
   return (

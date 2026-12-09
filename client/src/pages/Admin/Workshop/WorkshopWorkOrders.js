@@ -74,7 +74,7 @@ export default function WorkshopWorkOrders() {
         <>
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(3, 1fr)', md: 'repeat(9, 1fr)' }, gap: 1, mb: 2 }}>
             {TILES.map(([k, l]) => (
-              <Paper key={k} variant="outlined" onClick={() => set('stage', k)} sx={{ p: 1.25, cursor: 'pointer', borderColor: stage === k ? 'primary.main' : 'divider', borderWidth: stage === k ? 2 : 1, bgcolor: stage === k ? '#eff6ff' : 'background.paper' }}>
+              <Paper key={k} variant="outlined" onClick={() => set('stage', k)} sx={{ p: 1.25, cursor: 'pointer', borderColor: stage === k ? 'primary.main' : 'divider', borderWidth: stage === k ? 2 : 1, bgcolor: stage === k ? 'tint.blue' : 'background.paper' }}>
                 <Typography variant="caption" color="text.secondary" fontWeight={700} noWrap display="block">{l}</Typography>
                 <Typography variant="h6" fontWeight={800} color={k === 'rejected' && data?.counts?.rejected ? 'error.main' : 'text.primary'}>{data?.counts?.[k] ?? '—'}</Typography>
               </Paper>

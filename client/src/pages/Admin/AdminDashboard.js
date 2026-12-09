@@ -414,7 +414,7 @@ const AdminDashboard = () => {
         <Grid item xs={12} sm={6} md={3}>
           <Card sx={{ 
             background: `linear-gradient(135deg, ${theme.palette.primary.main} 0%, ${theme.palette.primary.dark} 100%)`,
-            color: 'white'
+            color: theme.palette.primary.contrastText
           }}>
             <CardContent>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -434,7 +434,7 @@ const AdminDashboard = () => {
         <Grid item xs={12} sm={6} md={3}>
           <Card sx={{ 
             background: `linear-gradient(135deg, ${theme.palette.warning.main} 0%, ${theme.palette.warning.dark} 100%)`,
-            color: 'white'
+            color: theme.palette.warning.contrastText
           }}>
             <CardContent>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -454,7 +454,7 @@ const AdminDashboard = () => {
         <Grid item xs={12} sm={6} md={3}>
           <Card sx={{ 
             background: `linear-gradient(135deg, ${theme.palette.info.main} 0%, ${theme.palette.info.dark} 100%)`,
-            color: 'white'
+            color: theme.palette.info.contrastText
           }}>
             <CardContent>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -474,7 +474,7 @@ const AdminDashboard = () => {
         <Grid item xs={12} sm={6} md={3}>
           <Card sx={{ 
             background: `linear-gradient(135deg, ${theme.palette.success.main} 0%, ${theme.palette.success.dark} 100%)`,
-            color: 'white'
+            color: theme.palette.success.contrastText
           }}>
             <CardContent>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

@@ -32,6 +32,7 @@ import FinanceWorkQueue, { overdueOf } from '../../components/Finance/FinanceWor
 import { useFinanceCompany } from '../../context/FinanceCompanyContext';
 import FinanceCompanySelector from '../../components/Finance/FinanceCompanySelector';
 
+import { readableAccent } from '../../theme/readable';
 // ─── Panel card — Odoo layout with our MUI theme ─────────────────────────────
 const Panel = ({ title, subtitle, headerAction, accentColor, children }) => {
   const theme = useTheme();
@@ -199,7 +200,7 @@ export default function FinanceDashboard() {
           </Stack>
         </Box>
         <Stack direction="row" alignItems="center" gap={1}>
-          <FinanceCompanySelector allowAll showHelper={false} minWidth={260} sx={{ bgcolor: '#fff', borderRadius: 1 }} />
+          <FinanceCompanySelector allowAll showHelper={false} minWidth={260} sx={{ bgcolor: 'background.paper', borderRadius: 1 }} />
           <Tooltip title="Refresh all data">
             <IconButton onClick={() => { loadAll(); setReloadKey((k) => k + 1); }} size="small">
               <RefreshIcon />
@@ -226,15 +227,15 @@ export default function FinanceDashboard() {
       />
 
       {/* ── Section Navigation (Odoo-style top nav as cards with dropdown) ── */}
-      <Typography sx={{ fontWeight: 800, color: '#0f172a', fontSize: 17 }}>Finance areas</Typography>
-      <Typography sx={{ fontSize: 12.5, color: '#64748b', mb: 1.5 }}>Open a section, or use the arrow for its pages</Typography>
+      <Typography sx={{ fontWeight: 800, color: 'text.primary', fontSize: 17 }}>Finance areas</Typography>
+      <Typography sx={{ fontSize: 12.5, color: 'text.secondary', mb: 1.5 }}>Open a section, or use the arrow for its pages</Typography>
       {(() => {
         const sections = [
           {
             label: 'Customers',
             icon: <ARIcon />,
             color: '#2e7d32',
-            bg: '#e8f5e9',
+            bg: 'tint.green',
             path: '/finance/customers',
             sub: [
               { label: 'Customer List',        path: '/finance/customers'           },
@@ -250,7 +251,7 @@ export default function FinanceDashboard() {
             label: 'Vendors',
             icon: <APIcon />,
             color: '#c62828',
-            bg: '#ffebee',
+            bg: 'tint.red',
             path: '/finance/accounts-payable',
             sub: [
               { label: 'Vendor Bills',         path: '/finance/accounts-payable'    },
@@ -270,7 +271,7 @@ export default function FinanceDashboard() {
             label: 'Accounting',
             icon: <BankIconMui />,
             color: '#1565c0',
-            bg: '#e3f2fd',
+            bg: 'tint.blue',
             path: '/finance/journal-entries',
             sub: [
               { label: 'Journal Entries',       path: '/finance/journal-entries'        },
@@ -288,7 +289,7 @@ export default function FinanceDashboard() {
             label: 'Review',
             icon: <InvIcon />,
             color: '#6a1b9a',
-            bg: '#f3e5f5',
+            bg: 'tint.purple',
             path: '/finance/inventory-valuation',
             sub: [
               { label: 'Inventory Valuation', path: '/finance/inventory-valuation' },
@@ -301,7 +302,7 @@ export default function FinanceDashboard() {
             label: 'Reporting',
             icon: <ReportIcon />,
             color: '#e65100',
-            bg: '#fff3e0',
+            bg: 'tint.orange',
             path: '/finance/balance-sheet',
             sub: [
               { label: 'Balance Sheet',       path: '/finance/balance-sheet'    },
@@ -317,7 +318,7 @@ export default function FinanceDashboard() {
             label: 'Configuration',
             icon: <SettingsIcon />,
             color: '#37474f',
-            bg: '#eceff1',
+            bg: 'grey.100',
             path: '/finance/accounts',
             sub: [
               { label: 'Chart of Accounts',   path: '/finance/accounts'             },
@@ -360,9 +361,9 @@ export default function FinanceDashboard() {
                     }}
                   >
                     {/* Header row with icon, label, dropdown trigger */}
-                    <Box sx={{ color: s.color, display: 'flex', alignItems: 'center', gap: 0.5, width: '100%' }}>
+                    <Box sx={{ color: (t) => readableAccent(t, s.color), display: 'flex', alignItems: 'center', gap: 0.5, width: '100%' }}>
                       {s.icon}
-                      <Typography variant="subtitle2" fontWeight={800} color={s.color} noWrap sx={{ flex: 1 }}>
+                      <Typography variant="subtitle2" fontWeight={800} noWrap sx={{ flex: 1, color: (t) => readableAccent(t, s.color) }}>
                         {s.label}
                       </Typography>
                       <Tooltip title="Quick navigate">
@@ -371,7 +372,7 @@ export default function FinanceDashboard() {
                           onClick={(e) => openMenu(e, s)}
                           sx={{
                             p: 0.2,
-                            color: s.color,
+                            color: (t) => readableAccent(t, s.color),
                             '&:hover': { bgcolor: alpha(s.color, 0.12) },
                           }}
                         >
@@ -387,7 +388,7 @@ export default function FinanceDashboard() {
                         color="text.secondary"
                         sx={{
                           lineHeight: 1.4,
-                          '&:hover': { color: s.color, textDecoration: 'underline' },
+                          '&:hover': { color: (t) => readableAccent(t, s.color), textDecoration: 'underline' },
                           cursor: 'pointer',
                         }}
                         onClick={(e) => { e.stopPropagation(); navigate(item.path); }}
@@ -597,8 +598,8 @@ export default function FinanceDashboard() {
       </Grid>
 
       {/* ── Row 3: Shortcut cards ─────────────────────────────────────────────── */}
-      <Typography sx={{ fontWeight: 800, color: '#0f172a', fontSize: 17 }}>More tools</Typography>
-      <Typography sx={{ fontSize: 12.5, color: '#64748b', mb: 1.5 }}>Stock, assets, reports and settings</Typography>
+      <Typography sx={{ fontWeight: 800, color: 'text.primary', fontSize: 17 }}>More tools</Typography>
+      <Typography sx={{ fontSize: 12.5, color: 'text.secondary', mb: 1.5 }}>Stock, assets, reports and settings</Typography>
       <Grid container spacing={2}>
         {[
           { title: 'Inventory Valuation', desc: 'WAC-based stock valuation by category.',      icon: <InvIcon     color="success"   sx={{ fontSize: 28 }} />, path: '/finance/inventory-valuation',  color: 'success'   },

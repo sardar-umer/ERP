@@ -1,6 +1,6 @@
 /** Shared look for the Portfolio Dashboard and its project dialog. */
 import React, { useEffect, useRef, useState } from 'react';
-import { Box, Typography } from '@mui/material';
+import { Box, Typography, useTheme } from '@mui/material';
 import { keyframes } from '@mui/material/styles';
 
 // One colour per Main Project, used on its card, chart series and dialog hero
@@ -12,6 +12,14 @@ export const HEALTH_STYLE = {
   'Behind Schedule': { bg: '#ffedd5', fg: '#c2410c', dot: '#f97316' },
   'Over Budget': { bg: '#fee2e2', fg: '#b91c1c', dot: '#ef4444' }
 };
+/** Dark mode: deep tint behind light text (hex, so `${fg}33`-style suffixes still work). */
+const HEALTH_STYLE_DARK = {
+  'On Track': { bg: '#14301f', fg: '#4ade80', dot: '#22c55e' },
+  'Needs Attention': { bg: '#332b0e', fg: '#facc15', dot: '#eab308' },
+  'Behind Schedule': { bg: '#3a230f', fg: '#fb923c', dot: '#f97316' },
+  'Over Budget': { bg: '#3b1717', fg: '#f87171', dot: '#ef4444' }
+};
+export const useHealthStyle = () => (useTheme().palette.mode === 'dark' ? HEALTH_STYLE_DARK : HEALTH_STYLE);
 
 /** Animates a number from 0 to `value` (ease-out) */
 export const useCountUp = (value, duration = 1200) => {
@@ -37,7 +45,7 @@ export const useCountUp = (value, duration = 1200) => {
 const draw = keyframes`from { stroke-dashoffset: var(--len); }`;
 
 /** Circular progress with the % in the middle; draws itself in on mount */
-export const ProgressRing = ({ value = 0, size = 72, stroke = 7, color = '#14b8a6', track = '#e2e8f0', textColor = '#0f172a', label }) => {
+export const ProgressRing = ({ value = 0, size = 72, stroke = 7, color = '#14b8a6', track = '#e2e8f0', textColor = 'var(--sgc-ink, #0f172a)', label }) => {
   const r = (size - stroke) / 2;
   const len = 2 * Math.PI * r;
   const shown = Math.round(useCountUp(value));

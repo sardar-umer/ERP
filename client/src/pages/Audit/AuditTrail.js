@@ -1063,7 +1063,7 @@ const AuditTrail = () => {
                                       <strong>Request Body:</strong>
                                     </Typography>
                                     <Box sx={{ 
-                                      bgcolor: 'white',
+                                      bgcolor: 'background.paper',
                                       p: 2,
                                       borderRadius: 1,
                                       border: `1px solid ${alpha(theme.palette.grey[200], 0.5)}`,
@@ -1118,7 +1118,7 @@ const AuditTrail = () => {
                                       <Box key={index} sx={{ 
                                         mb: 1, 
                                         p: 1, 
-                                        bgcolor: 'white', 
+                                        bgcolor: 'background.paper', 
                                         borderRadius: 1,
                                         border: `1px solid ${alpha(theme.palette.grey[200], 0.5)}`
                                       }}>

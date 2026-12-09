@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Box, Chip, Paper, Stack, Tab, TablePagination, Tabs, Typography } from '@mui/material';
+import { Box, Chip, Paper, Stack, Tab, TablePagination, Tabs, Typography, alpha, lighten } from '@mui/material';
 import workshopApi from './workshopApi';
 
 export const CATEGORIES = [
@@ -36,9 +36,12 @@ const PILL = {
   none: { bg: '#f1f5f9', fg: '#475569' },
   info: { bg: '#e0f2fe', fg: '#075985' }
 };
+/** Dark mode: lighter text on a soft tint of the same colour instead of a pale block. */
+const pillFg = (t, c) => (t.palette.mode === 'dark' ? lighten(c.fg, 0.55) : c.fg);
+const pillBg = (t, c) => (t.palette.mode === 'dark' ? alpha(lighten(c.fg, 0.3), 0.2) : c.bg);
 export function Pill({ state = 'none', children, sx }) {
   const c = PILL[state] || PILL.none;
-  return <Chip size="small" label={children} sx={{ bgcolor: c.bg, color: c.fg, fontWeight: 700, height: 22, ...sx }} />;
+  return <Chip size="small" label={children} sx={{ bgcolor: (t) => pillBg(t, c), color: (t) => pillFg(t, c), fontWeight: 700, height: 22, ...sx }} />;
 }
 const STATUS_STATE = { Working: 'ok', 'In Workshop': 'due', 'Out of Order': 'over', 'Not recorded': 'none', Condemned: 'over' };
 export const StatusPill = ({ status }) => <Pill state={STATUS_STATE[status] || 'none'}>{status || '—'}</Pill>;
@@ -52,7 +55,7 @@ export function conditionPill(c) {
 
 export function Plate({ children }) {
   return (
-    <Box component="span" sx={{ fontFamily: 'monospace', fontWeight: 800, px: 0.75, py: 0.1, border: '1px solid #cbd5e1', borderRadius: 0.75, bgcolor: '#f8fafc', whiteSpace: 'nowrap', fontSize: 13 }}>
+    <Box component="span" sx={{ fontFamily: 'monospace', fontWeight: 800, px: 0.75, py: 0.1, border: (t) => `1px solid ${t.palette.divider}`, borderRadius: 0.75, bgcolor: 'action.hover', whiteSpace: 'nowrap', fontSize: 13 }}>
       {children}
     </Box>
   );
@@ -65,9 +68,9 @@ export function Tiles({ items }) {
       {items.map(([label, value, sub, state, onClick], i) => {
         const c = PILL[state];
         return (
-          <Paper key={i} variant="outlined" onClick={onClick} sx={{ p: 1.5, borderLeft: `4px solid ${c ? c.fg : '#94a3b8'}`, cursor: onClick ? 'pointer' : 'default', '&:hover': onClick ? { bgcolor: '#f8fafc' } : {} }}>
+          <Paper key={i} variant="outlined" onClick={onClick} sx={{ p: 1.5, borderLeft: (t) => `4px solid ${c ? pillFg(t, c) : '#94a3b8'}`, cursor: onClick ? 'pointer' : 'default', '&:hover': onClick ? { bgcolor: 'action.hover' } : {} }}>
             <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: 0.4 }}>{label}</Typography>
-            <Typography variant="h5" fontWeight={800} sx={{ color: c ? c.fg : 'text.primary', lineHeight: 1.3 }}>{value}</Typography>
+            <Typography variant="h5" fontWeight={800} sx={{ color: c ? (t) => pillFg(t, c) : 'text.primary', lineHeight: 1.3 }}>{value}</Typography>
             {sub && <Typography variant="caption" color="text.secondary">{sub}</Typography>}
           </Paper>
         );

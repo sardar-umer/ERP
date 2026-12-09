@@ -182,10 +182,10 @@ export default function FinanceSetup() {
                 <Table size="small" stickyHeader>
                   <TableHead>
                     <TableRow sx={{ bgcolor: 'primary.main' }}>
-                      <TableCell sx={{ color: 'white', fontWeight: 700, bgcolor: 'primary.main' }}>Account #</TableCell>
-                      <TableCell sx={{ color: 'white', fontWeight: 700, bgcolor: 'primary.main' }}>Account Name</TableCell>
-                      <TableCell sx={{ color: 'white', fontWeight: 700, bgcolor: 'primary.main' }}>Type</TableCell>
-                      <TableCell sx={{ color: 'white', fontWeight: 700, bgcolor: 'primary.main' }}>Role</TableCell>
+                      <TableCell sx={{ color: 'primary.contrastText', fontWeight: 700, bgcolor: 'primary.main' }}>Account #</TableCell>
+                      <TableCell sx={{ color: 'primary.contrastText', fontWeight: 700, bgcolor: 'primary.main' }}>Account Name</TableCell>
+                      <TableCell sx={{ color: 'primary.contrastText', fontWeight: 700, bgcolor: 'primary.main' }}>Type</TableCell>
+                      <TableCell sx={{ color: 'primary.contrastText', fontWeight: 700, bgcolor: 'primary.main' }}>Role</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>

@@ -110,7 +110,7 @@ const StatCard = ({ title, area, subText, icon: Icon, color, bg }) => (
 const STICKY_HEAD_CELL_SX = {
   fontWeight: 700,
   py: 1.5,
-  bgcolor: (theme) => (theme.palette.mode === 'dark' ? 'grey.900' : 'grey.100')
+  bgcolor: 'grey.100'
 };
 
 export default function LandExchangeViewer() {

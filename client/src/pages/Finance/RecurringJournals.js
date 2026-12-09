@@ -174,7 +174,7 @@ export default function RecurringJournals() {
             <TableHead>
               <TableRow sx={{ bgcolor: 'primary.main' }}>
                 {['Name', 'Frequency', 'Next Run', 'Last Run', 'Runs', 'Lines', 'Status', 'Actions'].map(h => (
-                  <TableCell key={h} sx={{ color: 'white', fontWeight: 700 }}>{h}</TableCell>
+                  <TableCell key={h} sx={{ color: 'primary.contrastText', fontWeight: 700 }}>{h}</TableCell>
                 ))}
               </TableRow>
             </TableHead>

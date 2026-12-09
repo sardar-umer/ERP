@@ -221,17 +221,17 @@ export default function ComparativePL() {
             <Table size="small" stickyHeader>
               <TableHead>
                 <TableRow sx={{ bgcolor: 'primary.main' }}>
-                  <TableCell sx={{ color: 'white', fontWeight: 700, width: '40%' }}>Account</TableCell>
-                  <TableCell align="right" sx={{ color: 'white', fontWeight: 700 }}>
+                  <TableCell sx={{ color: 'primary.contrastText', fontWeight: 700, width: '40%' }}>Account</TableCell>
+                  <TableCell align="right" sx={{ color: 'primary.contrastText', fontWeight: 700 }}>
                     <Chip label="Period 1" size="small" sx={{ bgcolor: 'rgba(255,255,255,0.25)', color: 'white', fontWeight: 700 }} />
                     <Typography variant="caption" display="block" sx={{ color: 'rgba(255,255,255,0.7)', mt: 0.3 }}>{labelP(data.period1)}</Typography>
                   </TableCell>
-                  <TableCell align="right" sx={{ color: 'white', fontWeight: 700 }}>
+                  <TableCell align="right" sx={{ color: 'primary.contrastText', fontWeight: 700 }}>
                     <Chip label="Period 2" size="small" sx={{ bgcolor: 'rgba(255,255,255,0.25)', color: 'white', fontWeight: 700 }} />
                     <Typography variant="caption" display="block" sx={{ color: 'rgba(255,255,255,0.7)', mt: 0.3 }}>{labelP(data.period2)}</Typography>
                   </TableCell>
-                  <TableCell align="right" sx={{ color: 'white', fontWeight: 700 }}>Change (PKR)</TableCell>
-                  <TableCell align="right" sx={{ color: 'white', fontWeight: 700 }}>Change %</TableCell>
+                  <TableCell align="right" sx={{ color: 'primary.contrastText', fontWeight: 700 }}>Change (PKR)</TableCell>
+                  <TableCell align="right" sx={{ color: 'primary.contrastText', fontWeight: 700 }}>Change %</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>

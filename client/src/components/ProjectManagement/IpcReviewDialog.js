@@ -33,7 +33,7 @@ const CompanyContext = createContext('');
 const Sheet = ({ kicker, title, children }) => {
   const company = useContext(CompanyContext);
   return (
-    <Box sx={{ bgcolor: '#fff', border: '1px solid #dcdfe4', maxWidth: 820, mx: 'auto', px: { xs: 3, sm: 7 }, py: { xs: 3, sm: 6 }, mb: 3 }}>
+    <Box sx={{ bgcolor: 'background.paper', border: '1px solid #dcdfe4', maxWidth: 820, mx: 'auto', px: { xs: 3, sm: 7 }, py: { xs: 3, sm: 6 }, mb: 3 }}>
       <Box sx={{ borderBottom: `2px solid ${INK}`, pb: 2, mb: 1 }}>
         <Stack direction="row" justifyContent="space-between" alignItems="baseline" spacing={2}>
           <Typography sx={{ fontSize: 15, fontWeight: 700, letterSpacing: '0.02em', textTransform: 'uppercase', color: INK }}>{company}</Typography>
@@ -204,11 +204,11 @@ export default function IpcReviewDialog({ ipcId, open, onClose, actions = null, 
           <AuditActionAttachmentsPanel
             documentId={ipcId}
             title="Attachments from Audit"
-            sx={{ maxWidth: 820, mx: 'auto', mt: 2, bgcolor: '#fff' }}
+            sx={{ maxWidth: 820, mx: 'auto', mt: 2, bgcolor: 'background.paper' }}
           />
         )}
         {!dossier && !error && (
-          <Box sx={{ maxWidth: 820, mx: 'auto', mt: 4, bgcolor: '#fff', p: 6 }}><Skeleton height={40} /><Skeleton height={160} /><Skeleton height={220} /></Box>
+          <Box sx={{ maxWidth: 820, mx: 'auto', mt: 4, bgcolor: 'background.paper', p: 6 }}><Skeleton height={40} /><Skeleton height={160} /><Skeleton height={220} /></Box>
         )}
 
         {dossier && tab === 'certificate' && <CertificateFrame dossier={dossier} />}
@@ -216,14 +216,14 @@ export default function IpcReviewDialog({ ipcId, open, onClose, actions = null, 
         {dossier && tab === 'budget' && dossier.budget && (
           <>
             {dossier.subProject && (dossier.subProject.allocatedBudget > 0 || dossier.subProject.utilizedBudget > 0) && (
-              <Box sx={{ maxWidth: 820, mx: 'auto', mt: 2, px: 2.5, py: 1.5, bgcolor: '#fff', border: '1px solid #e4e4e7', borderRadius: 1 }}>
+              <Box sx={{ maxWidth: 820, mx: 'auto', mt: 2, px: 2.5, py: 1.5, bgcolor: 'background.paper', border: '1px solid #e4e4e7', borderRadius: 1 }}>
                 <Typography sx={{ fontSize: 11, fontWeight: 800, color: '#71717a', textTransform: 'uppercase', letterSpacing: 0.6 }}>
                   This IPC&apos;s sub project · {dossier.subProject.name}
                 </Typography>
                 <Typography sx={{ fontSize: 14, fontWeight: 800, color: '#18181b' }}>
                   Total budget {pkr(dossier.subProject.allocatedBudget + dossier.subProject.utilizedBudget)}
                   {dossier.subProject.utilizedBudget > 0 && (
-                    <Box component="span" sx={{ fontWeight: 600, color: '#6d28d9' }}>
+                    <Box component="span" sx={{ fontWeight: 600, color: 'accent.6d28d9' }}>
                       {' '}= {pkr(dossier.subProject.utilizedBudget)} already utilized before the ERP + {pkr(dossier.subProject.allocatedBudget)} remaining for contracts
                     </Box>
                   )}

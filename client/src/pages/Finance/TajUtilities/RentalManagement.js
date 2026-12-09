@@ -2235,7 +2235,7 @@ const RentalManagement = () => {
               <Box sx={{ 
                 p: 2, 
                 borderRadius: 1, 
-                backgroundColor: '#f5f5f5',
+                backgroundColor: 'grey.100',
                 borderLeft: '3px solid #1976d2'
               }}>
                 <Typography variant="body2" color="text.secondary" gutterBottom>
@@ -2393,7 +2393,7 @@ const RentalManagement = () => {
       {selectedProperty && selectedPayment && (
         <Dialog open={paymentDetailsDialog} onClose={() => setPaymentDetailsDialog(false)} maxWidth="lg" fullWidth>
           <DialogTitle sx={{ 
-            borderBottom: '1px solid #e0e0e0',
+            borderBottom: (t) => `1px solid ${t.palette.divider}`,
             py: 2.5,
             display: 'flex',
             alignItems: 'center',
@@ -2426,7 +2426,7 @@ const RentalManagement = () => {
                 <Card elevation={1} sx={{ borderRadius: 1 }}>
                   <Box sx={{ 
                     p: 2,
-                    borderBottom: '1px solid #e0e0e0',
+                    borderBottom: (t) => `1px solid ${t.palette.divider}`,
                     display: 'flex',
                     alignItems: 'center',
                     gap: 1.5
@@ -2486,7 +2486,7 @@ const RentalManagement = () => {
                           <Box sx={{ 
                             p: 2, 
                             borderRadius: 1, 
-                            backgroundColor: '#e8f5e9',
+                            backgroundColor: 'tint.green',
                             borderLeft: '3px solid #4caf50'
                           }}>
                             <Typography variant="body2" color="text.secondary" gutterBottom>
@@ -2548,7 +2548,7 @@ const RentalManagement = () => {
                           <Box sx={{ 
                             p: 2, 
                             borderRadius: 1, 
-                            backgroundColor: '#f5f5f5',
+                            backgroundColor: 'grey.100',
                             borderLeft: '3px solid #1976d2'
                           }}>
                             <Typography variant="body2" color="text.secondary" gutterBottom>
@@ -2570,7 +2570,7 @@ const RentalManagement = () => {
                 <Card elevation={1} sx={{ borderRadius: 1, height: '100%' }}>
                   <Box sx={{ 
                     p: 2,
-                    borderBottom: '1px solid #e0e0e0',
+                    borderBottom: (t) => `1px solid ${t.palette.divider}`,
                     display: 'flex',
                     alignItems: 'center',
                     gap: 1.5
@@ -2696,7 +2696,7 @@ const RentalManagement = () => {
                   <Card elevation={1} sx={{ borderRadius: 1, height: '100%' }}>
                     <Box sx={{ 
                       p: 2,
-                      borderBottom: '1px solid #e0e0e0',
+                      borderBottom: (t) => `1px solid ${t.palette.divider}`,
                       display: 'flex',
                       alignItems: 'center',
                       gap: 1.5
@@ -2758,7 +2758,7 @@ const RentalManagement = () => {
                   <Card elevation={1} sx={{ borderRadius: 1, height: '100%' }}>
                     <Box sx={{ 
                       p: 2,
-                      borderBottom: '1px solid #e0e0e0',
+                      borderBottom: (t) => `1px solid ${t.palette.divider}`,
                       display: 'flex',
                       alignItems: 'center',
                       gap: 1.5
@@ -2825,7 +2825,7 @@ const RentalManagement = () => {
               )}
             </Grid>
           </DialogContent>
-          <DialogActions sx={{ p: 2.5, borderTop: '1px solid #e0e0e0' }}>
+          <DialogActions sx={{ p: 2.5, borderTop: (t) => `1px solid ${t.palette.divider}` }}>
             <Button 
               onClick={() => setPaymentDetailsDialog(false)}
               variant="outlined"
@@ -2952,7 +2952,7 @@ const RentalManagement = () => {
                   sx={{
                     p: 3,
                     mb: copyIndex < 2 ? 3 : 0,
-                    border: '1px solid #ddd',
+                    border: (t) => `1px solid ${t.palette.divider}`,
                     pageBreakAfter: copyIndex < 2 ? 'always' : 'auto',
                     '@media print': {
                       pageBreakAfter: copyIndex < 2 ? 'always' : 'auto',
@@ -3077,10 +3077,10 @@ const RentalManagement = () => {
                           </TableRow>
                         ))}
                         <TableRow>
-                          <TableCell sx={{ borderTop: '1px solid #ddd', py: 1, fontWeight: 700 }}>
+                          <TableCell sx={{ borderTop: (t) => `1px solid ${t.palette.divider}`, py: 1, fontWeight: 700 }}>
                             Total Due Amount
                           </TableCell>
-                          <TableCell align="right" sx={{ borderTop: '1px solid #ddd', py: 1, fontWeight: 700 }}>
+                          <TableCell align="right" sx={{ borderTop: (t) => `1px solid ${t.palette.divider}`, py: 1, fontWeight: 700 }}>
                             {formatCurrency(paymentInvoiceData.totalAmount)}
                           </TableCell>
                         </TableRow>

@@ -69,6 +69,7 @@ import { scopeComparativeToDocumentLot } from '../../utils/comparativeQuoteItemM
 import { printTovusElement } from '../../utils/tovusPrintBrand';
 import { poAuthorityLabel } from '../../utils/poAuthorityLabel';
 
+import LightDocument from '../../theme/LightDocument';
 // Default finance voucher signatories (same as Bill Payment / vendor bill form)
 const SR_MANAGER_ACCOUNTS_NAME = 'Muhammad Iftikhar Rashid';
 const GM_FINANCE_NAME = 'Muhammad Faisal Farooq';
@@ -1806,7 +1807,7 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
       )}
 
       {/* Related PO Documents Dialog (Reusing existing Indent, PO, CS, Quotation, GRN & Attachment components) */}
-      <Dialog
+      <LightDocument><Dialog
         open={viewDialog.open}
         onClose={() => setViewDialog((prev) => ({ ...prev, open: false }))}
         maxWidth={false}
@@ -1815,7 +1816,7 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
           sx: {
             borderRadius: 0,
             boxShadow: '0 4px 20px rgba(0,0,0,0.15)',
-            background: '#ffffff',
+            bgcolor: 'background.paper',
             width: '90%',
             maxWidth: '210mm',
             maxHeight: '95vh',
@@ -1831,8 +1832,8 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
         }}
       >
         <DialogTitle sx={{ p: 0, m: 0, '@media print': { display: 'none' } }}>
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 2, borderBottom: '1px solid #e0e0e0' }}>
-            <Typography variant="h6" sx={{ fontWeight: 600, color: '#333' }}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 2, borderBottom: (t) => `1px solid ${t.palette.divider}` }}>
+            <Typography variant="h6" sx={{ fontWeight: 600, color: 'text.primary' }}>
               Purchase Order Documents ({viewDialog.po?.orderNumber || ''})
             </Typography>
             <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
@@ -1865,20 +1866,20 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
               <IconButton
                 size="small"
                 onClick={() => setViewDialog((prev) => ({ ...prev, open: false }))}
-                sx={{ color: '#666', '@media print': { display: 'none' } }}
+                sx={{ color: 'text.secondary', '@media print': { display: 'none' } }}
               >
                 <CloseIcon />
               </IconButton>
             </Box>
           </Box>
         </DialogTitle>
-        <DialogContent sx={{ p: 0, background: '#ffffff', overflow: 'auto', '@media print': { p: 0, overflow: 'visible' } }}>
+        <DialogContent sx={{ p: 0, bgcolor: 'background.paper', overflow: 'auto', '@media print': { p: 0, overflow: 'visible' } }}>
           {viewDialog.loading ? (
             <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
               <CircularProgress />
             </Box>
           ) : viewDialog.po ? (
-            <Box sx={{ p: 0, background: '#ffffff', fontFamily: 'Arial, sans-serif' }} className="print-content">
+            <Box sx={{ p: 0, bgcolor: 'background.paper', fontFamily: 'Arial, sans-serif' }} className="print-content">
               {/* Original vs reduced amounts when the Audit Director lowered the rates */}
               <AuditRateRevisionPanel po={viewDialog.po} sx={{ mx: 2, mt: 2 }} />
               <Tabs
@@ -1904,7 +1905,7 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
                       No indent linked with this PO.
                     </Typography>
                   ) : (
-                    <Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: '#fff', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
+                    <Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: 'background.paper', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
                       <Typography variant="h5" fontWeight={700} align="center" sx={{ textTransform: 'uppercase', mb: 1 }}>
                         Purchase Request Form
                       </Typography>
@@ -2046,7 +2047,7 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
                       p: { xs: 1.5, sm: 2 },
                       maxWidth: '210mm',
                       mx: 'auto',
-                      backgroundColor: '#fff',
+                      backgroundColor: 'background.paper',
                       boxShadow: 'none',
                       width: '100%',
                       fontFamily: 'Arial, sans-serif',
@@ -2054,7 +2055,7 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
                         boxShadow: 'none',
                         p: '5mm 7mm',
                         maxWidth: '100%',
-                        backgroundColor: '#fff',
+                        backgroundColor: 'background.paper',
                         mx: 0,
                         width: '100%',
                         pageBreakInside: 'avoid',
@@ -2086,7 +2087,7 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
                       </Typography>
                     </Box>
 
-                    <Divider sx={{ my: 0.6, borderColor: '#ccc', '@media print': { my: 0.35 } }} />
+                    <Divider sx={{ my: 0.6, borderColor: 'divider', '@media print': { my: 0.35 } }} />
 
                     <Box sx={{ mb: 0.75, display: 'flex', justifyContent: 'space-between', gap: 1.25, '@media print': { mb: 0.5, gap: 1 } }}>
                       <Box sx={{ width: '48%', fontSize: '0.75rem', '@media print': { fontSize: '0.65rem' } }}>
@@ -2262,7 +2263,7 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
                       </Box>
                     </Box>
 
-                    <Box sx={{ mb: 0.6, border: '1px solid #ccc', p: 0.6, fontSize: '0.65rem', '@media print': { p: 0.4, mb: 0.4, fontSize: '0.6rem' } }}>
+                    <Box sx={{ mb: 0.6, border: (t) => `1px solid ${t.palette.divider}`, p: 0.6, fontSize: '0.65rem', '@media print': { p: 0.4, mb: 0.4, fontSize: '0.6rem' } }}>
                       <Typography fontWeight={700} sx={{ mb: 0.2, textDecoration: 'underline', fontSize: '0.7rem', '@media print': { fontSize: '0.62rem' } }}>
                         TERMS &amp; CONDITIONS
                       </Typography>
@@ -2290,7 +2291,7 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
                     </Box>
 
                     <StoreVettingNotice indent={viewDialog.po?.indent} sx={{ mb: 0.75 }} />
-                    <Typography fontWeight={800} sx={{ mb: 0.3, fontSize: '0.7rem', color: '#1e293b', '@media print': { fontSize: '10px', mb: 0.2 } }}>
+                    <Typography fontWeight={800} sx={{ mb: 0.3, fontSize: '0.7rem', color: 'text.primary', '@media print': { fontSize: '10px', mb: 0.2 } }}>
                       Finance Document Approval Authority
                     </Typography>
                     <TableContainer component={Box} sx={{ border: '1.5px solid #334155', mb: 0, '@media print': { pageBreakInside: 'avoid', breakInside: 'avoid' } }}>
@@ -2298,17 +2299,17 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
                         size="small"
                         sx={{
                           '& th': {
-                            bgcolor: '#f1f5f9',
+                            bgcolor: 'grey.100',
                             fontWeight: 800,
                             fontSize: '0.68rem',
-                            border: '1px solid #cbd5e1',
+                            border: (t) => `1px solid ${t.palette.divider}`,
                             py: 0.3,
                             px: 0.55,
                             '@media print': { py: 0.2, px: 0.45, fontSize: '9.5px' }
                           },
                           '& td': {
                             fontSize: '0.65rem',
-                            border: '1px solid #cbd5e1',
+                            border: (t) => `1px solid ${t.palette.divider}`,
                             py: 0.25,
                             px: 0.55,
                             verticalAlign: 'middle',
@@ -2521,7 +2522,7 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
             </Box>
           ) : null}
         </DialogContent>
-      </Dialog>
+      </Dialog></LightDocument>
 
       {/* Dialog: Quick Add Chart of Accounts Account */}
       <AddAccountDialog 
@@ -2675,7 +2676,7 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
               Audit Observations / Points for Revision:
             </Typography>
             {returnObservations.map((obs, index) => (
-              <Box key={index} sx={{ mb: 2, p: 2, border: '1px solid #e0e0e0', borderRadius: 1, backgroundColor: '#fdfdfd' }}>
+              <Box key={index} sx={{ mb: 2, p: 2, border: (t) => `1px solid ${t.palette.divider}`, borderRadius: 1, backgroundColor: 'grey.50' }}>
                 <Grid container spacing={2} alignItems="center">
                   <Grid item xs={12} md={8}>
                     <TextField

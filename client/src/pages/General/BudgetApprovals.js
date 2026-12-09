@@ -8,9 +8,9 @@ import { getBudgetApprovals } from '../../services/projectManagementService';
 import BudgetApprovalDialog from '../../components/ProjectManagement/BudgetApprovalDialog';
 import { fmt } from '../../components/ProjectManagement/mainProjectUi';
 
-const INK = '#0f172a';
-const MUTED = '#64748b';
-const LINE = '#e2e8f0';
+const INK = 'var(--sgc-ink, #0f172a)';
+const MUTED = 'var(--sgc-muted, #64748b)';
+const LINE = 'var(--sgc-line, #e2e8f0)';
 const STATUS_CHIP = { Draft: ['Returned / draft', 'default'], Submitted: ['In approval', 'warning'], Approved: ['Approved', 'success'] };
 
 /** One budget in the list */
@@ -78,7 +78,7 @@ export default function BudgetApprovals() {
             <Typography sx={{ fontWeight: 800, color: INK, mb: 1 }}>Waiting for you · {data.waiting.length}</Typography>
             <Stack gap={1.25}>
               {data.waiting.length ? data.waiting.map((r) => <Row key={r._id} r={r} onOpen={() => open(r._id)} />)
-                : <Typography variant="body2" sx={{ color: MUTED, p: 2, bgcolor: '#f8fafc', borderRadius: 2 }}>Nothing waiting for you.</Typography>}
+                : <Typography variant="body2" sx={{ color: MUTED, p: 2, bgcolor: 'grey.100', borderRadius: 2 }}>Nothing waiting for you.</Typography>}
             </Stack>
           </Box>
           {data.others.length > 0 && (

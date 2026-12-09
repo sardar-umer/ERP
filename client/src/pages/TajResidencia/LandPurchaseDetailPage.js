@@ -125,7 +125,7 @@ export default function LandPurchaseDetailPage() {
   const totalPaymentsReceived = totalInstallmentPaid; // In actual logic, this might be from a separate payments endpoint
 
   return (
-    <Box className="tv-land-purchase-doc" sx={{ p: { xs: 2, md: 4 }, bgcolor: 'grey.100', minHeight: '100vh', '@media print': { bgcolor: 'white', p: 0, m: 0 } }}>
+    <Box className="tv-land-purchase-doc" sx={{ p: { xs: 2, md: 4 }, bgcolor: 'grey.100', minHeight: '100vh', '@media print': { bgcolor: 'background.paper', p: 0, m: 0 } }}>
       <Stack direction="row" justifyContent="space-between" mb={2} sx={{ '@media print': { display: 'none' }, maxWidth: 800, mx: 'auto' }}>
         <Button startIcon={<ArrowBackIcon />} onClick={() => navigate('/taj-residencia/land-purchase')}>
           Back
@@ -138,7 +138,7 @@ export default function LandPurchaseDetailPage() {
       <Box sx={{ 
         maxWidth: 800, 
         mx: 'auto', 
-        bgcolor: 'white', 
+        bgcolor: 'background.paper', 
         p: 4, 
         boxShadow: 1,
         '@media print': { 

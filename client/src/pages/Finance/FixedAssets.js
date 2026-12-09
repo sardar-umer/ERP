@@ -532,7 +532,7 @@ export default function FixedAssets() {
               <TableRow sx={{ bgcolor: 'primary.main' }}>
                 <TableCell sx={{ bgcolor: 'primary.main', width: 40 }} />
                 {['Asset #','Name','Category','Cost (PKR)','Accum. Dep.','Book Value','Life','Status','Monthly Dep.'].map(h => (
-                  <TableCell key={h} sx={{ color: 'white', fontWeight: 700, bgcolor: 'primary.main' }}>{h}</TableCell>
+                  <TableCell key={h} sx={{ color: 'primary.contrastText', fontWeight: 700, bgcolor: 'primary.main' }}>{h}</TableCell>
                 ))}
               </TableRow>
             </TableHead>

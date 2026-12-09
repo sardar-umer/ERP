@@ -132,6 +132,7 @@ import { ChargedToPanel } from '../../components/Procurement/ChargedToPanel';
 import { ProjectBudgetCheck } from '../../components/Procurement/ProjectBudgetCheck';
 import { poAuthorityLabel } from '../../utils/poAuthorityLabel';
 
+import LightDocument from '../../theme/LightDocument';
 /** Comment from the most recent workflow step that moved the document to Pre-Audit (Send to Audit), e.g. resubmit notes. */
 function getLatestSendToAuditWorkflowComment(workflowHistory) {
   if (!Array.isArray(workflowHistory) || !workflowHistory.length) return '';
@@ -1259,7 +1260,7 @@ const PreAudit = () => {
                     src={img.src}
                     alt={img.name}
                     onClick={() => openImageViewer(img.src, img.name)}
-                    sx={{ width: '100%', maxHeight: 320, objectFit: 'contain', backgroundColor: '#fff', borderRadius: 1, cursor: 'zoom-in' }}
+                    sx={{ width: '100%', maxHeight: 320, objectFit: 'contain', backgroundColor: 'background.paper', borderRadius: 1, cursor: 'zoom-in' }}
                   />
                 </Box>
               ))}
@@ -1283,7 +1284,7 @@ const PreAudit = () => {
                 borderColor: 'grey.300',
                 borderRadius: 1,
                 cursor: 'zoom-in',
-                bgcolor: '#fff'
+                bgcolor: 'background.paper'
               }}
             />
           </Box>
@@ -1330,14 +1331,14 @@ const PreAudit = () => {
             <Typography sx={{ fontWeight: 900, fontSize: 17, mb: 2 }}>Approval Stamp</Typography>
             <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
               {getUtilityStampRows(bill).map((stampRow) => (
-                <Box key={stampRow.authority} sx={{ flex: 1, minWidth: 260, p: 2, bgcolor: 'white', border: '1.5px solid', borderColor: 'grey.400', borderRadius: 1.5, boxShadow: '0 4px 14px rgba(15, 23, 42, 0.08)' }}>
+                <Box key={stampRow.authority} sx={{ flex: 1, minWidth: 260, p: 2, bgcolor: 'background.paper', border: '1.5px solid', borderColor: 'grey.400', borderRadius: 1.5, boxShadow: '0 4px 14px rgba(15, 23, 42, 0.08)' }}>
                   <Typography sx={{ fontWeight: 700, mb: 1 }}>{stampRow.authority}</Typography>
                   <Box
                     component="img"
                     src={getImageUrl(stampRow.stampImage)}
                     alt={stampRow.authority}
                     onClick={() => openImageViewer(getImageUrl(stampRow.stampImage), stampRow.authority)}
-                    sx={{ display: 'block', maxHeight: 170, width: '100%', objectFit: 'contain', border: '2px dashed', borderColor: 'grey.400', p: 1.5, backgroundColor: '#fff', cursor: 'zoom-in'  }}
+                    sx={{ display: 'block', maxHeight: 170, width: '100%', objectFit: 'contain', border: '2px dashed', borderColor: 'grey.400', p: 1.5, backgroundColor: 'background.paper', cursor: 'zoom-in'  }}
                   />
                   <Typography sx={{ mt: 1, fontSize: 12.5, color: 'grey.700' }}>{stampRow.dateTime || '-'}</Typography>
                 </Box>
@@ -1399,7 +1400,7 @@ const PreAudit = () => {
             border: '1px solid',
             borderColor: 'grey.200',
             borderRadius: 1.5,
-            background: 'linear-gradient(180deg, #fafafa 0%, #ffffff 100%)'
+            background: (t) => (t.palette.mode === 'dark' ? t.palette.grey[50] : 'linear-gradient(180deg, #fafafa 0%, #ffffff 100%)')
           }}
         >
           <Grid container spacing={1.25}>
@@ -1530,7 +1531,7 @@ const PreAudit = () => {
                     src={img.src}
                     alt={img.name}
                     onClick={() => openImageViewer(img.src, img.name)}
-                    sx={{ width: '100%', maxHeight: 320, objectFit: 'contain', backgroundColor: '#fff', borderRadius: 1, cursor: 'zoom-in' }}
+                    sx={{ width: '100%', maxHeight: 320, objectFit: 'contain', backgroundColor: 'background.paper', borderRadius: 1, cursor: 'zoom-in' }}
                   />
                 </Box>
               ))}
@@ -1579,14 +1580,14 @@ const PreAudit = () => {
             <Typography sx={{ fontWeight: 900, fontSize: 17, mb: 2 }}>Approval Stamp</Typography>
             <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
               {getPaymentSettlementStampRows(document).map((stampRow) => (
-                <Box key={stampRow.authority} sx={{ flex: 1, minWidth: 260, p: 2, bgcolor: 'white', border: '1.5px solid', borderColor: 'grey.400', borderRadius: 1.5, boxShadow: '0 4px 14px rgba(15, 23, 42, 0.08)' }}>
+                <Box key={stampRow.authority} sx={{ flex: 1, minWidth: 260, p: 2, bgcolor: 'background.paper', border: '1.5px solid', borderColor: 'grey.400', borderRadius: 1.5, boxShadow: '0 4px 14px rgba(15, 23, 42, 0.08)' }}>
                   <Typography sx={{ fontWeight: 700, mb: 1 }}>{stampRow.authority}</Typography>
                   <Box
                     component="img"
                     src={getImageUrl(stampRow.stampImage)}
                     alt={stampRow.authority}
                     onClick={() => openImageViewer(getImageUrl(stampRow.stampImage), stampRow.authority)}
-                    sx={{ display: 'block', maxHeight: 170, width: '100%', objectFit: 'contain', border: '2px dashed', borderColor: 'grey.400', p: 1.5, backgroundColor: '#fff', cursor: 'zoom-in'  }}
+                    sx={{ display: 'block', maxHeight: 170, width: '100%', objectFit: 'contain', border: '2px dashed', borderColor: 'grey.400', p: 1.5, backgroundColor: 'background.paper', cursor: 'zoom-in'  }}
                   />
                   <Typography sx={{ mt: 1, fontSize: 12.5, color: 'grey.700' }}>{stampRow.dateTime || '-'}</Typography>
                 </Box>
@@ -1648,7 +1649,7 @@ const PreAudit = () => {
           </Typography>
         </Box>
 
-        <Box sx={{ mb: 3.5, p: { xs: 1.5, md: 2 }, border: '1px solid', borderColor: 'grey.200', borderRadius: 1.5, background: 'linear-gradient(180deg, #fafafa 0%, #ffffff 100%)' }}>
+        <Box sx={{ mb: 3.5, p: { xs: 1.5, md: 2 }, border: '1px solid', borderColor: 'grey.200', borderRadius: 1.5, background: (t) => (t.palette.mode === 'dark' ? t.palette.grey[50] : 'linear-gradient(180deg, #fafafa 0%, #ffffff 100%)') }}>
           <Grid container spacing={1.25}>
             <Grid item xs={12} md={8}>
               <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '100px 1fr', sm: '120px 1fr' }, rowGap: 0.75, columnGap: 1 }}>
@@ -1724,7 +1725,7 @@ const PreAudit = () => {
                     src={img.src}
                     alt={img.name}
                     onClick={() => openImageViewer(img.src, img.name)}
-                    sx={{ width: '100%', maxHeight: 320, objectFit: 'contain', backgroundColor: '#fff', borderRadius: 1, cursor: 'zoom-in' }}
+                    sx={{ width: '100%', maxHeight: 320, objectFit: 'contain', backgroundColor: 'background.paper', borderRadius: 1, cursor: 'zoom-in' }}
                   />
                 </Box>
               ))}
@@ -1761,14 +1762,14 @@ const PreAudit = () => {
             <Typography sx={{ fontWeight: 900, fontSize: 17, mb: 2 }}>Approval Stamp</Typography>
             <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
               {getRentalManagementStampRows(document).map((stampRow) => (
-                <Box key={stampRow.authority} sx={{ flex: 1, minWidth: 260, p: 2, bgcolor: 'white', border: '1.5px solid', borderColor: 'grey.400', borderRadius: 1.5, boxShadow: '0 4px 14px rgba(15, 23, 42, 0.08)' }}>
+                <Box key={stampRow.authority} sx={{ flex: 1, minWidth: 260, p: 2, bgcolor: 'background.paper', border: '1.5px solid', borderColor: 'grey.400', borderRadius: 1.5, boxShadow: '0 4px 14px rgba(15, 23, 42, 0.08)' }}>
                   <Typography sx={{ fontWeight: 700, mb: 1 }}>{stampRow.authority}</Typography>
                   <Box
                     component="img"
                     src={getImageUrl(stampRow.stampImage)}
                     alt={stampRow.authority}
                     onClick={() => openImageViewer(getImageUrl(stampRow.stampImage), stampRow.authority)}
-                    sx={{ display: 'block', maxHeight: 170, width: '100%', objectFit: 'contain', border: '2px dashed', borderColor: 'grey.400', p: 1.5, backgroundColor: '#fff', cursor: 'zoom-in'  }}
+                    sx={{ display: 'block', maxHeight: 170, width: '100%', objectFit: 'contain', border: '2px dashed', borderColor: 'grey.400', p: 1.5, backgroundColor: 'background.paper', cursor: 'zoom-in'  }}
                   />
                   <Typography sx={{ mt: 1, fontSize: 12.5, color: 'grey.700' }}>{stampRow.dateTime || '-'}</Typography>
                 </Box>
@@ -1946,14 +1947,14 @@ const PreAudit = () => {
           : null;
     
     return (
-      <Paper
+      <LightDocument><Paper
         className="po-print-page"
         data-doc-ref={poData?.orderNumber || undefined}
         sx={{
           p: { xs: 3, sm: 3.5, md: 4 },
           maxWidth: '210mm',
           mx: 'auto',
-          backgroundColor: '#fff',
+          backgroundColor: 'background.paper',
           boxShadow: 'none',
           width: '100%',
           fontFamily: 'Arial, sans-serif',
@@ -1961,7 +1962,7 @@ const PreAudit = () => {
             boxShadow: 'none',
             p: '7mm 9mm',
             maxWidth: '100%',
-            backgroundColor: '#fff',
+            backgroundColor: 'background.paper',
             mx: 0,
             width: '100%'
           }
@@ -2139,7 +2140,7 @@ const PreAudit = () => {
         </Box>
 
         {/* Divider */}
-        <Divider sx={{ my: 2.5, borderWidth: 1, borderColor: '#ccc' }} />
+        <Divider sx={{ my: 2.5, borderWidth: 1, borderColor: 'divider' }} />
 
         {/* Vendor and PO Details - Second Row in Columns */}
         <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', gap: 3 }}>
@@ -2335,7 +2336,7 @@ const PreAudit = () => {
         })()}
 
         {/* Terms & Conditions */}
-        <Box sx={{ mb: 3, border: '1px solid #ccc', p: 2, fontSize: '0.9rem' }}>
+        <Box sx={{ mb: 3, border: (t) => `1px solid ${t.palette.divider}`, p: 2, fontSize: '0.9rem' }}>
           <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1.5, textDecoration: 'underline' }}>
             TERMS & CONDITIONS
           </Typography>
@@ -2385,7 +2386,7 @@ const PreAudit = () => {
         <Typography variant="subtitle1" fontWeight={700} mb={1.5} sx={{ textAlign: 'center', '@media print': { mb: 0.35, fontSize: '9px' } }}>
           APPROVAL AUTHORITIES
         </Typography>
-        <TableContainer component={Box} sx={{ border: '1px solid #ccc', mb: 4, '@media print': { mb: 0.5 } }}>
+        <TableContainer component={Box} sx={{ border: (t) => `1px solid ${t.palette.divider}`, mb: 4, '@media print': { mb: 0.5 } }}>
           <Table
             size="small"
             className="po-authority-table"
@@ -2399,11 +2400,11 @@ const PreAudit = () => {
             }}
           >
             <TableHead>
-              <TableRow sx={{ bgcolor: '#f5f5f5' }}>
-                <TableCell sx={{ border: '1px solid #ccc', fontWeight: 700 }}>Authority</TableCell>
-                <TableCell sx={{ border: '1px solid #ccc', fontWeight: 700 }}>Name</TableCell>
-                <TableCell sx={{ border: '1px solid #ccc', fontWeight: 700, textAlign: 'center' }}>Digital Signature</TableCell>
-                <TableCell sx={{ border: '1px solid #ccc', fontWeight: 700 }}>Date</TableCell>
+              <TableRow sx={{ bgcolor: 'grey.100' }}>
+                <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, fontWeight: 700 }}>Authority</TableCell>
+                <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, fontWeight: 700 }}>Name</TableCell>
+                <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, fontWeight: 700, textAlign: 'center' }}>Digital Signature</TableCell>
+                <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, fontWeight: 700 }}>Date</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -2426,16 +2427,16 @@ const PreAudit = () => {
                   : personName(authorityUser, row.fallback);
                 return (
                   <TableRow key={row.key}>
-                    <TableCell sx={{ border: '1px solid #ccc', fontWeight: 600 }}>{row.label}</TableCell>
-                    <TableCell sx={{ border: '1px solid #ccc' }}>{displayAuthorityName}</TableCell>
-                    <TableCell sx={{ border: '1px solid #ccc', textAlign: 'center' }}>
+                    <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, fontWeight: 600 }}>{row.label}</TableCell>
+                    <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}` }}>{displayAuthorityName}</TableCell>
+                    <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, textAlign: 'center' }}>
                       {authorityUser?.digitalSignature ? (
                         <DigitalSignatureImage userOrPath={authorityUser} alt={`${row.label} signature`} />
                       ) : (
                         <Typography variant="body2" color="text.secondary">—</Typography>
                       )}
                     </TableCell>
-                    <TableCell sx={{ border: '1px solid #ccc' }}>
+                    <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}` }}>
                       {actionDate ? formatDateTime(actionDate) : '—'}
                     </TableCell>
                   </TableRow>
@@ -2443,10 +2444,10 @@ const PreAudit = () => {
               })}
               {auditAction && (
                 <TableRow>
-                  <TableCell sx={{ border: '1px solid #ccc', fontWeight: 700, color: 'primary.main' }}>
+                  <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, fontWeight: 700, color: 'primary.main' }}>
                     {auditAction.label}
                   </TableCell>
-                  <TableCell sx={{ border: '1px solid #ccc' }}>
+                  <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}` }}>
                     {personName(auditAction.user)}
                     {auditAction.comments ? (
                       <Typography variant="caption" sx={{ display: 'block', color: 'text.secondary', mt: 0.25 }}>
@@ -2454,14 +2455,14 @@ const PreAudit = () => {
                       </Typography>
                     ) : null}
                   </TableCell>
-                  <TableCell sx={{ border: '1px solid #ccc', textAlign: 'center' }}>
+                  <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, textAlign: 'center' }}>
                     {auditAction.user?.digitalSignature ? (
                       <DigitalSignatureImage userOrPath={auditAction.user} alt="Pre-Audit signature" />
                     ) : (
                       <Typography variant="body2" color="text.secondary">—</Typography>
                     )}
                   </TableCell>
-                  <TableCell sx={{ border: '1px solid #ccc' }}>
+                  <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}` }}>
                     {auditAction.actedAt ? formatDateTime(auditAction.actedAt) : '—'}
                   </TableCell>
                 </TableRow>
@@ -2471,7 +2472,7 @@ const PreAudit = () => {
         </TableContainer>
         </Box>
 
-      </Paper>
+      </Paper></LightDocument>
     );
   };
 
@@ -3351,7 +3352,7 @@ const PreAudit = () => {
           sx: {
             borderRadius: 0,
             boxShadow: '0 4px 20px rgba(0,0,0,0.15)',
-            background: '#ffffff',
+            bgcolor: 'background.paper',
             ...((viewDialog.document?.isPurchaseOrder || viewDialog.document?.isCashApproval || (viewDialog.document?.isWorkflowDocument && (viewDialog.fullDocument?.isPurchaseOrder || viewDialog.document?.workflowSubmodule === 'utility_bills_management' || viewDialog.document?.workflowSubmodule === 'payment_settlement' || viewDialog.document?.workflowSubmodule === 'rental_management'))) && {
               width: '90%',
               maxWidth: '210mm',
@@ -3378,9 +3379,9 @@ const PreAudit = () => {
             justifyContent: 'space-between', 
             alignItems: 'center',
             p: 2,
-            borderBottom: '1px solid #e0e0e0'
+            borderBottom: (t) => `1px solid ${t.palette.divider}`
           }}>
-            <Typography variant="h6" sx={{ fontWeight: 600, color: '#333' }}>
+            <Typography variant="h6" sx={{ fontWeight: 600, color: 'text.primary' }}>
               {viewDialog.document?.isVendorBill
                 ? 'Vendor Bill & Supporting Documents'
                 : viewDialog.document?.isCashApproval
@@ -3408,7 +3409,7 @@ const PreAudit = () => {
               <IconButton 
                 size="small" 
                 onClick={() => setViewDialog({ open: false, document: null, fullDocument: null, loading: false, quotations: [], grns: [], caLinkedDocs: [], poAuditTab: 0 })}
-                sx={{ color: '#666', '@media print': { display: 'none' } }}
+                sx={{ color: 'text.secondary', '@media print': { display: 'none' } }}
               >
                 <CloseIcon />
               </IconButton>
@@ -3468,7 +3469,7 @@ const PreAudit = () => {
             </Box>
           )}
         </DialogTitle>
-        <DialogContent sx={{ p: 0, background: '#ffffff', overflow: 'auto', '@media print': { p: 0, overflow: 'visible' } }}>
+        <DialogContent sx={{ p: 0, bgcolor: 'background.paper', overflow: 'auto', '@media print': { p: 0, overflow: 'visible' } }}>
           {!viewDialog.loading && (viewDialog.document?.status === 'forwarded_to_director' ||
             viewDialog.document?.workflowStatus === 'Forwarded to Audit Director') && (() => {
             const { entries, observations: allObs } = getInitialAuditNotes(viewDialog.document);
@@ -3509,7 +3510,7 @@ const PreAudit = () => {
           ) : viewDialog.document && (
             <Box sx={{ 
               p: (viewDialog.document.isPurchaseOrder || viewDialog.document.isCashApproval || (viewDialog.document.isWorkflowDocument && (viewDialog.fullDocument?.isPurchaseOrder || viewDialog.document?.workflowSubmodule === 'utility_bills_management' || viewDialog.document?.workflowSubmodule === 'payment_settlement' || viewDialog.document?.workflowSubmodule === 'rental_management'))) ? 0 : 4,
-              background: '#ffffff',
+              bgcolor: 'background.paper',
               fontFamily: (viewDialog.document.isPurchaseOrder || viewDialog.document.isCashApproval || (viewDialog.document.isWorkflowDocument && (viewDialog.fullDocument?.isPurchaseOrder || viewDialog.document?.workflowSubmodule === 'utility_bills_management' || viewDialog.document?.workflowSubmodule === 'payment_settlement' || viewDialog.document?.workflowSubmodule === 'rental_management'))) ? 'Arial, sans-serif' : '"Times New Roman", serif'
             }} className={(viewDialog.document.isPurchaseOrder || viewDialog.document.isCashApproval || (viewDialog.document.isWorkflowDocument && (viewDialog.fullDocument?.isPurchaseOrder || viewDialog.document?.workflowSubmodule === 'utility_bills_management' || viewDialog.document?.workflowSubmodule === 'payment_settlement' || viewDialog.document?.workflowSubmodule === 'rental_management'))) ? "print-content" : ""}>
               {/* Show Purchase Order + Comparative Statement + Quotations when it's a PO (for audit) */}
@@ -3543,8 +3544,8 @@ const PreAudit = () => {
                         <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>No indent linked to this Purchase Order.</Typography>
                       ) : (
                         <>
-                        <PurchaseOrderAttachmentsPanel attachments={viewDialog.fullDocument.indent.attachments} title="Indent Attachments" sx={{ maxWidth: '210mm', mx: 'auto' }} />
-                        <Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: '#fff', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
+                        <LightDocument><PurchaseOrderAttachmentsPanel attachments={viewDialog.fullDocument.indent.attachments} title="Indent Attachments" sx={{ maxWidth: '210mm', mx: 'auto' }} /></LightDocument>
+                        <LightDocument><Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: 'background.paper', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
                           <Typography variant="h5" fontWeight={700} align="center" sx={{ textTransform: 'uppercase', mb: 1 }}>
                             Purchase Request Form
                           </Typography>
@@ -3603,7 +3604,7 @@ const PreAudit = () => {
                           {renderIndentApprovalProgress(viewDialog.fullDocument.indent, {
                             title: 'Indent approval progress'
                           })}
-                        </Paper>
+                        </Paper></LightDocument>
                         </>
                       )}
                     </Box>
@@ -3673,7 +3674,7 @@ const PreAudit = () => {
                         <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>No GRN(s) attached to this Purchase Order.</Typography>
                       ) : (
                         viewDialog.grns.map((grn) => (
-                          <Paper key={grn._id} sx={{ p: 4, mb: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: '#fff', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
+                          <LightDocument><Paper key={grn._id} sx={{ p: 4, mb: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: 'background.paper', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
                             <Typography variant="overline" color="textSecondary" sx={{ display: 'block', mb: 1 }}>Goods Received Note</Typography>
                             <Grid container sx={{ mb: 2, borderBottom: 1, borderColor: 'divider', pb: 2 }} alignItems="center">
                               <Grid item xs={4}><Typography variant="h6" fontWeight="bold">SGC</Typography><Typography variant="body2" color="textSecondary">Head Office</Typography></Grid>
@@ -3756,7 +3757,7 @@ const PreAudit = () => {
                               </Box>
                               <Box sx={{ width: 120, height: 40, border: '2px dashed', borderColor: 'divider' }} />
                             </Box>
-                          </Paper>
+                          </Paper></LightDocument>
                         ))
                       )}
                     </Box>
@@ -3816,7 +3817,7 @@ const PreAudit = () => {
                       />
 
                       {/* Approval Authority Table */}
-                      <Typography variant="subtitle1" fontWeight={700} sx={{ mt: 4, mb: 1, color: '#333' }}>
+                      <Typography variant="subtitle1" fontWeight={700} sx={{ mt: 4, mb: 1, color: 'text.primary' }}>
                         Approval Authorities
                       </Typography>
                       {(() => {
@@ -3930,7 +3931,7 @@ const PreAudit = () => {
                       {!viewDialog.fullDocument?.poDetail?.indent ? (
                         <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>No Indent linked to this Vendor Bill.</Typography>
                       ) : (
-                        <Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: '#fff', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
+                        <LightDocument><Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: 'background.paper', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
                           <Typography variant="h5" fontWeight={700} align="center" sx={{ textTransform: 'uppercase', mb: 1 }}>
                             Purchase Request Form
                           </Typography>
@@ -3950,7 +3951,7 @@ const PreAudit = () => {
                             </Box>
                           )}
                           {renderIndentApprovalProgress(viewDialog.fullDocument.poDetail.indent, { title: 'Indent approval progress' })}
-                        </Paper>
+                        </Paper></LightDocument>
                       )}
                     </Box>
                   )}
@@ -3985,7 +3986,7 @@ const PreAudit = () => {
                         <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>No Quotations found.</Typography>
                       ) : (
                         (viewDialog.fullDocument?.poDetail?.quotations || viewDialog.quotations || []).map((q, idx) => (
-                          <Paper key={q._id || idx} sx={{ p: 3, mb: 3, maxWidth: '210mm', mx: 'auto', border: '1px solid', borderColor: 'divider' }}>
+                          <LightDocument><Paper key={q._id || idx} sx={{ p: 3, mb: 3, maxWidth: '210mm', mx: 'auto', border: '1px solid', borderColor: 'divider' }}>
                             <Typography variant="h6" fontWeight={700} sx={{ mb: 2 }}>
                               Quotation: {q.vendor?.name || 'Vendor'} {q.quotationNumber ? `(${q.quotationNumber})` : ''}
                             </Typography>
@@ -4016,7 +4017,7 @@ const PreAudit = () => {
                                 </TableBody>
                               </Table>
                             </TableContainer>
-                          </Paper>
+                          </Paper></LightDocument>
                         ))
                       )}
                     </Box>
@@ -4129,7 +4130,7 @@ const PreAudit = () => {
                     }}>
                       <Table>
                         <TableHead>
-                          <TableRow sx={{ background: '#f5f5f5' }}>
+                          <TableRow sx={{ bgcolor: 'grey.100' }}>
                             <TableCell sx={{ 
                               border: '1px solid #000', 
                               fontWeight: 700,
@@ -4229,7 +4230,7 @@ const PreAudit = () => {
                       border: '2px solid #000',
                       p: 2,
                       minWidth: '250px',
-                      background: '#f9f9f9'
+                      bgcolor: 'grey.50'
                     }}>
                       <Typography variant="h6" sx={{ 
                         fontWeight: 700,
@@ -4267,7 +4268,7 @@ const PreAudit = () => {
                           </Typography>
                           <Typography variant="body2" sx={{ 
                             fontSize: '12px',
-                            color: '#666'
+                            color: 'text.secondary'
                           }}>
                             {viewDialog.fullDocument.preparedByDesignation || 'Not specified'}
                           </Typography>
@@ -4292,7 +4293,7 @@ const PreAudit = () => {
                           </Typography>
                           <Typography variant="body2" sx={{ 
                             fontSize: '12px',
-                            color: '#666'
+                            color: 'text.secondary'
                           }}>
                             {viewDialog.fullDocument.verifiedByDesignation || 'Not specified'}
                           </Typography>
@@ -4317,7 +4318,7 @@ const PreAudit = () => {
                           </Typography>
                           <Typography variant="body2" sx={{ 
                             fontSize: '12px',
-                            color: '#666'
+                            color: 'text.secondary'
                           }}>
                             {viewDialog.fullDocument.approvedByDesignation || 'Not specified'}
                           </Typography>
@@ -4349,11 +4350,11 @@ const PreAudit = () => {
                           alignItems: 'center',
                           mb: 2
                         }}>
-                          <ErrorIcon sx={{ color: '#d32f2f', mr: 1, fontSize: '20px' }} />
+                          <ErrorIcon sx={{ color: 'accent.d32f2f', mr: 1, fontSize: '20px' }} />
                           <Typography variant="body2" sx={{ 
                             fontWeight: 700, 
                             fontSize: '15px',
-                            color: '#d32f2f',
+                            color: 'accent.d32f2f',
                             textTransform: 'uppercase'
                           }}>
                             CRITICAL OBSERVATIONS:
@@ -4362,7 +4363,7 @@ const PreAudit = () => {
                         <Box sx={{ 
                           border: '2px solid #d32f2f',
                           p: 2.5,
-                          background: '#ffebee',
+                          bgcolor: 'tint.red',
                           borderRadius: '4px'
                         }}>
                           {observations.map((entry, index) => {
@@ -4405,7 +4406,7 @@ const PreAudit = () => {
                                   fontSize: '12px',
                                   whiteSpace: 'pre-wrap',
                                   lineHeight: 1.7,
-                                  color: '#c62828',
+                                  color: 'accent.c62828',
                                   fontWeight: 500
                                 }}>
                                   {observationText}
@@ -4414,7 +4415,7 @@ const PreAudit = () => {
                                   <Typography variant="caption" sx={{ 
                                     display: 'block',
                                     mt: 1,
-                                    color: '#d32f2f',
+                                    color: 'accent.d32f2f',
                                     fontSize: '11px'
                                   }}>
                                     — {entry.changedBy.firstName} {entry.changedBy.lastName}
@@ -4475,12 +4476,12 @@ const PreAudit = () => {
                                 <Box 
                                   sx={{ 
                                     p: 1.5, 
-                                    border: '1px solid #ccc',
+                                    border: (t) => `1px solid ${t.palette.divider}`,
                                     cursor: 'pointer',
                                     transition: 'all 0.2s',
                                     '&:hover': {
                                       borderColor: '#000',
-                                      background: '#f5f5f5'
+                                      bgcolor: 'grey.100'
                                     }
                                   }}
                                   onClick={async () => {
@@ -4557,8 +4558,8 @@ const PreAudit = () => {
                         </Typography>
                       ) : (
                         <>
-                        <PurchaseOrderAttachmentsPanel attachments={viewDialog.fullDocument.indent.attachments} title="Indent Attachments" sx={{ maxWidth: '210mm', mx: 'auto' }} />
-                        <Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: '#fff', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
+                        <LightDocument><PurchaseOrderAttachmentsPanel attachments={viewDialog.fullDocument.indent.attachments} title="Indent Attachments" sx={{ maxWidth: '210mm', mx: 'auto' }} /></LightDocument>
+                        <LightDocument><Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: 'background.paper', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
                           <Typography variant="h5" fontWeight={700} align="center" sx={{ textTransform: 'uppercase', mb: 1 }}>
                             Purchase Request Form
                           </Typography>
@@ -4623,14 +4624,14 @@ const PreAudit = () => {
                           {renderIndentApprovalProgress(viewDialog.fullDocument.indent, {
                             title: 'Indent approval progress'
                           })}
-                        </Paper>
+                        </Paper></LightDocument>
                         </>
                       )}
                     </Box>
                   )}
 
                   {viewDialog.poAuditTab === 1 && (
-                    <Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: '#fff', boxShadow: 'none', border: '1px solid', borderColor: 'divider', '@media print': { p: 2.5, maxWidth: '100%', mx: 0 } }}>
+                    <LightDocument><Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: 'background.paper', boxShadow: 'none', border: '1px solid', borderColor: 'divider', '@media print': { p: 2.5, maxWidth: '100%', mx: 0 } }}>
                       <Typography variant="h5" align="center" fontWeight={700} sx={{ mb: 2, letterSpacing: 1 }}>
                         CASH APPROVAL
                       </Typography>
@@ -4894,7 +4895,7 @@ const PreAudit = () => {
                           </TableBody>
                         </Table>
                       </TableContainer>
-                    </Paper>
+                    </Paper></LightDocument>
                   )}
 
                   {viewDialog.poAuditTab === 2 && (
@@ -4933,7 +4934,7 @@ const PreAudit = () => {
 
                   {viewDialog.poAuditTab === 4 && (
                     <Box sx={{ p: 2 }}>
-                      <Paper sx={{ p: 3, maxWidth: '210mm', mx: 'auto', backgroundColor: '#fff', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
+                      <LightDocument><Paper sx={{ p: 3, maxWidth: '210mm', mx: 'auto', backgroundColor: 'background.paper', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
                         <Typography variant="h5" align="center" fontWeight={700} sx={{ mb: 2, letterSpacing: 0.8 }}>
                           CASH APPROVAL BILL
                         </Typography>
@@ -5047,7 +5048,7 @@ const PreAudit = () => {
                             </TableBody>
                           </Table>
                         </TableContainer>
-                      </Paper>
+                      </Paper></LightDocument>
                     </Box>
                   )}
 
@@ -5188,8 +5189,8 @@ const PreAudit = () => {
         </DialogContent>
         <DialogActions sx={{ 
           p: 2, 
-          borderTop: '1px solid #e0e0e0',
-          background: '#f9f9f9',
+          borderTop: (t) => `1px solid ${t.palette.divider}`,
+          bgcolor: 'grey.50',
           justifyContent: 'space-between'
         }}>
           <Box>

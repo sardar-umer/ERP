@@ -56,7 +56,7 @@ const TajComplaintsPortal = () => {
     <Box
       sx={{
         minHeight: '100vh',
-        bgcolor: '#f4f7fb',
+        bgcolor: (t) => (t.palette.mode === 'dark' ? 'background.default' : '#f4f7fb'),
         py: { xs: 6, md: 10 }
       }}
     >

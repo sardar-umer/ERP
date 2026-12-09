@@ -313,7 +313,7 @@ function Events({ meta, cfg, setMsg, params, setParams }) {
               </TableRow></TableHead>
               <TableBody>
                 {pageEvents.map((e) => (
-                  <TableRow key={e._id} hover sx={{ bgcolor: e.flags?.some((f) => f.sev === 'bad') ? '#fef2f2' : undefined }}>
+                  <TableRow key={e._id} hover sx={{ bgcolor: e.flags?.some((f) => f.sev === 'bad') ? 'tint.red' : undefined }}>
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>{fd(e.date)}</TableCell>
                     {!type && <TableCell>{TYPE_LABEL[e.type]}</TableCell>}
                     <TableCell sx={{ cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => navigate(`/admin/workshop/vehicles/${e.vehicle?._id}`)}><Plate>{e.vehicle?.plate}</Plate> {e.vehicle?.name}</TableCell>

@@ -1511,7 +1511,7 @@ const ProjectManagement = () => {
                                       border: '1px solid rgba(25,118,210,0.18)',
                                       '& .MuiButton-startIcon': { mr: 0.5 },
                                       transition: 'background-color .15s, color .15s, box-shadow .15s',
-                                      '&:hover': { bgcolor: 'primary.main', color: '#fff', borderColor: 'primary.main', boxShadow: '0 4px 10px rgba(25,118,210,0.25)' }
+                                      '&:hover': { bgcolor: 'primary.main', color: 'primary.contrastText', borderColor: 'primary.main', boxShadow: '0 4px 10px rgba(25,118,210,0.25)' }
                                     }}
                                     onClick={() => {
                                       setEditingProject(null);
@@ -1624,11 +1624,11 @@ const ProjectManagement = () => {
       {/* Budget of a Main Project, worked on right here: prepare, send, approve, revise, print */}
       <Dialog
         open={Boolean(budgetFor)} onClose={() => setBudgetFor(null)} maxWidth="lg" fullWidth scroll="paper"
-        PaperProps={{ sx: { borderRadius: 3, bgcolor: '#f4f6f8', maxHeight: 'calc(100% - 32px)' } }}
+        PaperProps={{ sx: { borderRadius: 3, bgcolor: 'grey.100', maxHeight: 'calc(100% - 32px)' } }}
       >
         {budgetFor && (
           <>
-            <Stack direction="row" alignItems="center" gap={1.5} sx={{ px: 3, py: 1.75, bgcolor: '#fff', borderBottom: '1px solid', borderColor: 'divider' }}>
+            <Stack direction="row" alignItems="center" gap={1.5} sx={{ px: 3, py: 1.75, bgcolor: 'background.paper', borderBottom: '1px solid', borderColor: 'divider' }}>
               <Box sx={{ width: 36, height: 36, borderRadius: 2, display: 'grid', placeItems: 'center', bgcolor: 'rgba(15,118,110,0.1)', color: '#0f766e' }}>
                 <BudgetIcon fontSize="small" />
               </Box>

@@ -36,7 +36,7 @@ const Sidebar = ({ subs, moneyById, selected, onSelect }) => {
       sx={{
         px: 1.5, py: 1.25, mb: 0.5, borderRadius: 2, cursor: 'pointer', borderLeft: '3px solid',
         borderLeftColor: active ? ACCENT : 'transparent',
-        bgcolor: active ? '#fff' : 'transparent',
+        bgcolor: active ? 'background.paper' : 'transparent',
         boxShadow: active ? '0 1px 3px rgba(15,23,42,0.12)' : 'none',
         transition: 'background-color .15s, box-shadow .15s',
         '&:hover': { bgcolor: active ? '#fff' : 'rgba(255,255,255,0.55)' }
@@ -62,7 +62,7 @@ const Sidebar = ({ subs, moneyById, selected, onSelect }) => {
               bgcolor: selected === SUMMARY ? 'rgba(15,118,110,0.1)' : '#fff'
             }}
           >
-            <SummaryIcon fontSize="small" sx={{ color: selected === SUMMARY ? ACCENT : '#64748b' }} />
+            <SummaryIcon fontSize="small" sx={{ color: selected === SUMMARY ? ACCENT : 'text.secondary' }} />
           </Box>
           <Box>
             <Typography variant="body2" fontWeight={800} sx={{ color: INK }}>Project Summary</Typography>
@@ -90,7 +90,7 @@ const Sidebar = ({ subs, moneyById, selected, onSelect }) => {
                   sx={{
                     width: 22, height: 22, flexShrink: 0, borderRadius: '50%', display: 'grid', placeItems: 'center',
                     fontSize: 11, fontWeight: 800,
-                    bgcolor: selected === id ? ACCENT : '#fff', color: selected === id ? '#fff' : INK
+                    bgcolor: selected === id ? ACCENT : 'background.paper', color: selected === id ? '#fff' : INK
                   }}
                 >
                   {i + 1}
@@ -108,7 +108,7 @@ const Sidebar = ({ subs, moneyById, selected, onSelect }) => {
               variant="determinate"
               value={Math.min(100, s.progress)}
               color={progressColor(s.progress)}
-              sx={{ my: 0.75, ml: 3.75, height: 4, borderRadius: 2, bgcolor: selected === id ? '#e2e8f0' : SIDEBAR_TRACK }}
+              sx={{ my: 0.75, ml: 3.75, height: 4, borderRadius: 2, bgcolor: selected === id ? 'grey.200' : SIDEBAR_TRACK }}
             />
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', pl: 3.75 }}>
               {plural(s.totals.contracts, 'contract')} · Spent {fmt(money?.spent ?? s.totals.billed)}
@@ -170,7 +170,7 @@ export default function MainProjectPage({ project, view, onViewChange, onBack, o
   return (
     <Box>
       {/* Header */}
-      <Paper elevation={0} sx={{ mb: 2, p: { xs: 2, sm: 2.5 }, borderRadius: 3, border: `1px solid ${BORDER}`, bgcolor: '#fff' }}>
+      <Paper elevation={0} sx={{ mb: 2, p: { xs: 2, sm: 2.5 }, borderRadius: 3, border: `1px solid ${BORDER}`, bgcolor: 'background.paper' }}>
         <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
           <Button startIcon={<BackIcon />} onClick={onBack} size="small" sx={{ ml: -1, color: 'text.secondary', textTransform: 'none', whiteSpace: 'nowrap' }}>
             All Projects
@@ -252,14 +252,14 @@ export default function MainProjectPage({ project, view, onViewChange, onBack, o
 
       {/* Body */}
       {currentView === 'boq' && (
-        <Paper elevation={0} sx={{ p: { xs: 1.5, sm: 2.5 }, borderRadius: 3, border: `1px solid ${BORDER}`, bgcolor: '#fff' }}>{boqView}</Paper>
+        <Paper elevation={0} sx={{ p: { xs: 1.5, sm: 2.5 }, borderRadius: 3, border: `1px solid ${BORDER}`, bgcolor: 'background.paper' }}>{boqView}</Paper>
       )}
       {currentView === 'budget' && budgetView}
       {currentView === 'procurement' && (
-        <Paper elevation={0} sx={{ p: { xs: 1.5, sm: 2.5 }, borderRadius: 3, border: `1px solid ${BORDER}`, bgcolor: '#fff' }}>{procurementView}</Paper>
+        <Paper elevation={0} sx={{ p: { xs: 1.5, sm: 2.5 }, borderRadius: 3, border: `1px solid ${BORDER}`, bgcolor: 'background.paper' }}>{procurementView}</Paper>
       )}
       {currentView === 'cost' && (
-        <Paper elevation={0} sx={{ p: { xs: 1.5, sm: 2.5 }, borderRadius: 3, border: `1px solid ${BORDER}`, bgcolor: '#fff' }}>{costView}</Paper>
+        <Paper elevation={0} sx={{ p: { xs: 1.5, sm: 2.5 }, borderRadius: 3, border: `1px solid ${BORDER}`, bgcolor: 'background.paper' }}>{costView}</Paper>
       )}
       {currentView === 'overview' && (
         loading && !tree ? (

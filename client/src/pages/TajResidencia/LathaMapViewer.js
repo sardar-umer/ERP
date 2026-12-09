@@ -1231,7 +1231,7 @@ const LathaMapViewer = () => {
           py: 2,
           borderBottom: '1px solid',
           borderColor: 'divider',
-          background: 'linear-gradient(135deg, #f8fbff 0%, #eef6f1 100%)'
+          background: (t) => (t.palette.mode === 'dark' ? t.palette.grey[50] : 'linear-gradient(135deg, #f8fbff 0%, #eef6f1 100%)')
         }}
       >
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ md: 'center' }} justifyContent="space-between">
@@ -1512,7 +1512,7 @@ const LathaMapViewer = () => {
             gap: 1
           }}
         >
-          <Paper elevation={3} sx={{ p: 0.5, display: 'flex', flexDirection: 'column', gap: 0.5, bgcolor: 'rgba(255, 255, 255, 0.9)' }}>
+          <Paper elevation={3} sx={{ p: 0.5, display: 'flex', flexDirection: 'column', gap: 0.5, bgcolor: 'background.paper' }}>
             <Tooltip title="Zoom In" placement="left">
               <span>
                 <IconButton size="small" onClick={() => changeZoom(1)} disabled={loading || Boolean(loadError) || !mapReady}>
@@ -1536,7 +1536,7 @@ const LathaMapViewer = () => {
             </Tooltip>
           </Paper>
 
-          <Paper elevation={3} sx={{ p: 0.5, display: 'flex', flexDirection: 'column', gap: 0.5, bgcolor: 'rgba(255, 255, 255, 0.9)' }}>
+          <Paper elevation={3} sx={{ p: 0.5, display: 'flex', flexDirection: 'column', gap: 0.5, bgcolor: 'background.paper' }}>
             <Tooltip title={showRegistryLayer ? 'Hide Registry' : 'Show Registry'} placement="left">
               <span>
                 <IconButton size="small" onClick={() => setShowRegistryLayer((prev) => !prev)}>
@@ -1566,7 +1566,7 @@ const LathaMapViewer = () => {
             width: 250
           }}
         >
-          <Paper elevation={3} sx={{ p: 1.5, display: 'flex', flexDirection: 'column', gap: 1.5, bgcolor: 'rgba(255, 255, 255, 0.95)' }}>
+          <Paper elevation={3} sx={{ p: 1.5, display: 'flex', flexDirection: 'column', gap: 1.5, bgcolor: 'background.paper' }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <Typography variant="subtitle2" fontWeight={600}>Filter by Party</Typography>
               {(partyFilterId || partyRoleFilter) && (

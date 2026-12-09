@@ -23,8 +23,7 @@ import {
   DialogContent,
   List,
   ListItem,
-  ListItemText
-} from '@mui/material';
+  ListItemText, alpha } from '@mui/material';
 import {
   Refresh as RefreshIcon,
   Visibility as ViewIcon,
@@ -243,7 +242,7 @@ const ComplainsTickets = () => {
           cursor: 'grab',
           borderRadius: 4,
           border: `1px solid rgba(15,23,42,0.08)`,
-          backgroundColor: '#ffffff',
+          backgroundColor: 'background.paper',
           boxShadow: '0 12px 35px rgba(15,23,42,0.12)',
           opacity: draggedTicket?._id === ticket._id ? 0.4 : 1,
           transition: 'all .2s ease',
@@ -293,8 +292,8 @@ const ComplainsTickets = () => {
             label={assignedTo}
               size="small"
               sx={{
-                bgcolor: '#f1f5ff',
-                color: '#1e40af',
+                bgcolor: 'tint.indigo',
+                color: 'accent.1e40af',
                 fontWeight: 600,
                 textTransform: 'capitalize'
               }}
@@ -362,14 +361,14 @@ const ComplainsTickets = () => {
         minWidth: 320,
         maxWidth: 340,
         minHeight: '72vh',
-        bgcolor: '#ffffff',
+        bgcolor: 'background.paper',
         p: 2.5,
         borderRadius: 3,
-        border: '1px solid #e3e5f0',
+        border: (t) => `1px solid ${t.palette.mode === 'dark' ? t.palette.divider : '#e3e5f0'}`,
         boxShadow: '0 20px 35px rgba(15,23,42,0.08)',
         display: 'flex',
         flexDirection: 'column',
-        backgroundImage: `linear-gradient(to bottom, ${status.accent}, #fff)`
+        backgroundImage: (t) => (t.palette.mode === 'dark' ? `linear-gradient(to bottom, ${alpha(status.color, 0.22)}, ${t.palette.background.paper})` : `linear-gradient(to bottom, ${status.accent}, #fff)`)
       }}
     >
       <Stack direction="row" alignItems="center" justifyContent="space-between" mb={2}>
@@ -447,7 +446,7 @@ const ComplainsTickets = () => {
   }
 
   return (
-    <Box sx={{ p: { xs: 2, md: 3 }, bgcolor: '#f5f6fa', minHeight: '100vh', position: 'relative' }}>
+    <Box sx={{ p: { xs: 2, md: 3 }, bgcolor: (t) => (t.palette.mode === 'dark' ? 'background.default' : '#f5f6fa'), minHeight: '100vh', position: 'relative' }}>
       <Stack direction={{ xs: 'column', md: 'row' }} alignItems={{ xs: 'flex-start', md: 'center' }} justifyContent="space-between" gap={2} mb={3}>
         <Box display="flex" alignItems="center" gap={2}>
           <Typography variant="h4" fontWeight={700}>
@@ -456,7 +455,7 @@ const ComplainsTickets = () => {
         </Box>
         <Tooltip title="Refresh board">
           <span>
-          <IconButton sx={{ bgcolor: '#fff', boxShadow: 2 }} onClick={loadComplaints} disabled={loading}>
+          <IconButton sx={{ bgcolor: 'background.paper', boxShadow: 2 }} onClick={loadComplaints} disabled={loading}>
             <RefreshIcon />
           </IconButton>
           </span>

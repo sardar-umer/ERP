@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import ChatService from '../../services/chatService';
 import {
   Drawer,
@@ -15,6 +15,7 @@ import {
   useMediaQuery,
   Badge,
   alpha,
+  lighten,
   Tooltip,
   Snackbar,
   Alert,
@@ -57,6 +58,9 @@ import { useNotifications } from '../../contexts/NotificationContext';
 import { getImageUrl, handleImageError } from '../../utils/imageService';
 import { fetchTeamKpiWorksheets } from '../../services/kpiWorksheetService';
 import { useSidebar } from '../../contexts/SidebarContext';
+import { ThemeProvider } from '@mui/material/styles';
+import { useAppTheme } from '../../theme/AppThemeContext';
+import { buildSidebarTheme, sidebarBackground } from '../../theme/themes';
 
 const drawerWidth = 280;
 
@@ -116,8 +120,36 @@ const filterMenuBySearch = (items, query) => {
 
 
 
+/**
+ * Selected main menu item, readable in every theme:
+ * coloured sidebar → white text on a soft white highlight with a theme-colour bar on the left;
+ * dark mode → theme colour text on a soft tint; light mode → white text on the theme colour.
+ */
+const selectedItemSx = {
+  bgcolor: (t) => {
+    if (t.palette.chrome?.inSidebar) return 'rgba(255,255,255,0.14)';
+    return t.palette.mode === 'dark' ? alpha(t.palette.primary.main, 0.18) : t.palette.primary.main;
+  },
+  color: (t) => {
+    if (t.palette.chrome?.inSidebar) return '#fff';
+    return t.palette.mode === 'dark' ? t.palette.primary.main : t.palette.primary.contrastText;
+  },
+  boxShadow: (t) => (t.palette.chrome?.inSidebar ? `inset 3px 0 0 ${t.palette.primary.main}` : 'none'),
+  '&:hover': {
+    bgcolor: (t) => {
+      if (t.palette.chrome?.inSidebar) return 'rgba(255,255,255,0.2)';
+      return t.palette.mode === 'dark' ? alpha(t.palette.primary.main, 0.24) : t.palette.primary.dark;
+    }
+  }
+};
+
 const Sidebar = () => {
-  const theme = useTheme();
+  const appTheme = useTheme();
+  const { themeKey } = useAppTheme() || {};
+  // Themes with a coloured sidebar: everything in it uses the dark version of the theme on the deep colour
+  const sidebarTheme = useMemo(() => buildSidebarTheme(themeKey), [themeKey]);
+  const theme = sidebarTheme || appTheme;
+  const sidebarColours = sidebarTheme ? sidebarTheme.palette.chrome.sidebar : null;
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   const navigate = useNavigate();
   const location = useLocation();
@@ -1002,6 +1034,7 @@ const Sidebar = () => {
   };
 
   return (
+    <ThemeProvider theme={theme}>
     <Drawer
       variant={isMobile ? 'temporary' : 'persistent'}
       open={sidebarOpen}
@@ -1022,6 +1055,7 @@ const Sidebar = () => {
           borderRight: '1px solid',
           borderColor: 'divider',
           bgcolor: 'background.paper',
+          ...(sidebarColours ? { background: sidebarBackground(sidebarColours), color: '#fff' } : {}),
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
@@ -1038,8 +1072,11 @@ const Sidebar = () => {
           p: 2,
           borderBottom: '1px solid',
           borderColor: 'divider',
-          // Dark mode: the deeper theme shade with white text (the bright shade is too loud as a bar)
-          bgcolor: (t) => (t.palette.mode === 'dark' ? t.palette.primary.dark : t.palette.primary.main),
+          // Coloured sidebar: a soft dark band over the sidebar colour. Dark mode: the deeper theme shade
+          // with white text (the bright shade is too loud as a bar)
+          bgcolor: (t) => (t.palette.chrome?.inSidebar
+            ? 'rgba(0,0,0,0.22)'
+            : t.palette.mode === 'dark' ? t.palette.primary.dark : t.palette.primary.main),
           color: (t) => (t.palette.mode === 'dark' ? '#fff' : t.palette.primary.contrastText),
           display: 'flex',
           alignItems: 'center',
@@ -1052,7 +1089,7 @@ const Sidebar = () => {
         <IconButton
           size="small"
           onClick={() => setSidebarOpen(false)}
-          sx={{ color: 'primary.contrastText' }}
+          sx={{ color: (t) => (t.palette.chrome?.inSidebar ? '#fff' : t.palette.primary.contrastText) }}
           aria-label="collapse sidebar"
         >
           <MenuOpenIcon fontSize="small" />
@@ -1116,7 +1153,8 @@ const Sidebar = () => {
             <Typography 
               variant="body2" 
               sx={{ 
-                color: 'primary.main',
+                // coloured sidebar: a lighter tint of the theme colour so the small text reads well
+                color: (t) => (t.palette.chrome?.inSidebar ? lighten(t.palette.primary.main, 0.45) : t.palette.primary.main),
                 fontWeight: 600,
                 fontSize: '0.875rem',
                 textTransform: 'none',
@@ -1261,22 +1299,11 @@ const Sidebar = () => {
                   }
                 }}
                 selected={item.subItems ? isSubmenuActive(item.subItems) : itemActive(item)}
-                sx={{
-                  '&.Mui-selected': {
-                    // Dark mode: soft tint with the theme colour as text instead of a bright block
-                    bgcolor: (t) => (t.palette.mode === 'dark' ? alpha(t.palette.primary.main, 0.18) : t.palette.primary.light),
-                    color: (t) => (t.palette.mode === 'dark' ? t.palette.primary.light : t.palette.primary.contrastText),
-                    '&:hover': {
-                      bgcolor: (t) => (t.palette.mode === 'dark' ? alpha(t.palette.primary.main, 0.24) : t.palette.primary.light),
-                    },
-                  },
-                }}
+                sx={{ '&.Mui-selected': selectedItemSx }}
               >
                 <ListItemIcon
                   sx={{
-                    color: itemActive(item)
-                      ? (t) => (t.palette.mode === 'dark' ? t.palette.primary.light : t.palette.primary.contrastText)
-                      : 'inherit',
+                    color: itemActive(item) ? selectedItemSx.color : 'inherit',
                   }}
                 >
                   {item.icon}
@@ -1498,7 +1525,8 @@ const Sidebar = () => {
         borderTop: '1px solid', 
         borderColor: 'divider',
         flexShrink: 0,
-        bgcolor: 'background.paper'
+        // coloured sidebar: let the gradient run to the bottom
+        bgcolor: sidebarColours ? 'rgba(0,0,0,0.18)' : 'background.paper'
       }}>
         <List>
           <ListItem disablePadding>
@@ -1546,6 +1574,7 @@ const Sidebar = () => {
         </Alert>
       </Snackbar>
     </Drawer>
+    </ThemeProvider>
   );
 };
 

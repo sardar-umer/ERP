@@ -114,7 +114,7 @@ const CRMDashboard = () => {
       case 'Prospect':
         return <WarningIcon sx={{ color: '#FF9800' }} />;
       default:
-        return <InfoIcon sx={{ color: '#9E9E9E' }} />;
+        return <InfoIcon sx={{ color: 'text.disabled' }} />;
     }
   };
 
@@ -186,7 +186,7 @@ const CRMDashboard = () => {
           sx={{ 
             height: 8, 
             borderRadius: 4,
-            backgroundColor: '#E0E0E0',
+            backgroundColor: 'grey.300',
             '& .MuiLinearProgress-bar': {
               backgroundColor: probability >= 75 ? '#4CAF50' : probability >= 50 ? '#FF9800' : '#2196F3'
             }

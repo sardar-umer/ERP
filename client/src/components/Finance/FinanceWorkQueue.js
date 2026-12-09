@@ -9,9 +9,10 @@ import {
 } from '@mui/icons-material';
 import api from '../../services/api';
 
-const INK = '#0f172a';
-const MUTED = '#64748b';
-const LINE = '#e2e8f0';
+// Theme tokens so text and lines follow light / dark mode
+const INK = 'text.primary';
+const MUTED = 'text.secondary';
+const LINE = 'rgba(127,127,127,0.22)';
 
 const full = (n) => `PKR ${Math.round(Number(n) || 0).toLocaleString('en-PK')}`;
 const compact = (n) => {
@@ -40,7 +41,7 @@ export const overdueOf = (aging) => (aging?.totals
   : 0);
 
 const Panel = ({ title, subtitle, action, children, sx }) => (
-  <Paper elevation={0} sx={{ p: 2.25, borderRadius: 3, border: `1px solid ${LINE}`, bgcolor: '#fff', height: '100%', ...sx }}>
+  <Paper elevation={0} sx={{ p: 2.25, borderRadius: 3, border: `1px solid ${LINE}`, bgcolor: 'background.paper', height: '100%', ...sx }}>
     <Stack direction="row" justifyContent="space-between" alignItems="flex-start" gap={1} sx={{ mb: 1.5 }}>
       <Box>
         <Typography sx={{ fontWeight: 800, color: INK, fontSize: 15.5 }}>{title}</Typography>
@@ -58,7 +59,7 @@ const AgingStrip = ({ totals }) => {
   if (!total) return <Typography sx={{ fontSize: 13, color: MUTED, py: 1 }}>Nothing outstanding.</Typography>;
   return (
     <Box>
-      <Stack direction="row" sx={{ height: 12, borderRadius: 6, overflow: 'hidden', bgcolor: '#f1f5f9' }}>
+      <Stack direction="row" sx={{ height: 12, borderRadius: 6, overflow: 'hidden', bgcolor: 'grey.100' }}>
         {BUCKETS.map((b) => {
           const v = totals[b.key] || 0;
           if (!v) return null;
@@ -106,17 +107,17 @@ const PartyPanel = ({ title, subtitle, aging, color, emptyText, onOpen, onAll })
               {parties.map((p) => {
                 const overdue = p.balance - (p.current || 0);
                 return (
-                  <Box key={p.key} onClick={() => onOpen(p)} sx={{ cursor: 'pointer', borderRadius: 1.5, mx: -0.75, px: 0.75, py: 0.25, '&:hover': { bgcolor: '#f8fafc' } }}>
+                  <Box key={p.key} onClick={() => onOpen(p)} sx={{ cursor: 'pointer', borderRadius: 1.5, mx: -0.75, px: 0.75, py: 0.25, '&:hover': { bgcolor: 'grey.100' } }}>
                     <Stack direction="row" justifyContent="space-between" gap={1}>
                       <Typography noWrap sx={{ fontSize: 13, fontWeight: 700, color: INK }}>{p.name}</Typography>
                       <Tooltip title={full(p.balance)}>
                         <Typography sx={{ fontSize: 13, fontWeight: 800, color: INK, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{compact(p.balance)}</Typography>
                       </Tooltip>
                     </Stack>
-                    <Box sx={{ mt: 0.5, height: 5, borderRadius: 3, bgcolor: '#f1f5f9', overflow: 'hidden' }}>
+                    <Box sx={{ mt: 0.5, height: 5, borderRadius: 3, bgcolor: 'grey.100', overflow: 'hidden' }}>
                       <Box sx={{ height: '100%', width: `${(p.balance / max) * 100}%`, bgcolor: color, borderRadius: 3 }} />
                     </Box>
-                    <Typography sx={{ fontSize: 11, color: overdue > 0.5 ? '#dc2626' : MUTED, mt: 0.25 }}>
+                    <Typography sx={{ fontSize: 11, color: overdue > 0.5 ? 'accent.dc2626' : MUTED, mt: 0.25 }}>
                       {p.items?.length || 0} document{p.items?.length === 1 ? '' : 's'}{overdue > 0.5 ? ` · ${compact(overdue)} overdue` : ' · nothing overdue'}
                     </Typography>
                   </Box>
@@ -148,11 +149,11 @@ const DueThisWeek = ({ ar, ap, onOpen }) => {
       {!ar || !ap ? <Skeleton variant="rounded" height={220} /> : (
         <>
           <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1, mb: 1.5 }}>
-            {[['in', 'To collect', '#15803d'], ['out', 'To pay', '#b45309']].map(([dir, label, color]) => (
-              <Box key={dir} sx={{ p: 1.25, borderRadius: 2, bgcolor: dir === 'in' ? '#f0fdf4' : '#fffbeb' }}>
+            {[['in', 'To collect', 'accent.15803d'], ['out', 'To pay', 'accent.b45309']].map(([dir, label, color]) => (
+              <Box key={dir} sx={{ p: 1.25, borderRadius: 2, bgcolor: dir === 'in' ? 'tint.green' : 'tint.amber' }}>
                 <Typography sx={{ fontSize: 11.5, fontWeight: 800, color, textTransform: 'uppercase', letterSpacing: 0.4 }}>{label}</Typography>
                 <Typography sx={{ fontSize: 18, fontWeight: 900, color: INK, fontVariantNumeric: 'tabular-nums' }}>{compact(sum(dir, false) + sum(dir, true))}</Typography>
-                <Typography sx={{ fontSize: 11, color: sum(dir, true) > 0.5 ? '#dc2626' : MUTED }}>
+                <Typography sx={{ fontSize: 11, color: sum(dir, true) > 0.5 ? 'accent.dc2626' : MUTED }}>
                   {sum(dir, true) > 0.5 ? `${compact(sum(dir, true))} already overdue` : 'None overdue'}
                 </Typography>
               </Box>
@@ -164,12 +165,12 @@ const DueThisWeek = ({ ar, ap, onOpen }) => {
                 <Stack
                   key={`${r.dir}-${r._id}`} direction="row" alignItems="center" gap={1}
                   onClick={() => onOpen(r)}
-                  sx={{ py: 0.6, px: 0.5, borderRadius: 1.5, cursor: 'pointer', '&:hover': { bgcolor: '#f8fafc' } }}
+                  sx={{ py: 0.6, px: 0.5, borderRadius: 1.5, cursor: 'pointer', '&:hover': { bgcolor: 'grey.100' } }}
                 >
-                  {r.dir === 'in' ? <InIcon sx={{ fontSize: 16, color: '#15803d' }} /> : <OutIcon sx={{ fontSize: 16, color: '#b45309' }} />}
+                  {r.dir === 'in' ? <InIcon sx={{ fontSize: 16, color: 'accent.15803d' }} /> : <OutIcon sx={{ fontSize: 16, color: 'accent.b45309' }} />}
                   <Box sx={{ minWidth: 0, flex: 1 }}>
                     <Typography noWrap sx={{ fontSize: 12.5, fontWeight: 700, color: INK }}>{r.party}</Typography>
-                    <Typography noWrap sx={{ fontSize: 11, color: r.overdue ? '#dc2626' : MUTED }}>
+                    <Typography noWrap sx={{ fontSize: 11, color: r.overdue ? 'accent.dc2626' : MUTED }}>
                       {r.number || 'Document'} · {r.overdue ? `${r.daysOverdue} day${r.daysOverdue === 1 ? '' : 's'} overdue` : `due ${dayLabel(r.dueDate)}`}
                     </Typography>
                   </Box>
@@ -185,9 +186,9 @@ const DueThisWeek = ({ ar, ap, onOpen }) => {
 };
 
 const SEVERITY = {
-  high: { color: '#dc2626', bg: '#fef2f2', Icon: AlertIcon },
-  medium: { color: '#b45309', bg: '#fffbeb', Icon: WarnIcon },
-  ok: { color: '#15803d', bg: '#f0fdf4', Icon: OkIcon }
+  high: { color: 'accent.dc2626', bg: 'tint.red', Icon: AlertIcon },
+  medium: { color: 'accent.b45309', bg: 'tint.amber', Icon: WarnIcon },
+  ok: { color: 'accent.15803d', bg: 'tint.green', Icon: OkIcon }
 };
 
 /** Everything waiting on Finance, most urgent first; each row links to where it is fixed */

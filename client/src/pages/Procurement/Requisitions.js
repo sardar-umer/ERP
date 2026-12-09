@@ -60,6 +60,7 @@ import dayjs from 'dayjs';
 import { printTovusElement } from '../../utils/tovusPrintBrand';
 import { printComparativeStatement } from '../../components/Procurement/ComparativeStatementView';
 
+import LightDocument from '../../theme/LightDocument';
 const ITEM_DESC_PREVIEW_CHARS = 72;
 const ITEM_DESC_COMBINED_PREVIEW_CHARS = 100;
 
@@ -764,19 +765,19 @@ const Requisitions = () => {
           {viewDialog.data && viewDialog.tab === 0 && (
             <Box sx={{ width: '100%' }} className="print-content">
               {/* Print Content - Same as IndentPrintView */}
-              <Paper
+              <LightDocument><Paper
                 sx={{
                   p: { xs: 3, sm: 3.5, md: 4 },
                   maxWidth: '210mm',
                   mx: 'auto',
-                  backgroundColor: '#fff',
+                  backgroundColor: 'background.paper',
                   boxShadow: 'none',
                   width: '100%',
                   '@media print': {
                     boxShadow: 'none',
                     p: 2.5,
                     maxWidth: '100%',
-                    backgroundColor: '#fff',
+                    backgroundColor: 'background.paper',
                     mx: 0,
                     width: '100%',
                     pageBreakInside: 'avoid'
@@ -967,7 +968,7 @@ const Requisitions = () => {
                   </Typography>
                   <Box
                     sx={{
-                      border: '1px solid #ccc',
+                      border: (t) => `1px solid ${t.palette.divider}`,
                       p: 1.5,
                       minHeight: '50px',
                       fontSize: '0.9rem',
@@ -987,7 +988,7 @@ const Requisitions = () => {
                     <Grid item xs={12} sm={6} md={6}>
                       <Box
                         sx={{
-                          border: '1px solid #ccc',
+                          border: (t) => `1px solid ${t.palette.divider}`,
                           p: 0.75,
                           height: 150,
                           minHeight: 150,
@@ -1061,7 +1062,7 @@ const Requisitions = () => {
                     <Grid item xs={12} sm={6} md={6}>
                       <Box
                         sx={{
-                          border: '1px solid #ccc',
+                          border: (t) => `1px solid ${t.palette.divider}`,
                           p: 0.75,
                           height: 150,
                           minHeight: 150,
@@ -1128,7 +1129,7 @@ const Requisitions = () => {
                 </Box>
 
                 {/* Distribution Section - Bottom Left */}
-                <Box sx={{ mt: 3, pt: 1.5, borderTop: '1px solid #ccc', fontSize: '0.8rem' }}>
+                <Box sx={{ mt: 3, pt: 1.5, borderTop: (t) => `1px solid ${t.palette.divider}`, fontSize: '0.8rem' }}>
                   <Typography variant="caption" sx={{ display: 'block', mb: 0.5 }}>
                     <strong>Original:</strong> Procurement
                   </Typography>
@@ -1139,17 +1140,17 @@ const Requisitions = () => {
                     <strong>Yellow:</strong> For Book Record
                   </Typography>
                 </Box>
-              </Paper>
+              </Paper></LightDocument>
             </Box>
           )}
           {viewDialog.data && viewDialog.tab === 1 && (
             <Box sx={{ width: '100%' }} className="print-content">
-              <Paper
+              <LightDocument><Paper
                 sx={{
                   p: { xs: 3, sm: 3.5, md: 4 },
                   maxWidth: '210mm',
                   mx: 'auto',
-                  backgroundColor: '#fff',
+                  backgroundColor: 'background.paper',
                   boxShadow: 'none',
                   width: '100%',
                   fontFamily: 'Arial, sans-serif',
@@ -1157,7 +1158,7 @@ const Requisitions = () => {
                     boxShadow: 'none',
                     p: 2.5,
                     maxWidth: '100%',
-                    backgroundColor: '#fff',
+                    backgroundColor: 'background.paper',
                     mx: 0,
                     width: '100%',
                     pageBreakInside: 'avoid'
@@ -1384,7 +1385,7 @@ const Requisitions = () => {
 
                 {/* Recommended Vendor Section */}
                 {quotations.length > 0 && (
-                  <Box sx={{ mt: 3, p: 2, border: '1px solid #ccc', fontSize: '0.9rem' }}>
+                  <Box sx={{ mt: 3, p: 2, border: (t) => `1px solid ${t.palette.divider}`, fontSize: '0.9rem' }}>
                     <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 1 }}>
                       Recommended Vendor:
                     </Typography>
@@ -1395,7 +1396,7 @@ const Requisitions = () => {
                     </Typography>
                   </Box>
                 )}
-              </Paper>
+              </Paper></LightDocument>
             </Box>
           )}
         </DialogContent>

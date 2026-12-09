@@ -78,10 +78,10 @@ export default function WorkshopDailyReport() {
                   <ButtonBase key={key} onClick={() => pickDay(key)} disabled={future && !r}
                     sx={{
                       minHeight: 64, borderRadius: 1, border: '2px solid', flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'space-between', p: 0.75,
-                      borderColor: key === day ? 'primary.main' : 'divider', bgcolor: r ? '#dcfce7' : miss ? '#fff7ed' : 'background.paper', opacity: future ? 0.45 : 1
+                      borderColor: key === day ? 'primary.main' : 'divider', bgcolor: r ? (t) => (t.palette.mode === 'dark' ? t.palette.tint.green : '#dcfce7') : miss ? (t) => (t.palette.mode === 'dark' ? t.palette.tint.orange : '#fff7ed') : 'background.paper', opacity: future ? 0.45 : 1
                     }}>
-                    <Typography variant="body2" fontWeight={key === T ? 900 : 600} color={miss ? '#c2410c' : 'text.primary'}>{i + 1}</Typography>
-                    {r ? <Typography variant="caption" color="#166534" fontWeight={700}>{r.items.length} job{r.items.length === 1 ? '' : 's'}</Typography>
+                    <Typography variant="body2" fontWeight={key === T ? 900 : 600} color={miss ? 'warning.dark' : 'text.primary'}>{i + 1}</Typography>
+                    {r ? <Typography variant="caption" color="success.dark" fontWeight={700}>{r.items.length} job{r.items.length === 1 ? '' : 's'}</Typography>
                       : ev ? <Typography variant="caption" color="text.secondary">{ev} WO event{ev === 1 ? '' : 's'}</Typography> : null}
                   </ButtonBase>
                 );

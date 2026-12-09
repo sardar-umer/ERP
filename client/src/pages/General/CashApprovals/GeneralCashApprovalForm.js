@@ -747,7 +747,7 @@ const GeneralCashApprovalForm = () => {
                 <TableContainer component={Paper} variant="outlined" sx={{ mb: 3 }}>
                   <Table size="small">
                     <TableHead>
-                      <TableRow sx={{ backgroundColor: '#f5f5f5' }}>
+                      <TableRow sx={{ backgroundColor: 'grey.100' }}>
                         <TableCell sx={{ fontWeight: 700 }}>Role</TableCell>
                         <TableCell sx={{ fontWeight: 700 }}>Approver</TableCell>
                         <TableCell sx={{ fontWeight: 700 }}>Status</TableCell>

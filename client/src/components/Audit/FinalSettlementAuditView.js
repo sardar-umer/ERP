@@ -37,7 +37,7 @@ export default function FinalSettlementAuditView({ record: r }) {
     ['CEO', r.ceoApprovedBy, r.ceoApprovedAt, r.ceoComments]
   ];
   const row = (label, v, bold, neg) => (
-    <TableRow key={label} sx={bold ? { bgcolor: '#fafafa' } : undefined}>
+    <TableRow key={label} sx={bold ? { bgcolor: 'grey.50' } : undefined}>
       <TableCell sx={bold ? { fontWeight: 700 } : undefined}>{label}</TableCell>
       <TableCell align="right" sx={bold ? { fontWeight: 700 } : undefined}>{neg ? `(${formatPKR(v)})` : formatPKR(v)}</TableCell>
     </TableRow>
@@ -86,7 +86,7 @@ export default function FinalSettlementAuditView({ record: r }) {
           </Paper>
         </Grid>
       </Grid>
-      <Paper variant="outlined" sx={{ mt: 2, p: 1.5, bgcolor: '#fffde7', display: 'flex', justifyContent: 'space-between' }}>
+      <Paper variant="outlined" sx={{ mt: 2, p: 1.5, bgcolor: 'tint.yellow', display: 'flex', justifyContent: 'space-between' }}>
         <Typography fontWeight={700}>Net Settlement</Typography>
         <Typography fontWeight={700}>{formatPKR(r.netSettlementAmount || 0)}</Typography>
       </Paper>

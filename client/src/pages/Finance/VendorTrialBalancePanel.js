@@ -209,7 +209,7 @@ export default function VendorTrialBalancePanel({ supplierId, supplierName }) {
           <TableContainer component={Paper} variant="outlined" sx={{ maxHeight: 380 }}>
             <Table size="small" stickyHeader>
               <TableHead>
-                <TableRow sx={{ bgcolor: '#eef3f8' }}>
+                <TableRow sx={{ bgcolor: 'grey.100' }}>
                   <TableCell sx={{ py: 0.75, fontSize: 12 }}><b>Nature</b></TableCell>
                   <TableCell sx={{ py: 0.75, fontSize: 12 }}><b>Account Code</b></TableCell>
                   <TableCell sx={{ py: 0.75, fontSize: 12 }}><b>Account Head</b></TableCell>
@@ -260,7 +260,7 @@ export default function VendorTrialBalancePanel({ supplierId, supplierName }) {
                   </TableRow>
                 )}
                 {accounts.length > 0 && (
-                  <TableRow sx={{ bgcolor: '#eef3f8', fontWeight: 800 }}>
+                  <TableRow sx={{ bgcolor: 'grey.100', fontWeight: 800 }}>
                     <TableCell colSpan={3} align="right"><b>TOTALS</b></TableCell>
                     <TableCell align="right"><b>PKR {fmt(totalOpening)}</b></TableCell>
                     <TableCell align="right" sx={{ color: 'primary.main' }}><b>PKR {fmt(totalDebits)}</b></TableCell>
@@ -280,7 +280,7 @@ export default function VendorTrialBalancePanel({ supplierId, supplierName }) {
               {ledgerError && <Alert severity="error" sx={{ mt: 1 }}>{ledgerError}</Alert>}
               <Table size="small" sx={{ mt: 1 }}>
                 <TableHead>
-                  <TableRow sx={{ bgcolor: '#eef3f8' }}>
+                  <TableRow sx={{ bgcolor: 'grey.100' }}>
                     <TableCell sx={{ fontSize: 12 }}><b>Date</b></TableCell>
                     <TableCell sx={{ fontSize: 12 }}><b>Voucher</b></TableCell>
                     <TableCell sx={{ fontSize: 12 }}><b>Narration</b></TableCell>
@@ -332,7 +332,7 @@ export default function VendorTrialBalancePanel({ supplierId, supplierName }) {
               {voucher && !voucherLoading && (
                 <Table size="small" sx={{ mt: 1 }}>
                   <TableHead>
-                    <TableRow sx={{ bgcolor: '#eef3f8' }}>
+                    <TableRow sx={{ bgcolor: 'grey.100' }}>
                       <TableCell sx={{ fontSize: 12 }}><b>Account</b></TableCell>
                       <TableCell sx={{ fontSize: 12 }}><b>Narration</b></TableCell>
                       <TableCell sx={{ fontSize: 12 }} align="right"><b>Debit</b></TableCell>

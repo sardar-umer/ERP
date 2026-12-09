@@ -12,6 +12,7 @@ import { ProjectBudgetCheck } from '../../../components/Procurement/ProjectBudge
 import { poAuthorityLabel } from '../../../utils/poAuthorityLabel';
 import { AUDIT_RED_BOX_SX, AUDIT_RED_TITLE_SX, AUDIT_RED_ITEM_SX } from '../../../components/Audit/auditRedBoxStyles';
 
+import LightDocument from '../../../theme/LightDocument';
 const formatDateForPrint = (date) => {
   if (!date) return '';
   const d = new Date(date);
@@ -164,14 +165,14 @@ const PODocumentView = ({ data, hideAuditRevision = false }) => {
   };
 
   return (
-    <Paper
+    <LightDocument><Paper
       className="po-print-page"
         data-doc-ref={data?.orderNumber || undefined}
       sx={{
         p: { xs: 3, sm: 3.5, md: 4 },
         maxWidth: '210mm',
         mx: 'auto',
-        backgroundColor: '#fff',
+        backgroundColor: 'background.paper',
         boxShadow: 'none',
         width: '100%',
         fontFamily: 'Arial, sans-serif',
@@ -179,7 +180,7 @@ const PODocumentView = ({ data, hideAuditRevision = false }) => {
           boxShadow: 'none',
           p: '7mm 9mm',
           maxWidth: '100%',
-          backgroundColor: '#fff',
+          backgroundColor: 'background.paper',
           mx: 0,
           width: '100%'
         }
@@ -392,14 +393,14 @@ const PODocumentView = ({ data, hideAuditRevision = false }) => {
           </Box>
           <Typography sx={{ fontSize: '0.85rem', fontWeight: 600, fontStyle: 'italic' }}>Rupees {numberToWords(data.totalAmount || 0)}</Typography>
           {hasAuditRateRevision(data) && (
-            <Typography sx={{ mt: 0.5, fontSize: '0.8rem', fontStyle: 'italic', color: '#166534', '@media print': { fontSize: '11px', color: '#000' } }}>
+            <Typography sx={{ mt: 0.5, fontSize: '0.8rem', fontStyle: 'italic', color: 'accent.166534', '@media print': { fontSize: '11px', color: 'text.primary' } }}>
               Rates revised by Audit Director
             </Typography>
           )}
         </Box>
       </Box>
 
-        <Box className="po-terms-block" sx={{ mb: 3, border: '1px solid #ccc', p: 2, fontSize: '0.9rem', '@media print': { mb: 0.5, p: 0.5, fontSize: '9px' } }}>
+        <Box className="po-terms-block" sx={{ mb: 3, border: (t) => `1px solid ${t.palette.divider}`, p: 2, fontSize: '0.9rem', '@media print': { mb: 0.5, p: 0.5, fontSize: '9px' } }}>
         <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1.5, textDecoration: 'underline', '@media print': { mb: 0.15, fontSize: '10px' } }}>TERMS & CONDITIONS</Typography>
         <Box sx={{ lineHeight: 1.8, '@media print': { lineHeight: 1.12 } }}>
           <Typography sx={{ mb: 1, fontWeight: 600, '@media print': { mb: 0 } }}>Main Terms & Conditions</Typography>
@@ -433,7 +434,7 @@ const PODocumentView = ({ data, hideAuditRevision = false }) => {
         <Typography
           variant="subtitle2"
           fontWeight={800}
-          sx={{ mb: 0.5, fontSize: '0.75rem', color: '#1e293b', '@media print': { fontSize: '13px', mb: 0.4 } }}
+          sx={{ mb: 0.5, fontSize: '0.75rem', color: 'text.primary', '@media print': { fontSize: '13px', mb: 0.4 } }}
         >
           Finance Document Approval Authority
         </Typography>
@@ -443,17 +444,17 @@ const PODocumentView = ({ data, hideAuditRevision = false }) => {
             className="po-authority-table"
             sx={{
               '& th': {
-                bgcolor: '#f1f5f9',
+                bgcolor: 'grey.100',
                 fontWeight: 800,
                 fontSize: 12,
-                border: '1px solid #cbd5e1',
+                border: (t) => `1px solid ${t.palette.divider}`,
                 py: 0.45,
                 px: 0.8,
                 '@media print': { py: '5px', px: '7px', fontSize: '12px', lineHeight: 1.3 }
               },
               '& td': {
                 fontSize: 12,
-                border: '1px solid #cbd5e1',
+                border: (t) => `1px solid ${t.palette.divider}`,
                 py: 0.4,
                 px: 0.8,
                 verticalAlign: 'middle',
@@ -530,7 +531,7 @@ const PODocumentView = ({ data, hideAuditRevision = false }) => {
       <Box sx={{ '@media print': { display: 'none' } }}>
         <ProcurementDigitalSignaturesRow purchaseOrder={data} />
       </Box>
-    </Paper>
+    </Paper></LightDocument>
   );
 };
 

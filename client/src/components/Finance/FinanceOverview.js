@@ -11,10 +11,13 @@ import {
 } from 'recharts';
 import api from '../../services/api';
 
-const INK = '#0f172a';
-const MUTED = '#64748b';
-const LINE = '#e2e8f0';
-const C = { revenue: '#0f766e', expenses: '#e11d48', profit: '#4f46e5', cash: '#0369a1', ar: '#15803d', ap: '#b45309', adv: '#7c3aed' };
+import { readableAccent } from '../../theme/readable';
+import { useTheme } from '@mui/material/styles';
+// Theme tokens so text and lines follow light / dark mode
+const INK = 'text.primary';
+const MUTED = 'text.secondary';
+const LINE = 'rgba(127,127,127,0.22)';
+const BASE_C = { revenue: '#0f766e', expenses: '#e11d48', profit: '#4f46e5', cash: '#0369a1', ar: '#15803d', ap: '#b45309', adv: '#7c3aed', loss: '#dc2626' };
 
 const full = (n) => `PKR ${Math.round(Number(n) || 0).toLocaleString('en-PK')}`;
 /** Headline money: 1.25 B / 12.40 M / 620.0 K / 12,500 */
@@ -79,8 +82,8 @@ const Delta = ({ value, goodWhenUp = true }) => {
   const Icon = up ? UpIcon : DownIcon;
   return (
     <Stack direction="row" alignItems="center" gap={0.4}>
-      <Icon sx={{ fontSize: 15, color: good ? '#15803d' : '#dc2626' }} />
-      <Typography sx={{ fontSize: 11.5, fontWeight: 700, color: good ? '#15803d' : '#dc2626' }}>{up ? '+' : ''}{value}%</Typography>
+      <Icon sx={{ fontSize: 15, color: good ? 'accent.15803d' : 'accent.dc2626' }} />
+      <Typography sx={{ fontSize: 11.5, fontWeight: 700, color: good ? 'accent.15803d' : 'accent.dc2626' }}>{up ? '+' : ''}{value}%</Typography>
       <Typography sx={{ fontSize: 11.5, color: MUTED }}>vs previous</Typography>
     </Stack>
   );
@@ -108,7 +111,7 @@ const Kpi = ({ title, value, color, note, delta, goodWhenUp, spark, sparkKey, on
     elevation={0}
     onClick={onClick}
     sx={{
-      p: 2, borderRadius: 3, border: `1px solid ${LINE}`, bgcolor: '#fff', cursor: onClick ? 'pointer' : 'default',
+      p: 2, borderRadius: 3, border: `1px solid ${LINE}`, bgcolor: 'background.paper', cursor: onClick ? 'pointer' : 'default',
       position: 'relative', overflow: 'hidden', transition: 'all .18s', height: '100%',
       '&:before': { content: '""', position: 'absolute', left: 0, top: 0, bottom: 0, width: 4, bgcolor: color },
       '&:hover': onClick ? { boxShadow: '0 10px 24px rgba(15,23,42,0.08)', transform: 'translateY(-2px)', borderColor: color } : {}
@@ -129,7 +132,7 @@ const Kpi = ({ title, value, color, note, delta, goodWhenUp, spark, sparkKey, on
 );
 
 const Panel = ({ title, subtitle, action, children, sx }) => (
-  <Paper elevation={0} sx={{ p: 2.25, borderRadius: 3, border: `1px solid ${LINE}`, bgcolor: '#fff', height: '100%', ...sx }}>
+  <Paper elevation={0} sx={{ p: 2.25, borderRadius: 3, border: `1px solid ${LINE}`, bgcolor: 'background.paper', height: '100%', ...sx }}>
     <Stack direction="row" justifyContent="space-between" alignItems="flex-start" gap={1} sx={{ mb: 1.5 }}>
       <Box>
         <Typography sx={{ fontWeight: 800, color: INK, fontSize: 15.5 }}>{title}</Typography>
@@ -156,6 +159,15 @@ const TrendTooltip = ({ active, payload, label }) => {
   );
 };
 
+// Series colours, lightened in dark mode so text and lines stay readable
+const useFinanceColors = () => {
+  const theme = useTheme();
+  return useMemo(
+    () => Object.fromEntries(Object.entries(BASE_C).map(([k, v]) => [k, readableAccent(theme, v, 0.3)])),
+    [theme]
+  );
+};
+
 const EXPENSE_COLORS = ['#e11d48', '#f97316', '#f59e0b', '#84cc16', '#14b8a6', '#0ea5e9', '#8b5cf6', '#94a3b8'];
 
 /** Where the money went this period: largest expense accounts as bars with their share */
@@ -166,7 +178,7 @@ const SpendingPanel = ({ rows, total, loading, onOpen }) => (
     action={<Chip size="small" label="Profit & loss" onClick={onOpen} sx={{ fontWeight: 700 }} />}
   >
     {loading ? <Skeleton variant="rounded" height={240} /> : !rows.length ? (
-      <Box sx={{ height: 240, display: 'grid', placeItems: 'center', bgcolor: '#f8fafc', borderRadius: 2 }}>
+      <Box sx={{ height: 240, display: 'grid', placeItems: 'center', bgcolor: 'grey.100', borderRadius: 2 }}>
         <Typography sx={{ color: MUTED }}>No expenses posted in this period.</Typography>
       </Box>
     ) : (
@@ -185,7 +197,7 @@ const SpendingPanel = ({ rows, total, loading, onOpen }) => (
                   <Typography sx={{ fontSize: 11, color: MUTED }}>{share}%</Typography>
                 </Box>
               </Stack>
-              <Box sx={{ mt: 0.5, height: 6, borderRadius: 3, bgcolor: '#f1f5f9', overflow: 'hidden' }}>
+              <Box sx={{ mt: 0.5, height: 6, borderRadius: 3, bgcolor: 'grey.100', overflow: 'hidden' }}>
                 <Box sx={{ height: '100%', width: `${share}%`, bgcolor: EXPENSE_COLORS[i % EXPENSE_COLORS.length], borderRadius: 3, transition: 'width .6s' }} />
               </Box>
             </Box>
@@ -198,6 +210,7 @@ const SpendingPanel = ({ rows, total, loading, onOpen }) => (
 
 /** Money into and out of the bank / cash accounts each month, with the closing balance */
 const CashFlowPanel = ({ trend, loading, onOpen }) => {
+  const C = useFinanceColors();
   const has = (trend || []).some((m) => m.cashIn || m.cashOut);
   return (
     <Panel
@@ -206,7 +219,7 @@ const CashFlowPanel = ({ trend, loading, onOpen }) => {
       action={<Chip size="small" label="Banking" onClick={onOpen} sx={{ fontWeight: 700 }} />}
     >
       {loading ? <Skeleton variant="rounded" height={240} /> : !has ? (
-        <Box sx={{ height: 240, display: 'grid', placeItems: 'center', bgcolor: '#f8fafc', borderRadius: 2 }}>
+        <Box sx={{ height: 240, display: 'grid', placeItems: 'center', bgcolor: 'grey.100', borderRadius: 2 }}>
           <Typography sx={{ color: MUTED }}>No bank or cash movements in the last 12 months.</Typography>
         </Box>
       ) : (
@@ -241,7 +254,7 @@ const BudgetPanel = ({ data, loading, onOpen }) => {
       action={<Chip size="small" label="Full report" onClick={onOpen} sx={{ fontWeight: 700 }} />}
     >
       {loading ? <Skeleton variant="rounded" height={240} /> : !rows.length ? (
-        <Box sx={{ height: 240, display: 'grid', placeItems: 'center', bgcolor: '#f8fafc', borderRadius: 2, p: 2, textAlign: 'center' }}>
+        <Box sx={{ height: 240, display: 'grid', placeItems: 'center', bgcolor: 'grey.100', borderRadius: 2, p: 2, textAlign: 'center' }}>
           <Typography sx={{ color: MUTED }}>No cost-centre budgets set yet. Give cost centres a budget to compare spending against it here.</Typography>
         </Box>
       ) : (
@@ -253,11 +266,11 @@ const BudgetPanel = ({ data, loading, onOpen }) => {
               <Box key={r._id}>
                 <Stack direction="row" justifyContent="space-between" gap={1}>
                   <Typography noWrap sx={{ fontSize: 13, fontWeight: 700, color: INK }}>{r.name}{r.department ? ` · ${r.department}` : ''}</Typography>
-                  <Typography sx={{ fontSize: 12, fontWeight: 800, color: over ? '#dc2626' : INK, whiteSpace: 'nowrap' }}>
+                  <Typography sx={{ fontSize: 12, fontWeight: 800, color: over ? 'accent.dc2626' : INK, whiteSpace: 'nowrap' }}>
                     {used === null ? 'No budget' : `${used}%`}
                   </Typography>
                 </Stack>
-                <Box sx={{ mt: 0.5, height: 8, borderRadius: 4, bgcolor: '#f1f5f9', overflow: 'hidden' }}>
+                <Box sx={{ mt: 0.5, height: 8, borderRadius: 4, bgcolor: 'grey.100', overflow: 'hidden' }}>
                   <Box sx={{ height: '100%', width: `${Math.min(100, used ?? 100)}%`, bgcolor: over ? '#dc2626' : used !== null && used > 85 ? '#f59e0b' : '#0f766e', borderRadius: 4 }} />
                 </Box>
                 <Typography sx={{ fontSize: 11, color: MUTED, mt: 0.25 }}>
@@ -328,6 +341,7 @@ const exportOverview = ({ data, budget, ar, ap, companyName, periodLabel }) => {
  * ar / ap: { total, overdue } from the ageing reports the dashboard already loads.
  */
 export default function FinanceOverview({ ar, ap, companyName, reloadKey }) {
+  const C = useFinanceColors();
   const navigate = useNavigate();
   const [preset, setPreset] = useState(() => {
     try { return localStorage.getItem('finance-dash-period') || 'month'; } catch { return 'month'; }
@@ -389,14 +403,14 @@ export default function FinanceOverview({ ar, ap, companyName, reloadKey }) {
         <Stack direction={{ xs: 'column', sm: 'row' }} gap={1} alignItems={{ sm: 'center' }}>
           <ToggleButtonGroup
             exclusive size="small" value={preset} onChange={(_, v) => pick(v)}
-            sx={{ bgcolor: '#fff', flexWrap: 'wrap', '& .MuiToggleButton-root': { textTransform: 'none', fontWeight: 700, px: 1.5, fontSize: 12.5 } }}
+            sx={{ bgcolor: 'background.paper', flexWrap: 'wrap', '& .MuiToggleButton-root': { textTransform: 'none', fontWeight: 700, px: 1.5, fontSize: 12.5 } }}
           >
             {PERIODS.map((p) => <ToggleButton key={p.value} value={p.value}>{p.label}</ToggleButton>)}
           </ToggleButtonGroup>
           <Button
             size="small" variant="outlined" startIcon={<DownloadIcon />} disabled={!data}
             onClick={() => exportOverview({ data, budget, ar, ap, companyName, periodLabel })}
-            sx={{ textTransform: 'none', fontWeight: 700, bgcolor: '#fff', whiteSpace: 'nowrap' }}
+            sx={{ textTransform: 'none', fontWeight: 700, bgcolor: 'background.paper', whiteSpace: 'nowrap' }}
           >
             Export
           </Button>
@@ -428,7 +442,7 @@ export default function FinanceOverview({ ar, ap, companyName, reloadKey }) {
           onClick={() => navigate('/finance/profit-loss')}
         />
         <Kpi
-          title="Net profit" value={cur?.netProfit} color={cur && cur.netProfit < 0 ? '#dc2626' : C.profit} loading={!data}
+          title="Net profit" value={cur?.netProfit} color={cur && cur.netProfit < 0 ? C.loss : C.profit} loading={!data}
           note={cur?.margin !== null && cur?.margin !== undefined ? `${cur.margin}% margin` : 'No revenue in period'}
           delta={cur ? change(cur.netProfit, prev?.netProfit) : undefined}
           spark={monthly} sparkKey="netProfit"
@@ -464,7 +478,7 @@ export default function FinanceOverview({ ar, ap, companyName, reloadKey }) {
           action={<Chip size="small" label="Profit & loss" onClick={() => navigate('/finance/profit-loss')} sx={{ fontWeight: 700 }} />}
         >
           {!data ? <Skeleton variant="rounded" height={280} /> : !hasTrend ? (
-            <Box sx={{ height: 280, display: 'grid', placeItems: 'center', bgcolor: '#f8fafc', borderRadius: 2 }}>
+            <Box sx={{ height: 280, display: 'grid', placeItems: 'center', bgcolor: 'grey.100', borderRadius: 2 }}>
               <Typography sx={{ color: MUTED }}>No revenue or expenses posted in the last 12 months.</Typography>
             </Box>
           ) : (
@@ -492,7 +506,7 @@ export default function FinanceOverview({ ar, ap, companyName, reloadKey }) {
           action={<Chip size="small" label="Reconcile" onClick={() => navigate('/finance/bank-reconciliation')} sx={{ fontWeight: 700 }} />}
         >
           {!data ? <Skeleton variant="rounded" height={280} /> : !banks.length ? (
-            <Box sx={{ height: 280, display: 'grid', placeItems: 'center', bgcolor: '#f8fafc', borderRadius: 2, textAlign: 'center', p: 2 }}>
+            <Box sx={{ height: 280, display: 'grid', placeItems: 'center', bgcolor: 'grey.100', borderRadius: 2, textAlign: 'center', p: 2 }}>
               <Typography sx={{ color: MUTED }}>No bank or cash accounts on this company's chart of accounts.</Typography>
             </Box>
           ) : (
@@ -501,14 +515,14 @@ export default function FinanceOverview({ ar, ap, companyName, reloadKey }) {
                 <Box key={b._id}>
                   <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}>
                     <Stack direction="row" alignItems="center" gap={1} sx={{ minWidth: 0 }}>
-                      {b.kind === 'Bank' ? <BankIcon sx={{ fontSize: 18, color: C.cash }} /> : <CashIcon sx={{ fontSize: 18, color: '#0f766e' }} />}
+                      {b.kind === 'Bank' ? <BankIcon sx={{ fontSize: 18, color: C.cash }} /> : <CashIcon sx={{ fontSize: 18, color: C.revenue }} />}
                       <Box sx={{ minWidth: 0 }}>
                         <Typography noWrap sx={{ fontSize: 13, fontWeight: 700, color: INK }}>{b.name}</Typography>
                         {b.accountNumber && <Typography sx={{ fontSize: 11, color: MUTED }}>{b.accountNumber}</Typography>}
                       </Box>
                     </Stack>
                     <Tooltip title={full(b.balance)}>
-                      <Typography sx={{ fontSize: 13.5, fontWeight: 800, color: b.balance < 0 ? '#dc2626' : INK, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                      <Typography sx={{ fontSize: 13.5, fontWeight: 800, color: b.balance < 0 ? 'accent.dc2626' : INK, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
                         {compact(b.balance)}
                       </Typography>
                     </Tooltip>
@@ -516,7 +530,7 @@ export default function FinanceOverview({ ar, ap, companyName, reloadKey }) {
                   <LinearProgress
                     variant="determinate"
                     value={Math.min(100, (Math.abs(b.balance) / maxBank) * 100)}
-                    sx={{ mt: 0.6, height: 6, borderRadius: 3, bgcolor: '#f1f5f9', '& .MuiLinearProgress-bar': { bgcolor: b.balance < 0 ? '#dc2626' : C.cash, borderRadius: 3 } }}
+                    sx={{ mt: 0.6, height: 6, borderRadius: 3, bgcolor: 'grey.100', '& .MuiLinearProgress-bar': { bgcolor: b.balance < 0 ? '#dc2626' : C.cash, borderRadius: 3 } }}
                   />
                 </Box>
               ))}

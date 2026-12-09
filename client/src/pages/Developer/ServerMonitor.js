@@ -188,13 +188,13 @@ export default function ServerMonitor() {
       </Paper>
 
       {/* Uptime Banner */}
-      <Paper sx={{ p: 2, mb: 3, borderRadius: 2, bgcolor: 'success.main', color: '#fff' }} elevation={0}>
+      <Paper sx={{ p: 2, mb: 3, borderRadius: 2, bgcolor: 'success.main', color: 'success.contrastText' }} elevation={0}>
         <Stack direction="row" alignItems="center" spacing={1.5}>
           <UptimeIcon />
           <Typography variant="subtitle1" fontWeight={700}>
             System Uptime: {uptime?.formatted || 'N/A'}
           </Typography>
-          <Chip label="ONLINE" size="small" sx={{ bgcolor: 'rgba(255,255,255,0.25)', color: '#fff', fontWeight: 800 }} />
+          <Chip label="ONLINE" size="small" sx={{ bgcolor: 'rgba(255,255,255,0.25)', color: 'inherit', fontWeight: 800 }} />
         </Stack>
       </Paper>
 

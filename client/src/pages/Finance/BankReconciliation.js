@@ -403,7 +403,7 @@ const UnpresentedVirtualRow = memo(({ index, style, data: itemData }) => {
               sx={{
                 bgcolor: 'rgba(46, 125, 50, 0.1)',
                 border: '1px solid rgba(46, 125, 50, 0.3)',
-                '&:hover': { bgcolor: 'success.main', color: '#fff' }
+                '&:hover': { bgcolor: 'success.main', color: 'success.contrastText' }
               }}
             >
               {clearingLoading[key] ? (
@@ -1547,7 +1547,7 @@ export default function BankReconciliation() {
                             sx={{
                               bgcolor: 'rgba(237, 108, 2, 0.08)',
                               border: '1px solid rgba(237, 108, 2, 0.3)',
-                              '&:hover': { bgcolor: 'warning.main', color: '#fff' }
+                              '&:hover': { bgcolor: 'warning.main', color: 'warning.contrastText' }
                             }}
                           >
                             {clearingLoading[t._id] ? (

@@ -730,7 +730,7 @@ const ComparativeStatements = () => {
                 sx={{
                   p: 2,
                   mb: 2.5,
-                  bgcolor: (theme) => (theme.palette.mode === 'dark' ? 'grey.900' : '#f8fbfd'),
+                  bgcolor: (theme) => (theme.palette.mode === 'dark' ? 'grey.50' : '#f8fbfd'),
                   borderColor: 'primary.light',
                   borderRadius: 2
                 }}

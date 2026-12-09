@@ -912,20 +912,20 @@ const IndentForm = () => {
       )}
 
       {isEdit && indentMeta?.rawIndent && (indentMeta.rawIndent.rejectionReason || indentMeta.rawIndent.lastRejectionReason || indentMeta.rawIndent.procurementRejection?.observation?.trim()) && (
-        <Alert severity="warning" variant="outlined" sx={{ mb: 3, borderLeft: '6px solid #ed6c02', bgcolor: '#fff4e5', borderRadius: 2 }}>
+        <Alert severity="warning" variant="outlined" sx={{ mb: 3, borderLeft: '6px solid #ed6c02', bgcolor: 'tint.orange', borderRadius: 2 }}>
           <Typography variant="subtitle2" fontWeight={700} color="warning.dark">
             ⚠️ Rejection / Correction Request from Approver
           </Typography>
           <Typography variant="body2" sx={{ mt: 0.5 }}>
             Please review the requested correction notes below, update your purchase request details, and click Submit to resubmit for approval.
           </Typography>
-          <Typography variant="body2" fontWeight={600} sx={{ mt: 1, p: 1.5, bgcolor: '#ffffff', borderRadius: 1, border: '1px solid #ffe0b2' }}>
+          <Typography variant="body2" fontWeight={600} sx={{ mt: 1, p: 1.5, bgcolor: 'background.paper', borderRadius: 1, border: '1px solid #ffe0b2' }}>
             "{indentMeta.rawIndent.rejectionReason || indentMeta.rawIndent.lastRejectionReason || indentMeta.rawIndent.procurementRejection?.observation?.trim()}"
           </Typography>
         </Alert>
       )}
 
-      <Paper elevation={2} sx={{ p: 3, border: '1px solid #ccc' }}>
+      <Paper elevation={2} sx={{ p: 3, border: (t) => `1px solid ${t.palette.divider}` }}>
         {/* Title */}
         <Grid container spacing={2} sx={{ mb: 3 }}>
           <Grid item xs={12}>
@@ -1218,28 +1218,28 @@ const IndentForm = () => {
             <TableContainer component={Paper} variant="outlined">
               <Table size="small">
                 <TableHead>
-                  <TableRow sx={{ backgroundColor: '#f5f5f5' }}>
-                    <TableCell align="center" sx={{ fontWeight: 700, border: '1px solid #ddd' }}>S#</TableCell>
-                    <TableCell sx={{ fontWeight: 700, border: '1px solid #ddd' }}>Item Name</TableCell>
-                    <TableCell sx={{ fontWeight: 700, border: '1px solid #ddd' }}>Item Description</TableCell>
-                    <TableCell sx={{ fontWeight: 700, border: '1px solid #ddd' }}>Brand</TableCell>
-                    <TableCell sx={{ fontWeight: 700, border: '1px solid #ddd' }}>Unit</TableCell>
-                    <TableCell align="center" sx={{ fontWeight: 700, border: '1px solid #ddd' }}>Qty.</TableCell>
-                    <TableCell sx={{ fontWeight: 700, border: '1px solid #ddd' }}>Purpose</TableCell>
+                  <TableRow sx={{ backgroundColor: 'grey.100' }}>
+                    <TableCell align="center" sx={{ fontWeight: 700, border: (t) => `1px solid ${t.palette.divider}` }}>S#</TableCell>
+                    <TableCell sx={{ fontWeight: 700, border: (t) => `1px solid ${t.palette.divider}` }}>Item Name</TableCell>
+                    <TableCell sx={{ fontWeight: 700, border: (t) => `1px solid ${t.palette.divider}` }}>Item Description</TableCell>
+                    <TableCell sx={{ fontWeight: 700, border: (t) => `1px solid ${t.palette.divider}` }}>Brand</TableCell>
+                    <TableCell sx={{ fontWeight: 700, border: (t) => `1px solid ${t.palette.divider}` }}>Unit</TableCell>
+                    <TableCell align="center" sx={{ fontWeight: 700, border: (t) => `1px solid ${t.palette.divider}` }}>Qty.</TableCell>
+                    <TableCell sx={{ fontWeight: 700, border: (t) => `1px solid ${t.palette.divider}` }}>Purpose</TableCell>
                     {formData.forProject && (
-                      <TableCell sx={{ fontWeight: 700, border: '1px solid #ddd' }}>Budget Category</TableCell>
+                      <TableCell sx={{ fontWeight: 700, border: (t) => `1px solid ${t.palette.divider}` }}>Budget Category</TableCell>
                     )}
-                    <TableCell align="right" sx={{ fontWeight: 700, border: '1px solid #ddd' }}>Est. Cost</TableCell>
-                    <TableCell align="center" sx={{ fontWeight: 700, border: '1px solid #ddd', width: 50 }}>Action</TableCell>
+                    <TableCell align="right" sx={{ fontWeight: 700, border: (t) => `1px solid ${t.palette.divider}` }}>Est. Cost</TableCell>
+                    <TableCell align="center" sx={{ fontWeight: 700, border: (t) => `1px solid ${t.palette.divider}`, width: 50 }}>Action</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
                   {formData.items.map((item, index) => (
                     <TableRow key={index}>
-                      <TableCell align="center" sx={{ border: '1px solid #ddd' }}>
+                      <TableCell align="center" sx={{ border: (t) => `1px solid ${t.palette.divider}` }}>
                         {(index + 1).toString().padStart(2, '0')}
                       </TableCell>
-                      <TableCell sx={{ border: '1px solid #ddd', p: 0.5, minWidth: 360 }}>
+                      <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, p: 0.5, minWidth: 360 }}>
                         {formData.category === OTHERS_CATEGORY ? (
                           <TextField
                             fullWidth
@@ -1315,7 +1315,7 @@ const IndentForm = () => {
                           />
                         )}
                       </TableCell>
-                      <TableCell sx={{ border: '1px solid #ddd', p: 0.5 }}>
+                      <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, p: 0.5 }}>
                         <TextField
                           fullWidth
                           size="small"
@@ -1328,7 +1328,7 @@ const IndentForm = () => {
                           sx={{ '& .MuiInputBase-input': { py: 0.5 } }}
                         />
                       </TableCell>
-                      <TableCell sx={{ border: '1px solid #ddd', p: 0.5 }}>
+                      <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, p: 0.5 }}>
                         <TextField
                           fullWidth
                           size="small"
@@ -1341,7 +1341,7 @@ const IndentForm = () => {
                           sx={{ '& .MuiInputBase-input': { py: 0.5 } }}
                         />
                       </TableCell>
-                      <TableCell sx={{ border: '1px solid #ddd', p: 0.5 }}>
+                      <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, p: 0.5 }}>
                         <TextField
                           fullWidth
                           size="small"
@@ -1354,7 +1354,7 @@ const IndentForm = () => {
                           sx={{ '& .MuiInputBase-input': { py: 0.5 } }}
                         />
                       </TableCell>
-                      <TableCell align="center" sx={{ border: '1px solid #ddd', p: 0.5 }}>
+                      <TableCell align="center" sx={{ border: (t) => `1px solid ${t.palette.divider}`, p: 0.5 }}>
                         <TextField
                           size="small"
                           type="number"
@@ -1367,7 +1367,7 @@ const IndentForm = () => {
                           sx={{ width: 60, '& .MuiInputBase-input': { py: 0.5 } }}
                         />
                       </TableCell>
-                      <TableCell sx={{ border: '1px solid #ddd', p: 0.5 }}>
+                      <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, p: 0.5 }}>
                         <TextField
                           fullWidth
                           size="small"
@@ -1381,7 +1381,7 @@ const IndentForm = () => {
                         />
                       </TableCell>
                       {formData.forProject && (
-                        <TableCell sx={{ border: '1px solid #ddd', p: 0.5, minWidth: 150 }}>
+                        <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, p: 0.5, minWidth: 150 }}>
                           <Select
                             fullWidth
                             size="small"
@@ -1399,7 +1399,7 @@ const IndentForm = () => {
                           </Select>
                         </TableCell>
                       )}
-                      <TableCell sx={{ border: '1px solid #ddd', p: 0.5 }}>
+                      <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, p: 0.5 }}>
                         <TextField
                           size="small"
                           type="number"
@@ -1421,7 +1421,7 @@ const IndentForm = () => {
                           sx={{ width: 90, '& .MuiInputBase-input': { py: 0.5 } }}
                         />
                       </TableCell>
-                      <TableCell align="center" sx={{ border: '1px solid #ddd' }}>
+                      <TableCell align="center" sx={{ border: (t) => `1px solid ${t.palette.divider}` }}>
                         <IconButton
                           size="small"
                           color="error"
@@ -1505,7 +1505,7 @@ const IndentForm = () => {
                   <Paper
                     key={att._id}
                     variant="outlined"
-                    sx={{ p: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between', bgcolor: '#fafafa' }}
+                    sx={{ p: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between', bgcolor: 'grey.50' }}
                   >
                     <Stack direction="row" spacing={1.5} alignItems="center" sx={{ minWidth: 0, flex: 1, mr: 1 }}>
                       <AttachFileIcon color="primary" fontSize="small" />
@@ -1550,7 +1550,7 @@ const IndentForm = () => {
                 <Paper
                   key={`new-${idx}`}
                   variant="outlined"
-                  sx={{ p: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between', bgcolor: '#f0f7ff', borderColor: '#b3d7ff' }}
+                  sx={{ p: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between', bgcolor: 'tint.blue', borderColor: '#b3d7ff' }}
                 >
                   <Stack direction="row" spacing={1.5} alignItems="center" sx={{ minWidth: 0, flex: 1, mr: 1 }}>
                     <AttachFileIcon color="info" fontSize="small" />
@@ -1599,7 +1599,7 @@ const IndentForm = () => {
           <TableContainer component={Paper} variant="outlined" sx={{ mb: 3 }}>
             <Table size="small">
               <TableHead>
-                <TableRow sx={{ backgroundColor: '#f5f5f5' }}>
+                <TableRow sx={{ backgroundColor: 'grey.100' }}>
                   <TableCell sx={{ fontWeight: 700 }}>Role</TableCell>
                   <TableCell sx={{ fontWeight: 700 }}>Approver</TableCell>
                   <TableCell sx={{ fontWeight: 700 }}>Status</TableCell>
@@ -1683,7 +1683,7 @@ const IndentForm = () => {
         )}
 
         {/* Distribution Section */}
-        <Box sx={{ mt: 4, pt: 2, borderTop: '1px solid #ccc' }}>
+        <Box sx={{ mt: 4, pt: 2, borderTop: (t) => `1px solid ${t.palette.divider}` }}>
           <Typography variant="caption" sx={{ display: 'block', mb: 1 }}>
             <strong>Original:</strong> Procurement
           </Typography>

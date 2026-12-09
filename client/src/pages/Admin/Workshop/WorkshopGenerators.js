@@ -103,7 +103,7 @@ export default function WorkshopGenerators() {
               <Stack direction="row" gap={3} sx={{ my: 1.5 }} flexWrap="wrap">
                 <Box><Typography variant="caption" color="text.secondary">Run hours</Typography><Typography variant="h6" fontWeight={800}>{nf(g.hours)}</Typography></Box>
                 <Box><Typography variant="caption" color="text.secondary">Diesel / hour</Typography>
-                  <Typography variant="h6" fontWeight={800} sx={{ color: g.lphFlag ? '#991b1b' : undefined }}>{g.lph ? `${g.lph} L` : '—'}</Typography>
+                  <Typography variant="h6" fontWeight={800} sx={{ color: g.lphFlag ? 'accent.991b1b' : undefined }}>{g.lph ? `${g.lph} L` : '—'}</Typography>
                   {g.expectedLph && <Typography variant="caption" color="text.secondary">expected {g.expectedLph}</Typography>}</Box>
                 <Box><Typography variant="caption" color="text.secondary">Last run</Typography><Typography variant="h6" fontWeight={800}>{g.lastRun ? fd(g.lastRun) : '—'}</Typography></Box>
               </Stack>

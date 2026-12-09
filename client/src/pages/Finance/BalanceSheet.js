@@ -199,7 +199,7 @@ const BSSectionWithSubgroups = ({ title, rows, total, color, sectionType }) => {
             })}
 
             {/* Total Section Row */}
-            <TableRow sx={{ bgcolor: color === '#1565c0' ? 'primary.50' : color === '#c62828' ? 'error.50' : 'success.50' }}>
+            <TableRow sx={{ bgcolor: color === 'accent.1565c0' ? 'primary.50' : color === 'accent.c62828' ? 'error.50' : 'success.50' }}>
               <TableCell colSpan={3} align="right" sx={{ fontWeight: 800, fontSize: '0.92rem' }}>
                 Total {title}
               </TableCell>
@@ -310,9 +310,9 @@ export default function BalanceSheet() {
           </Grid>
 
           {/* Sections with Subgroups */}
-          <BSSectionWithSubgroups title="Assets"      rows={data.assets.rows}      total={data.assets.total}      color="#1565c0" sectionType="assets" />
-          <BSSectionWithSubgroups title="Liabilities" rows={data.liabilities.rows} total={data.liabilities.total} color="#c62828" sectionType="liabilities" />
-          <BSSectionWithSubgroups title="Shareholders’ Equity" rows={data.equity.rows} total={data.equity.total} color="#2e7d32" sectionType="equity" />
+          <BSSectionWithSubgroups title="Assets"      rows={data.assets.rows}      total={data.assets.total}      color="accent.1565c0" sectionType="assets" />
+          <BSSectionWithSubgroups title="Liabilities" rows={data.liabilities.rows} total={data.liabilities.total} color="accent.c62828" sectionType="liabilities" />
+          <BSSectionWithSubgroups title="Shareholders’ Equity" rows={data.equity.rows} total={data.equity.total} color="accent.2e7d32" sectionType="equity" />
 
           {/* Final balance check */}
           <Paper variant="outlined" sx={{ p: 2, bgcolor: isBalanced ? 'success.50' : 'error.50', borderColor: isBalanced ? 'success.300' : 'error.300' }}>

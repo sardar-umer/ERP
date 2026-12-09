@@ -110,7 +110,7 @@ export function BudgetApprovalActions({ projectId, view, onDone, onError }) {
                   <thead>
                     <tr>
                       {['Sub project', ...(hasUtilized ? ['Already utilized'] : []), 'Requested', 'Now', hasUtilized ? 'Your remaining budget' : 'Your amount', ...(hasUtilized ? ['Total budget'] : [])].map((h) => (
-                        <Box component="th" key={h} sx={{ bgcolor: '#f8fafc', fontSize: 11, fontWeight: 800, color: MUTED, textTransform: 'uppercase', borderTop: '0 !important' }}>{h}</Box>
+                        <Box component="th" key={h} sx={{ bgcolor: 'grey.100', fontSize: 11, fontWeight: 800, color: MUTED, textTransform: 'uppercase', borderTop: '0 !important' }}>{h}</Box>
                       ))}
                     </tr>
                   </thead>
@@ -144,12 +144,12 @@ export function BudgetApprovalActions({ projectId, view, onDone, onError }) {
                   </tbody>
                   <tfoot>
                     <tr>
-                      <Box component="td" sx={{ fontWeight: 900, bgcolor: '#f8fafc' }}>Total</Box>
-                      {hasUtilized && <Box component="td" sx={{ fontWeight: 800, bgcolor: '#f8fafc' }}>{fmt(utilizedTotal)}</Box>}
-                      <Box component="td" sx={{ bgcolor: '#f8fafc' }} />
-                      <Box component="td" sx={{ fontWeight: 800, bgcolor: '#f8fafc' }}>{fmt(currentTotal)}</Box>
-                      <Box component="td" sx={{ fontWeight: 900, bgcolor: '#f8fafc', color: newTotal !== currentTotal ? (newTotal > currentTotal ? '#b45309' : '#15803d') : INK }}>{fmt(newTotal)}</Box>
-                      {hasUtilized && <Box component="td" sx={{ fontWeight: 900, bgcolor: '#f8fafc' }}>{fmt(utilizedTotal + newTotal)}</Box>}
+                      <Box component="td" sx={{ fontWeight: 900, bgcolor: 'grey.100' }}>Total</Box>
+                      {hasUtilized && <Box component="td" sx={{ fontWeight: 800, bgcolor: 'grey.100' }}>{fmt(utilizedTotal)}</Box>}
+                      <Box component="td" sx={{ bgcolor: 'grey.100' }} />
+                      <Box component="td" sx={{ fontWeight: 800, bgcolor: 'grey.100' }}>{fmt(currentTotal)}</Box>
+                      <Box component="td" sx={{ fontWeight: 900, bgcolor: 'grey.100', color: newTotal !== currentTotal ? (newTotal > currentTotal ? '#b45309' : '#15803d') : INK }}>{fmt(newTotal)}</Box>
+                      {hasUtilized && <Box component="td" sx={{ fontWeight: 900, bgcolor: 'grey.100' }}>{fmt(utilizedTotal + newTotal)}</Box>}
                     </tr>
                   </tfoot>
                 </Box>
@@ -245,7 +245,7 @@ const RequestForm = ({ view, form, setForm }) => {
               <thead>
                 <tr>
                   {['Sub project', 'Scope of work covered', 'Already utilized', ...(approvedLines ? ['Approved now'] : []), approvedLines ? 'Revised remaining budget' : 'Remaining budget', 'Total budget'].map((h) => (
-                    <Box component="th" key={h} sx={{ bgcolor: '#f8fafc', fontSize: 11, fontWeight: 800, color: MUTED, textTransform: 'uppercase', borderTop: '0 !important' }}>{h}</Box>
+                    <Box component="th" key={h} sx={{ bgcolor: 'grey.100', fontSize: 11, fontWeight: 800, color: MUTED, textTransform: 'uppercase', borderTop: '0 !important' }}>{h}</Box>
                   ))}
                 </tr>
               </thead>
@@ -301,10 +301,10 @@ const RequestForm = ({ view, form, setForm }) => {
               </tbody>
               <tfoot>
                 <tr>
-                  <Box component="td" colSpan={2} sx={{ fontWeight: 900, bgcolor: '#f8fafc' }}>{approvedLines ? 'Total' : 'Total budget requested'}</Box>
-                  <Box component="td" sx={{ fontWeight: 800, bgcolor: '#f8fafc' }}>{fmt(utilizedTotal)}</Box>
-                  {approvedLines && <Box component="td" sx={{ fontWeight: 800, bgcolor: '#f8fafc' }}>{fmt(approvedTotal)}</Box>}
-                  <Box component="td" sx={{ fontWeight: 900, bgcolor: '#f8fafc', fontSize: 16 }}>
+                  <Box component="td" colSpan={2} sx={{ fontWeight: 900, bgcolor: 'grey.100' }}>{approvedLines ? 'Total' : 'Total budget requested'}</Box>
+                  <Box component="td" sx={{ fontWeight: 800, bgcolor: 'grey.100' }}>{fmt(utilizedTotal)}</Box>
+                  {approvedLines && <Box component="td" sx={{ fontWeight: 800, bgcolor: 'grey.100' }}>{fmt(approvedTotal)}</Box>}
+                  <Box component="td" sx={{ fontWeight: 900, bgcolor: 'grey.100', fontSize: 16 }}>
                     {fmt(total)}
                     {approvedLines && total !== approvedTotal && (
                       <Typography component="span" sx={{ ml: 1, fontSize: 12, fontWeight: 800, color: total > approvedTotal ? '#b45309' : '#15803d' }}>
@@ -312,7 +312,7 @@ const RequestForm = ({ view, form, setForm }) => {
                       </Typography>
                     )}
                   </Box>
-                  <Box component="td" sx={{ fontWeight: 900, bgcolor: '#f8fafc', fontSize: 16 }}>{fmt(utilizedTotal + total)}</Box>
+                  <Box component="td" sx={{ fontWeight: 900, bgcolor: 'grey.100', fontSize: 16 }}>{fmt(utilizedTotal + total)}</Box>
                 </tr>
               </tfoot>
             </Box>
@@ -567,7 +567,7 @@ export default function ProjectBudgetPanel({ project, onRefresh }) {
                 <thead>
                   <tr>
                     {['Sub project', 'Already utilized', inForce ? 'Remaining budget' : 'Requested', 'Total budget', 'In contracts', 'Left for contracts', 'Used'].map((h) => (
-                      <Box component="th" key={h} sx={{ bgcolor: '#f8fafc', fontSize: 11, fontWeight: 800, color: MUTED, textTransform: 'uppercase', borderTop: '0 !important' }}>{h}</Box>
+                      <Box component="th" key={h} sx={{ bgcolor: 'grey.100', fontSize: 11, fontWeight: 800, color: MUTED, textTransform: 'uppercase', borderTop: '0 !important' }}>{h}</Box>
                     ))}
                   </tr>
                 </thead>
@@ -637,9 +637,9 @@ export function SubBudgetStrip({ project }) {
   const blocked = !inForce ? `${main.name || 'The Main Project'}'s budget is ${b.budgetStatus === 'Submitted' ? 'in approval' : 'not approved yet'}`
     : !share ? `${project.name} is not in ${main.name || 'the Main Project'}'s approved budget yet${b.budgetStatus === 'Submitted' ? ' (a revision is in approval)' : ''}` : null;
   return (
-    <Box sx={{ mb: 2, p: 1.5, borderRadius: 2, border: `1px solid ${blocked ? '#fcd34d' : BORDER}`, bgcolor: blocked ? '#fffbeb' : '#f8fafc' }}>
+    <Box sx={{ mb: 2, p: 1.5, borderRadius: 2, border: `1px solid ${blocked ? '#fcd34d' : BORDER}`, bgcolor: blocked ? 'tint.amber' : 'grey.100' }}>
       {blocked ? (
-        <Typography variant="body2" sx={{ color: '#92400e', fontWeight: 700 }}>
+        <Typography variant="body2" sx={{ color: 'accent.92400e', fontWeight: 700 }}>
           {blocked} — new sublet contracts are blocked until it is. The budget is prepared on the Main Project&apos;s Budget page.
         </Typography>
       ) : (

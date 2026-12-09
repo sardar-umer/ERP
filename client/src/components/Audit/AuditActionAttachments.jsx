@@ -133,7 +133,7 @@ export function AuditFileChips({ files = [], sx }) {
           size="small"
           variant="outlined"
           clickable
-          sx={{ bgcolor: '#fff' }}
+          sx={{ bgcolor: 'background.paper' }}
         />
       ))}
     </Stack>

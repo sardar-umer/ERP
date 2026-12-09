@@ -503,21 +503,21 @@ const ChargesSlabs = () => {
 
               <Grid container spacing={2} sx={{ mb: 2 }}>
                 <Grid item xs={12} md={6}>
-                  <Box sx={{ p: 2, bgcolor: 'primary.light', borderRadius: 1 }}>
+                  <Box sx={{ p: 2, borderRadius: 1, bgcolor: (t) => (t.palette.mode === 'dark' ? t.palette.tint.blue : t.palette.primary.light) }}>
                     <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 0.5 }}>
                       Commercial CAM (shops)
                     </Typography>
-                    <Typography variant="h6" sx={{ color: 'primary.dark' }}>
+                    <Typography variant="h6" sx={{ color: (t) => (t.palette.mode === 'dark' ? t.palette.primary.main : t.palette.primary.dark) }}>
                       Rs {formatCurrency(chargesSlab?.commercialCamCharges || 2000)}
                     </Typography>
                   </Box>
                 </Grid>
                 <Grid item xs={12} md={6}>
-                  <Box sx={{ p: 2, bgcolor: 'info.light', borderRadius: 1 }}>
+                  <Box sx={{ p: 2, borderRadius: 1, bgcolor: (t) => (t.palette.mode === 'dark' ? t.palette.tint.blue : t.palette.info.light) }}>
                     <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 0.5 }}>
                       Commercial Water (shops)
                     </Typography>
-                    <Typography variant="h6" sx={{ color: 'info.dark' }}>
+                    <Typography variant="h6" sx={{ color: (t) => (t.palette.mode === 'dark' ? t.palette.info.main : t.palette.info.dark) }}>
                       Rs {formatCurrency(chargesSlab?.commercialWaterCharges ?? 3000)}
                     </Typography>
                   </Box>

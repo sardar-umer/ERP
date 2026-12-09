@@ -44,10 +44,10 @@ export default function AuditRateRevisionPanel({ po, sx }) {
   const reducedTotal = Number(po.totalAmount ?? rev.revisedTotal) || 0;
 
   return (
-    <Box className="no-print" sx={{ mb: 2, p: 1.5, borderRadius: 1, border: '1px solid #86efac', bgcolor: '#f0fdf4', '@media print': { display: 'none' }, ...sx }}>
+    <Box className="no-print" sx={{ mb: 2, p: 1.5, borderRadius: 1, border: '1px solid #86efac', bgcolor: 'tint.green', '@media print': { display: 'none' }, ...sx }}>
       <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" sx={{ mb: 1 }}>
         <TrendingDownIcon fontSize="small" sx={{ color: '#15803d' }} />
-        <Typography variant="subtitle2" fontWeight={800} sx={{ color: '#166534' }}>
+        <Typography variant="subtitle2" fontWeight={800} sx={{ color: 'accent.166534' }}>
           Rates reduced by Audit Director
         </Typography>
         <Chip size="small" color="success" label={`Saving ${money(originalTotal - reducedTotal)}`} sx={{ fontWeight: 700 }} />
@@ -57,7 +57,7 @@ export default function AuditRateRevisionPanel({ po, sx }) {
         <Typography variant="body2">
           Original total: <Box component="span" sx={{ textDecoration: 'line-through', color: 'text.secondary' }}>{money(originalTotal)}</Box>
         </Typography>
-        <Typography variant="body2" sx={{ color: '#166534' }}>
+        <Typography variant="body2" sx={{ color: 'accent.166534' }}>
           Reduced total (payable): <strong>{money(reducedTotal)}</strong>
         </Typography>
       </Stack>
@@ -83,9 +83,9 @@ export default function AuditRateRevisionPanel({ po, sx }) {
                     <TableCell>{it.itemName || it.description || o.itemName || 'Item'}</TableCell>
                     <TableCell align="right">{it.quantity} {it.unit}</TableCell>
                     <TableCell align="right" sx={{ color: 'text.secondary' }}>{money(o.unitPrice)}</TableCell>
-                    <TableCell align="right" sx={{ fontWeight: 700, color: '#166534' }}>{money(it.unitPrice)}</TableCell>
+                    <TableCell align="right" sx={{ fontWeight: 700, color: 'accent.166534' }}>{money(it.unitPrice)}</TableCell>
                     <TableCell align="right" sx={{ color: 'text.secondary' }}>{money(o.amount)}</TableCell>
-                    <TableCell align="right" sx={{ fontWeight: 700, color: '#166534' }}>{money(it.amount)}</TableCell>
+                    <TableCell align="right" sx={{ fontWeight: 700, color: 'accent.166534' }}>{money(it.amount)}</TableCell>
                   </TableRow>
                 );
               })}

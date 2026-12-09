@@ -526,7 +526,7 @@ export default function FinancialsDashboard() {
 
               {/* Savings vs SAP / Oracle Commercial Card */}
               <Grid item xs={12}>
-                <Paper sx={{ p: 2, borderRadius: 2, bgcolor: 'success.main', color: '#fff' }} elevation={1}>
+                <Paper sx={{ p: 2, borderRadius: 2, bgcolor: 'success.main', color: 'success.contrastText' }} elevation={1}>
                   <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap" justifyContent="space-between">
                     <Stack direction="row" spacing={1.5} alignItems="center">
                       <SavingsIcon sx={{ fontSize: 32 }} />

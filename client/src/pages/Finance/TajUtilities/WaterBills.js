@@ -2712,7 +2712,7 @@ const WaterBills = () => {
               <Box sx={{ 
                 p: 2, 
                 borderRadius: 1, 
-                backgroundColor: '#f5f5f5',
+                backgroundColor: 'grey.100',
                 borderLeft: '3px solid #1976d2'
               }}>
                 <Typography variant="body2" color="text.secondary" gutterBottom>

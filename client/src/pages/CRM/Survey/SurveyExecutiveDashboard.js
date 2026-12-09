@@ -70,7 +70,7 @@ const CustomTooltip = ({ active, payload, label }) => {
   return (
     <Box
       sx={{
-        bgcolor: '#fff',
+        bgcolor: 'background.paper',
         px: 1.5,
         py: 1,
         borderRadius: 2,
@@ -107,7 +107,7 @@ const SurveyChartTooltip = ({ active, payload }) => {
   return (
     <Box
       sx={{
-        bgcolor: '#fff',
+        bgcolor: 'background.paper',
         px: 2,
         py: 1.5,
         borderRadius: 2,
@@ -116,7 +116,7 @@ const SurveyChartTooltip = ({ active, payload }) => {
         minWidth: 200
       }}
     >
-      <Typography variant="body2" fontWeight={800} sx={{ color: '#1e293b', mb: 1 }}>
+      <Typography variant="body2" fontWeight={800} sx={{ color: 'text.primary', mb: 1 }}>
         {row.fullTitle || row.name}
       </Typography>
       <Stack spacing={0.75}>
@@ -145,7 +145,7 @@ const PieShareTooltip = ({ active, payload }) => {
   if (!active || !payload?.length) return null;
   const row = payload[0]?.payload;
   return (
-    <Box sx={{ bgcolor: '#fff', px: 1.5, py: 1, borderRadius: 2, border: BORDER, boxShadow: '0 8px 24px rgba(15,23,42,0.12)' }}>
+    <Box sx={{ bgcolor: 'background.paper', px: 1.5, py: 1, borderRadius: 2, border: BORDER, boxShadow: '0 8px 24px rgba(15,23,42,0.12)' }}>
       <Typography variant="body2" fontWeight={700}>{row.fullTitle || row.name}</Typography>
       <Typography variant="body2" sx={{ color: row.fill, fontWeight: 800 }}>
         {row.value} responses ({row.percent != null ? `${Math.round(row.percent * 100)}%` : ''})
@@ -207,7 +207,7 @@ const SurveyResponsesChart = ({ data }) => {
             overflowY: 'hidden',
             borderRadius: 2,
             border: '1px solid #eef2f7',
-            bgcolor: '#fafbfd',
+            bgcolor: (t) => (t.palette.mode === 'dark' ? 'rgba(255,255,255,0.03)' : '#fafbfd'),
             p: 1
           }}
         >
@@ -228,7 +228,7 @@ const SurveyResponsesChart = ({ data }) => {
                   angle={-32}
                   textAnchor="end"
                   height={72}
-                  axisLine={{ stroke: '#e2e8f0' }}
+                  axisLine={{ stroke: 'rgba(148,163,184,0.35)' }}
                   tickLine={false}
                 />
                 <YAxis
@@ -267,7 +267,7 @@ const SurveyResponsesChart = ({ data }) => {
             position: 'relative',
             borderRadius: 2,
             border: '1px solid #eef2f7',
-            bgcolor: '#fafbfd',
+            bgcolor: (t) => (t.palette.mode === 'dark' ? 'rgba(255,255,255,0.03)' : '#fafbfd'),
             p: 1,
             height: 300
           }}
@@ -319,7 +319,7 @@ const SurveyResponsesChart = ({ data }) => {
             return (
               <Stack key={item.name} direction="row" alignItems="center" spacing={1}>
                 <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: item.fill, flexShrink: 0 }} />
-                <Typography variant="caption" noWrap sx={{ flex: 1, color: '#475569', fontWeight: 600 }} title={item.fullTitle}>
+                <Typography variant="caption" noWrap sx={{ flex: 1, color: 'text.secondary', fontWeight: 600 }} title={item.fullTitle}>
                   {item.fullTitle}
                 </Typography>
                 <Typography variant="caption" fontWeight={800} sx={{ color: item.fill }}>
@@ -345,7 +345,7 @@ const KpiCard = ({ title, value, sub, loading, accentIndex = 0 }) => (
       height: '100%',
       border: BORDER,
       borderRadius: 2,
-      bgcolor: '#fff',
+      bgcolor: 'background.paper',
       borderTop: `4px solid ${KPI_ACCENTS[accentIndex % KPI_ACCENTS.length]}`,
       boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
       transition: 'transform 0.2s, box-shadow 0.2s',
@@ -380,7 +380,7 @@ const ChartPanel = ({ title, subtitle, children, height = 'auto', accentColor = 
     elevation={0}
     sx={{
       border: BORDER,
-      bgcolor: '#fff',
+      bgcolor: 'background.paper',
       height: '100%',
       display: 'flex',
       flexDirection: 'column',
@@ -482,7 +482,7 @@ const SurveyExecutiveDashboard = () => {
 
   if (loading && !data) {
     return (
-      <Box sx={{ p: { xs: 2, md: 3 }, bgcolor: '#f8fafc', minHeight: '100%' }}>
+      <Box sx={{ p: { xs: 2, md: 3 }, bgcolor: 'grey.100', minHeight: '100%' }}>
         <Skeleton variant="text" width={360} height={40} sx={{ mb: 2 }} />
         <Grid container spacing={2}>
           {[1, 2, 3, 4].map((i) => (
@@ -497,7 +497,7 @@ const SurveyExecutiveDashboard = () => {
 
   if (error || !data) {
     return (
-      <Box sx={{ p: 3, bgcolor: '#f8fafc' }}>
+      <Box sx={{ p: 3, bgcolor: 'grey.100' }}>
         <Alert severity="error">{error || 'Dashboard unavailable'}</Alert>
         <Button sx={{ mt: 2 }} onClick={() => navigate('/crm/survey')}>Back</Button>
       </Box>
@@ -509,10 +509,10 @@ const SurveyExecutiveDashboard = () => {
   const deptData = charts.departmentParticipation || [];
 
   return (
-    <Box sx={{ p: { xs: 2, md: 3 }, bgcolor: '#f8fafc', minHeight: '100%' }}>
+    <Box sx={{ p: { xs: 2, md: 3 }, bgcolor: 'grey.100', minHeight: '100%' }}>
       <Stack direction="row" alignItems="flex-start" justifyContent="space-between" sx={{ mb: 2 }}>
         <Box>
-          <Typography variant="h5" fontWeight={800} sx={{ color: '#1e293b' }}>
+          <Typography variant="h5" fontWeight={800} sx={{ color: 'text.primary' }}>
             Analytics &amp; Reporting Dashboard
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -697,7 +697,7 @@ const SurveyExecutiveDashboard = () => {
       </Grid>
 
       {/* Performance table */}
-      <Paper elevation={0} sx={{ border: BORDER, bgcolor: '#fff', mb: 2, borderRadius: 2, overflow: 'hidden', boxShadow: '0 2px 12px rgba(0,0,0,0.04)' }}>
+      <Paper elevation={0} sx={{ border: BORDER, bgcolor: 'background.paper', mb: 2, borderRadius: 2, overflow: 'hidden', boxShadow: '0 2px 12px rgba(0,0,0,0.04)' }}>
         <Box sx={{ px: 2, py: 1.5, borderBottom: BORDER, background: 'linear-gradient(135deg, #6366F118 0%, transparent 100%)' }}>
           <Typography fontWeight={700} sx={{ color: '#6366F1' }}>Survey Performance Summary</Typography>
           <Typography variant="caption" color="text.secondary">Click a row or analytics icon for detailed reports</Typography>
@@ -710,7 +710,7 @@ const SurveyExecutiveDashboard = () => {
                   <TableCell
                     key={h}
                     align={i >= 2 && i <= 5 ? 'right' : i === 4 ? 'left' : 'inherit'}
-                    sx={{ fontWeight: 700, bgcolor: '#f1f5f9', color: '#475569', ...(i === 4 && { minWidth: 150 }) }}
+                    sx={{ fontWeight: 700, bgcolor: 'grey.100', color: 'text.secondary', ...(i === 4 && { minWidth: 150 }) }}
                   >
                     {h}
                   </TableCell>
@@ -724,7 +724,7 @@ const SurveyExecutiveDashboard = () => {
                   <TableRow
                     key={survey._id}
                     hover
-                    sx={{ bgcolor: idx % 2 === 0 ? '#fff' : '#f8fafc', cursor: 'pointer' }}
+                    sx={{ bgcolor: idx % 2 === 0 ? 'background.paper' : 'grey.100', cursor: 'pointer' }}
                     onClick={() => navigate(`/crm/survey/${survey._id}/analytics`)}
                   >
                     <TableCell>
@@ -742,7 +742,7 @@ const SurveyExecutiveDashboard = () => {
                         label={survey.status}
                         sx={{
                           fontWeight: 700,
-                          bgcolor: survey.status === 'active' ? '#DCFCE7' : '#F1F5F9',
+                          bgcolor: survey.status === 'active' ? 'tint.green' : 'grey.100',
                           color: survey.status === 'active' ? '#16A34A' : '#64748b'
                         }}
                       />
@@ -774,7 +774,7 @@ const SurveyExecutiveDashboard = () => {
                       {survey.analysisReport?.isSentToManagement && (
                         <IconButton 
                           size="small" 
-                          sx={{ color: '#16A34A', bgcolor: '#DCFCE7', '&:hover': { bgcolor: '#BBF7D0' }, mr: 1 }} 
+                          sx={{ color: '#16A34A', bgcolor: 'tint.green', '&:hover': { bgcolor: '#BBF7D0' }, mr: 1 }} 
                           onClick={(e) => { e.stopPropagation(); openAnalysisDialog(survey); }}
                           title="View Analysis Report"
                         >
@@ -801,7 +801,7 @@ const SurveyExecutiveDashboard = () => {
       </Paper>
 
       {/* Recent activity */}
-      <Paper elevation={0} sx={{ border: BORDER, bgcolor: '#fff', borderRadius: 2, overflow: 'hidden', boxShadow: '0 2px 12px rgba(0,0,0,0.04)' }}>
+      <Paper elevation={0} sx={{ border: BORDER, bgcolor: 'background.paper', borderRadius: 2, overflow: 'hidden', boxShadow: '0 2px 12px rgba(0,0,0,0.04)' }}>
         <Box sx={{ px: 2, py: 1.5, borderBottom: BORDER, background: 'linear-gradient(135deg, #06B6D418 0%, transparent 100%)' }}>
           <Typography fontWeight={700} sx={{ color: '#0891B2' }}>Recent Activity</Typography>
           <Typography variant="caption" color="text.secondary">Latest submissions across all surveys</Typography>
@@ -811,7 +811,7 @@ const SurveyExecutiveDashboard = () => {
             <TableHead>
               <TableRow>
                 {['Survey', 'Respondent', 'Department', 'Submitted', 'Answers'].map((h, i) => (
-                  <TableCell key={h} align={i === 4 ? 'right' : 'inherit'} sx={{ fontWeight: 700, bgcolor: '#f1f5f9', color: '#475569' }}>
+                  <TableCell key={h} align={i === 4 ? 'right' : 'inherit'} sx={{ fontWeight: 700, bgcolor: 'grey.100', color: 'text.secondary' }}>
                     {h}
                   </TableCell>
                 ))}
@@ -819,7 +819,7 @@ const SurveyExecutiveDashboard = () => {
             </TableHead>
             <TableBody>
               {recentResponses.map((row, idx) => (
-                <TableRow key={row._id} sx={{ bgcolor: idx % 2 === 0 ? '#fff' : '#f8fafc' }} hover>
+                <TableRow key={row._id} sx={{ bgcolor: idx % 2 === 0 ? 'background.paper' : 'grey.100' }} hover>
                   <TableCell sx={{ fontWeight: 600, color: VIBRANT[idx % VIBRANT.length] }}>{row.surveyTitle}</TableCell>
                   <TableCell>
                     {row.respondent ? `${row.respondent.firstName || ''} ${row.respondent.lastName || ''}`.trim() : '—'}

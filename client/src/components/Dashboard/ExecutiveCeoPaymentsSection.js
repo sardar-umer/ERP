@@ -104,6 +104,7 @@ import { brandPrintHtml } from '../../utils/tovusPrintBrand';
 import JobDescriptions from '../../pages/HR/NonEmployeeOnboarding/JobDescriptions';
 import CeoSalaryPaymentsTab from './CeoSalaryPaymentsTab';
 
+import LightDocument from '../../theme/LightDocument';
 /** Tab value of the view-only Payroll tab (GM Finance-approved payroll + manual salary), CEO only */
 const CEO_PAYROLL_TAB = 7;
 
@@ -1854,7 +1855,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
                   variant="h6"
                   sx={{
                     fontWeight: 800,
-                    color: '#7b1fa2',
+                    color: 'accent.7b1fa2',
                     lineHeight: 1.2,
                     fontSize: { xs: '0.85rem', sm: '1.25rem' },
                     wordBreak: 'break-word'
@@ -2070,7 +2071,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
                     p: 1.75,
                     borderRadius: 2.5,
                     border: `1px solid ${alpha(theme.palette.divider, 0.9)}`,
-                    background: '#fff',
+                    bgcolor: 'background.paper',
                     boxShadow: `0 2px 8px ${alpha(theme.palette.common.black, 0.04)}`
                   }}
                 >
@@ -2271,7 +2272,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
           sx: {
             borderRadius: { xs: 0, sm: 2.5 },
             boxShadow: '0 12px 40px rgba(15, 23, 42, 0.18)',
-            background: '#f8fafc',
+            bgcolor: 'grey.100',
             width: '100%',
             maxWidth: {
               xs: '100%',
@@ -2291,7 +2292,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
                 width: '100%',
               maxHeight: '100%',
               borderRadius: 0,
-              background: '#ffffff'
+              bgcolor: 'background.paper'
               }
           }
         }}
@@ -2315,7 +2316,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
               flexWrap: 'wrap',
               borderBottom: '1px solid',
               borderColor: 'divider',
-              background: '#ffffff'
+              bgcolor: 'background.paper'
             }}
           >
             <Typography
@@ -2404,17 +2405,17 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
         <DialogContent
           sx={{
             p: 0,
-            background: '#f8fafc',
+            bgcolor: 'grey.100',
             overflow: 'auto',
             flex: 1,
-            '@media print': { p: 0, overflow: 'visible', background: '#ffffff' }
+            '@media print': { p: 0, overflow: 'visible', bgcolor: 'background.paper' }
           }}
         >
           {viewDialog.settlement && (
             <Box
               sx={{
                 p: (viewDialog.isPurchaseOrder || viewDialog.isCashApproval) ? 0 : 1.5,
-                background: '#f8fafc',
+                bgcolor: 'grey.100',
                 fontFamily: (viewDialog.isPurchaseOrder || viewDialog.isCashApproval)
                   ? 'Arial, sans-serif'
                   : 'inherit',
@@ -2480,8 +2481,8 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
                         </Typography>
                       ) : (
                         <>
-                        <PurchaseOrderAttachmentsPanel attachments={viewDialog.settlement.indent.attachments} title="Indent Attachments" sx={{ maxWidth: '210mm', mx: 'auto' }} />
-                        <Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: '#fff', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
+                        <LightDocument><PurchaseOrderAttachmentsPanel attachments={viewDialog.settlement.indent.attachments} title="Indent Attachments" sx={{ maxWidth: '210mm', mx: 'auto' }} /></LightDocument>
+                        <LightDocument><Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: 'background.paper', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
                           <Typography variant="h5" fontWeight={700} align="center" sx={{ textTransform: 'uppercase', mb: 1 }}>
                             Purchase Request Form
                           </Typography>
@@ -2562,7 +2563,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
                               </Typography>
                             </Box>
                           )}
-                        </Paper>
+                        </Paper></LightDocument>
                         </>
                       )}
                     </Box>
@@ -2724,7 +2725,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
                     sx={{ 
                       p: { xs: 3, md: 4 }, 
                       borderRadius: 3, 
-                      background: 'linear-gradient(145deg, #ffffff 0%, #f8f9fa 100%)',
+                      background: (t) => (t.palette.mode === 'dark' ? t.palette.background.paper : 'linear-gradient(145deg, #ffffff 0%, #f8f9fa 100%)'),
                       border: '1px solid',
                       borderColor: 'divider'
                     }}
@@ -3173,7 +3174,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
                     <TableContainer component={Paper} sx={{ boxShadow: 'none', border: '1px solid #000' }}>
                       <Table>
                         <TableHead>
-                          <TableRow sx={{ background: '#f5f5f5' }}>
+                          <TableRow sx={{ bgcolor: 'grey.100' }}>
                             <TableCell sx={{ border: '1px solid #000', fontWeight: 700, py: 1.5, fontSize: '13px' }}>Date</TableCell>
                             <TableCell sx={{ border: '1px solid #000', fontWeight: 700, py: 1.5, fontSize: '13px' }}>Reference No</TableCell>
                             <TableCell sx={{ border: '1px solid #000', fontWeight: 700, py: 1.5, fontSize: '13px' }}>To Whom Paid</TableCell>
@@ -3196,7 +3197,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
 
                   {/* Grand Total */}
                   <Box sx={{ mb: 4, display: 'flex', justifyContent: 'flex-end' }}>
-                    <Box sx={{ border: '2px solid #000', p: 2, minWidth: '250px', background: '#f9f9f9' }}>
+                    <Box sx={{ border: '2px solid #000', p: 2, minWidth: '250px', bgcolor: 'grey.50' }}>
                       <Typography variant="h6" sx={{ fontWeight: 700, textAlign: 'right', fontSize: '18px' }}>
                         Grand Total: {formatPKR(viewDialog.settlement.grandTotal || viewDialog.settlement.amount || 0)}
                       </Typography>
@@ -3210,21 +3211,21 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
                         <Box sx={{ textAlign: 'center' }}>
                           <Typography variant="body2" sx={{ fontWeight: 600, mb: 2, fontSize: '13px', textDecoration: 'underline' }}>Prepared By:</Typography>
                           <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5, fontSize: '13px' }}>{viewDialog.settlement.preparedBy || 'N/A'}</Typography>
-                          <Typography variant="body2" sx={{ fontSize: '12px', color: '#666' }}>{viewDialog.settlement.preparedByDesignation || 'Not specified'}</Typography>
+                          <Typography variant="body2" sx={{ fontSize: '12px', color: 'text.secondary' }}>{viewDialog.settlement.preparedByDesignation || 'Not specified'}</Typography>
                         </Box>
                       </Grid>
                       <Grid item xs={4}>
                         <Box sx={{ textAlign: 'center' }}>
                           <Typography variant="body2" sx={{ fontWeight: 600, mb: 2, fontSize: '13px', textDecoration: 'underline' }}>Verified By:</Typography>
                           <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5, fontSize: '13px' }}>{viewDialog.settlement.verifiedBy || 'N/A'}</Typography>
-                          <Typography variant="body2" sx={{ fontSize: '12px', color: '#666' }}>{viewDialog.settlement.verifiedByDesignation || 'Not specified'}</Typography>
+                          <Typography variant="body2" sx={{ fontSize: '12px', color: 'text.secondary' }}>{viewDialog.settlement.verifiedByDesignation || 'Not specified'}</Typography>
                         </Box>
                       </Grid>
                       <Grid item xs={4}>
                         <Box sx={{ textAlign: 'center' }}>
                           <Typography variant="body2" sx={{ fontWeight: 600, mb: 2, fontSize: '13px', textDecoration: 'underline' }}>Approved by:</Typography>
                           <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5, fontSize: '13px' }}>{viewDialog.settlement.approvedBy || 'N/A'}</Typography>
-                          <Typography variant="body2" sx={{ fontSize: '12px', color: '#666' }}>{viewDialog.settlement.approvedByDesignation || 'Not specified'}</Typography>
+                          <Typography variant="body2" sx={{ fontSize: '12px', color: 'text.secondary' }}>{viewDialog.settlement.approvedByDesignation || 'Not specified'}</Typography>
                         </Box>
                       </Grid>
                     </Grid>
@@ -3258,10 +3259,10 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
                                 <Box 
                                   sx={{ 
                                     p: 1.5, 
-                                    border: '1px solid #ccc', 
+                                    border: (t) => `1px solid ${t.palette.divider}`, 
                                     cursor: 'pointer', 
                                     transition: 'all 0.2s', 
-                                    '&:hover': { borderColor: '#000', background: '#f5f5f5' } 
+                                    '&:hover': { borderColor: '#000', bgcolor: 'grey.100' } 
                                   }}
                                   onClick={async () => {
                                     if (isImage) {
@@ -3312,7 +3313,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
             py: 1.25,
             borderTop: '1px solid',
             borderColor: 'divider',
-            background: '#ffffff',
+            bgcolor: 'background.paper',
             justifyContent: 'space-between',
             gap: 1,
             flexShrink: 0,
@@ -3777,7 +3778,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
               Observations (Required)
             </Typography>
             {returnObservations.map((obs, index) => (
-              <Box key={index} sx={{ mb: 1.5, p: 1.5, border: '1px solid #ddd', borderRadius: 2 }}>
+              <Box key={index} sx={{ mb: 1.5, p: 1.5, border: (t) => `1px solid ${t.palette.divider}`, borderRadius: 2 }}>
                 <Grid container spacing={2} alignItems="center">
                   <Grid item xs={12} sm={8}>
                     <TextField

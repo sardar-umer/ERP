@@ -92,6 +92,7 @@ import { brandPrintHtml } from '../../utils/tovusPrintBrand';
 import { poAuthorityLabel } from '../../utils/poAuthorityLabel';
 import { AUDIT_RED_BOX_SX, AUDIT_RED_TITLE_SX, AUDIT_RED_ITEM_SX } from '../../components/Audit/auditRedBoxStyles';
 
+import LightDocument from '../../theme/LightDocument';
 const Payments = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -1013,14 +1014,14 @@ const Payments = () => {
     };
 
     return (
-      <Paper
+      <LightDocument><Paper
         className="po-print-page"
         data-doc-ref={poData?.orderNumber || undefined}
         sx={{
           p: { xs: 3, sm: 3.5, md: 4 },
           maxWidth: '210mm',
           mx: 'auto',
-          backgroundColor: '#fff',
+          backgroundColor: 'background.paper',
           boxShadow: 'none',
           width: '100%',
           fontFamily: 'Arial, sans-serif',
@@ -1028,7 +1029,7 @@ const Payments = () => {
             boxShadow: 'none',
             p: '7mm 9mm',
             maxWidth: '100%',
-            backgroundColor: '#fff',
+            backgroundColor: 'background.paper',
             mx: 0,
             width: '100%'
           }
@@ -1143,7 +1144,7 @@ const Payments = () => {
         </Box>
 
         {/* Divider */}
-        <Divider sx={{ my: 2.5, borderWidth: 1, borderColor: '#ccc' }} />
+        <Divider sx={{ my: 2.5, borderWidth: 1, borderColor: 'divider' }} />
 
         {/* Vendor and PO Details - Second Row in Columns */}
         <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', gap: 3 }}>
@@ -1319,7 +1320,7 @@ const Payments = () => {
         </Box>
 
         {/* Terms & Conditions */}
-        <Box sx={{ mb: 3, border: '1px solid #ccc', p: 2, fontSize: '0.9rem' }}>
+        <Box sx={{ mb: 3, border: (t) => `1px solid ${t.palette.divider}`, p: 2, fontSize: '0.9rem' }}>
           <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1.5, textDecoration: 'underline' }}>
             TERMS & CONDITIONS
           </Typography>
@@ -1519,7 +1520,7 @@ const Payments = () => {
           })()}
           <ProcurementDigitalSignaturesRow purchaseOrder={poData} />
         </Box>
-      </Paper>
+      </Paper></LightDocument>
     );
   };
 
@@ -1629,9 +1630,9 @@ const Payments = () => {
                       <AccordionSummary
                         expandIcon={<ExpandMoreIcon />}
                         sx={{
-                          backgroundColor: '#f5f5f5',
+                          backgroundColor: 'grey.100',
                           '&:hover': {
-                            backgroundColor: '#eeeeee'
+                            backgroundColor: 'grey.200'
                           }
                         }}
                       >
@@ -1653,13 +1654,13 @@ const Payments = () => {
                           {Object.entries(monthYears)
                             .sort(([, a], [, b]) => b.sortKey.localeCompare(a.sortKey)) // Sort by year-month descending (newest first)
                             .map(([monthYear, { settlements: monthSettlements }]) => (
-                              <Accordion key={`${department}-${monthYear}`} defaultExpanded sx={{ mb: 1, boxShadow: 'none', border: '1px solid #e0e0e0' }}>
+                              <Accordion key={`${department}-${monthYear}`} defaultExpanded sx={{ mb: 1, boxShadow: 'none', border: (t) => `1px solid ${t.palette.divider}` }}>
                                 <AccordionSummary
                                   expandIcon={<ExpandMoreIcon />}
                                   sx={{
-                                    backgroundColor: '#fafafa',
+                                    backgroundColor: 'grey.50',
                                     '&:hover': {
-                                      backgroundColor: '#f5f5f5'
+                                      backgroundColor: 'grey.100'
                                     },
                                     pl: 3
                                   }}
@@ -1681,7 +1682,7 @@ const Payments = () => {
                                   <TableContainer component={Paper} variant="outlined">
                                     <Table>
                                       <TableHead>
-                                        <TableRow sx={{ background: '#fafafa' }}>
+                                        <TableRow sx={{ bgcolor: 'grey.50' }}>
                                           <TableCell sx={{ fontWeight: 700 }}>Reference No</TableCell>
                                           <TableCell sx={{ fontWeight: 700 }}>Company</TableCell>
                                           <TableCell sx={{ fontWeight: 700 }}>To Whom Paid</TableCell>
@@ -2020,7 +2021,7 @@ const Payments = () => {
           sx: {
             borderRadius: 0,
             boxShadow: '0 4px 20px rgba(0,0,0,0.15)',
-            background: '#ffffff',
+            bgcolor: 'background.paper',
             ...((viewDialog.isPurchaseOrder || viewDialog.isCashApproval) && {
               width: '90%',
               maxWidth: '210mm',
@@ -2043,9 +2044,9 @@ const Payments = () => {
             justifyContent: 'space-between', 
             alignItems: 'center',
             p: 2,
-            borderBottom: '1px solid #e0e0e0'
+            borderBottom: (t) => `1px solid ${t.palette.divider}`
           }}>
-            <Typography variant="h6" sx={{ fontWeight: 600, color: '#333' }}>
+            <Typography variant="h6" sx={{ fontWeight: 600, color: 'text.primary' }}>
               {viewDialog.isPurchaseOrder ? 'Purchase Order Details' : viewDialog.isCashApproval ? 'Cash Approval Details' : 'PAYMENT SETTLEMENT'}
             </Typography>
             <Box sx={{ display: 'flex', gap: 1 }}>
@@ -2063,18 +2064,18 @@ const Payments = () => {
               <IconButton 
                 size="small" 
                 onClick={() => setViewDialog({ open: false, settlement: null, isPurchaseOrder: false, isCashApproval: false, quotations: [], caLinkedDocs: [], poQuotations: [], poGrns: [], poLinkedDocs: [], poAuditTab: 0 })}
-                sx={{ color: '#666', '@media print': { display: 'none' } }}
+                sx={{ color: 'text.secondary', '@media print': { display: 'none' } }}
               >
                 <CloseIcon />
               </IconButton>
             </Box>
           </Box>
         </DialogTitle>
-        <DialogContent sx={{ p: 0, background: '#ffffff', overflow: 'auto', '@media print': { p: 0, overflow: 'visible' } }}>
+        <DialogContent sx={{ p: 0, bgcolor: 'background.paper', overflow: 'auto', '@media print': { p: 0, overflow: 'visible' } }}>
           {viewDialog.settlement && (
             <Box sx={{ 
               p: (viewDialog.isPurchaseOrder || viewDialog.isCashApproval) ? 0 : 4, 
-              background: '#ffffff',
+              bgcolor: 'background.paper',
               fontFamily: (viewDialog.isPurchaseOrder || viewDialog.isCashApproval) ? 'Arial, sans-serif' : '"Times New Roman", serif'
             }} className={(viewDialog.isPurchaseOrder || viewDialog.isCashApproval) ? "print-content" : ""}>
               {/* Show Purchase Order view if it's a PO */}
@@ -2103,8 +2104,8 @@ const Payments = () => {
                         </Typography>
                       ) : (
                         <>
-                        <PurchaseOrderAttachmentsPanel attachments={viewDialog.settlement.indent.attachments} title="Indent Attachments" sx={{ maxWidth: '210mm', mx: 'auto' }} />
-                        <Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: '#fff', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
+                        <LightDocument><PurchaseOrderAttachmentsPanel attachments={viewDialog.settlement.indent.attachments} title="Indent Attachments" sx={{ maxWidth: '210mm', mx: 'auto' }} /></LightDocument>
+                        <LightDocument><Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: 'background.paper', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
                           <Typography variant="h5" fontWeight={700} align="center" sx={{ textTransform: 'uppercase', mb: 1 }}>
                             Purchase Request Form
                           </Typography>
@@ -2232,7 +2233,7 @@ const Payments = () => {
                               </Table>
                             </Box>
                           )}
-                        </Paper>
+                        </Paper></LightDocument>
                         </>
                       )}
                     </Box>
@@ -2456,7 +2457,7 @@ const Payments = () => {
                 }}>
                   <Table>
                     <TableHead>
-                      <TableRow sx={{ background: '#f5f5f5' }}>
+                      <TableRow sx={{ bgcolor: 'grey.100' }}>
                         <TableCell sx={{ 
                           border: '1px solid #000', 
                           fontWeight: 700,
@@ -2556,7 +2557,7 @@ const Payments = () => {
                   border: '2px solid #000',
                   p: 2,
                   minWidth: '250px',
-                  background: '#f9f9f9'
+                  bgcolor: 'grey.50'
                 }}>
                   <Typography variant="h6" sx={{ 
                     fontWeight: 700,
@@ -2594,7 +2595,7 @@ const Payments = () => {
                       </Typography>
                       <Typography variant="body2" sx={{ 
                         fontSize: '12px',
-                        color: '#666'
+                        color: 'text.secondary'
                       }}>
                         {viewDialog.settlement.preparedByDesignation || 'Not specified'}
                       </Typography>
@@ -2619,7 +2620,7 @@ const Payments = () => {
                       </Typography>
                       <Typography variant="body2" sx={{ 
                         fontSize: '12px',
-                        color: '#666'
+                        color: 'text.secondary'
                       }}>
                         {viewDialog.settlement.verifiedByDesignation || 'Not specified'}
                       </Typography>
@@ -2644,7 +2645,7 @@ const Payments = () => {
                       </Typography>
                       <Typography variant="body2" sx={{ 
                         fontSize: '12px',
-                        color: '#666'
+                        color: 'text.secondary'
                       }}>
                         {viewDialog.settlement.approvedByDesignation || 'Not specified'}
                       </Typography>
@@ -2693,12 +2694,12 @@ const Payments = () => {
                             <Box 
                               sx={{ 
                                 p: 1.5, 
-                                border: '1px solid #ccc',
+                                border: (t) => `1px solid ${t.palette.divider}`,
                                 cursor: 'pointer',
                                 transition: 'all 0.2s',
                                 '&:hover': {
                                   borderColor: '#000',
-                                  background: '#f5f5f5'
+                                  bgcolor: 'grey.100'
                                 }
                               }}
                               onClick={async () => {
@@ -2748,8 +2749,8 @@ const Payments = () => {
         </DialogContent>
         <DialogActions sx={{ 
           p: 2, 
-          borderTop: '1px solid #e0e0e0',
-          background: '#f9f9f9',
+          borderTop: (t) => `1px solid ${t.palette.divider}`,
+          bgcolor: 'grey.50',
           justifyContent: 'space-between',
           '@media print': { display: 'none' }
         }}>
@@ -3127,7 +3128,7 @@ const Payments = () => {
               Observations (Optional)
             </Typography>
             {rejectObservations.map((obs, index) => (
-              <Box key={index} sx={{ mb: 2, p: 2, border: '1px solid #ddd', borderRadius: 1 }}>
+              <Box key={index} sx={{ mb: 2, p: 2, border: (t) => `1px solid ${t.palette.divider}`, borderRadius: 1 }}>
                 <Grid container spacing={2} alignItems="center">
                   <Grid item xs={12} md={8}>
                     <TextField
@@ -3282,7 +3283,7 @@ const Payments = () => {
               Observations (Required - At least one)
             </Typography>
             {returnObservations.map((obs, index) => (
-              <Box key={index} sx={{ mb: 2, p: 2, border: '1px solid #ddd', borderRadius: 1 }}>
+              <Box key={index} sx={{ mb: 2, p: 2, border: (t) => `1px solid ${t.palette.divider}`, borderRadius: 1 }}>
                 <Grid container spacing={2} alignItems="center">
                   <Grid item xs={12} md={8}>
                     <TextField

@@ -502,7 +502,7 @@ const LandPurchaseDetailReport = ({ autoOpen = true }) => {
         <DialogContent dividers sx={{ p: 0, bgcolor: 'grey.200' }}>
           {preview && (
             <Box component="iframe" title="Land Purchase Detail Report" srcDoc={preview.html}
-              sx={{ width: '100%', height: '100%', border: 0, bgcolor: '#fff', display: 'block' }} />
+              sx={{ width: '100%', height: '100%', border: 0, bgcolor: 'background.paper', display: 'block' }} />
           )}
         </DialogContent>
         <DialogActions sx={{ py: 0.5 }}>

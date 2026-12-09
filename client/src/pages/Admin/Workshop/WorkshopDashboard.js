@@ -2,12 +2,13 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Alert, Badge, Box, Button, Chip, LinearProgress, List, ListItemButton, ListItemText, MenuItem, Paper, Stack, Tab, Table,
-  TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Tooltip as MuiTooltip, Typography
+  TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Tooltip as MuiTooltip, Typography, useTheme
 } from '@mui/material';
 import {
   Add as AddIcon, Build as BuildIcon, DirectionsCar as CarIcon, ErrorOutline as ErrorIcon, Inventory2 as StoreIcon, LocalGasStation as FuelIcon,
   Groups as PeopleIcon, GpsFixed as GpsIcon, Power as PowerIcon, Recycling as ScrapIcon, Refresh as RefreshIcon, Schedule as ScheduleIcon, WarningAmber as WarnIcon
 } from '@mui/icons-material';
+import { readableAccent } from '../../../theme/readable';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import workshopApi, { errMsg } from './workshopApi';
 import { CATEGORIES, PageHead, Pill, Plate, SEV_STATE, Section, Tiles, fd, nf, usePaged } from './workshopUi';
@@ -17,6 +18,7 @@ const STATUS_COLS = ['Working', 'In Workshop', 'Out of Order', 'Not recorded'];
 const STATUS_COLOUR = { Working: '#16a34a', 'In Workshop': '#d97706', 'Out of Order': '#dc2626', 'Not recorded': '#94a3b8' };
 
 export default function WorkshopDashboard() {
+  const theme = useTheme();
   const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -98,7 +100,7 @@ export default function WorkshopDashboard() {
               <Box sx={{ overflowX: 'auto' }}>
                 <Table size="small" sx={{ '& td, & th': { py: 1.1 } }}>
                   <TableHead>
-                    <TableRow sx={{ '& th': { color: 'text.secondary', fontWeight: 700, fontSize: 12, textTransform: 'uppercase', bgcolor: '#f8fafc', whiteSpace: 'nowrap' } }}>
+                    <TableRow sx={{ '& th': { color: 'text.secondary', fontWeight: 700, fontSize: 12, textTransform: 'uppercase', bgcolor: 'grey.100', whiteSpace: 'nowrap' } }}>
                       <TableCell>Category</TableCell>{STATUS_COLS.map((s) => <TableCell key={s} align="right">{s}</TableCell>)}<TableCell align="right">Total</TableCell>
                     </TableRow>
                   </TableHead>
@@ -128,9 +130,9 @@ export default function WorkshopDashboard() {
                   const n = k === 'rejected' ? (data.workOrders?.rejected ?? 0) : stageCount(k);
                   const max = Math.max(1, ...STAGES.slice(0, 5).map(([x]) => stageCount(x)), data.workOrders?.rejected ?? 0);
                   return (
-                    <Box key={k} onClick={() => navigate(`/admin/workshop/work-orders?stage=${k}`)} sx={{ display: 'grid', gridTemplateColumns: '130px minmax(0, 1fr) 32px', alignItems: 'center', gap: 1.5, py: 0.6, cursor: 'pointer', borderRadius: 1, '&:hover': { bgcolor: '#f8fafc' } }}>
+                    <Box key={k} onClick={() => navigate(`/admin/workshop/work-orders?stage=${k}`)} sx={{ display: 'grid', gridTemplateColumns: '130px minmax(0, 1fr) 32px', alignItems: 'center', gap: 1.5, py: 0.6, cursor: 'pointer', borderRadius: 1, '&:hover': { bgcolor: 'grey.100' } }}>
                       <Typography variant="body2" color="text.secondary" noWrap>{l}</Typography>
-                      <Box sx={{ height: 10, borderRadius: 5, bgcolor: '#f1f5f9', overflow: 'hidden' }}>
+                      <Box sx={{ height: 10, borderRadius: 5, bgcolor: 'grey.100', overflow: 'hidden' }}>
                         <Box sx={{ height: '100%', width: `${(n / max) * 100}%`, bgcolor: k === 'rejected' ? '#dc2626' : '#7c3aed', borderRadius: 5, transition: 'width .4s' }} />
                       </Box>
                       <Typography variant="body2" fontWeight={800} textAlign="right">{n}</Typography>
@@ -149,10 +151,10 @@ export default function WorkshopDashboard() {
               <Box sx={{ height: 250, p: 1.5 }}>
                 <ResponsiveContainer>
                   <BarChart data={chart} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={theme.palette.divider} />
                     <XAxis dataKey="day" fontSize={12} tickLine={false} axisLine={false} />
                     <YAxis fontSize={12} tickLine={false} axisLine={false} />
-                    <Tooltip cursor={{ fill: '#f1f5f9' }} />
+                    <Tooltip cursor={{ fill: theme.palette.action.hover }} contentStyle={{ background: theme.palette.background.paper, borderColor: theme.palette.divider, color: theme.palette.text.primary }} />
                     <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
                     <Bar dataKey="KM" name="Kilometres" fill="#2563eb" radius={[4, 4, 0, 0]} maxBarSize={28} />
                     <Bar dataKey="HRS" name="Engine hours" fill="#f59e0b" radius={[4, 4, 0, 0]} maxBarSize={28} />
@@ -173,7 +175,7 @@ export default function WorkshopDashboard() {
         <>
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(3, 1fr)', md: 'repeat(5, 1fr)' }, gap: 1, mb: 2 }}>
             {STAGES.slice(0, 5).map(([k, l]) => (
-              <Box key={k} onClick={() => navigate(`/admin/workshop/work-orders?stage=${k}`)} sx={{ p: 1.25, border: '1px solid', borderColor: 'divider', borderRadius: 1, cursor: 'pointer', bgcolor: 'background.paper', '&:hover': { bgcolor: '#f8fafc' } }}>
+              <Box key={k} onClick={() => navigate(`/admin/workshop/work-orders?stage=${k}`)} sx={{ p: 1.25, border: '1px solid', borderColor: 'divider', borderRadius: 1, cursor: 'pointer', bgcolor: 'background.paper', '&:hover': { bgcolor: 'grey.100' } }}>
                 <Typography variant="caption" color="text.secondary" fontWeight={700}>{l}</Typography>
                 <Typography variant="h6" fontWeight={800}>{(data.operations || []).filter((o) => o.stage === k).length}</Typography>
               </Box>
@@ -269,7 +271,9 @@ function AlertList({ items, onOpen }) {
   );
 }
 
-function Card({ icon, tone, label, value, sub, onClick, children }) {
+function Card({ icon, tone: baseTone, label, value, sub, onClick, children }) {
+  const theme = useTheme();
+  const tone = readableAccent(theme, baseTone, 0.35);
   return (
     <Paper variant="outlined" onClick={onClick} sx={{ p: 2, borderRadius: 2, cursor: onClick ? 'pointer' : 'default', transition: 'box-shadow .15s, border-color .15s', '&:hover': onClick ? { boxShadow: '0 4px 14px rgba(15,23,42,.08)', borderColor: tone } : {} }}>
       <Stack direction="row" alignItems="flex-start" justifyContent="space-between" gap={1}>
@@ -289,7 +293,7 @@ function StatusBar({ status }) {
   const total = STATUS_COLS.reduce((n, k) => n + (status[k] || 0), 0) || 1;
   return (
     <Box sx={{ mt: 1.5 }}>
-      <Box sx={{ display: 'flex', height: 8, borderRadius: 4, overflow: 'hidden', bgcolor: '#f1f5f9' }}>
+      <Box sx={{ display: 'flex', height: 8, borderRadius: 4, overflow: 'hidden', bgcolor: 'grey.100' }}>
         {STATUS_COLS.map((k) => (status[k] ? (
           <MuiTooltip key={k} title={`${k}: ${status[k]}`}><Box sx={{ width: `${(status[k] / total) * 100}%`, bgcolor: STATUS_COLOUR[k] }} /></MuiTooltip>
         ) : null))}
@@ -298,7 +302,7 @@ function StatusBar({ status }) {
         {STATUS_COLS.map((k) => (
           <Stack key={k} direction="row" alignItems="center" gap={0.5}>
             <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: STATUS_COLOUR[k] }} />
-            <Typography variant="caption" color="text.secondary">{k} <b style={{ color: '#0f172a' }}>{status[k] || 0}</b></Typography>
+            <Typography variant="caption" color="text.secondary">{k} <Box component="b" sx={{ color: 'text.primary' }}>{status[k] || 0}</Box></Typography>
           </Stack>
         ))}
       </Stack>
@@ -308,9 +312,11 @@ function StatusBar({ status }) {
 
 function MiniCard({ label, icon, value, sub, warn, bad, to }) {
   const navigate = useNavigate();
-  const tone = bad ? '#dc2626' : warn ? '#d97706' : '#475569';
+  const theme = useTheme();
+  const dark = theme.palette.mode === 'dark';
+  const tone = bad ? (dark ? '#f87171' : '#dc2626') : warn ? (dark ? '#fbbf24' : '#d97706') : (dark ? '#94a3b8' : '#475569');
   return (
-    <Paper variant="outlined" onClick={() => navigate(to)} sx={{ p: 1.75, borderRadius: 2, cursor: 'pointer', '&:hover': { borderColor: tone, bgcolor: '#f8fafc' } }}>
+    <Paper variant="outlined" onClick={() => navigate(to)} sx={{ p: 1.75, borderRadius: 2, cursor: 'pointer', '&:hover': { borderColor: tone, bgcolor: 'action.hover' } }}>
       <Stack direction="row" alignItems="center" gap={1} sx={{ color: tone, mb: 0.5 }}>
         {React.cloneElement(icon, { fontSize: 'small' })}
         <Typography variant="body2" fontWeight={700} color="text.primary" noWrap>{label}</Typography>

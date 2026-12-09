@@ -5,6 +5,8 @@ import { ACCENT_HEXES } from './accentColors';
  * Colour themes users can choose (Header → user menu → Theme).
  * Keys must match server/utils/uiThemes.js (UI_THEME_KEYS).
  * Each theme works in light and dark mode (darkPrimary / darkSecondary are the dark-mode shades).
+ * sidebar: null = the light sidebar, or { from, to } = a deep coloured sidebar (gradient, top to bottom).
+ * header: 'paper' = plain top bar, 'primary' = solid theme colour, 'gradient' = theme colour into the accent.
  */
 export const THEMES = [
   {
@@ -16,6 +18,8 @@ export const THEMES = [
     // Dark mode: brighter main shade for text/buttons on dark; mid-tone light shade so white text on it stays readable
     darkPrimary: { main: '#64b5f6', light: '#42a5f5', dark: '#1e88e5' },
     darkSecondary: { main: '#f06292', light: '#ec407a', dark: '#d81b60' },
+    sidebar: null,
+    header: 'paper',
     background: { default: '#f5f5f5', paper: '#ffffff' }
   },
   {
@@ -27,6 +31,8 @@ export const THEMES = [
     // Dark mode: brighter main shade for text/buttons on dark; mid-tone light shade so white text on it stays readable
     darkPrimary: { main: '#34d399', light: '#10b981', dark: '#059669' },
     darkSecondary: { main: '#fbbf24', light: '#f59e0b', dark: '#d97706' },
+    sidebar: { from: '#065f46', to: '#022c22' },
+    header: 'paper',
     background: { default: '#f2f7f5', paper: '#ffffff' }
   },
   {
@@ -38,6 +44,8 @@ export const THEMES = [
     // Dark mode: brighter main shade for text/buttons on dark; mid-tone light shade so white text on it stays readable
     darkPrimary: { main: '#a78bfa', light: '#8b5cf6', dark: '#7c3aed' },
     darkSecondary: { main: '#f472b6', light: '#ec4899', dark: '#db2777' },
+    sidebar: { from: '#4c1d95', to: '#1e1b4b' },
+    header: 'gradient',
     background: { default: '#f6f4fb', paper: '#ffffff' }
   },
   {
@@ -49,6 +57,8 @@ export const THEMES = [
     // Dark mode: brighter main shade for text/buttons on dark; mid-tone light shade so white text on it stays readable
     darkPrimary: { main: '#818cf8', light: '#6366f1', dark: '#4f46e5' },
     darkSecondary: { main: '#fb923c', light: '#f97316', dark: '#ea580c' },
+    sidebar: { from: '#312e81', to: '#0f0c29' },
+    header: 'primary',
     background: { default: '#f4f5fb', paper: '#ffffff' }
   },
   {
@@ -60,6 +70,8 @@ export const THEMES = [
     // Dark mode: brighter main shade for text/buttons on dark; mid-tone light shade so white text on it stays readable
     darkPrimary: { main: '#2dd4bf', light: '#14b8a6', dark: '#0d9488' },
     darkSecondary: { main: '#fb7185', light: '#f43f5e', dark: '#e11d48' },
+    sidebar: { from: '#115e59', to: '#042f2e' },
+    header: 'paper',
     background: { default: '#f1f7f6', paper: '#ffffff' }
   },
   {
@@ -71,6 +83,8 @@ export const THEMES = [
     // Dark mode: brighter main shade for text/buttons on dark; mid-tone light shade so white text on it stays readable
     darkPrimary: { main: '#fb923c', light: '#f97316', dark: '#ea580c' },
     darkSecondary: { main: '#22d3ee', light: '#06b6d4', dark: '#0891b2' },
+    sidebar: { from: '#9a3412', to: '#3b1206' },
+    header: 'gradient',
     background: { default: '#faf6f2', paper: '#ffffff' }
   },
   {
@@ -82,6 +96,8 @@ export const THEMES = [
     // Dark mode: brighter main shade for text/buttons on dark; mid-tone light shade so white text on it stays readable
     darkPrimary: { main: '#f87171', light: '#ef4444', dark: '#dc2626' },
     darkSecondary: { main: '#60a5fa', light: '#3b82f6', dark: '#2563eb' },
+    sidebar: { from: '#7f1d1d', to: '#2a0a0a' },
+    header: 'primary',
     background: { default: '#faf5f5', paper: '#ffffff' }
   },
   {
@@ -93,6 +109,8 @@ export const THEMES = [
     // Dark mode: brighter main shade for text/buttons on dark; mid-tone light shade so white text on it stays readable
     darkPrimary: { main: '#94a3b8', light: '#64748b', dark: '#64748b' },
     darkSecondary: { main: '#38bdf8', light: '#0ea5e9', dark: '#0284c7' },
+    sidebar: { from: '#1e293b', to: '#0b1120' },
+    header: 'paper',
     background: { default: '#f3f4f6', paper: '#ffffff' }
   }
 ];
@@ -191,8 +209,15 @@ export const buildAppTheme = (key, mode = 'light') => {
         secondary: def.darkSecondary,
         background: DARK_BACKGROUND,
         grey: DARK_GREY,
+        // Status colours: pages often use error.dark / success.dark as text, so in dark mode
+        // keep every shade light enough to read on the dark background
+        error: { main: '#f44336', light: '#e57373', dark: '#ef5350' },
+        success: { main: '#66bb6a', light: '#81c784', dark: '#4caf50' },
+        warning: { main: '#ffa726', light: '#ffb74d', dark: '#ff9800' },
+        info: { main: '#29b6f6', light: '#4fc3f7', dark: '#03a9f4' },
         tint: TINT_DARK,
         accent: buildAccents(true),
+        chrome: { sidebar: def.sidebar || null, header: def.header || 'paper' },
         divider: 'rgba(255,255,255,0.1)'
       }
       : {
@@ -201,7 +226,8 @@ export const buildAppTheme = (key, mode = 'light') => {
         secondary: def.secondary,
         background: def.background,
         tint: TINT_LIGHT,
-        accent: buildAccents(false)
+        accent: buildAccents(false),
+        chrome: { sidebar: def.sidebar || null, header: def.header || 'paper' }
       },
     typography: {
       fontFamily: '"Roboto", "Helvetica", "Arial", sans-serif',
@@ -213,6 +239,27 @@ export const buildAppTheme = (key, mode = 'light') => {
       h6: { fontSize: '1rem', fontWeight: 500 }
     },
     components: {
+      // Dark mode: plain links (<a> / RouterLink with no colour of their own) would show the browser's dark blue
+      ...(dark ? {
+        MuiCssBaseline: {
+          styleOverrides: {
+            // Dark values for the dashboard colour variables (light mode uses each var()'s fallback, i.e. the original colour)
+            ':root': {
+              '--sgc-ink': '#e2e8f0',
+              '--sgc-muted': '#94a3b8',
+              '--sgc-line': 'rgba(255,255,255,0.12)',
+              '--sgc-soft': 'rgba(255,255,255,0.04)',
+              '--sgc-glass': 'rgba(255,255,255,0.06)',
+              '--sgc-glass-edge': 'rgba(255,255,255,0.12)',
+              '--sgc-pastel': 'linear-gradient(120deg, #15233a 0%, #1d1b35 45%, #2a1b2b 70%, #2c1f17 100%)',
+              '--sgc-pastel-tall': 'linear-gradient(170deg, #15233a 0%, #1d1b35 40%, #2a1b2b 72%, #2c1f17 100%)',
+              '--sgc-pastel-shadow': '0 12px 32px rgba(0,0,0,0.35)'
+            },
+            'a:not([class])': { color: def.darkPrimary.main },
+            'a:not([class]):visited': { color: def.darkSecondary.main }
+          }
+        }
+      } : {}),
       MuiButton: {
         styleOverrides: {
           root: { textTransform: 'none', borderRadius: 8 }
@@ -253,4 +300,45 @@ export const buildAppTheme = (key, mode = 'light') => {
       } : {})
     }
   });
+};
+
+/**
+ * The theme used inside a coloured sidebar: the dark version of the colour theme on the sidebar's deep
+ * colour, so menu text, icons, search box and the selected item all read well on it. null = light sidebar.
+ */
+export const buildSidebarTheme = (key) => {
+  const def = getThemeDef(key);
+  if (!def.sidebar) return null;
+  const base = buildAppTheme(key, 'dark');
+  return createTheme(base, {
+    palette: {
+      background: { default: def.sidebar.to, paper: def.sidebar.to },
+      chrome: { ...base.palette.chrome, inSidebar: true }
+    }
+  });
+};
+
+/** CSS background for the coloured sidebar (top → bottom). */
+export const sidebarBackground = (sidebar) => (sidebar ? `linear-gradient(180deg, ${sidebar.from} 0%, ${sidebar.to} 100%)` : null);
+
+/**
+ * Top bar look for the theme: null = plain bar (paper), else { background, color }.
+ * In dark mode the coloured bars use the deep sidebar colours so they are not too bright.
+ */
+export const headerLook = (theme) => {
+  const chrome = theme?.palette?.chrome || {};
+  const dark = theme.palette.mode === 'dark';
+  const sb = chrome.sidebar;
+  if (chrome.header === 'primary') {
+    return { background: dark ? (sb ? sb.from : theme.palette.primary.dark) : theme.palette.primary.main, color: '#fff' };
+  }
+  if (chrome.header === 'gradient') {
+    return {
+      background: dark && sb
+        ? `linear-gradient(90deg, ${sb.from} 0%, ${sb.to} 100%)`
+        : `linear-gradient(90deg, ${theme.palette.primary.main} 0%, ${theme.palette.secondary.main} 100%)`,
+      color: '#fff'
+    };
+  }
+  return null;
 };

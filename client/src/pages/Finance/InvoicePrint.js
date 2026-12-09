@@ -11,6 +11,7 @@ import { numberToWords } from '../../utils/numberToWords';
 import { getImageUrl } from '../../utils/imageService';
 import { printTovusElement } from '../../utils/tovusPrintBrand';
 
+import LightDocument from '../../theme/LightDocument';
 const fmt = (n) => `PKR ${Number(n || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-PK', { year: 'numeric', month: 'long', day: 'numeric' }) : '—';
 
@@ -339,8 +340,8 @@ export default function InvoicePrint() {
     ['Cost Center :', costCenter],
     ['Reference :', invoice.referenceNumber]
   ].filter(([, v]) => v);
-  const cellSx = { border: '1px solid #111', px: 0.75, py: 0.6, fontSize: 12, color: '#111', lineHeight: 1.3 };
-  const headSx = { ...cellSx, fontWeight: 700, textAlign: 'center', bgcolor: '#fff' };
+  const cellSx = { border: '1px solid #111', px: 0.75, py: 0.6, fontSize: 12, color: 'text.primary', lineHeight: 1.3 };
+  const headSx = { ...cellSx, fontWeight: 700, textAlign: 'center', bgcolor: 'background.paper' };
   const num = { textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
 
   return (
@@ -355,8 +356,8 @@ export default function InvoicePrint() {
       </Box>
 
       {/* Invoice document */}
-      <Box ref={printRef} sx={{
-        maxWidth: '210mm', mx: 'auto', my: 2, p: '12mm 12mm 10mm', bgcolor: 'white', color: '#111',
+      <LightDocument><Box ref={printRef} sx={{
+        maxWidth: '210mm', mx: 'auto', my: 2, p: '12mm 12mm 10mm', bgcolor: 'background.paper', color: 'text.primary',
         boxShadow: '0 2px 10px rgba(0,0,0,0.08)', fontFamily: '"Calibri", "Segoe UI", Arial, sans-serif',
         '@media print': { maxWidth: '100%', m: 0, p: '6mm 8mm', boxShadow: 'none' }
       }}>
@@ -366,7 +367,7 @@ export default function InvoicePrint() {
             {company.logoUrl ? (
               <Box component="img" src={company.logoUrl} alt={company.name} sx={{ maxWidth: 120, maxHeight: 90, objectFit: 'contain' }} />
             ) : (
-              <Box sx={{ width: 72, height: 72, borderRadius: '50%', border: '2px solid #1e3a5f', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 24, color: '#1e3a5f' }}>
+              <Box sx={{ width: 72, height: 72, borderRadius: '50%', border: '2px solid #1e3a5f', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 24, color: 'accent.1e3a5f' }}>
                 {initials(company.name)}
               </Box>
             )}
@@ -441,7 +442,7 @@ export default function InvoicePrint() {
                 <Box component="td" sx={{ ...cellSx, textAlign: 'center', borderTop: 0, borderBottom: '1px dotted #999' }}>{i + 1}</Box>
                 <Box component="td" sx={{ ...cellSx, borderTop: 0, borderBottom: '1px dotted #999' }}>
                   {l.description}
-                  {l.account && l.account !== l.description && <Box component="span" sx={{ color: '#555' }}> · {l.account}</Box>}
+                  {l.account && l.account !== l.description && <Box component="span" sx={{ color: 'text.secondary' }}> · {l.account}</Box>}
                 </Box>
                 <Box component="td" sx={{ ...cellSx, ...num, borderTop: 0, borderBottom: '1px dotted #999' }}>{fmtQty(l.qty)}</Box>
                 <Box component="td" sx={{ ...cellSx, ...num, borderTop: 0, borderBottom: '1px dotted #999' }}>{fmtNum(l.rate)}</Box>
@@ -483,7 +484,7 @@ export default function InvoicePrint() {
               </Typography>
             )}
             {company.invoiceFooter && (
-              <Typography sx={{ fontSize: 11.5, mt: 1.5, color: '#333', textAlign: 'justify', whiteSpace: 'pre-wrap' }}>
+              <Typography sx={{ fontSize: 11.5, mt: 1.5, color: 'text.primary', textAlign: 'justify', whiteSpace: 'pre-wrap' }}>
                 {company.invoiceFooter}
               </Typography>
             )}
@@ -549,7 +550,7 @@ export default function InvoicePrint() {
             <Box sx={{ borderTop: '1.5px solid #111', pt: 0.75, fontSize: 13 }}>For {company.legalName || company.name}</Box>
           </Box>
         </Box>
-      </Box>
+      </Box></LightDocument>
     </Box>
   );
 }

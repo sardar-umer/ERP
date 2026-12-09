@@ -405,7 +405,10 @@ export default function GeneralCostCenters() {
           <TableRow
             hover
             sx={{
-              bgcolor: depth === 0 ? 'background.paper' : depth === 1 ? alpha(theme.palette.action.hover, 0.4) : alpha(theme.palette.action.hover, 0.8),
+              bgcolor: depth === 0 ? 'background.paper' : theme.palette.mode === 'dark'
+                // dark mode: a faint lift per level (the light-mode formula turns the rows white here)
+                ? alpha(theme.palette.common.white, depth === 1 ? 0.03 : 0.06)
+                : depth === 1 ? alpha(theme.palette.action.hover, 0.4) : alpha(theme.palette.action.hover, 0.8),
               '&:hover': { bgcolor: alpha(theme.palette.primary.main, 0.06) }
             }}
           >
@@ -638,7 +641,7 @@ export default function GeneralCostCenters() {
       </Paper>
 
       {/* Filter Toolbar */}
-      <Paper variant="outlined" sx={{ p: 2, mb: 2.5, borderRadius: 2, bgcolor: '#ffffff' }}>
+      <Paper variant="outlined" sx={{ p: 2, mb: 2.5, borderRadius: 2, bgcolor: 'background.paper' }}>
         <Grid container spacing={1.5} alignItems="center">
           <Grid item xs={12} sm={6} md={3.5}>
             <TextField
@@ -818,7 +821,7 @@ export default function GeneralCostCenters() {
         maxWidth="md"
         fullWidth
       >
-        <DialogTitle sx={{ fontWeight: 700, borderBottom: '1px solid #e5e7eb' }}>
+        <DialogTitle sx={{ fontWeight: 700, borderBottom: (t) => `1px solid ${t.palette.divider}` }}>
           {formDialog.mode === 'create'
             ? (formData.parent ? 'Add Sub-Cost Center' : 'Create Cost Center')
             : `Edit Cost Center (${formDialog.data?.code})`}
@@ -1050,7 +1053,7 @@ export default function GeneralCostCenters() {
             </Grid>
           </Grid>
         </DialogContent>
-        <DialogActions sx={{ p: 2, borderTop: '1px solid #e5e7eb' }}>
+        <DialogActions sx={{ p: 2, borderTop: (t) => `1px solid ${t.palette.divider}` }}>
           <Button onClick={() => setFormDialog({ open: false, mode: 'create', data: null, parentId: null })}>Cancel</Button>
           <Button variant="contained" onClick={handleFormSubmit} disabled={loading || !formData.code || !formData.name}>
             {formDialog.mode === 'create' ? 'Create Cost Center' : 'Save Changes'}

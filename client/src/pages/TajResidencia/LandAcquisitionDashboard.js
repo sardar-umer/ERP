@@ -565,7 +565,7 @@ export default function LandAcquisitionDashboard() {
                 ))
               )}
               {registryTotals && (
-                <TableRow sx={{ bgcolor: 'primary.main', '& td': { color: 'white', fontWeight: 800, border: 'none', py: 1.5 } }}>
+                <TableRow sx={{ bgcolor: 'primary.main', '& td': { color: 'primary.contrastText', fontWeight: 800, border: 'none', py: 1.5 } }}>
                   <TableCell align="center"></TableCell>
                   <TableCell align="left" sx={{ fontSize: '1rem', textTransform: 'uppercase', letterSpacing: 1 }}>Total Acquired</TableCell>
                   <TableCell align="right" sx={{ fontSize: '1.05rem' }}>{fmtArea(registryTotals.kanal)} <span style={{ opacity: 0.8, fontSize: '0.75rem' }}>K</span></TableCell>
@@ -627,7 +627,7 @@ export default function LandAcquisitionDashboard() {
                 ))
               )}
               {possessionTotals && (
-                <TableRow sx={{ bgcolor: 'success.main', '& td': { color: 'white', fontWeight: 800, border: 'none', py: 1.5 } }}>
+                <TableRow sx={{ bgcolor: 'success.main', '& td': { color: 'success.contrastText', fontWeight: 800, border: 'none', py: 1.5 } }}>
                   <TableCell align="center"></TableCell>
                   <TableCell align="left" sx={{ fontSize: '1rem', textTransform: 'uppercase', letterSpacing: 1 }}>Total Possessed</TableCell>
                   <TableCell align="right" sx={{ fontSize: '1.05rem' }}>{fmtArea(possessionTotals.kanal)} <span style={{ opacity: 0.8, fontSize: '0.75rem' }}>K</span></TableCell>

@@ -565,6 +565,8 @@ const Dashboard = () => {
                 height: { xs: 24, sm: 28 },
                 maxWidth: '100%',
                 background: trend === 'up' ? alpha(theme.palette.success.main, 0.1) : alpha(theme.palette.error.main, 0.1),
+                color: theme.palette[trend === 'up' ? 'success' : 'error'][theme.palette.mode === 'dark' ? 'light' : 'dark'],
+                '& .MuiChip-icon': { color: 'inherit' },
                 border: `1px solid ${trend === 'up' ? theme.palette.success.main : theme.palette.error.main}`,
                 '& .MuiChip-label': { px: { xs: 0.75, sm: 1 } },
                 '& .MuiChip-icon': { fontSize: { xs: 14, sm: 18 }, ml: { xs: 0.5, sm: 0.75 } }

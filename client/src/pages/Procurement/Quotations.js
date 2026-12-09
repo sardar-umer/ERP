@@ -60,6 +60,7 @@ import {
 } from '../../utils/comparativeQuoteItemMatch';
 import { printTovusElement } from '../../utils/tovusPrintBrand';
 
+import LightDocument from '../../theme/LightDocument';
 /** Same limit as uploadQuotationAttachment on the server */
 const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 
@@ -595,7 +596,7 @@ const Quotations = () => {
 
       {/* Requisitions ready for Split PO (shortlisted from Comparative Statement) */}
       {(loadingSplitIndents || indentsWithSplitAssignments.length > 0) && (
-        <Paper sx={{ p: 2, mb: 3, bgcolor: '#f5f5f5' }}>
+        <Paper sx={{ p: 2, mb: 3, bgcolor: 'grey.100' }}>
           <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
             Requisitions ready for Split PO
           </Typography>
@@ -1333,7 +1334,7 @@ const Quotations = () => {
       </Dialog>
 
       {/* VIEW DIALOG */}
-      <Dialog 
+      <LightDocument><Dialog 
         open={viewDialog.open} 
         onClose={() => setViewDialog({ open: false, data: null })} 
         maxWidth={false}
@@ -1388,7 +1389,7 @@ const Quotations = () => {
         <DialogActions sx={{ '@media print': { display: 'none' } }}>
           <Button onClick={() => setViewDialog({ open: false, data: null })}>Close</Button>
         </DialogActions>
-      </Dialog>
+      </Dialog></LightDocument>
 
       {/* Print Styles for Dialog */}
       <Box

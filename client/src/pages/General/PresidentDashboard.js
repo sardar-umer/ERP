@@ -21,11 +21,12 @@ import ExecutiveCeoPaymentsSection from '../../components/Dashboard/ExecutiveCeo
 import { useAuth } from '../../contexts/AuthContext';
 import { isPresidentUser } from '../../utils/presidentAccess';
 import { PASTEL_BG, PASTEL_SHADOW, fmt, fmtShort, plural } from '../../components/ProjectManagement/mainProjectUi';
-import { HEALTH_STYLE, ProgressRing, useCountUp } from '../../components/ProjectManagement/portfolioUi';
+import { useHealthStyle, ProgressRing, useCountUp } from '../../components/ProjectManagement/portfolioUi';
 
-const INK = '#0f172a';
-const MUTED = '#64748b';
-const LINE = '#e2e8f0';
+const INK = 'var(--sgc-ink, #0f172a)';
+const MUTED = 'var(--sgc-muted, #64748b)';
+const MUTED_HEX = '#64748b';
+const LINE = 'var(--sgc-line, #e2e8f0)';
 
 const rise = keyframes`from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; }`;
 const drift = keyframes`0% { transform: translate(0,0) scale(1); } 50% { transform: translate(40px,-20px) scale(1.15); } 100% { transform: translate(0,0) scale(1); }`;
@@ -33,7 +34,7 @@ const grow = keyframes`from { transform: scaleX(0); } to { transform: scaleX(1);
 const livePulse = keyframes`0% { box-shadow: 0 0 0 0 rgba(45,212,191,0.6); } 70% { box-shadow: 0 0 0 8px rgba(45,212,191,0); } 100% { box-shadow: 0 0 0 0 rgba(45,212,191,0); }`;
 const spin = keyframes`to { transform: rotate(360deg); }`;
 
-const GLASS = { bgcolor: 'rgba(255,255,255,0.68)', border: '1px solid rgba(255,255,255,0.9)', backdropFilter: 'blur(10px)', boxShadow: '0 4px 14px rgba(99,102,241,0.08)' };
+const GLASS = { bgcolor: 'var(--sgc-glass, rgba(255,255,255,0.68))', border: '1px solid var(--sgc-glass-edge, rgba(255,255,255,0.9))', backdropFilter: 'blur(10px)', boxShadow: '0 4px 14px rgba(99,102,241,0.08)' };
 
 /** Compact money for headline numbers: Rs 12.4 Cr / 45.2 Lac */
 const fmtCompact = (v) => {
@@ -55,7 +56,7 @@ const greeting = () => {
 const Card = ({ title, subtitle, icon, tone = '#6366f1', action, children, sx, delay = 0 }) => (
   <Box
     sx={{
-      p: { xs: 2, md: 2.5 }, bgcolor: '#fff', borderRadius: 4, border: `1px solid ${LINE}`,
+      p: { xs: 2, md: 2.5 }, bgcolor: 'background.paper', borderRadius: 4, border: `1px solid ${LINE}`,
       boxShadow: '0 1px 2px rgba(15,23,42,0.04), 0 8px 24px rgba(15,23,42,0.04)',
       animation: `${rise} .6s ${delay}s both`, minWidth: 0, height: '100%', ...sx
     }}
@@ -152,7 +153,7 @@ const Hero = ({ data, user, loading, onRefresh }) => {
     <Box
       sx={{
         position: 'relative', overflow: 'hidden', borderRadius: 4, mb: 2.5, px: { xs: 2, md: 3 }, py: { xs: 2, md: 2.5 },
-        background: PASTEL_BG, border: '1px solid rgba(255,255,255,0.85)', boxShadow: PASTEL_SHADOW
+        background: PASTEL_BG, border: '1px solid var(--sgc-glass-edge, rgba(255,255,255,0.85))', boxShadow: PASTEL_SHADOW
       }}
     >
       {[['#5eead4', '-8%', '-60%', 0], ['#a5b4fc', '60%', '-80%', 5], ['#f9a8d4', '85%', '30%', 9]].map(([c, l, tp, d]) => (
@@ -285,7 +286,7 @@ const DecisionsCard = ({ approvals: a }) => {
                   </Stack>
                   <Typography sx={{ fontSize: 12.5, fontWeight: 700, color: INK, mt: 0.5 }} noWrap>{fmtCompact(amount)}</Typography>
                   {k.key === 'projectBudgets' && row.inApprovalUtilized > 0 && (
-                    <Typography sx={{ fontSize: 11, color: '#6d28d9', fontWeight: 700 }} noWrap>incl. {fmtCompact(row.inApprovalUtilized)} already utilized</Typography>
+                    <Typography sx={{ fontSize: 11, color: 'accent.6d28d9', fontWeight: 700 }} noWrap>incl. {fmtCompact(row.inApprovalUtilized)} already utilized</Typography>
                   )}
                   <Typography sx={{ fontSize: 11.5, color: MUTED }} noWrap>
                     {k.key === 'projectBudgets'
@@ -301,7 +302,7 @@ const DecisionsCard = ({ approvals: a }) => {
             Longest waiting
           </Typography>
           {oldest.length === 0 ? (
-            <Stack direction="row" alignItems="center" gap={1} sx={{ p: 1.5, borderRadius: 3, bgcolor: '#f0fdf4', color: '#15803d' }}>
+            <Stack direction="row" alignItems="center" gap={1} sx={{ p: 1.5, borderRadius: 3, bgcolor: 'tint.green', color: '#15803d' }}>
               <OkIcon fontSize="small" />
               <Typography sx={{ fontSize: 13.5, fontWeight: 600 }}>Nothing is waiting at the CEO office — all clear.</Typography>
             </Stack>
@@ -311,7 +312,7 @@ const DecisionsCard = ({ approvals: a }) => {
                 <Stack
                   key={`${x.kind.key}-${x.id}`} direction="row" alignItems="center" gap={1.5}
                   onClick={goToApprovals}
-                  sx={{ py: 1, px: 0.5, cursor: 'pointer', borderRadius: 2, '&:hover': { bgcolor: '#f8fafc' } }}
+                  sx={{ py: 1, px: 0.5, cursor: 'pointer', borderRadius: 2, '&:hover': { bgcolor: 'grey.100' } }}
                 >
                   <Box sx={{ width: 4, alignSelf: 'stretch', borderRadius: 2, bgcolor: x.kind.tone, flexShrink: 0 }} />
                   <Box sx={{ minWidth: 0, flex: 1 }}>
@@ -331,7 +332,7 @@ const DecisionsCard = ({ approvals: a }) => {
             </Stack>
           )}
           {a.indents?.inApproval > 0 && (
-            <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mt: 1.5, p: 1.25, borderRadius: 2.5, bgcolor: '#f8fafc' }}>
+            <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mt: 1.5, p: 1.25, borderRadius: 2.5, bgcolor: 'grey.100' }}>
               <Typography sx={{ fontSize: 12.5, color: MUTED }}>
                 <b style={{ color: INK }}>{a.indents.inApproval}</b> indents in review{a.indents.urgent ? <> · <b style={{ color: '#b91c1c' }}>{a.indents.urgent} urgent/high</b></> : ''}
               </Typography>
@@ -357,7 +358,7 @@ const AgendaCard = ({ agenda: ag }) => {
   const Row = ({ x, showDate }) => {
     const tone = x.kind === 'Meeting' ? '#6366f1' : '#ec4899';
     return (
-      <Stack direction="row" gap={1.5} onClick={() => open(x)} sx={{ cursor: 'pointer', py: 1, borderRadius: 2, '&:hover': { bgcolor: '#f8fafc' } }}>
+      <Stack direction="row" gap={1.5} onClick={() => open(x)} sx={{ cursor: 'pointer', py: 1, borderRadius: 2, '&:hover': { bgcolor: 'grey.100' } }}>
         <Box sx={{ width: 64, flexShrink: 0, textAlign: 'right' }}>
           <Typography sx={{ fontSize: 12, fontWeight: 800, color: INK }}>{showDate ? dayjs(x.date).format('ddd D') : timeLabel(x).split(' – ')[0]}</Typography>
           {showDate && <Typography sx={{ fontSize: 11, color: MUTED }}>{timeLabel(x).split(' – ')[0]}</Typography>}
@@ -371,7 +372,7 @@ const AgendaCard = ({ agenda: ag }) => {
           <Stack direction="row" gap={0.75} alignItems="center" sx={{ color: MUTED, flexWrap: 'wrap' }}>
             <Typography sx={{ fontSize: 11.5, fontWeight: 700, color: tone }}>{x.kind}{x.type ? ` · ${x.type}` : ''}</Typography>
             {x.venue && <Stack direction="row" alignItems="center" gap={0.25}><PlaceIcon sx={{ fontSize: 12 }} /><Typography sx={{ fontSize: 11.5 }} noWrap>{x.venue}</Typography></Stack>}
-            {x.status === 'Postponed' && <Chip size="small" label="Postponed" sx={{ height: 18, fontSize: 10.5, fontWeight: 700, bgcolor: '#ffedd5', color: '#c2410c' }} />}
+            {x.status === 'Postponed' && <Chip size="small" label="Postponed" sx={{ height: 18, fontSize: 10.5, fontWeight: 700, bgcolor: 'tint.orange', color: '#c2410c' }} />}
           </Stack>
         </Box>
       </Stack>
@@ -463,7 +464,7 @@ const BudgetApprovalsCard = ({ onChanged }) => {
       {error && <Alert severity="error" sx={{ mb: 1.5, borderRadius: 3 }} onClose={() => setError('')}>{error}</Alert>}
       {message && <Alert severity="success" sx={{ mb: 1.5, borderRadius: 3 }} onClose={() => setMessage('')}>{message}</Alert>}
       {!rows ? <Skeleton variant="rounded" height={60} sx={{ borderRadius: 3 }} /> : rows.length === 0 ? (
-        <Stack direction="row" alignItems="center" gap={1} sx={{ p: 1.5, borderRadius: 3, bgcolor: '#f0fdf4', color: '#15803d' }}>
+        <Stack direction="row" alignItems="center" gap={1} sx={{ p: 1.5, borderRadius: 3, bgcolor: 'tint.green', color: '#15803d' }}>
           <OkIcon fontSize="small" />
           <Typography sx={{ fontSize: 13.5, fontWeight: 600 }}>No project budget is waiting for your approval.</Typography>
         </Stack>
@@ -480,7 +481,7 @@ const BudgetApprovalsCard = ({ onChanged }) => {
               <Tooltip title={Number(r.utilized) > 0 ? `Total ${fmt((Number(r.amount) || 0) + Number(r.utilized))} = ${fmt(r.utilized)} already utilized before the ERP + ${fmt(r.amount)} remaining` : fmt(r.amount)}>
                 <Box sx={{ textAlign: { sm: 'right' } }}>
                   <Typography sx={{ fontSize: 15, fontWeight: 900, color: INK, whiteSpace: 'nowrap' }}>{fmtCompact((Number(r.amount) || 0) + (Number(r.utilized) || 0))}</Typography>
-                  {Number(r.utilized) > 0 && <Typography sx={{ fontSize: 11, color: '#6d28d9', fontWeight: 700, whiteSpace: 'nowrap' }}>{fmtCompact(r.utilized)} already utilized</Typography>}
+                  {Number(r.utilized) > 0 && <Typography sx={{ fontSize: 11, color: 'accent.6d28d9', fontWeight: 700, whiteSpace: 'nowrap' }}>{fmtCompact(r.utilized)} already utilized</Typography>}
                 </Box>
               </Tooltip>
               <Stack direction="row" gap={1}>
@@ -524,7 +525,7 @@ const BudgetApprovalsCard = ({ onChanged }) => {
 const MoneyTooltip = ({ active, payload, label }) => {
   if (!active || !payload?.length) return null;
   return (
-    <Box sx={{ p: 1.25, bgcolor: '#fff', border: `1px solid ${LINE}`, borderRadius: 2, boxShadow: '0 8px 24px rgba(15,23,42,0.12)' }}>
+    <Box sx={{ p: 1.25, bgcolor: 'background.paper', border: `1px solid ${LINE}`, borderRadius: 2, boxShadow: '0 8px 24px rgba(15,23,42,0.12)' }}>
       <Typography sx={{ fontSize: 12, fontWeight: 800, color: INK, mb: 0.5 }}>{label}</Typography>
       {payload.map((p) => (
         <Stack key={p.dataKey} direction="row" justifyContent="space-between" gap={2}>
@@ -553,7 +554,7 @@ const FinanceCard = ({ finance: f }) => (
             ['Net profit YTD', f.yearToDate.netProfit, f.yearToDate.netProfit < 0 ? '#ef4444' : '#22c55e'],
             ['Margin YTD', null, '#0ea5e9']
           ].map(([label, v, tone]) => (
-            <Box key={label} sx={{ p: 1.25, borderRadius: 2.5, bgcolor: '#f8fafc', borderLeft: `3px solid ${tone}` }}>
+            <Box key={label} sx={{ p: 1.25, borderRadius: 2.5, bgcolor: 'grey.100', borderLeft: `3px solid ${tone}` }}>
               <Typography sx={{ fontSize: 11, color: MUTED, fontWeight: 700 }}>{label}</Typography>
               <Typography sx={{ fontSize: 16, fontWeight: 900, color: INK }}>
                 {v === null ? (f.yearToDate.revenue > 0 ? `${Math.round((f.yearToDate.netProfit / f.yearToDate.revenue) * 1000) / 10}%` : '—') : fmtCompact(v)}
@@ -565,8 +566,8 @@ const FinanceCard = ({ finance: f }) => (
           <ResponsiveContainer>
             <ComposedChart data={f.trend} margin={{ top: 5, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid stroke="#f1f5f9" vertical={false} />
-              <XAxis dataKey="label" tick={{ fontSize: 11, fill: MUTED }} axisLine={false} tickLine={false} />
-              <YAxis tickFormatter={fmtShort} tick={{ fontSize: 11, fill: MUTED }} axisLine={false} tickLine={false} width={48} />
+              <XAxis dataKey="label" tick={{ fontSize: 11, fill: MUTED_HEX }} axisLine={false} tickLine={false} />
+              <YAxis tickFormatter={fmtShort} tick={{ fontSize: 11, fill: MUTED_HEX }} axisLine={false} tickLine={false} width={48} />
               <ChartTooltip content={<MoneyTooltip />} cursor={{ fill: 'rgba(99,102,241,0.06)' }} />
               <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
               <Bar dataKey="revenue" name="Revenue" fill="#818cf8" radius={[6, 6, 0, 0]} maxBarSize={22} />
@@ -612,7 +613,7 @@ const CashCard = ({ finance: f }) => {
             </Box>
             <Box sx={{ textAlign: 'right' }}>
               <Typography sx={{ fontSize: 11, color: MUTED, fontWeight: 700 }}>Cash out this month</Typography>
-              <Typography sx={{ fontSize: 14, fontWeight: 800, color: '#b91c1c' }}>{fmtCompact(f.thisMonth.cashOut)}</Typography>
+              <Typography sx={{ fontSize: 14, fontWeight: 800, color: 'accent.b91c1c' }}>{fmtCompact(f.thisMonth.cashOut)}</Typography>
             </Box>
           </Stack>
           <Stack gap={1.1}>
@@ -620,9 +621,9 @@ const CashCard = ({ finance: f }) => {
               <Box key={c.companyId || c.name}>
                 <Stack direction="row" justifyContent="space-between" gap={1}>
                   <Typography sx={{ fontSize: 12.5, fontWeight: 600, color: INK }} noWrap title={c.name}>{c.name}</Typography>
-                  <Typography sx={{ fontSize: 12.5, fontWeight: 800, color: c.balance < 0 ? '#b91c1c' : INK, whiteSpace: 'nowrap' }}>{fmtCompact(c.balance)}</Typography>
+                  <Typography sx={{ fontSize: 12.5, fontWeight: 800, color: c.balance < 0 ? 'accent.b91c1c' : INK, whiteSpace: 'nowrap' }}>{fmtCompact(c.balance)}</Typography>
                 </Stack>
-                <Box sx={{ mt: 0.5, height: 6, borderRadius: 3, bgcolor: '#f1f5f9', overflow: 'hidden' }}>
+                <Box sx={{ mt: 0.5, height: 6, borderRadius: 3, bgcolor: 'grey.100', overflow: 'hidden' }}>
                   <Box sx={{ height: '100%', width: `${pct(Math.max(0, c.balance), total)}%`, bgcolor: COMPANY_TONES[i % COMPANY_TONES.length], borderRadius: 3, transformOrigin: 'left', animation: `${grow} 1s ${0.3 + i * 0.05}s cubic-bezier(.2,.8,.2,1) both` }} />
                 </Box>
               </Box>
@@ -639,6 +640,7 @@ const STATUS_TONE = { Active: '#15803d', Planning: '#0369a1', 'On Hold': '#c2410
 
 /** Construction portfolio: overall progress, money flow and the projects that need attention */
 const ProjectsCard = ({ projects: pr }) => {
+  const HEALTH = useHealthStyle();
   const navigate = useNavigate();
   const flow = pr && !pr.error ? [
     ['Approved budget', pr.totals.budget, '#94a3b8'],
@@ -673,14 +675,14 @@ const ProjectsCard = ({ projects: pr }) => {
                     <Typography sx={{ fontSize: 12.5, color: MUTED, fontWeight: 600 }}>{label}</Typography>
                     <Tooltip title={fmt(v)}><Typography sx={{ fontSize: 12.5, fontWeight: 800, color: INK }}>{fmtCompact(v)}</Typography></Tooltip>
                   </Stack>
-                  <Box sx={{ mt: 0.5, height: 7, borderRadius: 4, bgcolor: '#f1f5f9', overflow: 'hidden' }}>
+                  <Box sx={{ mt: 0.5, height: 7, borderRadius: 4, bgcolor: 'grey.100', overflow: 'hidden' }}>
                     <Box sx={{ height: '100%', width: `${pct(v, max)}%`, bgcolor: tone, borderRadius: 4, transformOrigin: 'left', animation: `${grow} 1s ${0.3 + i * 0.06}s cubic-bezier(.2,.8,.2,1) both` }} />
                   </Box>
                 </Box>
               ))}
               {pr.totals.utilized > 0 && (
                 <Tooltip title={`${fmt(pr.totals.utilized)} was spent on ongoing projects before they came into the ERP. It is part of their total budget, not of the bars above.`}>
-                  <Typography sx={{ fontSize: 12, fontWeight: 700, color: '#6d28d9', cursor: 'help' }}>
+                  <Typography sx={{ fontSize: 12, fontWeight: 700, color: 'accent.6d28d9', cursor: 'help' }}>
                     + {fmtCompact(pr.totals.utilized)} already utilized before the ERP · total budget {fmtCompact(pr.totals.budget + pr.totals.utilized)}
                   </Typography>
                 </Tooltip>
@@ -693,7 +695,7 @@ const ProjectsCard = ({ projects: pr }) => {
           </Typography>
           <Stack gap={1}>
             {(pr.atRisk.length ? pr.atRisk : pr.top.slice(0, 4)).map((p) => {
-              const hs = HEALTH_STYLE[p.health] || HEALTH_STYLE['On Track'];
+              const hs = HEALTH[p.health] || HEALTH['On Track'];
               return (
                 <Stack
                   key={p._id} direction="row" alignItems="center" gap={1.5}
@@ -707,7 +709,7 @@ const ProjectsCard = ({ projects: pr }) => {
                       {p.budget ? ` · ${fmtCompact(p.certified)} of ${fmtCompact(p.budget)}` : ''}
                       {p.utilized > 0 ? ` · ${fmtCompact(p.utilized)} utilized before ERP` : ''}
                     </Typography>
-                    <Box sx={{ mt: 0.75, height: 4, borderRadius: 2, bgcolor: '#f1f5f9', overflow: 'hidden' }}>
+                    <Box sx={{ mt: 0.75, height: 4, borderRadius: 2, bgcolor: 'grey.100', overflow: 'hidden' }}>
                       <Box sx={{ height: '100%', width: `${Math.min(100, p.progress)}%`, bgcolor: hs.dot }} />
                     </Box>
                   </Box>
@@ -753,7 +755,7 @@ const PeopleCard = ({ people: p }) => {
                     <ChartTooltip formatter={(v, n) => [v, n]} />
                   </PieChart>
                 </ResponsiveContainer>
-              ) : <Box sx={{ width: 124, height: 124, m: '3px', borderRadius: '50%', border: '14px solid #f1f5f9' }} />}
+              ) : <Box sx={{ width: 124, height: 124, m: '3px', borderRadius: '50%', border: (t) => `14px solid ${t.palette.divider}` }} />}
               <Box sx={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: 'none', textAlign: 'center' }}>
                 <Box>
                   <Typography sx={{ fontSize: 22, fontWeight: 900, color: INK, lineHeight: 1 }}>{p.attendanceToday.marked ? `${pct(p.attendanceToday.present, p.attendanceToday.marked)}%` : '—'}</Typography>
@@ -788,7 +790,7 @@ const PeopleCard = ({ people: p }) => {
             {p.byCompany.slice(0, 6).map((c, i) => (
               <Stack key={c.name} direction="row" alignItems="center" gap={1}>
                 <Typography sx={{ fontSize: 12, color: INK, fontWeight: 600, width: { xs: 110, sm: 150 }, flexShrink: 0 }} noWrap title={c.name}>{c.name}</Typography>
-                <Box sx={{ flex: 1, height: 8, borderRadius: 4, bgcolor: '#f1f5f9', overflow: 'hidden' }}>
+                <Box sx={{ flex: 1, height: 8, borderRadius: 4, bgcolor: 'grey.100', overflow: 'hidden' }}>
                   <Box sx={{ height: '100%', width: `${pct(c.count, headMax)}%`, bgcolor: COMPANY_TONES[(i + 4) % COMPANY_TONES.length], borderRadius: 4, transformOrigin: 'left', animation: `${grow} 1s ${0.3 + i * 0.05}s cubic-bezier(.2,.8,.2,1) both` }} />
                 </Box>
                 <Typography sx={{ fontSize: 12, fontWeight: 800, color: INK, width: 40, textAlign: 'right' }}>{c.count}</Typography>
@@ -800,8 +802,8 @@ const PeopleCard = ({ people: p }) => {
           <Box sx={{ height: 120 }}>
             <ResponsiveContainer>
               <BarChart data={p.trend} margin={{ top: 5, right: 0, left: -24, bottom: 0 }}>
-                <XAxis dataKey="label" tick={{ fontSize: 10.5, fill: MUTED }} axisLine={false} tickLine={false} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 10.5, fill: MUTED }} axisLine={false} tickLine={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 10.5, fill: MUTED_HEX }} axisLine={false} tickLine={false} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 10.5, fill: MUTED_HEX }} axisLine={false} tickLine={false} />
                 <ChartTooltip cursor={{ fill: 'rgba(236,72,153,0.06)' }} />
                 <Bar dataKey="joined" name="Joined" fill="#22c55e" radius={[4, 4, 0, 0]} maxBarSize={16} />
                 <Bar dataKey="left" name="Left" fill="#f87171" radius={[4, 4, 0, 0]} maxBarSize={16} />
@@ -844,8 +846,8 @@ const TajCard = ({ taj: t }) => {
                     </linearGradient>
                   </defs>
                   <CartesianGrid stroke="#f1f5f9" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: MUTED }} axisLine={false} tickLine={false} />
-                  <YAxis tickFormatter={fmtShort} tick={{ fontSize: 11, fill: MUTED }} axisLine={false} tickLine={false} width={48} />
+                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: MUTED_HEX }} axisLine={false} tickLine={false} />
+                  <YAxis tickFormatter={fmtShort} tick={{ fontSize: 11, fill: MUTED_HEX }} axisLine={false} tickLine={false} width={48} />
                   <ChartTooltip content={<MoneyTooltip />} />
                   <Area dataKey="amount" name="Received" stroke="#0284c7" strokeWidth={2.5} fill="url(#presTaj)" type="monotone" />
                 </AreaChart>
@@ -853,12 +855,12 @@ const TajCard = ({ taj: t }) => {
             </Box>
           </Box>
           <Stack gap={1.25} sx={{ flex: 1, minWidth: 0 }}>
-            <Box onClick={() => navigate('/finance/taj-utilities-charges/dashboard')} sx={{ p: 1.5, borderRadius: 3, cursor: 'pointer', background: 'linear-gradient(160deg, #fff7ed, #fff)', border: '1px solid #fed7aa' }}>
+            <Box onClick={() => navigate('/finance/taj-utilities-charges/dashboard')} sx={{ p: 1.5, borderRadius: 3, cursor: 'pointer', background: (t) => (t.palette.mode === 'dark' ? t.palette.tint.orange : 'linear-gradient(160deg, #fff7ed, #fff)'), border: '1px solid #fed7aa' }}>
               <Typography sx={{ fontSize: 11, color: '#c2410c', fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.6 }}>Unpaid resident bills</Typography>
               <Typography sx={{ fontSize: 20, fontWeight: 900, color: INK }}>{fmtCompact(t.outstanding.amount)}</Typography>
               <Typography sx={{ fontSize: 12, color: MUTED }}>{plural(t.outstanding.count, 'invoice')} with a balance</Typography>
             </Box>
-            <Box onClick={() => navigate('/taj-residencia/complains-tickets')} sx={{ p: 1.5, borderRadius: 3, cursor: 'pointer', background: 'linear-gradient(160deg, #f0f9ff, #fff)', border: '1px solid #bae6fd' }}>
+            <Box onClick={() => navigate('/taj-residencia/complains-tickets')} sx={{ p: 1.5, borderRadius: 3, cursor: 'pointer', background: (t) => (t.palette.mode === 'dark' ? t.palette.tint.lightBlue : 'linear-gradient(160deg, #f0f9ff, #fff)'), border: '1px solid #bae6fd' }}>
               <Typography sx={{ fontSize: 11, color: '#0369a1', fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.6 }}>Open complaints</Typography>
               <Typography sx={{ fontSize: 20, fontWeight: 900, color: INK }}>{t.complaints.open}</Typography>
               <Typography sx={{ fontSize: 12, color: MUTED }}>
@@ -915,7 +917,7 @@ const PresidentDashboard = () => {
   const alerts = useMemo(() => buildAlerts(data), [data]);
 
   return (
-    <Box sx={{ p: { xs: 1.5, md: 3 }, bgcolor: '#f8fafc', minHeight: '100%' }}>
+    <Box sx={{ p: { xs: 1.5, md: 3 }, bgcolor: 'grey.100', minHeight: '100%' }}>
       <Hero data={data} user={user} loading={loading} onRefresh={load} />
 
       {error && <Alert severity="error" sx={{ mb: 2, borderRadius: 3 }} action={<Button color="inherit" size="small" onClick={load}>Retry</Button>}>{error}</Alert>}
@@ -927,7 +929,7 @@ const PresidentDashboard = () => {
               key={x.text} icon={<AlertIcon />} label={x.text}
               sx={{
                 height: 'auto', py: 0.75, borderRadius: 2.5, fontWeight: 700, fontSize: 12.5, '& .MuiChip-label': { whiteSpace: 'normal' },
-                bgcolor: x.tone === 'error' ? '#fef2f2' : '#fffbeb', color: x.tone === 'error' ? '#b91c1c' : '#a16207',
+                bgcolor: x.tone === 'error' ? 'tint.red' : 'tint.amber', color: x.tone === 'error' ? '#b91c1c' : '#a16207',
                 border: `1px solid ${x.tone === 'error' ? '#fecaca' : '#fde68a'}`, '& .MuiChip-icon': { color: 'inherit' }
               }}
             />

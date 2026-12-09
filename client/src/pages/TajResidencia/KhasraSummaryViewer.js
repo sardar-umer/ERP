@@ -190,7 +190,7 @@ const KhasraSummaryViewer = () => {
             </Box>
             {(grandTotal.overRegisteredCount || 0) > 0 && (
               <Tooltip title="Registered more than the land in khasra — Land − Purchased + Over Registered = Pending Purchased">
-                <Box sx={{ px: 1.25, py: 0.5, borderRadius: 1, bgcolor: 'warning.dark', color: 'common.white' }}>
+                <Box sx={{ px: 1.25, py: 0.5, borderRadius: 1, bgcolor: 'warning.dark', color: 'warning.contrastText' }}>
                   <Typography variant="caption" display="block" fontWeight={600}>Over Registered</Typography>
                   <Typography variant="body2" fontWeight={700}>
                     {formatKMS(grandTotal.overRegistered)} · {grandTotal.overRegisteredCount} khasras
@@ -213,7 +213,7 @@ const KhasraSummaryViewer = () => {
             </Box>
             {(grandTotal.overPossessedCount || 0) > 0 && (
               <Tooltip title="Possessed more than registered — Purchased − Possession + Over Possessed = Pending Possession">
-                <Box sx={{ px: 1.25, py: 0.5, borderRadius: 1, bgcolor: 'error.main', color: 'common.white' }}>
+                <Box sx={{ px: 1.25, py: 0.5, borderRadius: 1, bgcolor: 'error.main', color: 'error.contrastText' }}>
                   <Typography variant="caption" display="block" fontWeight={600}>Over Possessed</Typography>
                   <Typography variant="body2" fontWeight={700}>
                     {formatKMS(grandTotal.overPossessed)} · {grandTotal.overPossessedCount} khasras
@@ -289,7 +289,7 @@ const KhasraSummaryViewer = () => {
                         <Chip
                           size="small"
                           label={`Over by ${formatKMS(row.overRegistered)}`}
-                          sx={{ fontWeight: 700, bgcolor: 'warning.dark', color: 'common.white' }}
+                          sx={{ fontWeight: 700, bgcolor: 'warning.dark', color: 'warning.contrastText' }}
                         />
                       </Tooltip>
                     ) : (

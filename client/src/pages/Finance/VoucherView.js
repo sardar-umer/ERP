@@ -637,7 +637,7 @@ const VoucherView = () => {
           </Box>
         </Box>
 
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1, p: 1, bgcolor: '#f9f9f9', borderRadius: 1, border: '1px solid #eee', '@media print': { p: '6px 10px', mb: 1 } }}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1, p: 1, bgcolor: 'grey.50', borderRadius: 1, border: (t) => `1px solid ${t.palette.divider}`, '@media print': { p: '6px 10px', mb: 1 } }}>
           <Box>
             <Typography variant="body2"><strong>Voucher Type:</strong> {voucherType}</Typography>
             <Typography variant="body2"><strong>Voucher No:</strong> {entry.entryNumber}</Typography>
@@ -665,7 +665,7 @@ const VoucherView = () => {
           sx={{
             mb: 1.5,
             p: 1.25,
-            border: '1px solid #eee',
+            border: (t) => `1px solid ${t.palette.divider}`,
             borderRadius: 1,
             display: 'grid',
             gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4, minmax(0, 1fr))' },

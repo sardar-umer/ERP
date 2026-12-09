@@ -463,7 +463,7 @@ const BOQTab = ({ projectId, project }) => {
       />
 
       {/* BOQ Document Containers Dropdown Bar */}
-      <Paper variant="outlined" sx={{ p: 2, mb: 2.5, borderRadius: 2, bgcolor: '#ffffff', boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
+      <Paper variant="outlined" sx={{ p: 2, mb: 2.5, borderRadius: 2, bgcolor: 'background.paper', boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
         <Stack direction="row" spacing={2} alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1.5}>
           <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap">
             <Typography variant="subtitle2" fontWeight={700} sx={{ color: 'text.primary', minWidth: 120 }}>
@@ -1512,8 +1512,8 @@ const OverviewTab = ({ project, onGoToTab }) => <SubProjectOverview project={pro
 // Labels: semi-bold grey. Values: large, bold and dark — so the eye lands on the information
 const DetailField = ({ label, children, span = 1 }) => (
   <Box sx={{ gridColumn: { sm: `span ${span}` }, minWidth: 0 }}>
-    <Typography sx={{ fontSize: 13, fontWeight: 600, color: '#64748b' }}>{label}</Typography>
-    <Box sx={{ fontSize: 17, fontWeight: 700, color: '#0f172a', mt: 0.5, lineHeight: 1.35, wordBreak: 'break-word' }}>
+    <Typography sx={{ fontSize: 13, fontWeight: 600, color: 'text.secondary' }}>{label}</Typography>
+    <Box sx={{ fontSize: 17, fontWeight: 700, color: 'text.primary', mt: 0.5, lineHeight: 1.35, wordBreak: 'break-word' }}>
       {children || <Typography component="span" sx={{ fontSize: 17, color: '#cbd5e1', fontWeight: 600 }}>—</Typography>}
     </Box>
   </Box>
@@ -1524,13 +1524,13 @@ const DetailSection = ({ title, icon, tone = '#1976d2', cols = 3, action, childr
   <Paper
     elevation={0}
     sx={{
-      p: { xs: 2, sm: 2.75 }, borderRadius: 3, border: '1px solid #e8edf3', bgcolor: '#fff',
+      p: { xs: 2, sm: 2.75 }, borderRadius: 3, border: '1px solid #e8edf3', bgcolor: 'background.paper',
       boxShadow: '0 1px 2px rgba(15,23,42,0.04)', transition: 'box-shadow .2s', '&:hover': { boxShadow: '0 6px 20px rgba(15,23,42,0.06)' }, ...sx
     }}
   >
     <Stack direction="row" alignItems="center" gap={1.5} sx={{ mb: 2.25 }}>
       <Box sx={{ width: 40, height: 40, borderRadius: 2.5, display: 'grid', placeItems: 'center', bgcolor: `${tone}14`, color: tone, flexShrink: 0, '& svg': { fontSize: 22 } }}>{icon}</Box>
-      <Typography sx={{ fontSize: 18, fontWeight: 800, color: '#0f172a', flex: 1 }}>{title}</Typography>
+      <Typography sx={{ fontSize: 18, fontWeight: 800, color: 'text.primary', flex: 1 }}>{title}</Typography>
       {action}
     </Stack>
     <Box sx={{ display: 'grid', columnGap: 3, rowGap: 2.5, gridTemplateColumns: { xs: '1fr', sm: `repeat(${cols}, minmax(0,1fr))` } }}>{children}</Box>
@@ -1579,13 +1579,13 @@ const SubProjectOverview = ({ project, onGoToTab }) => {
     <Box
       onClick={tab ? () => onGoToTab?.(tab) : undefined}
       sx={{
-        p: 1.75, borderRadius: 2.5, bgcolor: '#f8fafc', border: '1px solid #e8edf3', cursor: tab ? 'pointer' : 'default', transition: 'all .15s',
+        p: 1.75, borderRadius: 2.5, bgcolor: 'grey.100', border: '1px solid #e8edf3', cursor: tab ? 'pointer' : 'default', transition: 'all .15s',
         '&:hover': tab ? { borderColor: 'primary.main', bgcolor: '#fff', transform: 'translateY(-1px)' } : {}
       }}
     >
-      <Typography sx={{ fontSize: 13, fontWeight: 600, color: '#64748b' }}>{label}</Typography>
-      <Typography sx={{ fontSize: 26, fontWeight: 800, lineHeight: 1.15, color: '#0f172a', mt: 0.25 }}>{value}</Typography>
-      {sub && <Typography sx={{ fontSize: 12.5, color: '#64748b', mt: 0.25 }}>{sub}</Typography>}
+      <Typography sx={{ fontSize: 13, fontWeight: 600, color: 'text.secondary' }}>{label}</Typography>
+      <Typography sx={{ fontSize: 26, fontWeight: 800, lineHeight: 1.15, color: 'text.primary', mt: 0.25 }}>{value}</Typography>
+      {sub && <Typography sx={{ fontSize: 12.5, color: 'text.secondary', mt: 0.25 }}>{sub}</Typography>}
     </Box>
   );
 
@@ -1633,7 +1633,7 @@ const SubProjectOverview = ({ project, onGoToTab }) => {
                       <Box sx={{ width: 44, height: 44, borderRadius: '50%', bgcolor: '#7c3aed', color: '#fff', display: 'grid', placeItems: 'center', fontSize: 16, fontWeight: 800, flexShrink: 0 }}>{initials}</Box>
                       <Box>
                         {managerName}
-                        {managerMeta && <Typography sx={{ fontSize: 13.5, fontWeight: 500, color: '#64748b' }}>{managerMeta}</Typography>}
+                        {managerMeta && <Typography sx={{ fontSize: 13.5, fontWeight: 500, color: 'text.secondary' }}>{managerMeta}</Typography>}
                       </Box>
                     </Stack>
                   )}
@@ -1666,32 +1666,32 @@ const SubProjectOverview = ({ project, onGoToTab }) => {
               <Alert severity="warning" sx={{ fontSize: 14 }}>{project.name} is not in the approved budget yet. Ask for it to be added with a budget revision.</Alert>
             ) : (
               <Box>
-                <Typography sx={{ fontSize: 32, fontWeight: 900, lineHeight: 1.1, color: '#0f172a' }}>{fmt(share + utilized)}</Typography>
-                <Typography sx={{ fontSize: 13.5, color: '#64748b', mt: 0.5 }}>
+                <Typography sx={{ fontSize: 32, fontWeight: 900, lineHeight: 1.1, color: 'text.primary' }}>{fmt(share + utilized)}</Typography>
+                <Typography sx={{ fontSize: 13.5, color: 'text.secondary', mt: 0.5 }}>
                   {utilized > 0 ? 'Total budget — its' : 'Its'} share of {main?.name || 'the Main Project'}&apos;s approved budget
                 </Typography>
                 {utilized > 0 && (
-                  <Stack direction="row" justifyContent="space-between" sx={{ mt: 1.5, p: 1.25, borderRadius: 2, bgcolor: '#f5f3ff', border: '1px solid #ddd6fe' }}>
+                  <Stack direction="row" justifyContent="space-between" sx={{ mt: 1.5, p: 1.25, borderRadius: 2, bgcolor: 'tint.deepPurple', border: '1px solid #ddd6fe' }}>
                     <Box>
-                      <Typography sx={{ fontSize: 12.5, fontWeight: 600, color: '#6d28d9' }}>Already utilized</Typography>
-                      <Typography sx={{ fontSize: 16, fontWeight: 800, color: '#5b21b6' }}>{fmt(utilized)}</Typography>
+                      <Typography sx={{ fontSize: 12.5, fontWeight: 600, color: 'accent.6d28d9' }}>Already utilized</Typography>
+                      <Typography sx={{ fontSize: 16, fontWeight: 800, color: 'accent.5b21b6' }}>{fmt(utilized)}</Typography>
                       <Typography sx={{ fontSize: 11.5, color: '#7c3aed' }}>Spent before the ERP</Typography>
                     </Box>
                     <Box sx={{ textAlign: 'right' }}>
-                      <Typography sx={{ fontSize: 12.5, fontWeight: 600, color: '#64748b' }}>Remaining budget</Typography>
-                      <Typography sx={{ fontSize: 16, fontWeight: 800, color: '#0f172a' }}>{fmt(share)}</Typography>
-                      <Typography sx={{ fontSize: 11.5, color: '#64748b' }}>For contracts in the ERP</Typography>
+                      <Typography sx={{ fontSize: 12.5, fontWeight: 600, color: 'text.secondary' }}>Remaining budget</Typography>
+                      <Typography sx={{ fontSize: 16, fontWeight: 800, color: 'text.primary' }}>{fmt(share)}</Typography>
+                      <Typography sx={{ fontSize: 11.5, color: 'text.secondary' }}>For contracts in the ERP</Typography>
                     </Box>
                   </Stack>
                 )}
                 <LinearProgress variant="determinate" value={Math.min(100, used)} color={used >= 90 ? 'error' : 'primary'} sx={{ mt: 2, height: 10, borderRadius: 5 }} />
                 <Stack direction="row" justifyContent="space-between" sx={{ mt: 1.25 }}>
                   <Box>
-                    <Typography sx={{ fontSize: 12.5, fontWeight: 600, color: '#64748b' }}>In contracts</Typography>
-                    <Typography sx={{ fontSize: 16, fontWeight: 800, color: '#0f172a' }}>{fmt(committed)}</Typography>
+                    <Typography sx={{ fontSize: 12.5, fontWeight: 600, color: 'text.secondary' }}>In contracts</Typography>
+                    <Typography sx={{ fontSize: 16, fontWeight: 800, color: 'text.primary' }}>{fmt(committed)}</Typography>
                   </Box>
                   <Box sx={{ textAlign: 'right' }}>
-                    <Typography sx={{ fontSize: 12.5, fontWeight: 600, color: '#64748b' }}>Left for contracts</Typography>
+                    <Typography sx={{ fontSize: 12.5, fontWeight: 600, color: 'text.secondary' }}>Left for contracts</Typography>
                     <Typography sx={{ fontSize: 16, fontWeight: 800, color: share - committed > 0 ? '#15803d' : 'error.main' }}>{fmt(share - committed)}</Typography>
                   </Box>
                 </Stack>
@@ -1867,7 +1867,7 @@ const ProjectDetail = () => {
   // Main Project: its own page (sub project sidebar → contracts → check requests → IPCs)
   if (isMainProject) {
     return (
-      <Box sx={{ p: { xs: 1.5, sm: 3 }, minHeight: '100%', bgcolor: '#f4f6f8' }}>
+      <Box sx={{ p: { xs: 1.5, sm: 3 }, minHeight: '100%', bgcolor: 'grey.100' }}>
         <MainProjectPage
           project={project}
           view={activeTab?.id}
@@ -2046,9 +2046,9 @@ const ProjectDetail = () => {
                   project.status === 'Completed' ? 'Completed' : daysLeft === null ? 'No end date set' : daysLeft < 0 ? `${Math.abs(daysLeft)} days overdue` : `${daysLeft} days left`]
               ].map(([label, value, sub]) => (
                 <Grid item xs={12} sm={4} key={label}>
-                  <Paper variant="outlined" sx={{ p: 1.25, borderRadius: 2, bgcolor: '#fff', height: '100%' }}>
-                    <Typography sx={{ fontSize: 11.5, fontWeight: 600, color: '#64748b' }}>{label}</Typography>
-                    <Typography sx={{ fontSize: 16, fontWeight: 800, color: '#0f172a', lineHeight: 1.3 }}>{value}</Typography>
+                  <Paper variant="outlined" sx={{ p: 1.25, borderRadius: 2, bgcolor: 'background.paper', height: '100%' }}>
+                    <Typography sx={{ fontSize: 11.5, fontWeight: 600, color: 'text.secondary' }}>{label}</Typography>
+                    <Typography sx={{ fontSize: 16, fontWeight: 800, color: 'text.primary', lineHeight: 1.3 }}>{value}</Typography>
                     <Typography variant="caption" sx={{ fontWeight: 500, color: /overdue|Not in budget|No contracts/.test(sub) ? 'error.main' : 'text.secondary' }}>{sub}</Typography>
                   </Paper>
                 </Grid>
@@ -2068,7 +2068,7 @@ const ProjectDetail = () => {
           borderBottom: 1,
           borderColor: 'divider',
           mb: 2,
-          bgcolor: '#fff',
+          bgcolor: 'background.paper',
           borderRadius: 2,
           px: 1,
           border: isMainProject ? '1px solid rgba(15, 118, 110, 0.16)' : undefined
@@ -2102,7 +2102,7 @@ const ProjectDetail = () => {
         variant="outlined"
         sx={{
           borderRadius: 2.5,
-          bgcolor: '#fff',
+          bgcolor: 'background.paper',
           borderColor: isMainProject ? 'rgba(15, 118, 110, 0.16)' : 'divider'
         }}
       >

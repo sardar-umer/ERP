@@ -12,6 +12,7 @@ import { getImageUrl } from '../../utils/imageService';
 import { brandPrintHtml, preloadTovusLogo } from '../../utils/tovusPrintBrand';
 import GrnCopyView from '../../components/Procurement/GrnCopyView';
 
+import LightDocument from '../../theme/LightDocument';
 /**
  * Document-style view of a vendor bill raised from GRN(s), laid out like the Centralized Store
  * bill: title, bill particulars, item table, totals and the authority / signature table, with Print.
@@ -256,6 +257,7 @@ const GrnVendorBillView = () => {
   }
 
   return (
+    <LightDocument>
     <Box sx={{ p: 3 }}>
       <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1} sx={{ mb: 2 }}>
         <Stack direction="row" alignItems="center" gap={1.5} flexWrap="wrap">
@@ -337,7 +339,7 @@ const GrnVendorBillView = () => {
         </Box>
 
         {bill.notes && (
-          <Box sx={{ bgcolor: '#ffe7c2', border: '1px solid #e8b86a', px: 1.5, py: 1, mb: 2, fontWeight: 700, fontSize: 14, wordBreak: 'break-word' }}>
+          <Box sx={{ bgcolor: 'tint.orange', border: '1px solid #e8b86a', px: 1.5, py: 1, mb: 2, fontWeight: 700, fontSize: 14, wordBreak: 'break-word' }}>
             Narration: {bill.notes}
           </Box>
         )}
@@ -431,7 +433,7 @@ const GrnVendorBillView = () => {
             <Typography sx={{ fontWeight: 900, fontSize: 16, mb: 1.5 }}>Approval Stamp</Typography>
             <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
               {stamps.map((s) => (
-                <Box key={s.authority} sx={{ flex: 1, minWidth: 240, p: 2, bgcolor: 'white', border: '1.5px solid', borderColor: 'grey.400', borderRadius: 1.5 }}>
+                <Box key={s.authority} sx={{ flex: 1, minWidth: 240, p: 2, bgcolor: 'background.paper', border: '1.5px solid', borderColor: 'grey.400', borderRadius: 1.5 }}>
                   <Typography sx={{ fontWeight: 700, mb: 1 }}>{s.authority} Stamp</Typography>
                   <Box component="img" src={getImageUrl(s.stamp)} alt={`${s.authority} stamp`} sx={{ display: 'block', maxHeight: 170, width: '100%', objectFit: 'contain' }} />
                   <Typography sx={{ mt: 1, fontSize: 12.5, color: 'grey.700' }}>{formatDateTime(s.at) || '-'}</Typography>
@@ -496,6 +498,7 @@ const GrnVendorBillView = () => {
       </Box>
       </>)}
     </Box>
+    </LightDocument>
   );
 };
 

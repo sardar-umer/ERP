@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Box,
   Button,
+  Chip,
   Dialog,
   DialogActions,
   DialogContent,
@@ -17,7 +18,7 @@ import {
   DarkMode as DarkModeIcon,
   SettingsBrightness as SystemModeIcon
 } from '@mui/icons-material';
-import { THEMES } from '../../theme/themes';
+import { THEMES, sidebarBackground } from '../../theme/themes';
 import { useAppTheme } from '../../theme/AppThemeContext';
 
 const MODE_OPTIONS = [
@@ -26,7 +27,9 @@ const MODE_OPTIONS = [
   { key: 'system', label: 'Follow system', icon: <SystemModeIcon fontSize="small" /> }
 ];
 
-/** Small picture of the ERP in a theme's colours (light or dark): header, sidebar, cards and buttons. */
+const HEADER_LABEL = { paper: 'Plain top bar', primary: 'Coloured top bar', gradient: 'Gradient top bar' };
+
+/** Small picture of the ERP in a theme (light or dark): top bar, sidebar, cards and buttons. */
 const ThemePreview = ({ def, dark }) => {
   const primary = dark ? def.darkPrimary : def.primary;
   const secondary = dark ? def.darkSecondary : def.secondary;
@@ -34,27 +37,50 @@ const ThemePreview = ({ def, dark }) => {
   const paper = dark ? '#171c23' : def.background.paper;
   const line = dark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)';
   const bar = dark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.12)';
+  const sb = def.sidebar;
+
+  let headerBg = paper;
+  if (def.header === 'primary') headerBg = dark && sb ? sb.from : primary.main;
+  if (def.header === 'gradient') {
+    headerBg = dark && sb
+      ? `linear-gradient(90deg, ${sb.from}, ${sb.to})`
+      : `linear-gradient(90deg, ${primary.main}, ${secondary.main})`;
+  }
+
   return (
     <Box
       sx={{
-        height: 92,
+        height: 96,
         borderRadius: 1.5,
         overflow: 'hidden',
         display: 'flex',
-        flexDirection: 'column',
         bgcolor: bg,
         border: `1px solid ${line}`
       }}
     >
-      <Box sx={{ height: 14, bgcolor: dark ? paper : primary.main, borderBottom: dark ? `2px solid ${primary.main}` : 'none' }} />
-      <Box sx={{ flex: 1, display: 'flex' }}>
-        <Box sx={{ width: 30, bgcolor: paper, borderRight: `1px solid ${line}`, p: 0.5 }}>
-          <Box sx={{ height: 6, borderRadius: 1, bgcolor: primary.light, opacity: 0.7, mb: 0.5 }} />
-          <Box sx={{ height: 4, borderRadius: 1, bgcolor: bar, mb: 0.5 }} />
-          <Box sx={{ height: 4, borderRadius: 1, bgcolor: bar }} />
+      {/* sidebar */}
+      <Box
+        sx={{
+          width: 34,
+          background: sb ? sidebarBackground(sb) : paper,
+          borderRight: sb ? 'none' : `1px solid ${line}`,
+          display: 'flex',
+          flexDirection: 'column'
+        }}
+      >
+        <Box sx={{ height: 14, bgcolor: sb ? 'rgba(0,0,0,0.22)' : (dark ? primary.dark : primary.main) }} />
+        <Box sx={{ p: 0.5 }}>
+          <Box sx={{ height: 6, borderRadius: 1, bgcolor: sb ? 'rgba(255,255,255,0.22)' : primary.light, opacity: sb ? 1 : 0.7, mb: 0.5 }} />
+          <Box sx={{ height: 4, borderRadius: 1, bgcolor: sb ? 'rgba(255,255,255,0.14)' : bar, mb: 0.5 }} />
+          <Box sx={{ height: 4, borderRadius: 1, bgcolor: sb ? 'rgba(255,255,255,0.14)' : bar, mb: 0.5 }} />
+          <Box sx={{ height: 4, borderRadius: 1, bgcolor: sb ? 'rgba(255,255,255,0.14)' : bar }} />
         </Box>
+      </Box>
+      <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+        {/* top bar */}
+        <Box sx={{ height: 14, background: headerBg, borderBottom: def.header === 'paper' ? `1px solid ${line}` : 'none' }} />
         <Box sx={{ flex: 1, p: 0.75, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-          <Box sx={{ height: 22, borderRadius: 1, bgcolor: paper, border: dark ? `1px solid ${line}` : 'none', boxShadow: dark ? 'none' : '0 1px 2px rgba(0,0,0,0.1)' }} />
+          <Box sx={{ height: 24, borderRadius: 1, bgcolor: paper, border: dark ? `1px solid ${line}` : 'none', boxShadow: dark ? 'none' : '0 1px 2px rgba(0,0,0,0.1)' }} />
           <Box sx={{ display: 'flex', gap: 0.5 }}>
             <Box sx={{ height: 10, width: 34, borderRadius: 1, bgcolor: primary.main }} />
             <Box sx={{ height: 10, width: 22, borderRadius: 1, bgcolor: secondary.main }} />
@@ -65,35 +91,64 @@ const ThemePreview = ({ def, dark }) => {
   );
 };
 
+/**
+ * Theme window: clicking a theme or mode previews it on the whole app straight away.
+ * Save keeps it (and saves it to the account); Cancel or closing goes back to the saved look.
+ */
 const ThemePickerDialog = ({ open, onClose }) => {
-  const { themeKey, setThemeKey, mode, setMode, resolvedMode } = useAppTheme();
+  const {
+    themeKey, mode, resolvedMode, savedThemeKey, savedMode,
+    setThemeKey, setMode, setPreview, clearPreview
+  } = useAppTheme();
   const [status, setStatus] = useState(null);
+  const [saving, setSaving] = useState(false);
   const dark = resolvedMode === 'dark';
+  const changed = themeKey !== savedThemeKey || mode !== savedMode;
 
-  const handleMode = async (_e, key) => {
-    if (!key || key === mode) return;
-    setStatus({ type: 'saving', text: 'Saving to your account…' });
-    const result = await setMode(key);
-    setStatus(result.success
-      ? { type: 'ok', text: 'Saved — this follows you to any computer.' }
-      : { type: 'error', text: `${result.error || 'Could not save to your account'}. Applied on this browser.` });
+  const handleCancel = () => {
+    clearPreview();
+    setStatus(null);
+    onClose();
   };
 
-  const handlePick = async (key) => {
-    if (key === themeKey) return;
-    setStatus({ type: 'saving', text: 'Saving to your account…' });
-    const result = await setThemeKey(key);
-    setStatus(result.success
-      ? { type: 'ok', text: 'Saved — this theme follows you to any computer.' }
-      : { type: 'error', text: `${result.error || 'Could not save to your account'}. The theme is applied on this browser.` });
+  const handleSave = async () => {
+    if (!changed) {
+      onClose();
+      return;
+    }
+    setSaving(true);
+    const results = [];
+    if (themeKey !== savedThemeKey) results.push(await setThemeKey(themeKey));
+    if (mode !== savedMode) results.push(await setMode(mode));
+    clearPreview();
+    setSaving(false);
+    const failed = results.find((r) => !r.success);
+    if (failed) {
+      // Applied on this browser anyway; keep the window open to show why the account copy failed
+      setStatus({ type: 'error', text: `${failed.error || 'Could not save to your account'}. Applied on this browser.` });
+      return;
+    }
+    setStatus(null);
+    onClose();
+  };
+
+  const handleMode = (_e, key) => {
+    if (!key) return;
+    setStatus(null);
+    setPreview({ mode: key });
+  };
+
+  const handlePick = (key) => {
+    setStatus(null);
+    setPreview({ themeKey: key });
   };
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
+    <Dialog open={open} onClose={handleCancel} maxWidth="md" fullWidth>
       <DialogTitle sx={{ pb: 0.5 }}>
         Choose your theme
         <Typography variant="body2" color="text.secondary">
-          Changes the ERP colours for you only. Printed documents and PDFs keep their usual look.
+          Click a theme to try it on the whole ERP, then Save. It changes the look for you only — printed documents and PDFs keep their usual look.
         </Typography>
       </DialogTitle>
       <DialogContent>
@@ -116,6 +171,8 @@ const ThemePickerDialog = ({ open, onClose }) => {
         <Grid container spacing={2} sx={{ mt: 0 }}>
           {THEMES.map((def) => {
             const selected = def.key === themeKey;
+            const isSaved = def.key === savedThemeKey;
+            const accent = dark ? def.darkPrimary.main : def.primary.main;
             return (
               <Grid item xs={6} sm={4} md={3} key={def.key}>
                 <Box
@@ -136,38 +193,50 @@ const ThemePickerDialog = ({ open, onClose }) => {
                     borderRadius: 2,
                     cursor: 'pointer',
                     border: '2px solid',
-                    borderColor: selected ? (dark ? def.darkPrimary.main : def.primary.main) : 'divider',
-                    boxShadow: selected ? `0 0 0 3px ${dark ? def.darkPrimary.main : def.primary.main}33` : 'none',
+                    borderColor: selected ? accent : 'divider',
+                    boxShadow: selected ? `0 0 0 3px ${accent}33` : 'none',
                     transition: 'border-color 0.15s, box-shadow 0.15s, transform 0.15s',
-                    '&:hover': { transform: 'translateY(-2px)', borderColor: def.primary.light },
-                    '&:focus-visible': { outline: `2px solid ${def.primary.main}`, outlineOffset: 2 }
+                    '&:hover': { transform: 'translateY(-2px)', borderColor: dark ? def.darkPrimary.light : def.primary.light },
+                    '&:focus-visible': { outline: `2px solid ${accent}`, outlineOffset: 2 }
                   }}
                 >
                   <ThemePreview def={def} dark={dark} />
                   <Box sx={{ mt: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 0.5 }}>
-                    <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 600 }} noWrap>
                       {def.label}
                     </Typography>
-                    {selected ? <CheckIcon fontSize="small" sx={{ color: dark ? def.darkPrimary.main : def.primary.main }} /> : null}
+                    {selected ? <CheckIcon fontSize="small" sx={{ color: accent }} /> : null}
                   </Box>
                   <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.3 }}>
                     {def.description}
                   </Typography>
+                  <Box sx={{ mt: 0.5, display: 'flex', gap: 0.5, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <Typography variant="caption" color="text.disabled" sx={{ lineHeight: 1.3 }}>
+                      {def.sidebar ? 'Coloured sidebar' : 'Light sidebar'} · {HEADER_LABEL[def.header] || HEADER_LABEL.paper}
+                    </Typography>
+                    {isSaved ? <Chip label="Current" size="small" variant="outlined" sx={{ height: 18, fontSize: 10.5 }} /> : null}
+                  </Box>
                 </Box>
               </Grid>
             );
           })}
         </Grid>
       </DialogContent>
-      <DialogActions sx={{ px: 3, justifyContent: 'space-between' }}>
+      <DialogActions sx={{ px: 3, gap: 1 }}>
         <Typography
           variant="caption"
           color={status?.type === 'error' ? 'error' : 'text.secondary'}
           aria-live="polite"
+          sx={{ flex: 1 }}
         >
-          {status?.text || 'Your choice is saved to your account.'}
+          {status?.text || (changed
+            ? 'Previewing — Save to keep this look, or Cancel to go back.'
+            : 'Your choice is saved to your account and follows you to any computer.')}
         </Typography>
-        <Button onClick={onClose} variant="contained">Done</Button>
+        <Button onClick={handleCancel} disabled={saving}>Cancel</Button>
+        <Button onClick={handleSave} variant="contained" disabled={saving}>
+          {saving ? 'Saving…' : 'Save'}
+        </Button>
       </DialogActions>
     </Dialog>
   );

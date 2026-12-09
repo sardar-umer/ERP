@@ -116,6 +116,7 @@ import { ChargedToPanel } from '../../components/Procurement/ChargedToPanel';
 import { ProjectBudgetCheck } from '../../components/Procurement/ProjectBudgetCheck';
 import { poAuthorityLabel } from '../../utils/poAuthorityLabel';
 
+import LightDocument from '../../theme/LightDocument';
 const getBillPayeeEmployeeId = (bill) => {
   const pe = bill?.payeeEmployee;
   if (!pe) return '';
@@ -3114,7 +3115,7 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
                     {!selectedBill?.poDetail?.indent ? (
                       <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>No Indent linked to this Vendor Bill.</Typography>
                     ) : (
-                      <Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: '#fff', boxShadow: 'none' }}>
+                      <LightDocument><Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: 'background.paper', boxShadow: 'none' }}>
                         <Typography variant="h5" fontWeight={700} align="center" sx={{ textTransform: 'uppercase', mb: 1 }}>
                           Purchase Request Form
                         </Typography>
@@ -3225,7 +3226,7 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
                             </Table>
                           </TableContainer>
                         </Box>
-                      </Paper>
+                      </Paper></LightDocument>
                     )}
                     </Box>
                   )}
@@ -3279,13 +3280,13 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
                     {!selectedBill?.poDetail?.po ? (
                       <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>No Purchase Order linked to this Vendor Bill.</Typography>
                     ) : (
-                      <Paper
+                      <LightDocument><Paper
                         className="finance-po-print-page"
                         sx={{
                           p: 2,
                           maxWidth: '210mm',
                           mx: 'auto',
-                          backgroundColor: '#fff',
+                          backgroundColor: 'background.paper',
                           boxShadow: 'none',
                           fontFamily: 'Arial, sans-serif',
                           '@media print': { p: '5mm 7mm', pageBreakInside: 'avoid', breakInside: 'avoid' }
@@ -3374,7 +3375,7 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
                         {/* Approval Authorities for PO — compact like vendor bill */}
                         <Box sx={{ mt: 1, '@media print': { mt: 0.5, pageBreakInside: 'avoid', breakInside: 'avoid' } }}>
                           <StoreVettingNotice indent={selectedBill.poDetail.po?.indent} sx={{ mb: 1 }} />
-                          <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 0.35, fontSize: '0.72rem', color: '#1e293b', '@media print': { fontSize: '10px', mb: 0.25 } }}>
+                          <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 0.35, fontSize: '0.72rem', color: 'text.primary', '@media print': { fontSize: '10px', mb: 0.25 } }}>
                             Finance Document Approval Authority
                           </Typography>
                           <TableContainer>
@@ -3383,17 +3384,17 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
                               sx={{
                                 border: '1.5px solid #334155',
                                 '& th': {
-                                  bgcolor: '#f1f5f9',
+                                  bgcolor: 'grey.100',
                                   fontWeight: 800,
                                   fontSize: 12,
-                                  border: '1px solid #cbd5e1',
+                                  border: (t) => `1px solid ${t.palette.divider}`,
                                   py: 0.4,
                                   px: 0.8,
                                   '@media print': { py: 0.25, px: 0.5, fontSize: '9.5px' }
                                 },
                                 '& td': {
                                   fontSize: 12,
-                                  border: '1px solid #cbd5e1',
+                                  border: (t) => `1px solid ${t.palette.divider}`,
                                   py: 0.4,
                                   px: 0.8,
                                   verticalAlign: 'middle',
@@ -3475,7 +3476,7 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
                             </Table>
                           </TableContainer>
                         </Box>
-                      </Paper>
+                      </Paper></LightDocument>
                     )}
                     </Box>
                   )}

@@ -162,7 +162,7 @@ const MyComplaints = () => {
               textAlign: 'center',
               borderRadius: 4,
               border: '1px dashed rgba(0,0,0,0.08)',
-              bgcolor: '#fff'
+              bgcolor: 'background.paper'
             }}
           >
             <Typography variant="h6" fontWeight={600} gutterBottom>

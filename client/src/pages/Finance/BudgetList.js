@@ -114,7 +114,7 @@ export default function BudgetList() {
             <TableHead>
               <TableRow sx={{ bgcolor: 'primary.main' }}>
                 {['Budget Name','Fiscal Year','Department','Period','Lines','Total Budgeted','Status','Actions'].map(h => (
-                  <TableCell key={h} sx={{ color: 'white', fontWeight: 700, bgcolor: 'primary.main' }}>{h}</TableCell>
+                  <TableCell key={h} sx={{ color: 'primary.contrastText', fontWeight: 700, bgcolor: 'primary.main' }}>{h}</TableCell>
                 ))}
               </TableRow>
             </TableHead>

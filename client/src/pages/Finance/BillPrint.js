@@ -25,6 +25,7 @@ import autoTable from 'jspdf-autotable';
 import { printTovusElement } from '../../utils/tovusPrintBrand';
 import { auditSignatureEntries } from '../../utils/auditSignatureEntries';
 
+import LightDocument from '../../theme/LightDocument';
 const STATUS_COLOR = {
   draft: 'default',
   pending: 'warning',
@@ -327,13 +328,13 @@ export default function BillPrint() {
   return (
     <Box sx={{ bgcolor: 'grey.100', minHeight: '100vh', py: 3 }}>
       {/* Top Action Bar (hidden on print) */}
-      <Box
+      <LightDocument><Box
         sx={{
           maxWidth: '210mm',
           mx: 'auto',
           mb: 2,
           p: 2,
-          bgcolor: 'white',
+          bgcolor: 'background.paper',
           borderRadius: 1,
           boxShadow: 1,
           display: 'flex',
@@ -350,16 +351,16 @@ export default function BillPrint() {
             Print Bill
           </Button>
         </Box>
-      </Box>
+      </Box></LightDocument>
 
       {/* Main Printable Document — bill first, then each attachment on its own page */}
       <Box className="print-content">
-      <Paper
+      <LightDocument><Paper
         sx={{
           p: { xs: 3, sm: 4 },
           maxWidth: '210mm',
           mx: 'auto',
-          backgroundColor: '#fff',
+          backgroundColor: 'background.paper',
           boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
           borderRadius: 1,
           fontFamily: 'Arial, sans-serif',
@@ -382,7 +383,7 @@ export default function BillPrint() {
               fontWeight={900}
               sx={{
                 fontSize: isCentralizedStore ? '1.35rem' : '1.5rem',
-                color: '#1e293b',
+                color: 'text.primary',
                 fontFamily: 'inherit'
               }}
             >
@@ -431,7 +432,7 @@ export default function BillPrint() {
 
         {/* Finance Document Approval Authority Table */}
         <Box sx={{ mt: 2.5, '@media print': { mt: 2, pageBreakInside: 'avoid', breakInside: 'avoid' } }}>
-          <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 1, color: '#1e293b', '@media print': { fontSize: '11px', mb: 0.5 } }}>
+          <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 1, color: 'text.primary', '@media print': { fontSize: '11px', mb: 0.5 } }}>
             Finance Document Approval Authority
           </Typography>
           <Table
@@ -439,18 +440,18 @@ export default function BillPrint() {
             sx={{
               border: '1.5px solid #334155',
               '& th': {
-                bgcolor: '#f1f5f9',
+                bgcolor: 'grey.100',
                 fontWeight: 800,
                 fontSize: 12,
-                border: '1px solid #cbd5e1',
-                color: '#0f172a',
+                border: (t) => `1px solid ${t.palette.divider}`,
+                color: 'text.primary',
                 py: 0.6,
                 px: 1,
                 '@media print': { py: 0.4, px: 0.8, fontSize: '10px' }
               },
               '& td': {
                 fontSize: 12,
-                border: '1px solid #cbd5e1',
+                border: (t) => `1px solid ${t.palette.divider}`,
                 py: 0.6,
                 px: 1,
                 verticalAlign: 'middle',
@@ -486,7 +487,7 @@ export default function BillPrint() {
             </TableBody>
           </Table>
         </Box>
-      </Paper>
+      </Paper></LightDocument>
 
       {/* Attachments, each on its own printed page */}
       <BillAttachmentPages attachments={bill.attachments || []} onReady={markAttachmentsReady} />

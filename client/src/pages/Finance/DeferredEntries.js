@@ -237,7 +237,7 @@ export default function DeferredEntries() {
               <TableRow sx={{ bgcolor: 'primary.main' }}>
                 <TableCell sx={{ bgcolor: 'primary.main', width: 40 }} />
                 {['Name','Type','Total','Recognized','Progress','Period','Pending','Status'].map(h => (
-                  <TableCell key={h} sx={{ color: 'white', fontWeight: 700, bgcolor: 'primary.main' }}>{h}</TableCell>
+                  <TableCell key={h} sx={{ color: 'primary.contrastText', fontWeight: 700, bgcolor: 'primary.main' }}>{h}</TableCell>
                 ))}
               </TableRow>
             </TableHead>

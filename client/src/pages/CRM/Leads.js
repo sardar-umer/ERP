@@ -635,7 +635,7 @@ const Leads = () => {
       onDrop={(e) => handleDrop(e, status.id)}
       sx={{
         minHeight: '70vh',
-        backgroundColor: '#f5f5f5',
+        backgroundColor: 'grey.100',
         p: 2,
         minWidth: 280,
         maxWidth: 320
@@ -687,9 +687,9 @@ const Leads = () => {
               alignItems: 'center',
               justifyContent: 'center',
               height: 200,
-              border: '2px dashed #ddd',
+              border: (t) => `2px dashed ${t.palette.divider}`,
               borderRadius: 1,
-              backgroundColor: 'white'
+              backgroundColor: 'background.paper'
             }}
           >
             <Typography variant="body2" color="text.secondary">
@@ -1097,7 +1097,7 @@ const Leads = () => {
             <CardContent>
               <Box display="flex" alignItems="center" justifyContent="space-between">
                 <Box>
-                  <Typography variant="h4" component="div" sx={{ fontWeight: 'bold', color: '#9C27B0' }}>
+                  <Typography variant="h4" component="div" sx={{ fontWeight: 'bold', color: 'accent.9c27b0' }}>
                     {leads?.filter(lead => lead.status === 'Proposal Sent')?.length || 0}
                   </Typography>
                   <Typography variant="body2" color="text.secondary">
@@ -1116,7 +1116,7 @@ const Leads = () => {
             <CardContent>
               <Box display="flex" alignItems="center" justifyContent="space-between">
                 <Box>
-                  <Typography variant="h4" component="div" sx={{ fontWeight: 'bold', color: '#9C27B0' }}>
+                  <Typography variant="h4" component="div" sx={{ fontWeight: 'bold', color: 'accent.9c27b0' }}>
                     {leads?.filter(lead => lead.priority === 'High' || lead.priority === 'Urgent')?.length || 0}
                   </Typography>
                   <Typography variant="body2" color="text.secondary">
@@ -1195,7 +1195,7 @@ const Leads = () => {
               height: 8
             },
             '&::-webkit-scrollbar-track': {
-              backgroundColor: '#f1f1f1'
+              backgroundColor: 'grey.100'
             },
             '&::-webkit-scrollbar-thumb': {
               backgroundColor: '#888',
@@ -1356,7 +1356,7 @@ const Leads = () => {
                           sx={{
                             width: 40,
                             height: 4,
-                            backgroundColor: '#E0E0E0',
+                            backgroundColor: 'grey.300',
                             borderRadius: 2,
                             overflow: 'hidden'
                           }}

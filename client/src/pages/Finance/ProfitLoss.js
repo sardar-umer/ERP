@@ -282,7 +282,7 @@ export default function ProfitLoss() {
           </Grid>
 
           {/* P&L Sections */}
-          <PLSectionWithSubgroups title="Income / Revenue" rows={data.revenue.rows} total={data.revenue.total} color="#2e7d32" isExpense={false} />
+          <PLSectionWithSubgroups title="Income / Revenue" rows={data.revenue.rows} total={data.revenue.total} color="accent.2e7d32" isExpense={false} />
           
           {/* Gross Profit Divider / Bar */}
           <Paper variant="outlined" sx={{ p: 1.75, mb: 2.5, bgcolor: 'primary.50', borderColor: 'primary.200' }}>
@@ -296,7 +296,7 @@ export default function ProfitLoss() {
             </Stack>
           </Paper>
 
-          <PLSectionWithSubgroups title="Expenses" rows={data.expenses.rows} total={data.expenses.total} color="#c62828" isExpense={true} />
+          <PLSectionWithSubgroups title="Expenses" rows={data.expenses.rows} total={data.expenses.total} color="accent.c62828" isExpense={true} />
 
           {/* Net Profit / Earnings Summary */}
           <Paper variant="outlined" sx={{ p: 2, bgcolor: data.totals.isProfitable ? 'success.50' : 'error.50', borderColor: data.totals.isProfitable ? 'success.300' : 'error.300' }}>

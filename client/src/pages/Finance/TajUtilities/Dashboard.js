@@ -137,7 +137,7 @@ const KpiCard = ({ title, value, loading }) => (
       height: '100%',
       border: BORDER,
       borderRadius: 1,
-      bgcolor: '#fff'
+      bgcolor: 'background.paper'
     }}
   >
     <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, letterSpacing: 0.3 }}>
@@ -185,7 +185,7 @@ const CashReceivedPanel = ({ monthKey, monthLabel, cash }) => {
   ].filter((part) => Math.round(part.value) !== 0);
 
   return (
-    <Box sx={{ px: 2, py: 1.5, borderTop: BORDER, bgcolor: '#f8fbff' }}>
+    <Box sx={{ px: 2, py: 1.5, borderTop: BORDER, bgcolor: 'grey.50' }}>
       <Typography variant="subtitle2" fontWeight={700} color={PRIMARY_BLUE} sx={{ mb: 1 }}>
         Cash received in {monthLabel} (matches the Deposits page for {monthLabel})
       </Typography>
@@ -611,10 +611,10 @@ const Dashboard = () => {
 
   return (
     <LocalizationProvider dateAdapter={AdapterDateFns}>
-      <Box sx={{ p: { xs: 2, md: 3 }, bgcolor: '#fafafa', minHeight: '100%' }}>
+      <Box sx={{ p: { xs: 2, md: 3 }, bgcolor: 'grey.50', minHeight: '100%' }}>
         <Stack direction="row" alignItems="flex-start" justifyContent="space-between" sx={{ mb: 2 }}>
           <Box>
-            <Typography variant="h5" fontWeight={700} sx={{ color: '#212121' }}>
+            <Typography variant="h5" fontWeight={700} sx={{ color: 'text.primary' }}>
               Taj Utilities & Charges — Dashboard
             </Typography>
             <Typography variant="body2" color="text.secondary">
@@ -657,7 +657,7 @@ const Dashboard = () => {
         )}
 
         {/* Month range + KPIs */}
-        <Paper elevation={0} sx={{ p: 2, mb: 2, border: BORDER, bgcolor: '#fff' }}>
+        <Paper elevation={0} sx={{ p: 2, mb: 2, border: BORDER, bgcolor: 'background.paper' }}>
           <Stack direction={{ xs: 'column', lg: 'row' }} spacing={2} alignItems={{ lg: 'center' }}>
             <Stack direction="row" spacing={1} flexWrap="wrap" alignItems="center">
               <TextField
@@ -696,7 +696,7 @@ const Dashboard = () => {
         </Paper>
 
         {/* Charge type filters */}
-        <Paper elevation={0} sx={{ p: 1.5, mb: 2, border: BORDER, bgcolor: '#fff' }}>
+        <Paper elevation={0} sx={{ p: 1.5, mb: 2, border: BORDER, bgcolor: 'background.paper' }}>
           <ToggleButtonGroup
             value={Array.from(chargeFilter)}
             onChange={handleFilter}
@@ -736,18 +736,18 @@ const Dashboard = () => {
           <Grid item xs={12} lg={7}>
             <Stack spacing={2}>
               {loading ? (
-                <Paper elevation={0} sx={{ border: BORDER, bgcolor: '#fff', p: 2 }}>
+                <Paper elevation={0} sx={{ border: BORDER, bgcolor: 'background.paper', p: 2 }}>
                   <Skeleton variant="text" width="40%" height={32} sx={{ mb: 1 }} />
                   <Skeleton variant="rectangular" height={200} />
                 </Paper>
               ) : monthlyChargeTables.length === 0 ? (
-                <Paper elevation={0} sx={{ border: BORDER, bgcolor: '#fff', p: 3, textAlign: 'center' }}>
+                <Paper elevation={0} sx={{ border: BORDER, bgcolor: 'background.paper', p: 3, textAlign: 'center' }}>
                   <Typography color="text.secondary">No charge data found for selected month range.</Typography>
                 </Paper>
               ) : (
                 monthlyChargeTables.map((mTable) => (
-                  <Paper key={mTable.monthKey} elevation={0} sx={{ border: BORDER, bgcolor: '#fff' }}>
-                    <Box sx={{ px: 2, py: 1.25, borderBottom: BORDER, bgcolor: '#f5f5f5' }}>
+                  <Paper key={mTable.monthKey} elevation={0} sx={{ border: BORDER, bgcolor: 'background.paper' }}>
+                    <Box sx={{ px: 2, py: 1.25, borderBottom: BORDER, bgcolor: 'grey.100' }}>
                       <Typography fontWeight={700} color={PRIMARY_BLUE}>
                         Charge Summary — {mTable.monthLabel}
                       </Typography>
@@ -756,28 +756,28 @@ const Dashboard = () => {
                       <Table size="small" stickyHeader>
                         <TableHead>
                           <TableRow>
-                            <TableCell sx={{ fontWeight: 700, bgcolor: '#fafafa' }}>Charge Types</TableCell>
-                            <TableCell align="right" sx={{ fontWeight: 700, bgcolor: '#fafafa' }}>
+                            <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>Charge Types</TableCell>
+                            <TableCell align="right" sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>
                               Invoices
                             </TableCell>
-                            <TableCell align="right" sx={{ fontWeight: 700, bgcolor: '#fafafa' }}>
+                            <TableCell align="right" sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>
                               Invoiced
                             </TableCell>
-                            <TableCell align="right" sx={{ fontWeight: 700, bgcolor: '#fafafa' }}>
+                            <TableCell align="right" sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>
                               Arrears
                             </TableCell>
-                            <TableCell align="right" sx={{ fontWeight: 700, bgcolor: '#fafafa' }}>
+                            <TableCell align="right" sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>
                               Total
                             </TableCell>
-                            <TableCell align="right" sx={{ fontWeight: 700, bgcolor: '#fafafa' }}>
+                            <TableCell align="right" sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>
                               <MuiTooltip title="Payments recorded against this month's bills, whenever they were paid">
                                 <span>Paid against these bills</span>
                               </MuiTooltip>
                             </TableCell>
-                            <TableCell align="right" sx={{ fontWeight: 700, bgcolor: '#fafafa' }}>
+                            <TableCell align="right" sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>
                               Balances
                             </TableCell>
-                            <TableCell align="right" sx={{ fontWeight: 700, bgcolor: '#fafafa' }}>
+                            <TableCell align="right" sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>
                               <MuiTooltip title="This month's deposits applied to bills of any month (the Deposits page 'Used' amount, split by charge type)">
                                 <span>Collected (this month's deposits)</span>
                               </MuiTooltip>
@@ -790,7 +790,7 @@ const Dashboard = () => {
                               key={row.id}
                               hover
                               sx={{
-                                bgcolor: idx % 2 === 0 ? '#fff' : '#fafafa',
+                                bgcolor: idx % 2 === 0 ? 'background.paper' : 'grey.50',
                                 cursor: 'pointer'
                               }}
                               onClick={() => {
@@ -835,7 +835,7 @@ const Dashboard = () => {
                               <TableCell align="right">{formatTableNumber(row.collected)}</TableCell>
                             </TableRow>
                           ))}
-                          <TableRow sx={{ bgcolor: '#eeeeee', '& td': { fontWeight: 700 } }}>
+                          <TableRow sx={{ bgcolor: 'grey.200', '& td': { fontWeight: 700 } }}>
                             <TableCell>Total ({mTable.monthLabel})</TableCell>
                             <TableCell align="right">{formatTableNumber(mTable.totals.no)}</TableCell>
                             <TableCell align="right">
@@ -875,7 +875,7 @@ const Dashboard = () => {
             </Stack>
           </Grid>
           <Grid item xs={12} lg={5}>
-            <Paper elevation={0} sx={{ border: BORDER, bgcolor: '#fff', p: 2, height: 380 }}>
+            <Paper elevation={0} sx={{ border: BORDER, bgcolor: 'background.paper', p: 2, height: 380 }}>
               <Typography fontWeight={700} color={PRIMARY_BLUE} sx={{ mb: 1 }}>
                 By charge type{kpis.monthLabel ? ` — ${kpis.monthLabel}` : ''}
               </Typography>
@@ -901,8 +901,8 @@ const Dashboard = () => {
         {/* Bottom row */}
         <Grid container spacing={2}>
           <Grid item xs={12} md={4}>
-            <Paper elevation={0} sx={{ border: BORDER, bgcolor: '#fff', height: 360, display: 'flex', flexDirection: 'column' }}>
-              <Box sx={{ px: 2, py: 1.5, borderBottom: BORDER, bgcolor: '#f5f5f5' }}>
+            <Paper elevation={0} sx={{ border: BORDER, bgcolor: 'background.paper', height: 360, display: 'flex', flexDirection: 'column' }}>
+              <Box sx={{ px: 2, py: 1.5, borderBottom: BORDER, bgcolor: 'grey.100' }}>
                 <Typography fontWeight={700} color={PRIMARY_BLUE}>
                   Month-wise Invoice Summary
                 </Typography>
@@ -911,11 +911,11 @@ const Dashboard = () => {
                 <Table size="small" stickyHeader>
                   <TableHead>
                     <TableRow>
-                      <TableCell sx={{ fontWeight: 700, bgcolor: '#f5f5f5' }}>Month</TableCell>
-                      <TableCell align="right" sx={{ fontWeight: 700, bgcolor: '#f5f5f5' }}>Invoiced</TableCell>
-                      <TableCell align="right" sx={{ fontWeight: 700, bgcolor: '#f5f5f5' }}>Paid against bills</TableCell>
-                      <TableCell align="right" sx={{ fontWeight: 700, bgcolor: '#f5f5f5' }}>Cash received</TableCell>
-                      <TableCell align="right" sx={{ fontWeight: 700, bgcolor: '#f5f5f5' }}>Invoices</TableCell>
+                      <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.100' }}>Month</TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 700, bgcolor: 'grey.100' }}>Invoiced</TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 700, bgcolor: 'grey.100' }}>Paid against bills</TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 700, bgcolor: 'grey.100' }}>Cash received</TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 700, bgcolor: 'grey.100' }}>Invoices</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
@@ -937,7 +937,7 @@ const Dashboard = () => {
                       </TableRow>
                     ) : (
                       filteredByMonthSummary.map((row, idx) => (
-                        <TableRow key={row.month} sx={{ bgcolor: idx % 2 === 0 ? '#fff' : '#fafafa' }} hover>
+                        <TableRow key={row.month} sx={{ bgcolor: idx % 2 === 0 ? 'background.paper' : 'grey.50' }} hover>
                           <TableCell sx={{ fontWeight: 600 }}>{row.monthLabel || row.month}</TableCell>
                           <TableCell align="right">
                             <MuiTooltip title={`PKR ${Number(row.invoiceAmount || 0).toLocaleString('en-PK')}`}>
@@ -960,7 +960,7 @@ const Dashboard = () => {
             </Paper>
           </Grid>
           <Grid item xs={12} md={4}>
-            <Paper elevation={0} sx={{ border: BORDER, bgcolor: '#fff', p: 2, height: 360 }}>
+            <Paper elevation={0} sx={{ border: BORDER, bgcolor: 'background.paper', p: 2, height: 360 }}>
               <Typography fontWeight={700} color={PRIMARY_BLUE} sx={{ mb: 1 }}>
                 Monthly collection
               </Typography>
@@ -988,7 +988,7 @@ const Dashboard = () => {
             </Paper>
           </Grid>
           <Grid item xs={12} md={4}>
-            <Paper elevation={0} sx={{ border: BORDER, bgcolor: '#fff', p: 2, height: 360 }}>
+            <Paper elevation={0} sx={{ border: BORDER, bgcolor: 'background.paper', p: 2, height: 360 }}>
               <Typography fontWeight={700} color={PRIMARY_BLUE} sx={{ mb: 1 }}>
                 Invoiced vs paid{kpis.monthLabel ? ` — ${kpis.monthLabel} bills` : ''}
               </Typography>

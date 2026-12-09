@@ -30,7 +30,7 @@ export default function BarterBalancesPanel({ projectId, reloadKey }) {
 
   return (
     <Paper variant="outlined" sx={{ mb: 2, borderRadius: 2, overflow: 'hidden', borderColor: '#fde68a' }}>
-      <Box sx={{ px: 2, py: 1.25, bgcolor: '#fffbeb', borderBottom: '1px solid #fde68a' }}>
+      <Box sx={{ px: 2, py: 1.25, bgcolor: 'tint.amber', borderBottom: '1px solid #fde68a' }}>
         <Typography variant="subtitle2" fontWeight={800}>Barter balances</Typography>
         <Typography variant="caption" color="text.secondary">
           Property is earned as IPCs are CEO-approved, and can be handed over up to what has been earned.
@@ -39,7 +39,7 @@ export default function BarterBalancesPanel({ projectId, reloadKey }) {
       <TableContainer>
         <Table size="small" sx={{ '& td, & th': { whiteSpace: 'nowrap' } }}>
           <TableHead>
-            <TableRow sx={{ '& th': { fontWeight: 700, fontSize: 12, bgcolor: '#f8fafc' } }}>
+            <TableRow sx={{ '& th': { fontWeight: 700, fontSize: 12, bgcolor: 'grey.100' } }}>
               <TableCell>Subcontractor</TableCell>
               <TableCell align="right">Property share</TableCell>
               <TableCell align="right">Earned (approved)</TableCell>

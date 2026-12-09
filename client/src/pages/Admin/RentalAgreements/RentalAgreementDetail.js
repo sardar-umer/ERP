@@ -528,7 +528,7 @@ const RentalAgreementDetail = ({ onEdit }) => {
                         flexDirection: 'column',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        backgroundColor: '#f5f5f5',
+                        backgroundColor: 'grey.100',
                         borderRadius: 1,
                         mb: 2,
                         border: '1px solid',

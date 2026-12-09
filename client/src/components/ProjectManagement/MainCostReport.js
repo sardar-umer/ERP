@@ -136,7 +136,7 @@ const useToggleSet = () => {
 
 /** Contract-level rows shown when a Sub Project or contractor is expanded */
 const ContractBreakdown = ({ rows, firstColumn, onOpen }) => (
-  <Box sx={{ m: 1.5, mt: 0.5, borderRadius: 2, border: `1px solid ${BORDER}`, overflow: 'hidden', bgcolor: '#fff' }}>
+  <Box sx={{ m: 1.5, mt: 0.5, borderRadius: 2, border: `1px solid ${BORDER}`, overflow: 'hidden', bgcolor: 'background.paper' }}>
     <Table size="small">
       <TableHead>
         <TableRow sx={headSx}>
@@ -677,7 +677,7 @@ const ByCategory = ({ groups, heading, emptyText, onPickSub }) => {
                 <TableRow>
                   <TableCell colSpan={14} sx={{ p: 0, bgcolor: SOFT, borderBottom: isOpen ? undefined : 0 }}>
                     <Collapse in={isOpen} unmountOnExit>
-                      <Box sx={{ m: 1.5, mt: 0.5, borderRadius: 2, border: `1px solid ${BORDER}`, overflow: 'hidden', bgcolor: '#fff' }}>
+                      <Box sx={{ m: 1.5, mt: 0.5, borderRadius: 2, border: `1px solid ${BORDER}`, overflow: 'hidden', bgcolor: 'background.paper' }}>
                         <Table size="small">
                           <TableHead>
                             <TableRow sx={headSx}>
@@ -938,26 +938,26 @@ export default function MainCostReport({ project }) {
             placeholder={isSub ? 'Search BOQ line, contractor or contract no…' : 'Search name, type, sector or contract no…'}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            sx={{ bgcolor: '#fff' }}
+            sx={{ bgcolor: 'background.paper' }}
             InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }}
           />
           {!isSub && (
           <>
-          <FormControl size="small" sx={{ bgcolor: '#fff' }}>
+          <FormControl size="small" sx={{ bgcolor: 'background.paper' }}>
             <InputLabel>Sub Project</InputLabel>
             <Select label="Sub Project" value={filters.sub} onChange={setFilter('sub')}>
               <MenuItem value="all">All sub projects</MenuItem>
               {data.subProjects.map((s) => <MenuItem key={s._id} value={String(s._id)}>{s.name}</MenuItem>)}
             </Select>
           </FormControl>
-          <FormControl size="small" sx={{ bgcolor: '#fff' }}>
+          <FormControl size="small" sx={{ bgcolor: 'background.paper' }}>
             <InputLabel>Project Type</InputLabel>
             <Select label="Project Type" value={filters.projectType} onChange={setFilter('projectType')}>
               <MenuItem value="all">All project types</MenuItem>
               {projectTypeOptions.map((t) => <MenuItem key={t} value={t}>{projectTypeLabel(t)}</MenuItem>)}
             </Select>
           </FormControl>
-          <FormControl size="small" sx={{ bgcolor: '#fff' }}>
+          <FormControl size="small" sx={{ bgcolor: 'background.paper' }}>
             <InputLabel>Sector</InputLabel>
             <Select label="Sector" value={filters.sector} onChange={setFilter('sector')}>
               <MenuItem value="all">All sectors</MenuItem>
@@ -966,14 +966,14 @@ export default function MainCostReport({ project }) {
           </FormControl>
           </>
           )}
-          <FormControl size="small" sx={{ bgcolor: '#fff' }}>
+          <FormControl size="small" sx={{ bgcolor: 'background.paper' }}>
             <InputLabel>Contractor</InputLabel>
             <Select label="Contractor" value={filters.contractor} onChange={setFilter('contractor')}>
               <MenuItem value="all">All contractors</MenuItem>
               {contractorOptions.map(([key, name]) => <MenuItem key={key} value={key}>{name}</MenuItem>)}
             </Select>
           </FormControl>
-          <FormControl size="small" sx={{ bgcolor: '#fff' }}>
+          <FormControl size="small" sx={{ bgcolor: 'background.paper' }}>
             <InputLabel>Contract type</InputLabel>
             <Select label="Contract type" value={filters.type} onChange={setFilter('type')}>
               <MenuItem value="all">All types</MenuItem>

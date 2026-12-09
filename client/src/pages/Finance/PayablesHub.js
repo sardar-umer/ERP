@@ -27,6 +27,7 @@ import { AuditReducedChip } from '../../components/Procurement/AuditRateRevision
 import { PO_A4_ONE_PAGE_PRINT_CSS, printPoFitToOneA4 } from '../../utils/poA4PrintStyles';
 import ChangeCompanyDialog, { COMPANY_CHANGE_KIND } from './payables/ChangeCompanyDialog';
 
+import LightDocument from '../../theme/LightDocument';
 const CashApprovals = lazy(() => import('../Procurement/CashApprovals'));
 
 const fmt = (v) =>
@@ -504,7 +505,7 @@ export default function PayablesHub() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={poView.open} onClose={() => setPoView({ open: false, data: null, loading: false })} maxWidth={false} fullWidth
+      <LightDocument><Dialog open={poView.open} onClose={() => setPoView({ open: false, data: null, loading: false })} maxWidth={false} fullWidth
         className="payables-po-print"
         PaperProps={{ sx: { width: '90%', maxWidth: '210mm', maxHeight: '95vh', m: 2 } }}>
         <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1, borderBottom: 1, borderColor: 'divider' }}>
@@ -515,7 +516,7 @@ export default function PayablesHub() {
         <DialogContent sx={{ p: 0 }}>
           {poView.loading ? <Box sx={{ p: 3 }}><Skeleton height={400} /></Box> : <PODocumentView data={poView.data} />}
         </DialogContent>
-      </Dialog>
+      </Dialog></LightDocument>
       {poView.open && (
         <Box component="style" dangerouslySetInnerHTML={{ __html: `
           @media print {

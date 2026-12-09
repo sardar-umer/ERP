@@ -550,7 +550,7 @@ const RentalAgreementList = () => {
                 {!imagePreview && !selectedImage ? (
                   <Card
                     sx={{
-                      border: '2px dashed #ccc',
+                      border: (t) => `2px dashed ${t.palette.divider}`,
                       borderRadius: 2,
                       p: 3,
                       textAlign: 'center',
@@ -599,9 +599,9 @@ const RentalAgreementList = () => {
                             flexDirection: 'column',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            backgroundColor: '#f5f5f5',
+                            backgroundColor: 'grey.100',
                             borderRadius: 1,
-                            border: '1px solid #ddd'
+                            border: (t) => `1px solid ${t.palette.divider}`
                           }}
                         >
                           <PdfIcon sx={{ fontSize: 64, color: 'error.main', mb: 2 }} />

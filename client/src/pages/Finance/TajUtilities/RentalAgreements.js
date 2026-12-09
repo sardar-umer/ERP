@@ -726,10 +726,10 @@ const RentalAgreements = () => {
                         {...props} 
                         key="ADD_NEW"
                         sx={{
-                          borderTop: '1px solid #e0e0e0',
-                          backgroundColor: '#f5f5f5',
+                          borderTop: (t) => `1px solid ${t.palette.divider}`,
+                          backgroundColor: 'grey.100',
                           '&:hover': {
-                            backgroundColor: '#e3f2fd'
+                            backgroundColor: 'tint.blue'
                           }
                         }}
                       >

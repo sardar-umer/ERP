@@ -154,11 +154,11 @@ export default function CeoAuditFeedbackPanel({ doc, showObservations = true, sh
                   <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{o.observation}</Typography>
                   {renderFiles(observationFiles[i])}
                   {text(o.answer) ? (
-                    <Box sx={{ mt: 1.5, p: 1.5, bgcolor: '#e8f5e9', borderTop: '1px solid #4caf50', borderRadius: 1 }}>
+                    <Box sx={{ mt: 1.5, p: 1.5, bgcolor: 'tint.green', borderTop: '1px solid #4caf50', borderRadius: 1 }}>
                       <Typography variant="caption" sx={{ fontWeight: 700, display: 'block', mb: 0.5, color: '#2e7d32' }}>
                         Department response:
                       </Typography>
-                      <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', color: '#1b5e20' }}>{o.answer}</Typography>
+                      <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', color: 'accent.1b5e20' }}>{o.answer}</Typography>
                       {(auditPersonName(o.answeredBy) || o.answeredAt) && (
                         <Typography variant="caption" sx={{ display: 'block', mt: 0.5, color: '#2e7d32' }}>
                           — {auditPersonName(o.answeredBy)}{o.answeredAt ? ` • ${formatDateTime(o.answeredAt)}` : ''}

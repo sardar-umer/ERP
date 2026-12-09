@@ -21,7 +21,7 @@ function TankCard({ t, onReceive, onIssue, onEdit, canUpdate }) {
   const colour = t.percent < 10 ? '#dc2626' : low ? '#d97706' : t.fuel === 'Diesel' ? '#0f766e' : '#2563eb';
   return (
     <Paper variant="outlined" sx={{ p: 2, display: 'flex', gap: 2, alignItems: 'stretch' }}>
-      <Box sx={{ width: 34, borderRadius: 1, border: '2px solid #cbd5e1', position: 'relative', overflow: 'hidden', flexShrink: 0, minHeight: 110 }}>
+      <Box sx={{ width: 34, borderRadius: 1, border: (t) => `2px solid ${t.palette.divider}`, position: 'relative', overflow: 'hidden', flexShrink: 0, minHeight: 110 }}>
         <Box sx={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: `${t.percent}%`, bgcolor: colour, transition: 'height .4s' }} />
         <Box sx={{ position: 'absolute', left: 0, right: 0, bottom: `${t.lowPercent ?? 20}%`, borderTop: '1px dashed #64748b' }} />
       </Box>
@@ -221,7 +221,7 @@ export default function WorkshopFuel() {
                 <TableHead><TableRow><TableCell>Vehicle</TableCell><TableCell>Department</TableCell><TableCell align="right">Slips</TableCell><TableCell align="right">Litres</TableCell><TableCell align="right">Amount</TableCell><TableCell align="right">Distance</TableCell><TableCell align="right">Average</TableCell><TableCell align="right">Expected</TableCell><TableCell>Check</TableCell></TableRow></TableHead>
                 <TableBody>
                   {pageAverages.map((a) => (
-                    <TableRow key={a.vehicle._id} hover sx={{ cursor: 'pointer', bgcolor: a.average?.flag ? '#fef2f2' : undefined }} onClick={() => navigate(`/admin/workshop/vehicles/${a.vehicle._id}?tab=fuel`)}>
+                    <TableRow key={a.vehicle._id} hover sx={{ cursor: 'pointer', bgcolor: a.average?.flag ? 'tint.red' : undefined }} onClick={() => navigate(`/admin/workshop/vehicles/${a.vehicle._id}?tab=fuel`)}>
                       <TableCell><Plate>{a.vehicle.plate}</Plate> {a.vehicle.name}</TableCell>
                       <TableCell>{a.vehicle.department || '—'}</TableCell>
                       <TableCell align="right">{a.slips}</TableCell><TableCell align="right">{nf(a.litres)}</TableCell><TableCell align="right">{nf(a.amount)}</TableCell>

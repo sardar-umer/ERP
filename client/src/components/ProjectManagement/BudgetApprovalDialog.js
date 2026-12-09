@@ -6,8 +6,8 @@ import { BudgetApprovalActions, BudgetDocumentFrame } from './ProjectBudgetPanel
 import { budgetDocFromView, printBudgetDocument } from './budgetApprovalDocument';
 import { fmt } from './mainProjectUi';
 
-const MUTED = '#64748b';
-const LINE = '#e2e8f0';
+const MUTED = 'var(--sgc-muted, #64748b)';
+const LINE = 'var(--sgc-line, #e2e8f0)';
 
 /**
  * A Main Project's budget document with Approve / Return for the signed-in approver.

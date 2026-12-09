@@ -35,13 +35,15 @@ import Notifications from '../Notifications/Notifications';
 import AnnouncementBar from '../common/AnnouncementBar';
 import ThemePickerDialog from '../common/ThemePickerDialog';
 import { useAppTheme } from '../../theme/AppThemeContext';
+import { headerLook } from '../../theme/themes';
 
 const SearchWrapper = styled('div')(({ theme }) => ({
   position: 'relative',
   borderRadius: theme.shape.borderRadius,
-  backgroundColor: alpha(theme.palette.common.white, 0.15),
+  // Coloured top bar: see-through white; plain bar: a faint grey so the box is visible
+  backgroundColor: headerLook(theme) ? alpha(theme.palette.common.white, 0.15) : alpha(theme.palette.text.primary, 0.06),
   '&:hover': {
-    backgroundColor: alpha(theme.palette.common.white, 0.25),
+    backgroundColor: headerLook(theme) ? alpha(theme.palette.common.white, 0.25) : alpha(theme.palette.text.primary, 0.1),
   },
   marginRight: theme.spacing(2),
   marginLeft: 0,
@@ -120,6 +122,8 @@ const Header = () => {
   const isMenuOpen = Boolean(anchorEl);
   const isNotificationsOpen = Boolean(notificationsAnchor);
 
+  const look = headerLook(theme);
+
   return (
     <AppBar
       position="sticky"
@@ -129,6 +133,8 @@ const Header = () => {
         bgcolor: 'background.paper',
         color: 'text.primary',
         boxShadow: '0 1px 3px rgba(0,0,0,0.12)',
+        // Themes with a coloured top bar (solid or gradient): icons and search follow its white text
+        ...(look ? { background: look.background, color: look.color } : {})
       }}
     >
       <AnnouncementBar />
@@ -204,7 +210,7 @@ const Header = () => {
               height: 32, 
               bgcolor: 'primary.main',
               border: '2px solid',
-              borderColor: 'primary.dark'
+              borderColor: look ? 'rgba(255,255,255,0.75)' : 'primary.dark'
             }}
           >
             <Person />

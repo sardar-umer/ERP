@@ -5,8 +5,8 @@ import { keyframes } from '@mui/material/styles';
 import dayjs from 'dayjs';
 import { INK, fmt } from './mainProjectUi';
 
-const MUTED = '#64748b';
-const LINE = '#e2e8f0';
+const MUTED = 'var(--sgc-muted, #64748b)';
+const LINE = 'var(--sgc-line, #e2e8f0)';
 const pct = (part, whole) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
 const grow = keyframes`from { transform: scaleX(0); } to { transform: scaleX(1); }`;
 const qty = (n, unit) => `${Math.round((Number(n) || 0) * 100) / 100}${unit ? ` ${unit}` : ''}`;
@@ -32,7 +32,7 @@ export const FlowBars = ({ steps, base }) => {
         {steps.map((s, i) => (
           <Box key={s.label} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '130px minmax(0,1fr) 150px' }, gap: { xs: 0.5, sm: 1.5 }, alignItems: 'center' }}>
             <Typography sx={{ fontSize: 13, fontWeight: 700, color: INK }}>{s.label}</Typography>
-            <Box sx={{ height: 12, borderRadius: 6, bgcolor: '#f1f5f9', overflow: 'hidden' }}>
+            <Box sx={{ height: 12, borderRadius: 6, bgcolor: 'grey.100', overflow: 'hidden' }}>
               <Box
                 sx={{
                   height: '100%', width: `${Math.min(100, Math.max(s.value ? 1 : 0, ((s.value || 0) / max) * 100))}%`, borderRadius: 6,
@@ -70,13 +70,13 @@ const CostTable = ({ columns, rows, totals, minWidth = 640 }) => (
       <thead>
         <tr>
           {columns.map((c) => (
-            <Box component="th" key={c.key} sx={{ textAlign: c.align || 'left', bgcolor: '#f8fafc', fontSize: 11, fontWeight: 800, color: MUTED, textTransform: 'uppercase', borderTop: '0 !important' }}>{c.label}</Box>
+            <Box component="th" key={c.key} sx={{ textAlign: c.align || 'left', bgcolor: 'grey.100', fontSize: 11, fontWeight: 800, color: MUTED, textTransform: 'uppercase', borderTop: '0 !important' }}>{c.label}</Box>
           ))}
         </tr>
       </thead>
       <tbody>
         {rows.map((r, n) => (
-          <Box component="tr" key={n} sx={{ '&:hover': { bgcolor: '#f8fafc' } }}>
+          <Box component="tr" key={n} sx={{ '&:hover': { bgcolor: 'grey.100' } }}>
             {columns.map((c) => (
               <Box component="td" key={c.key} sx={{ textAlign: c.align || 'left', fontWeight: c.strong ? 800 : 500, color: INK, maxWidth: c.wrap ? 260 : undefined, whiteSpace: c.wrap ? 'normal !important' : undefined }}>
                 {c.render ? c.render(r) : r[c.key]}
@@ -89,7 +89,7 @@ const CostTable = ({ columns, rows, totals, minWidth = 640 }) => (
         <tfoot>
           <tr>
             {columns.map((c, i) => (
-              <Box component="td" key={c.key} sx={{ textAlign: c.align || 'left', fontWeight: 900, bgcolor: '#f8fafc', color: INK }}>
+              <Box component="td" key={c.key} sx={{ textAlign: c.align || 'left', fontWeight: 900, bgcolor: 'grey.100', color: INK }}>
                 {i === 0 ? 'Total' : totals[c.key] !== undefined ? fmt(totals[c.key]) : ''}
               </Box>
             ))}
@@ -306,7 +306,7 @@ const Statement = ({ d }) => {
       {rows.map((r) => (
         <Stack key={r.label} direction="row" justifyContent="space-between" sx={{ py: 0.75, borderTop: r.line ? `1px dashed ${LINE}` : 'none', mt: r.line ? 0.5 : 0 }}>
           <Typography sx={{ fontSize: 14, fontWeight: r.strong ? 900 : 600, color: INK }}>{r.label}</Typography>
-          <Typography sx={{ fontSize: 14, fontWeight: r.strong ? 900 : 700, color: r.tone || (r.value < 0 ? '#dc2626' : INK) }}>
+          <Typography sx={{ fontSize: 14, fontWeight: r.strong ? 900 : 700, color: r.tone || (r.value < 0 ? 'accent.dc2626' : INK) }}>
             {r.value < 0 ? `− ${fmt(-r.value)}` : fmt(r.value)}
           </Typography>
         </Stack>

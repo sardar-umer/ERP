@@ -71,7 +71,7 @@ export default function ManualSalaryAuditView({ record: r }) {
                 <TableCell align="right">({formatPKR(r.eobi)})</TableCell>
               </TableRow>
             ) : null}
-            <TableRow sx={{ bgcolor: '#fffde7' }}>
+            <TableRow sx={{ bgcolor: 'tint.yellow' }}>
               <TableCell sx={{ fontWeight: 700 }}>Net Payable</TableCell>
               <TableCell align="right" sx={{ fontWeight: 700 }}>{formatPKR(r.netPayable)}</TableCell>
             </TableRow>

@@ -74,6 +74,7 @@ import { ProjectBudgetCheck } from '../../../components/Procurement/ProjectBudge
 import { printTovusElement } from '../../../utils/tovusPrintBrand';
 import { AUDIT_RED_BOX_SX, AUDIT_RED_TITLE_SX, AUDIT_RED_ITEM_SX } from '../../../components/Audit/auditRedBoxStyles';
 
+import LightDocument from '../../../theme/LightDocument';
 // Stat Card Component
 const StatCard = ({ title, value, subtitle, icon, color, onClick }) => (
   <Card 
@@ -515,12 +516,12 @@ const IndentsDashboard = () => {
     };
 
     return (
-      <Paper
+      <LightDocument><Paper
         sx={{
           p: { xs: 3, sm: 3.5, md: 4 },
           maxWidth: '210mm',
           mx: 'auto',
-          backgroundColor: '#fff',
+          backgroundColor: 'background.paper',
           boxShadow: 'none',
           width: '100%',
           fontFamily: 'Arial, sans-serif',
@@ -528,7 +529,7 @@ const IndentsDashboard = () => {
             boxShadow: 'none',
             p: 2.5,
             maxWidth: '100%',
-            backgroundColor: '#fff',
+            backgroundColor: 'background.paper',
             mx: 0,
             width: '100%',
             pageBreakInside: 'avoid'
@@ -639,7 +640,7 @@ const IndentsDashboard = () => {
         </Box>
 
         {/* Divider */}
-        <Divider sx={{ my: 2.5, borderWidth: 1, borderColor: '#ccc' }} />
+        <Divider sx={{ my: 2.5, borderWidth: 1, borderColor: 'divider' }} />
 
         {/* Vendor and PO Details - Second Row in Columns */}
         <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', gap: 3 }}>
@@ -840,7 +841,7 @@ const IndentsDashboard = () => {
         </Box>
 
         {/* Terms & Conditions */}
-        <Box sx={{ mb: 3, border: '1px solid #ccc', p: 2, fontSize: '0.9rem' }}>
+        <Box sx={{ mb: 3, border: (t) => `1px solid ${t.palette.divider}`, p: 2, fontSize: '0.9rem' }}>
           <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1.5, textDecoration: 'underline' }}>
             TERMS & CONDITIONS
           </Typography>
@@ -881,7 +882,7 @@ const IndentsDashboard = () => {
         </Box>
 
         {renderComparativeApprovalProgress(poData?.indent, poData)}
-      </Paper>
+      </Paper></LightDocument>
     );
   };
 
@@ -1807,7 +1808,7 @@ const IndentsDashboard = () => {
           sx: {
             borderRadius: 0,
             boxShadow: '0 4px 20px rgba(0,0,0,0.15)',
-            background: '#ffffff',
+            bgcolor: 'background.paper',
             ...((viewDialog.isPurchaseOrder || viewDialog.isCashApproval) && {
               width: '90%',
               maxWidth: '210mm',
@@ -1830,9 +1831,9 @@ const IndentsDashboard = () => {
             justifyContent: 'space-between', 
             alignItems: 'center',
             p: 2,
-            borderBottom: '1px solid #e0e0e0'
+            borderBottom: (t) => `1px solid ${t.palette.divider}`
           }}>
-            <Typography variant="h6" sx={{ fontWeight: 600, color: '#333' }}>
+            <Typography variant="h6" sx={{ fontWeight: 600, color: 'text.primary' }}>
               {viewDialog.isPurchaseOrder ? 'Purchase Order Details' : viewDialog.isCashApproval ? 'Cash Approval Details' : 'PAYMENT SETTLEMENT'}
             </Typography>
             <Box sx={{ display: 'flex', gap: 1 }}>
@@ -1850,18 +1851,18 @@ const IndentsDashboard = () => {
               <IconButton 
                 size="small" 
                 onClick={() => setViewDialog({ open: false, settlement: null, isPurchaseOrder: false, isCashApproval: false, quotations: [], caLinkedDocs: [], poQuotations: [], poGrns: [], poLinkedDocs: [], poAuditTab: 0 })}
-                sx={{ color: '#666', '@media print': { display: 'none' } }}
+                sx={{ color: 'text.secondary', '@media print': { display: 'none' } }}
               >
                 <CloseIcon />
               </IconButton>
             </Box>
           </Box>
         </DialogTitle>
-        <DialogContent sx={{ p: 0, background: '#ffffff', overflow: 'auto', '@media print': { p: 0, overflow: 'visible' } }}>
+        <DialogContent sx={{ p: 0, bgcolor: 'background.paper', overflow: 'auto', '@media print': { p: 0, overflow: 'visible' } }}>
           {viewDialog.settlement && (
             <Box sx={{ 
               p: (viewDialog.isPurchaseOrder || viewDialog.isCashApproval) ? 0 : 4, 
-              background: '#ffffff',
+              bgcolor: 'background.paper',
               fontFamily: (viewDialog.isPurchaseOrder || viewDialog.isCashApproval) ? 'Arial, sans-serif' : '"Times New Roman", serif'
             }} className={(viewDialog.isPurchaseOrder || viewDialog.isCashApproval) ? "print-content" : ""}>
               {/* Show Purchase Order view if it's a PO */}
@@ -1890,8 +1891,8 @@ const IndentsDashboard = () => {
                         </Typography>
                       ) : (
                         <>
-                        <PurchaseOrderAttachmentsPanel attachments={viewDialog.settlement.indent.attachments} title="Indent Attachments" sx={{ maxWidth: '210mm', mx: 'auto' }} />
-                        <Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: '#fff', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
+                        <LightDocument><PurchaseOrderAttachmentsPanel attachments={viewDialog.settlement.indent.attachments} title="Indent Attachments" sx={{ maxWidth: '210mm', mx: 'auto' }} /></LightDocument>
+                        <LightDocument><Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: 'background.paper', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
                           <Typography variant="h5" fontWeight={700} align="center" sx={{ textTransform: 'uppercase', mb: 1 }}>
                             Purchase Request Form
                           </Typography>
@@ -2073,7 +2074,7 @@ const IndentsDashboard = () => {
                               );
                             })()}
                           </Box>
-                        </Paper>
+                        </Paper></LightDocument>
                         </>
                       )}
                     </Box>
@@ -2279,7 +2280,7 @@ const IndentsDashboard = () => {
                 }}>
                   <Table>
                     <TableHead>
-                      <TableRow sx={{ background: '#f5f5f5' }}>
+                      <TableRow sx={{ bgcolor: 'grey.100' }}>
                         <TableCell sx={{ 
                           border: '1px solid #000', 
                           fontWeight: 700,
@@ -2379,7 +2380,7 @@ const IndentsDashboard = () => {
                   border: '2px solid #000',
                   p: 2,
                   minWidth: '250px',
-                  background: '#f9f9f9'
+                  bgcolor: 'grey.50'
                 }}>
                   <Typography variant="h6" sx={{ 
                     fontWeight: 700,
@@ -2417,7 +2418,7 @@ const IndentsDashboard = () => {
                       </Typography>
                       <Typography variant="body2" sx={{ 
                         fontSize: '12px',
-                        color: '#666'
+                        color: 'text.secondary'
                       }}>
                         {viewDialog.settlement.preparedByDesignation || 'Not specified'}
                       </Typography>
@@ -2442,7 +2443,7 @@ const IndentsDashboard = () => {
                       </Typography>
                       <Typography variant="body2" sx={{ 
                         fontSize: '12px',
-                        color: '#666'
+                        color: 'text.secondary'
                       }}>
                         {viewDialog.settlement.verifiedByDesignation || 'Not specified'}
                       </Typography>
@@ -2467,7 +2468,7 @@ const IndentsDashboard = () => {
                       </Typography>
                       <Typography variant="body2" sx={{ 
                         fontSize: '12px',
-                        color: '#666'
+                        color: 'text.secondary'
                       }}>
                         {viewDialog.settlement.approvedByDesignation || 'Not specified'}
                       </Typography>
@@ -2506,12 +2507,12 @@ const IndentsDashboard = () => {
                             <Box 
                               sx={{ 
                                 p: 1.5, 
-                                border: '1px solid #ccc',
+                                border: (t) => `1px solid ${t.palette.divider}`,
                                 cursor: 'pointer',
                                 transition: 'all 0.2s',
                                 '&:hover': {
                                   borderColor: '#000',
-                                  background: '#f5f5f5'
+                                  bgcolor: 'grey.100'
                                 }
                               }}
                               onClick={async () => {
@@ -2561,8 +2562,8 @@ const IndentsDashboard = () => {
         </DialogContent>
         <DialogActions sx={{ 
           p: 2, 
-          borderTop: '1px solid #e0e0e0',
-          background: '#f9f9f9',
+          borderTop: (t) => `1px solid ${t.palette.divider}`,
+          bgcolor: 'grey.50',
           justifyContent: 'space-between',
           '@media print': { display: 'none' }
         }}>

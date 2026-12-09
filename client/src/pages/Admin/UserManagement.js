@@ -1098,7 +1098,7 @@ const CreateUserForm = ({ onSave, onCancel, departments }) => {
                   top: -8,
                   right: -8,
                   backgroundColor: 'error.main',
-                  color: 'white',
+                  color: 'error.contrastText',
                   '&:hover': {
                     backgroundColor: 'error.dark',
                   },
@@ -1114,20 +1114,20 @@ const CreateUserForm = ({ onSave, onCancel, departments }) => {
               sx={{
                 width: 80,
                 height: 80,
-                border: '2px dashed #ccc',
+                border: (t) => `2px dashed ${t.palette.divider}`,
                 borderRadius: '50%',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                backgroundColor: '#f5f5f5',
+                backgroundColor: 'grey.100',
                 cursor: 'pointer',
                 '&:hover': {
-                  backgroundColor: '#e0e0e0',
+                  backgroundColor: 'grey.300',
                 },
               }}
               onClick={() => document.getElementById('profile-image-upload').click()}
             >
-              <CameraIcon sx={{ color: '#666' }} />
+              <CameraIcon sx={{ color: 'text.secondary' }} />
             </Box>
           )}
           

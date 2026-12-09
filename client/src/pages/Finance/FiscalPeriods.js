@@ -121,7 +121,7 @@ export default function FiscalPeriods() {
             <TableHead sx={{ bgcolor: 'primary.main' }}>
               <TableRow>
                 {['Period', 'Start Date', 'End Date', 'Status', 'Closed By', 'Actions'].map(h => (
-                  <TableCell key={h} sx={{ color: 'white', fontWeight: 700 }}>{h}</TableCell>
+                  <TableCell key={h} sx={{ color: 'primary.contrastText', fontWeight: 700 }}>{h}</TableCell>
                 ))}
               </TableRow>
             </TableHead>

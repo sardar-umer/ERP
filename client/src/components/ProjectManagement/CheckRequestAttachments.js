@@ -17,17 +17,17 @@ const kb = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${
 const iconFor = (a) => {
   const t = a.mimeType || '';
   if (t.startsWith('image/')) return <ImageIcon fontSize="small" sx={{ color: '#0ea5e9' }} />;
-  if (t === 'application/pdf') return <PdfIcon fontSize="small" sx={{ color: '#dc2626' }} />;
+  if (t === 'application/pdf') return <PdfIcon fontSize="small" sx={{ color: 'accent.dc2626' }} />;
   if (/sheet|excel|csv/.test(t)) return <SheetIcon fontSize="small" sx={{ color: '#16a34a' }} />;
-  return <DocIcon fontSize="small" sx={{ color: '#4f46e5' }} />;
+  return <DocIcon fontSize="small" sx={{ color: 'accent.4f46e5' }} />;
 };
 
 /** One file row; images show a small preview, everything opens in a new tab */
 const FileRow = ({ a, onRemove }) => (
-  <Stack direction="row" alignItems="center" gap={1.25} sx={{ p: 1, borderRadius: 1.5, border: '1px solid', borderColor: 'divider', bgcolor: '#fff' }}>
+  <Stack direction="row" alignItems="center" gap={1.25} sx={{ p: 1, borderRadius: 1.5, border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
     {(a.mimeType || '').startsWith('image/')
       ? <Box component="img" src={getImageUrl(a.url)} alt="" sx={{ width: 36, height: 36, objectFit: 'cover', borderRadius: 1, flexShrink: 0 }} />
-      : <Box sx={{ width: 36, height: 36, display: 'grid', placeItems: 'center', bgcolor: '#f8fafc', borderRadius: 1, flexShrink: 0 }}>{iconFor(a)}</Box>}
+      : <Box sx={{ width: 36, height: 36, display: 'grid', placeItems: 'center', bgcolor: 'grey.100', borderRadius: 1, flexShrink: 0 }}>{iconFor(a)}</Box>}
     <Box sx={{ minWidth: 0, flex: 1 }}>
       <Typography
         component="a" href={getImageUrl(a.url)} target="_blank" rel="noopener noreferrer"
@@ -89,7 +89,7 @@ export function CheckRequestAttachmentsField({ projectId, value = [], onChange, 
         onDrop={(e) => { e.preventDefault(); pick(e.dataTransfer.files); }}
         sx={{
           p: value.length ? 1 : 2.5, borderRadius: 2, border: '1.5px dashed', textAlign: value.length ? 'left' : 'center',
-          borderColor: error && !value.length ? 'error.main' : 'divider', bgcolor: error && !value.length ? '#fef2f2' : '#f8fafc'
+          borderColor: error && !value.length ? 'error.main' : 'divider', bgcolor: error && !value.length ? 'tint.red' : 'grey.100'
         }}
       >
         {value.length ? (

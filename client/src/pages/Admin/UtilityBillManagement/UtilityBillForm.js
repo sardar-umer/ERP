@@ -181,7 +181,7 @@ const LineAttachmentCell = ({ line, idx, updateBillLine, resolveUrl, readOnly })
                   sx={{
                     position: 'absolute', top: -4, right: -4,
                     width: 14, height: 14, borderRadius: '50%',
-                    bgcolor: 'error.main', color: '#fff',
+                    bgcolor: 'error.main', color: 'error.contrastText',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                     fontSize: 10, cursor: 'pointer', lineHeight: 1
                   }}
@@ -208,7 +208,7 @@ const LineAttachmentCell = ({ line, idx, updateBillLine, resolveUrl, readOnly })
                   sx={{
                     position: 'absolute', top: -4, right: -4,
                     width: 14, height: 14, borderRadius: '50%',
-                    bgcolor: 'warning.main', color: '#fff',
+                    bgcolor: 'warning.main', color: 'warning.contrastText',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                     fontSize: 10, cursor: 'pointer', lineHeight: 1
                   }}

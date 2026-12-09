@@ -203,7 +203,7 @@ export default function UnitsTab({ projectId, project }) {
         <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 2 }}>
           <Table size="small">
             <TableHead>
-              <TableRow sx={{ '& th': { fontWeight: 700, bgcolor: '#f8fafc' } }}>
+              <TableRow sx={{ '& th': { fontWeight: 700, bgcolor: 'grey.100' } }}>
                 <TableCell width={48}>#</TableCell>
                 <TableCell>{word}</TableCell>
                 <TableCell>Plot no.</TableCell>

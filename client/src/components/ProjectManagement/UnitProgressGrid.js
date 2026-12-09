@@ -91,16 +91,16 @@ export default function UnitProgressGrid({ projectId, word: wordProp, compact = 
         <Table size="small" stickyHeader sx={{ '& td, & th': { whiteSpace: 'nowrap' } }}>
           <TableHead>
             {groups.length > 0 && (
-              <TableRow sx={{ '& th': { bgcolor: '#f8fafc', fontWeight: 700, fontSize: 12 } }}>
+              <TableRow sx={{ '& th': { bgcolor: 'grey.100', fontWeight: 700, fontSize: 12 } }}>
                 <TableCell colSpan={2} />
                 {groups.map((g) => (
-                  <TableCell key={g.contract} colSpan={g.cols.length} align="center" sx={{ borderLeft: '1px solid #e2e8f0' }}>
+                  <TableCell key={g.contract} colSpan={g.cols.length} align="center" sx={{ borderLeft: (t) => `1px solid ${t.palette.divider}` }}>
                     {g.contractNumber}{g.contractor ? ` · ${g.contractor}` : ''}
                   </TableCell>
                 ))}
               </TableRow>
             )}
-            <TableRow sx={{ '& th': { bgcolor: '#f8fafc', fontWeight: 700, fontSize: 12, top: groups.length ? 33 : 0 } }}>
+            <TableRow sx={{ '& th': { bgcolor: 'grey.100', fontWeight: 700, fontSize: 12, top: groups.length ? 33 : 0 } }}>
               <TableCell sx={{ position: 'sticky', left: 0, zIndex: 3 }}>{word}</TableCell>
               <TableCell sx={{ minWidth: 140 }}>Progress</TableCell>
               {columns.map((c, i) => (
@@ -118,7 +118,7 @@ export default function UnitProgressGrid({ projectId, word: wordProp, compact = 
           <TableBody>
             {units.map((u) => (
               <TableRow key={u._id} hover>
-                <TableCell sx={{ position: 'sticky', left: 0, bgcolor: '#fff', zIndex: 1, fontWeight: 600 }}>
+                <TableCell sx={{ position: 'sticky', left: 0, bgcolor: 'background.paper', zIndex: 1, fontWeight: 600 }}>
                   {u.name}
                   {u.plotNumber && <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 0.75 }}>{u.plotNumber}</Typography>}
                 </TableCell>

@@ -19,17 +19,17 @@ export default function CeoReturnHistory({ po, sx }) {
   const awaitingCeo = po?.status === 'Forwarded to CEO' && po?.ceoResubmittedAt && !po?.ceoApprovedAt;
 
   return (
-    <Box className="no-print" sx={{ mb: 2, p: 1.5, borderRadius: 1, border: '1px solid #f0b37e', bgcolor: '#fff8f1', '@media print': { display: 'none' }, ...sx }}>
+    <Box className="no-print" sx={{ mb: 2, p: 1.5, borderRadius: 1, border: '1px solid #f0b37e', bgcolor: 'tint.orange', '@media print': { display: 'none' }, ...sx }}>
       <Stack direction="row" alignItems="center" gap={1} sx={{ mb: 1 }} flexWrap="wrap">
         <ReplyIcon fontSize="small" sx={{ color: '#c2410c' }} />
-        <Typography variant="subtitle2" fontWeight={800} sx={{ color: '#9a3412' }}>
+        <Typography variant="subtitle2" fontWeight={800} sx={{ color: 'accent.9a3412' }}>
           CEO returns &amp; procurement's justification
         </Typography>
         {awaitingCeo && <Chip size="small" color="warning" label="Re-submitted after your return" />}
       </Stack>
       {rounds.map((r, i) => (
         <Box key={r._id || i} sx={{ pt: i ? 1.25 : 0, mt: i ? 1.25 : 0, borderTop: i ? '1px dashed #f0b37e' : 'none' }}>
-          {rounds.length > 1 && <Typography variant="caption" fontWeight={700} sx={{ color: '#9a3412' }}>Return {i + 1}</Typography>}
+          {rounds.length > 1 && <Typography variant="caption" fontWeight={700} sx={{ color: 'accent.9a3412' }}>Return {i + 1}</Typography>}
           <Typography variant="caption" display="block" sx={{ color: 'text.secondary' }}>
             CEO's remarks{personName(r.returnedBy) ? ` — ${personName(r.returnedBy)}` : ''}{r.returnedAt ? `, ${fmtDate(r.returnedAt)}` : ''}
           </Typography>

@@ -52,7 +52,7 @@ const SectionCard = ({ title, subtitle, children }) => (
       border: BORDER,
       borderRadius: 2,
       overflow: 'hidden',
-      bgcolor: '#fff',
+      bgcolor: 'background.paper',
       display: 'flex',
       flexDirection: 'column'
     }}
@@ -91,7 +91,7 @@ const OptionTile = ({ label, selected, onSelect, color, bg }) => (
       py: 1.25,
       borderRadius: 2,
       border: selected ? `2px solid ${color}` : BORDER,
-      bgcolor: selected ? bg : '#fafbfc',
+      bgcolor: selected ? bg : 'grey.50',
       cursor: 'pointer',
       display: 'flex',
       alignItems: 'center',
@@ -99,12 +99,12 @@ const OptionTile = ({ label, selected, onSelect, color, bg }) => (
       transition: 'all 0.18s ease',
       '&:hover': {
         borderColor: color,
-        bgcolor: selected ? bg : '#f8fafc',
+        bgcolor: selected ? bg : 'grey.100',
         boxShadow: `0 4px 12px ${color}18`
       }
     }}
   >
-    <Typography fontWeight={selected ? 700 : 600} sx={{ color: selected ? color : '#475569' }}>
+    <Typography fontWeight={selected ? 700 : 600} sx={{ color: selected ? color : 'text.secondary' }}>
       {label}
     </Typography>
     {selected && <CheckCircleIcon sx={{ fontSize: 20, color }} />}
@@ -227,7 +227,7 @@ const CommcraftReviewDialog = ({ open, survey, onClose, onSaved }) => {
         </Stack>
       </Box>
 
-      <DialogContent sx={{ bgcolor: '#f8fafc', pt: 2.5 }}>
+      <DialogContent sx={{ bgcolor: 'grey.100', pt: 2.5 }}>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
         {loading ? (
@@ -249,7 +249,7 @@ const CommcraftReviewDialog = ({ open, survey, onClose, onSaved }) => {
                     variant="outlined"
                     sx={{
                       '& .MuiOutlinedInput-root': {
-                        bgcolor: '#fff',
+                        bgcolor: 'background.paper',
                         borderRadius: 1.5,
                         fontSize: '0.95rem',
                         lineHeight: 1.7
@@ -271,7 +271,7 @@ const CommcraftReviewDialog = ({ open, survey, onClose, onSaved }) => {
                     variant="outlined"
                     sx={{
                       '& .MuiOutlinedInput-root': {
-                        bgcolor: '#fff',
+                        bgcolor: 'background.paper',
                         borderRadius: 1.5,
                         fontSize: '0.95rem',
                         lineHeight: 1.7
@@ -335,7 +335,7 @@ const CommcraftReviewDialog = ({ open, survey, onClose, onSaved }) => {
               py: 1,
               borderRadius: 1.5,
               border: BORDER,
-              bgcolor: '#fff'
+              bgcolor: 'background.paper'
             }}
           >
             <Typography variant="caption" color="text.secondary">
@@ -346,7 +346,7 @@ const CommcraftReviewDialog = ({ open, survey, onClose, onSaved }) => {
         )}
       </DialogContent>
 
-      <DialogActions sx={{ px: 3, py: 2, bgcolor: '#fff', borderTop: BORDER }}>
+      <DialogActions sx={{ px: 3, py: 2, bgcolor: 'background.paper', borderTop: BORDER }}>
         <Button onClick={onClose} disabled={saving} sx={{ fontWeight: 600 }}>
           Cancel
         </Button>

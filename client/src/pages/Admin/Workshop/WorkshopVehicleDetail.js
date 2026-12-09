@@ -272,7 +272,7 @@ function Photos({ v, canEdit, onDone }) {
             <Box key={slot} sx={{ border: '1px dashed', borderColor: 'divider', borderRadius: 1, p: 1, textAlign: 'center' }}>
               {p ? (
                 <a href={getImageUrl(p.url)} target="_blank" rel="noopener noreferrer"><Box component="img" src={getImageUrl(p.url)} alt={`${v.plate} ${slot}`} sx={{ width: '100%', height: 130, objectFit: 'cover', borderRadius: 1 }} /></a>
-              ) : <Box sx={{ height: 130, display: 'grid', placeItems: 'center', color: 'text.disabled', bgcolor: '#f8fafc', borderRadius: 1 }}>No photo {slot}</Box>}
+              ) : <Box sx={{ height: 130, display: 'grid', placeItems: 'center', color: 'text.disabled', bgcolor: 'grey.100', borderRadius: 1 }}>No photo {slot}</Box>}
               {canEdit && (
                 <Stack direction="row" justifyContent="center" gap={1} sx={{ mt: 0.5 }}>
                   <Button size="small" component="label" startIcon={<PhotoIcon />} disabled={busy === slot}>
@@ -308,7 +308,7 @@ function VehicleFuel({ v }) {
       actions={<Button size="small" onClick={() => navigate('/admin/workshop/fuel')}>Open Fuel</Button>}>
       <Stack direction="row" gap={4} sx={{ px: 2, py: 1.5 }} flexWrap="wrap">
         <Box><Typography variant="caption" color="text.secondary">Fuel average (12 months)</Typography>
-          <Typography variant="h6" fontWeight={800} sx={{ color: a?.flag ? '#991b1b' : undefined }}>{a ? `${a.avg} ${a.unitLbl}` : '—'}</Typography>
+          <Typography variant="h6" fontWeight={800} sx={{ color: a?.flag ? 'accent.991b1b' : undefined }}>{a ? `${a.avg} ${a.unitLbl}` : '—'}</Typography>
           <Typography variant="caption" color="text.secondary">{a ? `${nf(a.dist)} ${v.unit === 'HRS' ? 'hrs' : 'km'} on ${nf(a.litres)} L` : 'needs two slips with a reading'}</Typography></Box>
         <Box><Typography variant="caption" color="text.secondary">Expected</Typography>
           <Typography variant="h6" fontWeight={800}>{v.expectedAverage ? `${v.expectedAverage} ${v.unit === 'HRS' ? 'L/hr' : 'km/L'}` : '—'}</Typography>

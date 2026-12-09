@@ -77,7 +77,7 @@ export default function VendorPayments() {
       {/* Summary */}
       <Grid container spacing={2} mb={3}>
         <Grid item xs={12} sm={4}>
-          <Card sx={{ background: 'linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%)', borderRadius: 2 }}>
+          <Card sx={{ background: (t) => (t.palette.mode === 'dark' ? t.palette.tint.blue : 'linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%)'), borderRadius: 2 }}>
             <CardContent>
               <Box display="flex" alignItems="center" gap={1} mb={0.5}>
                 <BankIcon color="primary" fontSize="small" />
@@ -129,7 +129,7 @@ export default function VendorPayments() {
             <TableHead>
               <TableRow sx={{ bgcolor: 'secondary.main' }}>
                 {['Payment Date', 'Bill #', 'Vendor', 'Method', 'Reference', 'Amount Paid'].map(h => (
-                  <TableCell key={h} sx={{ color: 'white', fontWeight: 700 }}>{h}</TableCell>
+                  <TableCell key={h} sx={{ color: 'secondary.contrastText', fontWeight: 700 }}>{h}</TableCell>
                 ))}
               </TableRow>
             </TableHead>

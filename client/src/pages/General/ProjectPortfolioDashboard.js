@@ -13,13 +13,15 @@ import {
 import dayjs from 'dayjs';
 import { getPortfolio } from '../../services/projectManagementService';
 import { ContractTypeTag, PASTEL_BG, PASTEL_SHADOW, fmt, fmtShort, plural } from '../../components/ProjectManagement/mainProjectUi';
-import { HEALTH_STYLE, PROJECT_COLORS, ProgressRing, useCountUp } from '../../components/ProjectManagement/portfolioUi';
+import { readableAccent } from '../../theme/readable';
+import { useHealthStyle, PROJECT_COLORS, ProgressRing, useCountUp } from '../../components/ProjectManagement/portfolioUi';
 import PortfolioProjectDialog from '../../components/ProjectManagement/PortfolioProjectDialog';
 import { getImageUrl } from '../../utils/imageService';
 
-const INK = '#0f172a';
-const MUTED = '#64748b';
-const LINE = '#e2e8f0';
+const INK = 'var(--sgc-ink, #0f172a)';
+const MUTED = 'var(--sgc-muted, #64748b)';
+const MUTED_HEX = '#64748b';
+const LINE = 'var(--sgc-line, #e2e8f0)';
 
 const drift = keyframes`0% { transform: translate(0,0) scale(1); } 50% { transform: translate(40px,-20px) scale(1.15); } 100% { transform: translate(0,0) scale(1); }`;
 const rise = keyframes`from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; }`;
@@ -88,7 +90,7 @@ const HEALTH_MEANING = {
 const Card = ({ title, subtitle, action, children, sx, delay = 0 }) => (
   <Box
     sx={{
-      p: { xs: 2, md: 2.5 }, bgcolor: '#fff', borderRadius: 4, border: `1px solid ${LINE}`,
+      p: { xs: 2, md: 2.5 }, bgcolor: 'background.paper', borderRadius: 4, border: `1px solid ${LINE}`,
       boxShadow: '0 1px 2px rgba(15,23,42,0.04), 0 8px 24px rgba(15,23,42,0.04)',
       animation: `${rise} .6s ${delay}s both`, minWidth: 0, ...sx
     }}
@@ -107,7 +109,7 @@ const Card = ({ title, subtitle, action, children, sx, delay = 0 }) => (
 );
 
 // Frosted white tiles on the pastel header, same look as the project page header
-const GLASS = { bgcolor: 'rgba(255,255,255,0.68)', border: '1px solid rgba(255,255,255,0.9)', backdropFilter: 'blur(10px)', boxShadow: '0 4px 14px rgba(99,102,241,0.08)' };
+const GLASS = { bgcolor: 'var(--sgc-glass, rgba(255,255,255,0.68))', border: '1px solid var(--sgc-glass-edge, rgba(255,255,255,0.9))', backdropFilter: 'blur(10px)', boxShadow: '0 4px 14px rgba(99,102,241,0.08)' };
 
 const greeting = () => {
   const h = new Date().getHours();
@@ -183,7 +185,7 @@ const PortfolioHero = ({ totals: t, monthlySpend, projects, loadedAt, loading, o
     <Box
       sx={{
         position: 'relative', overflow: 'hidden', borderRadius: 4, mb: 2.5, px: { xs: 2, md: 3 }, py: { xs: 2, md: 2.5 },
-        background: PASTEL_BG, border: '1px solid rgba(255,255,255,0.85)', boxShadow: PASTEL_SHADOW
+        background: PASTEL_BG, border: '1px solid var(--sgc-glass-edge, rgba(255,255,255,0.85))', boxShadow: PASTEL_SHADOW
       }}
     >
       {/* Soft drifting light */}
@@ -197,13 +199,13 @@ const PortfolioHero = ({ totals: t, monthlySpend, projects, loadedAt, loading, o
           <Box sx={{ minWidth: 0 }}>
             <Stack direction="row" alignItems="center" gap={0.75}>
               <Box sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: '#14b8a6', animation: `${livePulse} 2s infinite` }} />
-              <Typography sx={{ fontSize: 11, fontWeight: 800, letterSpacing: 1.5, textTransform: 'uppercase', color: '#0f766e' }}>
+              <Typography sx={{ fontSize: 11, fontWeight: 800, letterSpacing: 1.5, textTransform: 'uppercase', color: 'accent.0f766e' }}>
                 Project Portfolio · {dayjs().format('ddd, DD MMM YYYY')}
               </Typography>
             </Stack>
             <Typography sx={{ fontSize: { xs: 22, md: 26 }, fontWeight: 900, letterSpacing: -0.5, lineHeight: 1.2, mt: 0.5, color: INK }}>
               {greeting()},{' '}
-              <Box component="span" sx={{ background: 'linear-gradient(90deg, #0f766e, #4f46e5)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>
+              <Box component="span" sx={{ background: (t) => (t.palette.mode === 'dark' ? 'linear-gradient(90deg, #2dd4bf, #a5b4fc)' : 'linear-gradient(90deg, #0f766e, #4f46e5)'), WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>
                 every project at a glance
               </Box>
             </Typography>
@@ -211,7 +213,7 @@ const PortfolioHero = ({ totals: t, monthlySpend, projects, loadedAt, loading, o
           <Stack direction="row" alignItems="center" gap={1} sx={{ flexShrink: 0 }}>
             <Typography sx={{ fontSize: 12, color: MUTED }}>{loadedAt ? `Updated ${dayjs(loadedAt).format('h:mm A')}` : ''}</Typography>
             <Tooltip title="Refresh">
-              <IconButton size="small" onClick={onRefresh} disabled={loading} sx={{ ...GLASS, color: INK, '&:hover': { bgcolor: '#fff' } }}>
+              <IconButton size="small" onClick={onRefresh} disabled={loading} sx={{ ...GLASS, color: INK, '&:hover': { bgcolor: 'background.paper' } }}>
                 <RefreshIcon fontSize="small" sx={{ animation: loading ? `${spin} 1s linear infinite` : 'none' }} />
               </IconButton>
             </Tooltip>
@@ -227,12 +229,12 @@ const PortfolioHero = ({ totals: t, monthlySpend, projects, loadedAt, loading, o
                 [plural(t.contractors, 'contractor'), INK],
                 ...statusCounts.map(({ st, n }) => [`${n} ${st.toLowerCase()}`, STATUS_TONE[st]])
               ].map(([label, c]) => (
-                <Chip key={label} size="small" label={label} sx={{ height: 22, fontSize: 12, fontWeight: 700, color: c, bgcolor: 'rgba(255,255,255,0.7)', border: '1px solid rgba(255,255,255,0.95)' }} />
+                <Chip key={label} size="small" label={label} sx={{ height: 22, fontSize: 12, fontWeight: 700, color: (t) => readableAccent(t, c), bgcolor: 'var(--sgc-glass, rgba(255,255,255,0.7))', border: '1px solid var(--sgc-glass-edge, rgba(255,255,255,0.95))' }} />
               ))}
               <Chip
                 size="small"
                 label={attention ? `${attention} need attention` : 'All on track'}
-                sx={{ height: 22, fontSize: 12, fontWeight: 800, color: attention ? '#b91c1c' : '#15803d', bgcolor: attention ? '#fee2e2' : '#dcfce7' }}
+                sx={{ height: 22, fontSize: 12, fontWeight: 800, color: attention ? 'accent.b91c1c' : 'accent.15803d', bgcolor: attention ? 'tint.red' : 'tint.green' }}
               />
             </>
           ) : <Skeleton width={320} height={24} />}
@@ -298,7 +300,7 @@ const MoneyFlow = ({ totals }) => {
           </Typography>
         </Tooltip>
       </Stack>
-      <Box sx={{ height: 10, borderRadius: 5, bgcolor: '#f1f5f9', overflow: 'hidden' }}>
+      <Box sx={{ height: 10, borderRadius: 5, bgcolor: 'grey.100', overflow: 'hidden' }}>
         <Box
           sx={{
             height: '100%', width: `${Math.max(1, ((totals[f.key] || 0) / base) * 100)}%`, borderRadius: 5,
@@ -316,8 +318,8 @@ const MoneyFlow = ({ totals }) => {
       ))}
       {totals.utilizedBudget > 0 && (
         <Tooltip title={`${fmt(totals.utilizedBudget)} was spent on ongoing projects before they came into the ERP. It is part of their total budget but not of the bars above, which show the remaining budget and the work done in the ERP.`}>
-          <Box sx={{ px: 1.25, py: 0.75, borderRadius: 2, bgcolor: '#f5f3ff', border: '1px solid #ddd6fe', cursor: 'help' }}>
-            <Typography variant="body2" sx={{ color: '#5b21b6', fontWeight: 700 }}>
+          <Box sx={{ px: 1.25, py: 0.75, borderRadius: 2, bgcolor: 'tint.deepPurple', border: '1px solid #ddd6fe', cursor: 'help' }}>
+            <Typography variant="body2" sx={{ color: 'accent.5b21b6', fontWeight: 700 }}>
               + {fmtCompact(totals.utilizedBudget)} already utilized before the ERP · total budget {fmtCompact(totals.budget + totals.utilizedBudget)}
             </Typography>
           </Box>
@@ -340,6 +342,7 @@ const MoneyFlow = ({ totals }) => {
 
 /** Donut of project health */
 const HealthDonut = ({ health, total }) => {
+  const HEALTH = useHealthStyle();
   const data = health.filter((h) => h.count > 0);
   return (
     <Stack direction={{ xs: 'column', sm: 'row', md: 'column', lg: 'row' }} alignItems="center" gap={2}>
@@ -347,7 +350,7 @@ const HealthDonut = ({ health, total }) => {
         <ResponsiveContainer>
           <PieChart>
             <Pie data={data.length ? data : [{ health: 'None', count: 1 }]} dataKey="count" nameKey="health" innerRadius={56} outerRadius={80} paddingAngle={data.length > 1 ? 3 : 0} stroke="none">
-              {(data.length ? data : [{ health: 'None' }]).map((h) => <Cell key={h.health} fill={HEALTH_STYLE[h.health]?.dot || LINE} />)}
+              {(data.length ? data : [{ health: 'None' }]).map((h) => <Cell key={h.health} fill={HEALTH[h.health]?.dot || LINE} />)}
             </Pie>
             {data.length > 0 && <ChartTooltip formatter={(v, n) => [plural(v, 'project'), n]} />}
           </PieChart>
@@ -362,12 +365,12 @@ const HealthDonut = ({ health, total }) => {
       <Stack gap={1} sx={{ width: '100%' }}>
         {health.map((h) => (
           <Tooltip key={h.health} title={HEALTH_MEANING[h.health]} placement="left">
-          <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ px: 1.25, py: 0.75, borderRadius: 2, bgcolor: HEALTH_STYLE[h.health].bg, cursor: 'help' }}>
+          <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ px: 1.25, py: 0.75, borderRadius: 2, bgcolor: HEALTH[h.health].bg, cursor: 'help' }}>
             <Stack direction="row" alignItems="center" gap={1}>
-              <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: HEALTH_STYLE[h.health].dot }} />
-              <Typography variant="body2" fontWeight={700} sx={{ color: HEALTH_STYLE[h.health].fg }}>{h.health}</Typography>
+              <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: HEALTH[h.health].dot }} />
+              <Typography variant="body2" fontWeight={700} sx={{ color: HEALTH[h.health].fg }}>{h.health}</Typography>
             </Stack>
-            <Typography variant="body2" fontWeight={900} sx={{ color: HEALTH_STYLE[h.health].fg }}>{h.count}</Typography>
+            <Typography variant="body2" fontWeight={900} sx={{ color: HEALTH[h.health].fg }}>{h.count}</Typography>
           </Stack>
           </Tooltip>
         ))}
@@ -386,7 +389,7 @@ const ApprovalPipeline = ({ stages, notInChain }) => {
           <Box
             sx={{
               width: 34, height: 34, borderRadius: '50%', flexShrink: 0, display: 'grid', placeItems: 'center', fontWeight: 900, fontSize: 14,
-              bgcolor: s.count ? '#fef3c7' : '#f1f5f9', color: s.count ? '#b45309' : MUTED,
+              bgcolor: s.count ? 'tint.amber' : 'grey.100', color: s.count ? '#b45309' : MUTED,
               animation: s.count && i === stages.length - 1 ? `${pulse} 2s infinite` : 'none'
             }}
           >
@@ -398,11 +401,11 @@ const ApprovalPipeline = ({ stages, notInChain }) => {
               <Typography variant="caption" fontWeight={800} sx={{ color: MUTED, whiteSpace: 'nowrap' }}>{s.count ? fmtCompact(s.amount) : '—'}</Typography>
             </Stack>
             {s.count > 0 && s.oldestDays !== null && (
-              <Typography sx={{ fontSize: 11, fontWeight: 700, color: s.oldestDays > 7 ? '#dc2626' : MUTED }}>
+              <Typography sx={{ fontSize: 11, fontWeight: 700, color: s.oldestDays > 7 ? 'accent.dc2626' : MUTED }}>
                 Oldest waiting {s.oldestDays === 0 ? 'since today' : `${s.oldestDays} day${s.oldestDays === 1 ? '' : 's'}`}
               </Typography>
             )}
-            <Box sx={{ mt: 0.5, height: 5, borderRadius: 3, bgcolor: '#f1f5f9', overflow: 'hidden' }}>
+            <Box sx={{ mt: 0.5, height: 5, borderRadius: 3, bgcolor: 'grey.100', overflow: 'hidden' }}>
               <Box sx={{ height: '100%', width: `${(s.count / max) * 100}%`, bgcolor: '#f59e0b', borderRadius: 3, transformOrigin: 'left', animation: `${grow} .9s ${0.3 + i * 0.1}s both` }} />
             </Box>
           </Box>
@@ -425,7 +428,8 @@ const ApprovalPipeline = ({ stages, notInChain }) => {
 
 /** One Main Project card */
 const ProjectCard = ({ p, color, index, onOpen }) => {
-  const health = HEALTH_STYLE[p.health] || HEALTH_STYLE['On Track'];
+  const HEALTH = useHealthStyle();
+  const health = HEALTH[p.health] || HEALTH['On Track'];
   const isSlab = p.contractBasis === 'Slab';
   // Slab-wise work is measured against the slab contracts; BOQ-wise against the BOQ budget
   const base = isSlab ? p.contracted : p.budget;
@@ -444,7 +448,7 @@ const ProjectCard = ({ p, color, index, onOpen }) => {
     <Box
       onClick={onOpen}
       sx={{
-        position: 'relative', cursor: 'pointer', borderRadius: 4, overflow: 'hidden', bgcolor: '#fff', border: `1px solid ${LINE}`,
+        position: 'relative', cursor: 'pointer', borderRadius: 4, overflow: 'hidden', bgcolor: 'background.paper', border: `1px solid ${LINE}`,
         boxShadow: '0 1px 2px rgba(15,23,42,0.04)', animation: `${rise} .6s ${0.05 * Math.min(index, 12)}s both`,
         transition: 'transform .25s cubic-bezier(.2,.8,.2,1), box-shadow .25s, border-color .25s',
         '&:hover': { transform: 'translateY(-6px)', boxShadow: `0 20px 40px -12px ${color}55`, borderColor: `${color}88` },
@@ -480,7 +484,7 @@ const ProjectCard = ({ p, color, index, onOpen }) => {
           <Typography sx={{ fontWeight: 900, fontSize: 18, lineHeight: 1.2, textShadow: '0 1px 8px rgba(0,0,0,0.4)' }} noWrap>{p.name}</Typography>
           <Typography sx={{ fontSize: 12, opacity: 0.75, fontWeight: 600 }} noWrap>{p.projectNumber}{p.status ? ` · ${p.status}` : ''}</Typography>
         </Box>
-        <Box sx={{ position: 'absolute', right: 14, bottom: -34, bgcolor: '#fff', borderRadius: '50%', p: 0.5, boxShadow: '0 6px 16px rgba(15,23,42,0.15)' }}>
+        <Box sx={{ position: 'absolute', right: 14, bottom: -34, bgcolor: 'background.paper', borderRadius: '50%', p: 0.5, boxShadow: '0 6px 16px rgba(15,23,42,0.15)' }}>
           <ProgressRing value={p.progress} size={76} stroke={7} color={color} />
         </Box>
       </Box>
@@ -499,9 +503,9 @@ const ProjectCard = ({ p, color, index, onOpen }) => {
 
         <Stack direction="row" justifyContent="space-between" alignItems="baseline">
           <Typography variant="caption" sx={{ color: MUTED, fontWeight: 700 }}>{isSlab ? 'BILLED OF CONTRACT VALUE' : 'SPENT OF BUDGET'}</Typography>
-          <Typography variant="caption" sx={{ fontWeight: 900, color: spentPct > 100 ? '#dc2626' : INK }}>{spentPct}%</Typography>
+          <Typography variant="caption" sx={{ fontWeight: 900, color: spentPct > 100 ? 'accent.dc2626' : INK }}>{spentPct}%</Typography>
         </Stack>
-        <Box sx={{ position: 'relative', mt: 0.5, height: 8, borderRadius: 4, bgcolor: '#f1f5f9', overflow: 'hidden' }}>
+        <Box sx={{ position: 'relative', mt: 0.5, height: 8, borderRadius: 4, bgcolor: 'grey.100', overflow: 'hidden' }}>
           {!isSlab && <Box sx={{ position: 'absolute', inset: 0, width: `${Math.min(100, pct(p.contracted, p.budget))}%`, bgcolor: `${color}33` }} />}
           <Box sx={{ position: 'absolute', inset: 0, width: `${Math.min(100, spentPct)}%`, background: spentPct > 100 ? '#ef4444' : `linear-gradient(90deg, ${color}bb, ${color})`, borderRadius: 4, transformOrigin: 'left', animation: `${grow} 1s .3s both` }} />
         </Box>
@@ -518,7 +522,7 @@ const ProjectCard = ({ p, color, index, onOpen }) => {
         </Box>
         {p.utilizedBudget > 0 && (
           <Tooltip title={`Total budget ${fmt(p.budget + p.utilizedBudget)} = ${fmt(p.utilizedBudget)} already utilized before the ERP + ${fmt(p.budget)} remaining for contracts`}>
-            <Typography sx={{ mt: 0.75, fontSize: 11.5, fontWeight: 700, color: '#6d28d9' }} noWrap>
+            <Typography sx={{ mt: 0.75, fontSize: 11.5, fontWeight: 700, color: 'accent.6d28d9' }} noWrap>
               {fmtCompact(p.utilizedBudget)} already utilized · {fmtCompact(p.budget)} remaining
             </Typography>
           </Tooltip>
@@ -528,11 +532,11 @@ const ProjectCard = ({ p, color, index, onOpen }) => {
           <Box sx={{ mt: 1.75 }}>
             <Stack direction="row" justifyContent="space-between">
               <Typography sx={{ fontSize: 11, color: MUTED, fontWeight: 700 }}>Timeline {p.plannedProgress}% gone · work {p.progress}% done</Typography>
-              <Typography sx={{ fontSize: 11, fontWeight: 800, color: p.overdue ? '#dc2626' : MUTED }}>
+              <Typography sx={{ fontSize: 11, fontWeight: 800, color: p.overdue ? 'accent.dc2626' : MUTED }}>
                 {p.status === 'Completed' ? 'Completed' : daysLeft === null ? '' : daysLeft < 0 ? `${-daysLeft}d overdue` : `${daysLeft}d left`}
               </Typography>
             </Stack>
-            <Box sx={{ position: 'relative', mt: 0.5, height: 4, borderRadius: 2, bgcolor: '#f1f5f9' }}>
+            <Box sx={{ position: 'relative', mt: 0.5, height: 4, borderRadius: 2, bgcolor: 'grey.100' }}>
               <Box sx={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: `${p.progress}%`, bgcolor: color, borderRadius: 2 }} />
               <Tooltip title="Where the project should be by today">
                 <Box sx={{ position: 'absolute', top: -3, width: 2, height: 10, bgcolor: INK, borderRadius: 1, left: `calc(${p.plannedProgress}% - 1px)` }} />
@@ -559,9 +563,10 @@ const ProjectCard = ({ p, color, index, onOpen }) => {
 
 /** Things management should look at first */
 const Attention = ({ projects, onOpen }) => {
+  const HEALTH = useHealthStyle();
   const items = [];
   [...projects].sort((a, b) => RISK[a.health] - RISK[b.health]).forEach((p) => {
-    const tone = HEALTH_STYLE[p.health]?.fg || '#b45309';
+    const tone = HEALTH[p.health]?.fg || '#b45309';
     (p.healthReasons || []).forEach((text) => items.push({ p, tone, text }));
     if (p.pendingApprovals > 0) {
       const wait = p.oldestPendingDays ? ` · oldest waiting ${p.oldestPendingDays} day${p.oldestPendingDays === 1 ? '' : 's'}` : '';
@@ -582,7 +587,7 @@ const Attention = ({ projects, onOpen }) => {
       {items.slice(0, 20).map(({ p, tone, text }, i) => (
         <Stack
           key={`${p._id}-${i}`} direction="row" gap={1.25} alignItems="flex-start" onClick={() => onOpen(p)}
-          sx={{ p: 1.25, borderRadius: 2, cursor: 'pointer', bgcolor: '#f8fafc', borderLeft: `3px solid ${tone}`, transition: 'background .15s', '&:hover': { bgcolor: '#f1f5f9' } }}
+          sx={{ p: 1.25, borderRadius: 2, cursor: 'pointer', bgcolor: 'grey.100', borderLeft: `3px solid ${tone}`, transition: 'background .15s', '&:hover': { bgcolor: 'grey.100' } }}
         >
           <AlertIcon sx={{ fontSize: 18, color: tone, mt: 0.25 }} />
           <Box sx={{ minWidth: 0 }}>
@@ -698,7 +703,7 @@ export default function ProjectPortfolioDashboard() {
           {/* Monthly spend */}
           <Card title="Certified work per month" subtitle="Work IPCs billed, last 12 months, by project" sx={{ mb: 2.5 }} delay={0.3}>
             {!hasSpend ? (
-              <Box sx={{ py: 6, textAlign: 'center', color: MUTED, bgcolor: '#f8fafc', borderRadius: 2 }}>No work billed in the last 12 months.</Box>
+              <Box sx={{ py: 6, textAlign: 'center', color: MUTED, bgcolor: 'grey.100', borderRadius: 2 }}>No work billed in the last 12 months.</Box>
             ) : (
               <Box sx={{ height: 280 }}>
                 <ResponsiveContainer>
@@ -711,9 +716,9 @@ export default function ProjectPortfolioDashboard() {
                         </linearGradient>
                       ))}
                     </defs>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={LINE} />
-                    <XAxis dataKey="month" tick={{ fontSize: 12, fill: MUTED }} axisLine={false} tickLine={false} />
-                    <YAxis tickFormatter={fmtShort} tick={{ fontSize: 12, fill: MUTED }} axisLine={false} tickLine={false} width={48} />
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(148,163,184,0.3)" />
+                    <XAxis dataKey="month" tick={{ fontSize: 12, fill: MUTED_HEX }} axisLine={false} tickLine={false} />
+                    <YAxis tickFormatter={fmtShort} tick={{ fontSize: 12, fill: MUTED_HEX }} axisLine={false} tickLine={false} width={48} />
                     <ChartTooltip formatter={(v, n) => [fmt(v), projects.find((p) => String(p._id) === n)?.name || n]} contentStyle={{ borderRadius: 12, border: `1px solid ${LINE}` }} />
                     {spendSeries.map((p) => (
                       <Area key={p._id} type="monotone" dataKey={String(p._id)} stackId="1" stroke={colorOf(p._id)} strokeWidth={2} fill={`url(#pf-${p._id})`} />
@@ -736,16 +741,16 @@ export default function ProjectPortfolioDashboard() {
           <TextField
             size="small" placeholder="Search name, number, location" value={search} onChange={(e) => setSearch(e.target.value)}
             InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }}
-            sx={{ minWidth: { sm: 260 }, '& .MuiOutlinedInput-root': { borderRadius: 3, bgcolor: '#fff' } }}
+            sx={{ minWidth: { sm: 260 }, '& .MuiOutlinedInput-root': { borderRadius: 3, bgcolor: 'background.paper' } }}
           />
-          <TextField select size="small" value={sort} onChange={(e) => setSort(e.target.value)} sx={{ minWidth: 200, '& .MuiOutlinedInput-root': { borderRadius: 3, bgcolor: '#fff' } }}>
+          <TextField select size="small" value={sort} onChange={(e) => setSort(e.target.value)} sx={{ minWidth: 200, '& .MuiOutlinedInput-root': { borderRadius: 3, bgcolor: 'background.paper' } }}>
             {SORTS.map((s) => <MenuItem key={s.value} value={s.value}>{s.label}</MenuItem>)}
           </TextField>
           <Tooltip title="Download the projects in view as a spreadsheet (CSV)">
             <span>
               <Button
                 variant="outlined" startIcon={<DownloadIcon />} onClick={exportCsv} disabled={!shown.length}
-                sx={{ borderRadius: 3, textTransform: 'none', fontWeight: 700, bgcolor: '#fff', color: INK, borderColor: LINE, height: 40, whiteSpace: 'nowrap', '&:hover': { borderColor: INK, bgcolor: '#fff' } }}
+                sx={{ borderRadius: 3, textTransform: 'none', fontWeight: 700, bgcolor: 'background.paper', color: INK, borderColor: LINE, height: 40, whiteSpace: 'nowrap', '&:hover': { borderColor: INK, bgcolor: 'background.paper' } }}
               >
                 Export
               </Button>
@@ -761,7 +766,7 @@ export default function ProjectPortfolioDashboard() {
           return (
             <Chip
               key={s} label={`${s} · ${count}`} onClick={() => setStatus(s)}
-              sx={{ fontWeight: 800, bgcolor: on ? INK : '#fff', color: on ? '#fff' : INK, border: `1px solid ${on ? INK : LINE}`, '&:hover': { bgcolor: on ? INK : '#f1f5f9' } }}
+              sx={{ fontWeight: 800, bgcolor: on ? INK : 'background.paper', color: on ? 'background.paper' : INK, border: `1px solid ${on ? INK : LINE}`, '&:hover': { bgcolor: on ? INK : 'grey.100' } }}
             />
           );
         })}
@@ -776,7 +781,7 @@ export default function ProjectPortfolioDashboard() {
               return (
                 <Chip
                   key={value} label={`${label} · ${count}`} onClick={() => setBasis(value)}
-                  sx={{ fontWeight: 800, bgcolor: on ? tone : '#fff', color: on ? '#fff' : tone, border: `1px solid ${on ? tone : LINE}`, '&:hover': { bgcolor: on ? tone : '#f1f5f9' } }}
+                  sx={{ fontWeight: 800, bgcolor: on ? tone : 'background.paper', color: on ? (value === 'All' ? 'background.paper' : '#fff') : (t) => readableAccent(t, tone), border: `1px solid ${on ? tone : LINE}`, '&:hover': { bgcolor: on ? tone : 'grey.100' } }}
                 />
               );
             })}
@@ -789,7 +794,7 @@ export default function ProjectPortfolioDashboard() {
           {[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} variant="rounded" height={330} sx={{ borderRadius: 4 }} />)}
         </Box>
       ) : !shown.length ? (
-        <Box sx={{ py: 8, textAlign: 'center', color: MUTED, bgcolor: '#fff', borderRadius: 4, border: `1px dashed ${LINE}` }}>
+        <Box sx={{ py: 8, textAlign: 'center', color: MUTED, bgcolor: 'background.paper', borderRadius: 4, border: `1px dashed ${LINE}` }}>
           {projects.length ? 'No project matches these filters.' : 'No main projects yet.'}
         </Box>
       ) : (

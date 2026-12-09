@@ -681,7 +681,7 @@ const Opportunities = () => {
         onDrop={(e) => handleDrop(e, stage.id)}
         sx={{
           minHeight: '70vh',
-          backgroundColor: isOver && canDrop ? '#e3f2fd' : '#f5f5f5',
+          backgroundColor: isOver && canDrop ? 'tint.blue' : 'grey.100',
           p: 2,
           minWidth: 280,
           maxWidth: 320,
@@ -739,7 +739,7 @@ const Opportunities = () => {
               width: 6
             },
             '&::-webkit-scrollbar-track': {
-              backgroundColor: '#f1f1f1',
+              backgroundColor: 'grey.100',
               borderRadius: 3
             },
             '&::-webkit-scrollbar-thumb': {
@@ -759,9 +759,9 @@ const Opportunities = () => {
                 justifyContent: 'center',
                 height: 200,
                 border: isOver && canDrop ? '2px dashed' : '2px dashed #ddd',
-                borderColor: isOver && canDrop ? stage.color : '#ddd',
+                borderColor: isOver && canDrop ? stage.color : 'divider',
                 borderRadius: 1,
-                backgroundColor: 'white',
+                backgroundColor: 'background.paper',
                 transition: 'all 0.2s ease'
               }}
             >
@@ -1097,7 +1097,7 @@ const Opportunities = () => {
                 height: 8
               },
               '&::-webkit-scrollbar-track': {
-                backgroundColor: '#f1f1f1'
+                backgroundColor: 'grey.100'
               },
               '&::-webkit-scrollbar-thumb': {
                 backgroundColor: '#888',

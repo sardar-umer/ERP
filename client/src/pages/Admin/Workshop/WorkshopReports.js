@@ -165,7 +165,7 @@ export default function WorkshopReports() {
                   ))}
                   {!rows.length && <TableRow><TableCell colSpan={rep.columns.length}><Typography color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>No records {rep.dated ? 'in this period' : ''}.</Typography></TableCell></TableRow>}
                   {rows.length > 0 && rep.totals && Object.keys(rep.totals).length > 0 && (
-                    <TableRow sx={{ '& td': { fontWeight: 800, bgcolor: '#f8fafc', position: 'sticky', bottom: 0 } }}>
+                    <TableRow sx={{ '& td': { fontWeight: 800, bgcolor: 'grey.100', position: 'sticky', bottom: 0 } }}>
                       {rep.columns.map((c, i) => <TableCell key={c.k} align={c.t === 'num' || c.t === 'money' ? 'right' : 'left'}>{rep.totals[c.k] !== undefined ? (typeof rep.totals[c.k] === 'number' ? cellText(c, rep.totals[c.k]) : rep.totals[c.k]) : i === 0 ? 'Total' : ''}</TableCell>)}
                     </TableRow>
                   )}

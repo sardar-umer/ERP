@@ -133,7 +133,7 @@ export default function YearEndClosing() {
                 { step: '4', title: 'New Year Starts Fresh', desc: 'Income/expense accounts start at zero for the new fiscal year' }
               ].map(s => (
                 <Stack key={s.step} direction="row" gap={1.5} alignItems="flex-start">
-                  <Box sx={{ bgcolor: 'warning.main', color: '#fff', borderRadius: '50%', width: 26, height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontSize: 13, fontWeight: 700 }}>
+                  <Box sx={{ bgcolor: 'warning.main', color: 'warning.contrastText', borderRadius: '50%', width: 26, height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontSize: 13, fontWeight: 700 }}>
                     {s.step}
                   </Box>
                   <Box>

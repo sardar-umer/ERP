@@ -58,7 +58,7 @@ export default function CustomerPayments() {
       {/* Summary Card */}
       <Grid container spacing={2} mb={3}>
         <Grid item xs={12} sm={4}>
-          <Card sx={{ background: 'linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%)', borderRadius: 2 }}>
+          <Card sx={{ background: (t) => (t.palette.mode === 'dark' ? t.palette.tint.green : 'linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%)'), borderRadius: 2 }}>
             <CardContent>
               <Box display="flex" alignItems="center" gap={1} mb={0.5}>
                 <WalletIcon color="success" fontSize="small" />
@@ -110,7 +110,7 @@ export default function CustomerPayments() {
             <TableHead>
               <TableRow sx={{ bgcolor: 'primary.main' }}>
                 {['Payment Date', 'Invoice #', 'Customer', 'Method', 'Reference', 'Amount'].map(h => (
-                  <TableCell key={h} sx={{ color: 'white', fontWeight: 700 }}>{h}</TableCell>
+                  <TableCell key={h} sx={{ color: 'primary.contrastText', fontWeight: 700 }}>{h}</TableCell>
                 ))}
               </TableRow>
             </TableHead>

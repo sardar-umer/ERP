@@ -244,7 +244,7 @@ const KhasraDetailDialog = ({ open, onClose, khasra }) => {
           ) : (
             <TableContainer component={Paper} variant="outlined">
               <Table size="small">
-                <TableHead sx={{ bgcolor: '#fef2f2' }}>
+                <TableHead sx={{ bgcolor: 'tint.red' }}>
                   <TableRow>
                     <TableCell><strong>Registry Date</strong></TableCell>
                     <TableCell><strong>Deal No.</strong></TableCell>

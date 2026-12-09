@@ -70,6 +70,7 @@ import { printTovusElement } from '../../utils/tovusPrintBrand';
 import { poAuthorityLabel } from '../../utils/poAuthorityLabel';
 import { auditSignatureEntries } from '../../utils/auditSignatureEntries';
 
+import LightDocument from '../../theme/LightDocument';
 const formatDateForPrint = (date) => {
   if (!date) return '—';
   const d = new Date(date);
@@ -959,7 +960,7 @@ const Vouchers = () => {
       </Dialog>
 
       {/* Related PO & Voucher Audit Documents Dialog */}
-      <Dialog
+      <LightDocument><Dialog
         open={viewDialog.open}
         onClose={() => {
           setViewDialog((prev) => ({ ...prev, open: false }));
@@ -971,7 +972,7 @@ const Vouchers = () => {
           sx: {
             borderRadius: 0,
             boxShadow: '0 4px 20px rgba(0,0,0,0.15)',
-            background: '#ffffff',
+            bgcolor: 'background.paper',
             width: '90%',
             maxWidth: '210mm',
             maxHeight: '95vh',
@@ -990,10 +991,10 @@ const Vouchers = () => {
         }}
       >
         <DialogTitle sx={{ p: 0, m: 0, '@media print': { display: 'none !important' } }}>
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 2, borderBottom: '1px solid #e0e0e0' }}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 2, borderBottom: (t) => `1px solid ${t.palette.divider}` }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
               <VoucherIcon color="primary" />
-              <Typography variant="h6" sx={{ fontWeight: 600, color: '#333' }}>
+              <Typography variant="h6" sx={{ fontWeight: 600, color: 'text.primary' }}>
                 Voucher &amp; Linked Documents ({viewDialog.voucher?.entryNumber || viewDialog.po?.orderNumber || 'Audit View'})
               </Typography>
             </Box>
@@ -1044,20 +1045,20 @@ const Vouchers = () => {
                   setViewDialog((prev) => ({ ...prev, open: false }));
                   setMultiPrintMode(false);
                 }}
-                sx={{ color: '#666', '@media print': { display: 'none' } }}
+                sx={{ color: 'text.secondary', '@media print': { display: 'none' } }}
               >
                 <CloseIcon />
                       </IconButton>
             </Box>
           </Box>
         </DialogTitle>
-        <DialogContent sx={{ p: 0, background: '#ffffff', overflow: 'auto', '@media print': { p: 0, overflow: 'visible' } }}>
+        <DialogContent sx={{ p: 0, bgcolor: 'background.paper', overflow: 'auto', '@media print': { p: 0, overflow: 'visible' } }}>
           {viewDialog.loading ? (
             <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
               <CircularProgress />
             </Box>
           ) : (
-            <Box sx={{ p: 0, background: '#ffffff', fontFamily: 'Arial, sans-serif' }} className="print-content">
+            <Box sx={{ p: 0, bgcolor: 'background.paper', fontFamily: 'Arial, sans-serif' }} className="print-content">
               {/* Screen Tab Navigation */}
               <Tabs
                 value={viewDialog.poAuditTab ?? 0}
@@ -1145,7 +1146,7 @@ const Vouchers = () => {
                           p: { xs: 3, sm: 3.5, md: 4 },
                           maxWidth: '210mm',
                           mx: 'auto',
-                          backgroundColor: '#fff',
+                          backgroundColor: 'background.paper',
                           boxShadow: 'none',
                           border: '1px solid',
                           borderColor: 'divider',
@@ -1183,7 +1184,7 @@ const Vouchers = () => {
                           </Box>
                         </Box>
 
-                        <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2.5, p: 2, bgcolor: '#f9f9f9', borderRadius: 1, border: '1px solid #eee', '@media print': { p: 1.8, mb: 2, bgcolor: '#fcfcfc', border: '1.5px solid #ddd' } }}>
+                        <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2.5, p: 2, bgcolor: 'grey.50', borderRadius: 1, border: (t) => `1px solid ${t.palette.divider}`, '@media print': { p: 1.8, mb: 2, bgcolor: 'grey.50', border: (t) => `1.5px solid ${t.palette.divider}` } }}>
                           <Box sx={{ '@media print': { lineHeight: 1.7 } }}>
                             <Typography variant="body2" sx={{ '@media print': { fontSize: '1.1rem', mb: 0.4 } }}><strong>Voucher No:</strong> {activeVoucher.entryNumber || '—'}</Typography>
                             <Typography variant="body2" sx={{ '@media print': { fontSize: '1.1rem', mb: 0.4 } }}><strong>Voucher Type:</strong> {String(activeVoucher.voucherType || activeVoucher.voucherSeries || activeVoucher.referenceType || 'BILL').toUpperCase()}</Typography>
@@ -1201,7 +1202,7 @@ const Vouchers = () => {
                         {activeVoucher.description && (
                           <Box sx={{ mb: 2.5, '@media print': { mb: 2 } }}>
                             <Typography variant="subtitle2" fontWeight={700} sx={{ '@media print': { fontSize: '1.15rem', mb: 0.5 } }}>Narration / Description:</Typography>
-                            <Typography variant="body2" sx={{ p: 1.5, bgcolor: '#fcfcfc', border: '1px solid #eee', borderRadius: 0.5, '@media print': { fontSize: '1.05rem', p: 1.2, border: '1.5px solid #ddd' } }}>
+                            <Typography variant="body2" sx={{ p: 1.5, bgcolor: 'grey.50', border: (t) => `1px solid ${t.palette.divider}`, borderRadius: 0.5, '@media print': { fontSize: '1.05rem', p: 1.2, border: (t) => `1.5px solid ${t.palette.divider}` } }}>
                               {activeVoucher.description}
                             </Typography>
                           </Box>
@@ -1212,7 +1213,7 @@ const Vouchers = () => {
                         </Typography>
                         <Table size="small" sx={{ border: '1px solid', borderColor: 'divider', mb: 2.5, '@media print': { mb: 2, border: '1.5px solid #000' } }}>
                           <TableHead>
-                            <TableRow sx={{ bgcolor: 'grey.100', '@media print': { bgcolor: '#f2f2f2' } }}>
+                            <TableRow sx={{ bgcolor: 'grey.100', '@media print': { bgcolor: 'grey.100' } }}>
                               <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider', '@media print': { py: 1.2, px: 1.5, fontSize: '1.05rem', border: '1px solid #000' } }}>Account Title</TableCell>
                               <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider', '@media print': { py: 1.2, px: 1.5, fontSize: '1.05rem', border: '1px solid #000' } }}>Narration</TableCell>
                               <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider', '@media print': { py: 1.2, px: 1.5, fontSize: '1.05rem', border: '1px solid #000' } }}>Ref</TableCell>
@@ -1264,7 +1265,7 @@ const Vouchers = () => {
                                 <TableCell sx={{ border: '1px solid', borderColor: 'divider', '@media print': { py: 1.1, px: 1.5, fontSize: '1.05rem', fontWeight: 600, border: '1px solid #000' } }} align="right">{line.credit ? formatPKR(line.credit) : '0'}</TableCell>
                               </TableRow>
                             ))}
-                            <TableRow sx={{ bgcolor: '#fafafa', '@media print': { bgcolor: '#f5f5f5' } }}>
+                            <TableRow sx={{ bgcolor: 'grey.50', '@media print': { bgcolor: 'grey.100' } }}>
                               <TableCell colSpan={3} align="right" sx={{ fontWeight: 700, border: '1px solid', borderColor: 'divider', '@media print': { py: 1.2, px: 1.5, fontSize: '1.15rem', border: '1px solid #000' } }}>Total</TableCell>
                               <TableCell align="right" sx={{ fontWeight: 700, border: '1px solid', borderColor: 'divider', '@media print': { py: 1.2, px: 1.5, fontSize: '1.15rem', border: '1px solid #000' } }}>{formatPKR(activeVoucher.totalDebits || 0)}</TableCell>
                               <TableCell align="right" sx={{ fontWeight: 700, border: '1px solid', borderColor: 'divider', '@media print': { py: 1.2, px: 1.5, fontSize: '1.15rem', border: '1px solid #000' } }}>{formatPKR(activeVoucher.totalCredits || 0)}</TableCell>
@@ -1280,7 +1281,7 @@ const Vouchers = () => {
                         </Typography>
                         <Table size="small" sx={{ border: '1px solid', borderColor: 'divider', '@media print': { border: '1.5px solid #000' } }}>
                           <TableHead>
-                            <TableRow sx={{ bgcolor: 'grey.100', '@media print': { bgcolor: '#f2f2f2' } }}>
+                            <TableRow sx={{ bgcolor: 'grey.100', '@media print': { bgcolor: 'grey.100' } }}>
                               <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider', '@media print': { py: 1, px: 1.5, fontSize: '1.05rem', border: '1px solid #000' } }}>Authority</TableCell>
                               <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider', '@media print': { py: 1, px: 1.5, fontSize: '1.05rem', border: '1px solid #000' } }}>Approver</TableCell>
                               <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider', '@media print': { py: 1, px: 1.5, fontSize: '1.05rem', border: '1px solid #000' } }}>Status</TableCell>
@@ -1375,7 +1376,7 @@ const Vouchers = () => {
                       No indent linked with this Purchase Order.
                     </Typography>
                   ) : (
-                    <Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: '#fff', boxShadow: 'none', border: '1px solid', borderColor: 'divider', '@media print': { p: '12mm 15mm', border: 'none', maxWidth: '100%', mx: 0, pageBreakInside: 'avoid', breakInside: 'avoid' } }}>
+                    <Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: 'background.paper', boxShadow: 'none', border: '1px solid', borderColor: 'divider', '@media print': { p: '12mm 15mm', border: 'none', maxWidth: '100%', mx: 0, pageBreakInside: 'avoid', breakInside: 'avoid' } }}>
                       <Typography variant="h5" fontWeight={700} align="center" sx={{ textTransform: 'uppercase', mb: 1, '@media print': { fontSize: '1.2rem', mb: 0.5 } }}>
                         Purchase Request Form
                       </Typography>
@@ -1533,7 +1534,7 @@ const Vouchers = () => {
                         p: { xs: 2, sm: 2.5 },
                         maxWidth: '210mm',
                         mx: 'auto',
-                        backgroundColor: '#fff',
+                        backgroundColor: 'background.paper',
                         boxShadow: 'none',
                         width: '100%',
                         fontFamily: 'Arial, sans-serif',
@@ -1541,7 +1542,7 @@ const Vouchers = () => {
                           boxShadow: 'none',
                           p: '5mm 7mm',
                           maxWidth: '100%',
-                          backgroundColor: '#fff',
+                          backgroundColor: 'background.paper',
                           mx: 0,
                           width: '100%',
                           pageBreakInside: 'avoid',
@@ -1575,7 +1576,7 @@ const Vouchers = () => {
                         </Typography>
                       </Box>
 
-                      <Divider sx={{ my: 0.75, borderWidth: 1, borderColor: '#ccc', '@media print': { my: 0.4 } }} />
+                      <Divider sx={{ my: 0.75, borderWidth: 1, borderColor: 'divider', '@media print': { my: 0.4 } }} />
 
                       {/* Vendor and PO Details */}
                       <Box sx={{ mb: 1, display: 'flex', justifyContent: 'space-between', gap: 1.5, '@media print': { mb: 0.6, gap: 1 } }}>
@@ -1757,7 +1758,7 @@ const Vouchers = () => {
                       </Box>
 
                       {/* Terms & Conditions */}
-                      <Box sx={{ mb: 0.75, border: '1px solid #ccc', p: 0.7, fontSize: '0.68rem', '@media print': { p: 0.45, mb: 0.45, fontSize: '0.62rem' } }}>
+                      <Box sx={{ mb: 0.75, border: (t) => `1px solid ${t.palette.divider}`, p: 0.7, fontSize: '0.68rem', '@media print': { p: 0.45, mb: 0.45, fontSize: '0.62rem' } }}>
                         <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 0.25, textDecoration: 'underline', fontSize: '0.72rem', '@media print': { fontSize: '0.65rem', mb: 0.15 } }}>
                           TERMS &amp; CONDITIONS
                         </Typography>
@@ -1790,24 +1791,24 @@ const Vouchers = () => {
 
                       {/* Approval Authorities Table — compact like vendor bill print */}
                       <StoreVettingNotice indent={viewDialog.po?.indent} sx={{ mb: 0.75 }} />
-                      <Typography variant="subtitle2" fontWeight={800} sx={{ textAlign: 'left', mb: 0.35, fontSize: '0.72rem', color: '#1e293b', '@media print': { fontSize: '10px', mb: 0.25 } }}>
+                      <Typography variant="subtitle2" fontWeight={800} sx={{ textAlign: 'left', mb: 0.35, fontSize: '0.72rem', color: 'text.primary', '@media print': { fontSize: '10px', mb: 0.25 } }}>
                         Finance Document Approval Authority
                       </Typography>
                       <TableContainer component={Box} sx={{ border: '1.5px solid #334155', mb: 0.5, '@media print': { pageBreakInside: 'avoid', breakInside: 'avoid', mb: 0 } }}>
                         <Table size="small"
                           sx={{
                             '& th': {
-                              bgcolor: '#f1f5f9',
+                              bgcolor: 'grey.100',
                               fontWeight: 800,
                               fontSize: '0.7rem',
-                              border: '1px solid #cbd5e1',
+                              border: (t) => `1px solid ${t.palette.divider}`,
                               py: 0.35,
                               px: 0.6,
                               '@media print': { py: 0.25, px: 0.5, fontSize: '9.5px' }
                             },
                             '& td': {
                               fontSize: '0.68rem',
-                              border: '1px solid #cbd5e1',
+                              border: (t) => `1px solid ${t.palette.divider}`,
                               py: 0.3,
                               px: 0.6,
                               verticalAlign: 'middle',
@@ -2202,7 +2203,7 @@ const Vouchers = () => {
                                 p: { xs: 3, sm: 4 },
                                 maxWidth: '210mm',
                                 mx: 'auto',
-                                backgroundColor: '#fff',
+                                backgroundColor: 'background.paper',
                                 boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
                                 borderRadius: 1,
                                 fontFamily: 'Arial, sans-serif',
@@ -2222,7 +2223,7 @@ const Vouchers = () => {
                               {/* Document Header */}
                               <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2.5, pb: 2, borderBottom: '2px solid #1e293b' }}>
                                 <Box>
-                                  <Typography fontWeight={900} sx={{ fontSize: '1.5rem', color: '#1e293b' }}>
+                                  <Typography fontWeight={900} sx={{ fontSize: '1.5rem', color: 'text.primary' }}>
                                     {billCompanyName}
                                   </Typography>
                                   <Typography fontWeight={800} color="primary" sx={{ fontSize: '1.15rem', textTransform: 'uppercase', mt: 0.5 }}>
@@ -2255,7 +2256,7 @@ const Vouchers = () => {
 
                               {/* Finance Document Approval Authority Table */}
                               <Box sx={{ mt: 2.5, '@media print': { mt: 2, pageBreakInside: 'avoid', breakInside: 'avoid' } }}>
-                                <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 1, color: '#1e293b', '@media print': { fontSize: '11px', mb: 0.5 } }}>
+                                <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 1, color: 'text.primary', '@media print': { fontSize: '11px', mb: 0.5 } }}>
                                   Finance Document Approval Authority
                                 </Typography>
                                 <Table
@@ -2263,18 +2264,18 @@ const Vouchers = () => {
                                   sx={{
                                     border: '1.5px solid #334155',
                                     '& th': {
-                                      bgcolor: '#f1f5f9',
+                                      bgcolor: 'grey.100',
                                       fontWeight: 800,
                                       fontSize: 12,
-                                      border: '1px solid #cbd5e1',
-                                      color: '#0f172a',
+                                      border: (t) => `1px solid ${t.palette.divider}`,
+                                      color: 'text.primary',
                                       py: 0.6,
                                       px: 1,
                                       '@media print': { py: 0.4, px: 0.8, fontSize: '10px' }
                                     },
                                     '& td': {
                                       fontSize: 12,
-                                      border: '1px solid #cbd5e1',
+                                      border: (t) => `1px solid ${t.palette.divider}`,
                                       py: 0.6,
                                       px: 1,
                                       verticalAlign: 'middle',
@@ -2372,7 +2373,7 @@ const Vouchers = () => {
             </Box>
           )}
         </DialogContent>
-      </Dialog>
+      </Dialog></LightDocument>
 
       {/* Select Documents to Print Dialog */}
       <Dialog
