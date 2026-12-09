@@ -258,20 +258,30 @@ const EmployeeList = () => {
 
   // No need for useEffect - data is provided by DataContext
 
-  // "Approval not given" employees are hidden from the shared list; the Status filter loads them on demand
+  // "Approval not given" employees are left out of the shared list (and of payroll, attendance, reports);
+  // this page loads them separately and shows them with an "Approval not given" status
   const [unapprovedEmployees, setUnapprovedEmployees] = useState([]);
   useEffect(() => {
-    if (statusFilter !== 'approval_not_given') return;
     let cancelled = false;
     api.get('/hr/employees', { params: { getAll: true, approval: 'not_given' } })
-      .then((res) => { if (!cancelled) setUnapprovedEmployees(res.data?.data || []); })
+      .then((res) => {
+        if (cancelled) return;
+        setUnapprovedEmployees((res.data?.data || []).map((e) => ({ ...e, approvalNotGiven: true })));
+      })
       .catch(() => { if (!cancelled) setUnapprovedEmployees([]); });
     return () => { cancelled = true; };
-  }, [statusFilter]);
+  }, [employees]); // reload whenever the main list reloads (refresh, create, edit, toggle)
 
   // Filter employees
   const filteredEmployees = useMemo(() => {
-    const source = statusFilter === 'approval_not_given' && !categoryFilter ? unapprovedEmployees : employees;
+    const effectiveStatus = categoryFilter ? 'active' : statusFilter;
+    let source;
+    if (effectiveStatus === 'approval_not_given') source = unapprovedEmployees;
+    else if (effectiveStatus) source = employees; // Active / Draft / Inactive: approved employees only
+    else {
+      const ids = new Set(employees.map((e) => e._id));
+      source = [...employees, ...unapprovedEmployees.filter((e) => !ids.has(e._id))];
+    }
     return source.filter(employee => {
       // Simple search - only search in name and employee ID
       const searchLower = searchTerm.toLowerCase();
@@ -293,8 +303,6 @@ const EmployeeList = () => {
       const matchesCompany = !companyFilter || employeeCompany === companyFilter;
       
       // Handle status filter
-      // Category filter always uses active employees only
-      const effectiveStatus = categoryFilter ? 'active' : statusFilter;
       let matchesStatus = true;
       if (effectiveStatus && effectiveStatus !== 'approval_not_given') {
         if (effectiveStatus === 'active') {
@@ -426,9 +434,9 @@ const EmployeeList = () => {
     }
   }, [selectedEmployee, fetchEmployees]);
 
-  const getStatusColor = (employee) => getEmployeeStatusColor(employee);
+  const getStatusColor = (employee) => (employee.approvalNotGiven ? 'error' : getEmployeeStatusColor(employee));
 
-  const getStatusText = (employee) => getEmployeeStatusLabel(employee);
+  const getStatusText = (employee) => (employee.approvalNotGiven ? 'Approval not given' : getEmployeeStatusLabel(employee));
 
 
 

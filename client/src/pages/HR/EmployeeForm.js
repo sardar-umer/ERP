@@ -1339,7 +1339,8 @@ const EmployeeForm = () => {
           });
         }
         
-        // Navigate immediately without waiting for fetchEmployees
+        // Reload the employee list in the background so the new / edited employee shows up, then go back
+        fetchEmployees(true).catch(() => {});
         navigate('/hr/employees', { state: { employeeId, page: savedPage } });
       } catch (error) {
         
