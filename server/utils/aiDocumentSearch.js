@@ -334,7 +334,7 @@ function withOwnerScope(filter, intent, ownerFields = ['createdBy']) {
   return { $and: [base, ownerClause] };
 }
 
-/** Rule-based intent parser (works without OPENAI_API_KEY). */
+/** Rule-based intent parser (works without XAI_API_KEY / OPENAI_API_KEY). */
 function parseIntentRules(rawQuery) {
   const query = String(rawQuery || '').trim();
   const lower = query.toLowerCase();
@@ -617,9 +617,90 @@ function parseIntentRules(rawQuery) {
 }
 
 /** Optional LLM intent enrichment — returns same shape as parseIntentRules or null. */
+/**
+ * AI providers for intent parsing, tried in order: Grok (xAI) first, then OpenAI.
+ * Only the typed question is sent — never ERP documents or data.
+ * With no key set (or if every provider fails) search falls back to the keyword rules.
+ */
+const LLM_TIMEOUT_MS = 8000;
+
+const llmProviders = () => {
+  const list = [];
+  if (process.env.XAI_API_KEY) {
+    list.push({
+      name: 'Grok',
+      url: 'https://api.x.ai/v1/chat/completions',
+      apiKey: process.env.XAI_API_KEY,
+      model: process.env.XAI_MODEL || 'grok-3-mini'
+    });
+  }
+  if (process.env.OPENAI_API_KEY) {
+    list.push({
+      name: 'OpenAI',
+      url: 'https://api.openai.com/v1/chat/completions',
+      apiKey: process.env.OPENAI_API_KEY,
+      model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
+      jsonMode: true
+    });
+  }
+  return list;
+};
+
+// Reads the JSON object out of the reply (some models wrap it in ```json fences or text)
+const extractJsonObject = (content) => {
+  const text = String(content || '').trim();
+  try {
+    return JSON.parse(text);
+  } catch {
+    const first = text.indexOf('{');
+    const last = text.lastIndexOf('}');
+    if (first === -1 || last <= first) return null;
+    try {
+      return JSON.parse(text.slice(first, last + 1));
+    } catch {
+      return null;
+    }
+  }
+};
+
+async function askLlmForIntent(provider, system, rawQuery) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), LLM_TIMEOUT_MS);
+  try {
+    const res = await fetch(provider.url, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        Authorization: `Bearer ${provider.apiKey}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        model: provider.model,
+        temperature: 0,
+        ...(provider.jsonMode ? { response_format: { type: 'json_object' } } : {}),
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: String(rawQuery || '').slice(0, 500) }
+        ]
+      })
+    });
+    if (!res.ok) {
+      console.warn(`[aiAssistant] ${provider.name} intent failed:`, res.status);
+      return null;
+    }
+    const data = await res.json();
+    return extractJsonObject(data?.choices?.[0]?.message?.content);
+  } catch (err) {
+    console.warn(`[aiAssistant] ${provider.name} intent error:`, err.name === 'AbortError' ? 'timed out' : err.message);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function parseIntentWithLlm(rawQuery) {
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) return null;
+  const providers = llmProviders();
+  if (!providers.length) return null;
 
   const system = `You extract ERP document search filters. Reply with JSON only:
 {"types":["indent"|"purchase_order"|"cash_approval"|"bill"|"voucher"|"grn"|"utility_bill"],"number":string|null,"status":"pending"|"approved"|"draft"|"rejected"|"returned"|"paid"|"unpaid"|null,"searchText":string|null,"mine":boolean,"focus":"where"|"who"|"next"|"related"|null,"vendor":string|null,"relatedPo":string|null,"stuckDays":number|null}
@@ -630,58 +711,41 @@ stuckDays=N when asking documents stuck/older than N days (default 7 if "stuck" 
 Map synonyms: PO→purchase_order; CA→cash_approval; GRN/grin→grn; utility bill→utility_bill; vendor bill→bill; my bills→bill+utility_bill.
 Never invent Mongo queries.`;
 
-  try {
-    const res = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
-        temperature: 0,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: String(rawQuery || '').slice(0, 500) }
-        ]
-      })
-    });
-    if (!res.ok) {
-      console.warn('[aiAssistant] OpenAI intent failed:', res.status);
-      return null;
+  let parsed = null;
+  let usedProvider = null;
+  for (const provider of providers) {
+    parsed = await askLlmForIntent(provider, system, rawQuery);
+    if (parsed && typeof parsed === 'object') {
+      usedProvider = provider.name;
+      break;
     }
-    const data = await res.json();
-    const content = data?.choices?.[0]?.message?.content;
-    if (!content) return null;
-    const parsed = JSON.parse(content);
-    const types = Array.isArray(parsed.types)
-      ? parsed.types.filter((t) => DOC_TYPES.includes(t))
-      : [];
-    const focusOk = ['where', 'who', 'next', 'related'].includes(parsed.focus)
-      ? parsed.focus
-      : null;
-    const stuck =
-      parsed.stuckDays != null && !Number.isNaN(Number(parsed.stuckDays))
-        ? Math.min(365, Math.max(1, Number(parsed.stuckDays)))
-        : null;
-    return {
-      types: types.length ? types : [...DOC_TYPES],
-      number: parsed.number ? String(parsed.number).trim() : null,
-      status: parsed.status || null,
-      searchText: parsed.searchText ? String(parsed.searchText).trim() : null,
-      mine: Boolean(parsed.mine),
-      focus: focusOk,
-      vendor: parsed.vendor ? String(parsed.vendor).trim() : null,
-      relatedPo: parsed.relatedPo ? String(parsed.relatedPo).trim().toUpperCase() : null,
-      stuckDays: stuck,
-      rawQuery: String(rawQuery || '').trim(),
-      source: 'llm'
-    };
-  } catch (err) {
-    console.warn('[aiAssistant] OpenAI intent error:', err.message);
-    return null;
   }
+  if (!parsed || typeof parsed !== 'object') return null;
+
+  const types = Array.isArray(parsed.types)
+    ? parsed.types.filter((t) => DOC_TYPES.includes(t))
+    : [];
+  const focusOk = ['where', 'who', 'next', 'related'].includes(parsed.focus)
+    ? parsed.focus
+    : null;
+  const stuck =
+    parsed.stuckDays != null && !Number.isNaN(Number(parsed.stuckDays))
+      ? Math.min(365, Math.max(1, Number(parsed.stuckDays)))
+      : null;
+  return {
+    types: types.length ? types : [...DOC_TYPES],
+    number: parsed.number ? String(parsed.number).trim() : null,
+    status: parsed.status || null,
+    searchText: parsed.searchText ? String(parsed.searchText).trim() : null,
+    mine: Boolean(parsed.mine),
+    focus: focusOk,
+    vendor: parsed.vendor ? String(parsed.vendor).trim() : null,
+    relatedPo: parsed.relatedPo ? String(parsed.relatedPo).trim().toUpperCase() : null,
+    stuckDays: stuck,
+    rawQuery: String(rawQuery || '').trim(),
+    source: 'llm',
+    provider: usedProvider
+  };
 }
 
 async function parseIntent(rawQuery) {
@@ -701,7 +765,8 @@ async function parseIntent(rawQuery) {
     relatedPo: rules.relatedPo || llm.relatedPo || null,
     stuckDays: rules.stuckDays || llm.stuckDays || null,
     rawQuery: rules.rawQuery,
-    source: 'rules+llm'
+    source: 'rules+llm',
+    provider: llm.provider || null
   };
 }
 
