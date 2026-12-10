@@ -1223,24 +1223,45 @@ const AUTHORITY_LABELS = {
  * Assigned finance authorities that have not signed a draft voucher yet — from its payment source
  * (bill payment, vendor advance, payroll / manual salary payment) or the manual JV itself.
  */
+/**
+ * Why a draft voucher may not be posted from the voucher screen ([] = it may).
+ * A voucher that belongs to a payment document (bill payment, vendor advance, payroll / manual salary / EOBI
+ * payment) posts only through that document's approvals: not while the payment is a draft that was never
+ * submitted, not while signers are pending, not after it was rejected. Other vouchers wait for their own
+ * assigned finance authorities.
+ */
 const pendingDraftVoucherSignatures = async (entry) => {
   const optional = (name, file) => mongoose.models[name] || require(file);
   const sources = [
-    [optional('ApPaymentApplication', '../models/finance/ApPaymentApplication'), ['journalEntryId', 'payingJournalEntryId']],
-    [VendorAdvance, ['journalEntryId', 'payingJournalEntryId']],
-    [optional('PayrollPeriodPaymentApplication', '../models/finance/PayrollPeriodPaymentApplication'), ['journalEntryId']],
-    [optional('ManualSalaryPaymentApplication', '../models/finance/ManualSalaryPaymentApplication'), ['journalEntryId']]
+    [optional('ApPaymentApplication', '../models/finance/ApPaymentApplication'), ['journalEntryId', 'payingJournalEntryId'], 'workflowStatus', 'bill payment'],
+    [VendorAdvance, ['journalEntryId', 'payingJournalEntryId'], 'voucherWorkflowStatus', 'vendor advance'],
+    [optional('PayrollPeriodPaymentApplication', '../models/finance/PayrollPeriodPaymentApplication'), ['journalEntryId', 'payingJournalEntryId'], 'workflowStatus', 'payroll payment'],
+    [optional('ManualSalaryPaymentApplication', '../models/finance/ManualSalaryPaymentApplication'), ['journalEntryId'], 'workflowStatus', 'manual salary payment'],
+    [optional('EobiPaymentApplication', '../models/finance/EobiPaymentApplication'), ['journalEntryId', 'payingJournalEntryId'], 'workflowStatus', 'EOBI payment']
   ];
   let doc = null;
-  for (const [Model, fields] of sources) {
+  let statusField = null;
+  let label = '';
+  for (const [Model, fields, field, name] of sources) {
     doc = await Model.findOne({ $or: fields.map((f) => ({ [f]: entry._id })) })
-      .select('financeApprovalAuthorities financeAuthorityApprovals').lean();
-    if (doc) break;
+      .select(`financeApprovalAuthorities financeAuthorityApprovals ${field}`).lean();
+    if (doc) { statusField = field; label = name; break; }
+  }
+  if (doc) {
+    const status = String(doc[statusField] || '');
+    if (status === 'draft') {
+      return [`the ${label} has not been submitted for approval yet — submit it from its own page; the voucher posts when GM Finance signs`];
+    }
+    if (status === 'rejected') return [`the ${label} was rejected — it cannot be posted`];
   }
   if (!doc) doc = typeof entry.toObject === 'function' ? entry.toObject() : entry;
   const assigned = Object.entries(doc.financeApprovalAuthorities || {})
     .filter(([, user]) => user)
     .map(([key]) => key);
+  // A payment document waiting for approval with no signers recorded is still not signed
+  if (statusField && !assigned.length && String(doc[statusField] || '') === 'pending_authority') {
+    return ['finance authorities to be assigned'];
+  }
   const approved = new Set((doc.financeAuthorityApprovals || [])
     .filter((a) => String(a?.decision || 'approved').trim() !== 'rejected')
     .map((a) => String(a?.authorityKey || '').trim()));
@@ -1824,7 +1845,7 @@ router.put('/journal-entries/:id/post',
     if (pendingSigners.length) {
       return res.status(400).json({
         success: false,
-        message: `Voucher is still draft — it posts only after all finance authorities sign. Pending: ${pendingSigners.join(', ')}`
+        message: `Voucher is still draft — it posts only through its approvals. Pending: ${pendingSigners.join(', ')}`
       });
     }
 
