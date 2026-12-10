@@ -301,6 +301,34 @@ const mapRegistry = (doc) => {
 const LandTransfer = require('../models/tajResidencia/LandTransfer');
 const LandExchange = require('../models/tajResidencia/LandExchange');
 
+/**
+ * Registries saved without a deal no.: take it from the land transfer with the same Registry No. (else the same
+ * Inteqal No.) in the same moza, as the Registry list does. Used only when every such transfer has one deal no.,
+ * so a number repeated in another deal never puts a wrong deal on the registry. Mutates and returns the list.
+ */
+async function fillRegistryDealNos(registries = []) {
+  const missing = registries.filter((r) => r.dealNo === undefined || r.dealNo === null || r.dealNo === '');
+  if (!missing.length) return registries;
+  const transfers = await LandTransfer.find({ isActive: true, dealNo: { $ne: null } })
+    .select('registryNo intiqalNo dealNo moza').lean();
+  const key = (moza, no) => `${String(moza || '')}|${String(no || '').trim().toLowerCase()}`;
+  const byReg = new Map();
+  const byInt = new Map();
+  const add = (map, k, deal) => { if (!map.has(k)) map.set(k, new Set()); map.get(k).add(Number(deal)); };
+  transfers.forEach((t) => {
+    if (String(t.registryNo || '').trim()) add(byReg, key(t.moza, t.registryNo), t.dealNo);
+    if (String(t.intiqalNo || '').trim()) add(byInt, key(t.moza, t.intiqalNo), t.dealNo);
+  });
+  const only = (set) => (set && set.size === 1 ? [...set][0] : null);
+  missing.forEach((r) => {
+    const m = r.moza?._id || r.moza;
+    const deal = (String(r.registryNo || '').trim() && only(byReg.get(key(m, r.registryNo))))
+      || (String(r.inteqalNo || '').trim() && only(byInt.get(key(m, r.inteqalNo))));
+    if (deal) r.dealNo = deal;
+  });
+  return registries;
+}
+
 async function attachTransferDocsToRegistries(mappedRegistries = []) {
   if (!mappedRegistries.length) return mappedRegistries;
 
@@ -1228,6 +1256,9 @@ router.get('/khasra-summary', authMiddleware, asyncHandler(async (req, res) => {
       .populate('party', 'name cnic phoneNumber')
       .lean()
   ]);
+
+  // Deal no. from the land transfer when the registry was saved without one
+  await fillRegistryDealNos(registries);
 
   const registryMetaById = new Map();
   registries.forEach((reg) => {
