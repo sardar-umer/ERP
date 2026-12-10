@@ -8,7 +8,6 @@ import {
   Close as CloseIcon, Description as ReportIcon, FilterAlt as FilterIcon, Print as PrintIcon,
   Visibility as PreviewIcon
 } from '@mui/icons-material';
-import * as XLSX from 'xlsx';
 import toast from 'react-hot-toast';
 import api from '../../services/api';
 import { openPrintHtml } from '../../utils/employeeFormPrint';
@@ -18,7 +17,7 @@ import { tovusPrintCss, tovusPrintHeaderHtml, tovusPrintFooterHtml, tovusFitScri
 /**
  * Land Acquisition → Reports → Land Purchase Detail Report.
  * Filters (deal range, dates, moza, agent, deal, land purchase; which blocks to show) → one row per deal:
- * the purchase, its transfers (intiqal / registry), installments and payment vouchers.
+ * the purchase, its transfers (intiqal / registry) with their seller & purchaser, and payment vouchers.
  */
 
 const BASE = '/taj-residencia/land-acquisition/reports/purchase-detail';
@@ -35,7 +34,7 @@ const STATE_LABEL = { unapproved: 'Unapproved', reversed: 'Reversed' };
 
 const emptyFilters = () => ({
   dealFrom: '', dealTo: '', from: '', to: '', mozas: [], agent: '', deals: [], purchase: null,
-  showTransfer: true, showInstallment: false, showPayment: true, docs: ''
+  showTransfer: true, showParties: false, showPayment: true, docs: ''
 });
 
 /** Inteqal / Registry filter: by number entered on the transfer, or by document (file) uploaded */
@@ -81,14 +80,13 @@ const transfersCell = (r) => {
     <tr class="tot"><td colspan="2" class="c">Total</td><td class="c">${t.area.kanal}</td><td class="c">${t.area.marla}</td><td class="c">${t.area.sarsai}</td><td class="r">${money(t.transferCharges)}</td><td class="r">${money(t.commission)}</td></tr>
   </table>`;
 };
-const installmentsCell = (r) => {
-  if (!r.installments.length) return '<div class="none">No installment</div>';
-  const amt = r.installments.reduce((s, i) => s + i.amount, 0);
-  const paid = r.installments.reduce((s, i) => s + i.paidAmount, 0);
+/** Who transferred each inteqal (seller) and to whom (purchaser), with CNIC when entered */
+const partyHtml = (name, cnic) => (name ? `${esc(name)}${cnic ? `<div class="cnic">${esc(cnic)}</div>` : ''}` : '<span class="none">—</span>');
+const partiesCell = (r) => {
+  if (!r.transfers.length) return '<div class="none">No transfer</div>';
   return `<table class="sub">
-    <tr><th>Description</th><th>Amount</th><th>Paid</th><th>Due Date</th><th>Status</th></tr>
-    ${r.installments.map((i) => `<tr><td>${esc(i.description)}</td><td class="r">${money(i.amount)}</td><td class="r">${money(i.paidAmount)}</td><td class="c">${day(i.dueDate)}</td><td class="c">${esc(i.status)}</td></tr>`).join('')}
-    <tr class="tot"><td class="c">Total</td><td class="r">${money(amt)}</td><td class="r">${money(paid)}</td><td colspan="2"></td></tr>
+    <tr><th>Inteqal No.</th><th>Seller</th><th>Purchaser</th></tr>
+    ${r.transfers.map((x) => `<tr><td class="c">${esc(x.intiqalNo || x.registryNo || '')}</td><td>${partyHtml(x.sellerName, x.sellerCnic)}</td><td>${partyHtml(x.purchaserName, x.purchaserCnic)}</td></tr>`).join('')}
   </table>`;
 };
 const paymentsCell = (r) => {
@@ -111,23 +109,26 @@ export const buildLandPurchaseDetailHtml = (data, f, { paper = 'A4' } = {}) => {
   const { rows, totals, agentName } = data;
   const t = totals;
   const blocks = [
-    f.showTransfer && { title: 'Transfers', cell: transfersCell },
-    f.showInstallment && { title: 'Installments', cell: installmentsCell },
-    f.showPayment && { title: 'Payments', cell: paymentsCell }
+    f.showTransfer && { key: 'transfers', title: 'Transfers', cell: transfersCell },
+    f.showParties && { key: 'parties', title: 'Seller &amp; Purchaser', cell: partiesCell },
+    f.showPayment && { key: 'payments', title: 'Payments', cell: paymentsCell }
   ].filter(Boolean);
   const footerOf = {
-    Transfers: `<b>KMS: (${t.transferArea.kanal} , ${t.transferArea.marla} , ${t.transferArea.sarsai})</b><br/><b>Transfer Amount: ${money(t.transferCharges)}</b><br/><b>Commission Amount: ${money(t.commission)}</b>${t.docs ? `<br/><span class="docsum">Inteqal No.: ${t.docs.inteqalNo} / ${t.docs.transfers} &nbsp;·&nbsp; Registry No.: ${t.docs.registryNo} / ${t.docs.transfers}</span><br/><span class="docsum">Documents uploaded — Inteqal: ${t.docs.inteqalFile} &nbsp;·&nbsp; Registry: ${t.docs.registryFile}</span>` : ''}`,
-    Installments: `<b>Installments: ${money(rows.reduce((s, r) => s + r.installments.reduce((a, i) => a + i.amount, 0), 0))}</b><br/><b>Paid: ${money(rows.reduce((s, r) => s + r.installments.reduce((a, i) => a + i.paidAmount, 0), 0))}</b>`,
-    Payments: `<b>Unapproved / Approved Amount - Reversed Amount</b><br/><b>${money(t.unapproved)} / ${money(t.approved)} - ${money(t.reversed)}</b><br/><b>Total Net Received Amount: ${money(t.netReceived)}</b>`
+    transfers: `<b>KMS: (${t.transferArea.kanal} , ${t.transferArea.marla} , ${t.transferArea.sarsai})</b><br/><b>Transfer Amount: ${money(t.transferCharges)}</b><br/><b>Commission Amount: ${money(t.commission)}</b>${t.docs ? `<br/><span class="docsum">Inteqal No.: ${t.docs.inteqalNo} / ${t.docs.transfers} &nbsp;·&nbsp; Registry No.: ${t.docs.registryNo} / ${t.docs.transfers}</span><br/><span class="docsum">Documents uploaded — Inteqal: ${t.docs.inteqalFile} &nbsp;·&nbsp; Registry: ${t.docs.registryFile}</span>` : ''}`,
+    parties: (() => {
+      const all = rows.flatMap((r) => r.transfers);
+      return `<b>Transfers: ${all.length}</b><br/><b>Seller entered: ${all.filter((x) => x.sellerName).length}</b><br/><b>Purchaser entered: ${all.filter((x) => x.purchaserName).length}</b>`;
+    })(),
+    payments: `<b>Unapproved / Approved Amount - Reversed Amount</b><br/><b>${money(t.unapproved)} / ${money(t.approved)} - ${money(t.reversed)}</b><br/><b>Total Net Received Amount: ${money(t.netReceived)}</b>`
   };
 
-  // A4 landscape, like the classic report: one row per deal — Land Purchase | Transfers | (Installments) | Payments
+  // A4 landscape, like the classic report: one row per deal — Land Purchase | Transfers | (Seller & Purchaser) | Payments
   const body = rows.map((r, i) => `<tbody class="deal${i % 2 ? ' alt' : ''}">
     <tr class="land">
       <td class="c">${i + 1}</td><td class="c">${day(r.date)}</td><td class="c num">${r.dealNo}</td><td class="c">${esc(r.sellerName)}</td>
       <td class="c">${esc(r.moza)}</td><td class="c">${esc(r.khasra)}</td><td class="c">${r.area.kanal}</td><td class="c">${r.area.marla}</td>
       <td class="c">${r.area.sarsai}</td><td class="r">${money(r.ratePerKanal)}</td><td class="r">${money(r.amount)}</td>
-      ${blocks.map((b) => `<td class="blk ${b.title.toLowerCase()}">${b.cell(r)}</td>`).join('')}
+      ${blocks.map((b) => `<td class="blk ${b.key}">${b.cell(r)}</td>`).join('')}
     </tr>
   </tbody>`).join('');
   const cols = 11 + blocks.length;
@@ -149,11 +150,11 @@ export const buildLandPurchaseDetailHtml = (data, f, { paper = 'A4' } = {}) => {
   th.band.sec-land { background: #10546c; }
   th.sub-land { background: #e3eef3; color: #10546c; }
   th.band.sec-transfers { background: #0f766e; }
-  th.band.sec-installments { background: #6d28d9; }
+  th.band.sec-parties { background: #6d28d9; }
   th.band.sec-payments { background: #c2571a; }
   table.rep > tbody > tr > td.blk { padding: 3px; }
   table.rep > thead > tr > th.sec-transfers, table.rep > tbody > tr > td.transfers { border-left: 3px solid #0f766e; }
-  table.rep > thead > tr > th.sec-installments, table.rep > tbody > tr > td.installments { border-left: 3px solid #6d28d9; }
+  table.rep > thead > tr > th.sec-parties, table.rep > tbody > tr > td.parties { border-left: 3px solid #6d28d9; }
   table.rep > thead > tr > th.sec-payments, table.rep > tbody > tr > td.payments { border-left: 3px solid #c2571a; }
   table.rep tr.land td { font-weight: 400; }
   tbody.deal.alt > tr.land > td:not(.blk) { background: #f7f9fb; }
@@ -164,8 +165,10 @@ export const buildLandPurchaseDetailHtml = (data, f, { paper = 'A4' } = {}) => {
   table.sub th { font-weight: 700; text-align: center; font-size: 10.5px; line-height: 1.15; }
   td.transfers table.sub th { background: #e3f3f0; color: #0f5e57; }
   td.transfers table.sub tr.tot td { background: #f0f8f6; }
-  td.installments table.sub th { background: #efe9fb; color: #5b21b6; }
-  td.installments table.sub tr.tot td { background: #f6f3fd; }
+  td.parties table.sub th { background: #efe9fb; color: #5b21b6; }
+  td.parties table.sub td { font-size: 11px; }
+  td.parties table.sub td:not(.c) { min-width: 95px; }
+  .cnic { font-size: 9.5px; color: #64748b; }
   td.payments table.sub th { background: #fbeadf; color: #9a4313; }
   td.payments table.sub tr.tot td { background: #fdf4ee; }
   table.sub tr.tot td { font-weight: 700; }
@@ -186,7 +189,7 @@ export const buildLandPurchaseDetailHtml = (data, f, { paper = 'A4' } = {}) => {
   table.rep tr.grand td { font-weight: 700; text-align: center; line-height: 1.45; border-top: 2px solid #10546c; background: #e3eef3; color: #0b3d4f; }
   table.rep tr.grand td.r { text-align: right; }
   table.rep tr.grand td.transfers { background: #e3f3f0; color: #0f5e57; }
-  table.rep tr.grand td.installments { background: #efe9fb; color: #5b21b6; }
+  table.rep tr.grand td.parties { background: #efe9fb; color: #5b21b6; }
   table.rep tr.grand td.payments { background: #fbeadf; color: #9a4313; }
 </style></head>
 <body class="tovus-doc">
@@ -195,14 +198,14 @@ export const buildLandPurchaseDetailHtml = (data, f, { paper = 'A4' } = {}) => {
   <div class="bar"><span>Agent: ${esc(agentName || 'All agents')}</span>${f.docs ? `<span class="docsel">Showing: ${esc((DOC_OPTIONS.find(([v]) => v === f.docs) || [])[1] || '')}</span>` : ''}<span>Date: ${day(new Date())}</span></div>
   <table class="rep">
     <thead>
-      <tr><th rowspan="2" class="band sec-land">#</th><th colspan="10" class="band sec-land">Land Purchase</th>${blocks.map((b) => `<th rowspan="2" class="band sec-${b.title.toLowerCase()}">${b.title}</th>`).join('')}</tr>
+      <tr><th rowspan="2" class="band sec-land">#</th><th colspan="10" class="band sec-land">Land Purchase</th>${blocks.map((b) => `<th rowspan="2" class="band sec-${b.key}">${b.title}</th>`).join('')}</tr>
       <tr>${['Date', 'Deal No', 'Seller Name', 'Moza', 'Khasra', 'Kanal', 'Marla', 'Sarsai', 'Rate / Kanal', 'Land Purchase'].map((h) => `<th class="sub-land">${h}</th>`).join('')}</tr>
     </thead>
     ${body || `<tbody><tr><td colspan="${cols}" class="c">No land purchase matches these filters</td></tr></tbody>`}
     <tbody class="deal">
       <tr class="grand">
         <td colspan="6">Total (${rows.length} deal${rows.length === 1 ? '' : 's'})</td><td>${t.area.kanal}</td><td>${t.area.marla}</td><td>${t.area.sarsai}</td><td></td><td class="r">${money(t.purchaseAmount)}</td>
-        ${blocks.map((b) => `<td class="${b.title.toLowerCase()}">${footerOf[b.title]}</td>`).join('')}
+        ${blocks.map((b) => `<td class="${b.key}">${footerOf[b.key]}</td>`).join('')}
       </tr>
     </tbody>
   </table>
@@ -244,52 +247,188 @@ export const buildLandPurchaseDetailHtml = (data, f, { paper = 'A4' } = {}) => {
 </body></html>`;
 };
 
-// ─── Excel: one sheet, one block of rows per deal ─────────────────────────────────────────────────
+// ─── Excel: same layout as the printed report (Land Purchase | Transfers | Payments), one block per record ──
+//
+// Each purchase record is one block: its land cells merged down the block; beside it the Transfers table (header,
+// rows, Total) and the Payments table (header, rows, Total). Grand totals in a 3-line footer, like the print.
 
-export const exportLandPurchaseDetailExcel = (data, f) => {
+const XL_FONT = { name: 'Calibri', size: 10 };
+const XL_BORDER = { style: 'thin', color: { argb: 'FF000000' } };
+const XL_BOX = { top: XL_BORDER, left: XL_BORDER, bottom: XL_BORDER, right: XL_BORDER };
+const XL_MONEY = '#,##0.00';
+const XL_DATE = 'd-mmm-yy';
+const xlDate = (d) => {
+  if (!d) return '';
+  const x = new Date(d);
+  return Number.isNaN(x.getTime()) ? '' : new Date(Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()));
+};
+
+export const exportLandPurchaseDetailExcel = async (data, f) => {
   const { rows, totals, agentName } = data;
-  const tCols = f.showTransfer ? ['Inteqal No.', 'Inteqal Document', 'Registry No.', 'Registry Document', 'T. Kanal', 'T. Marla', 'T. Sarsai', 'Transfer Charges', 'Commission Charges'] : [];
-  const iCols = f.showInstallment ? ['Installment', 'Inst. Amount', 'Inst. Paid', 'Due Date', 'Inst. Status'] : [];
-  const pCols = f.showPayment ? ['Ref No.', 'Description', 'Amount Paid', 'Cheque No.', 'Cheque Date', 'Payee Name', 'Voucher Status'] : [];
-  const landCols = ['#', 'Date', 'Deal No', 'Seller Name', 'Moza', 'Khasra', 'Kanal', 'Marla', 'Sarsai', 'Rate / Kanal', 'Land Purchase'];
-  const aoa = [
-    ['LAND PURCHASE DETAIL REPORT'],
-    [`Agent: ${agentName || 'All agents'}`, '', '', '', '', '', '', '', '', '', `Date: ${day(new Date())}`],
-    [],
-    [...landCols, ...tCols, ...iCols, ...pCols]
-  ];
-  const merges = [];
-  rows.forEach((r, idx) => {
-    const n = Math.max(1, f.showTransfer ? r.transfers.length : 0, f.showInstallment ? r.installments.length : 0, f.showPayment ? r.payments.length : 0);
-    const start = aoa.length;
-    for (let k = 0; k < n; k += 1) {
-      const land = k === 0
-        ? [idx + 1, day(r.date), r.dealNo, r.sellerName, r.moza, r.khasra, r.area.kanal, r.area.marla, r.area.sarsai, r.ratePerKanal, r.amount]
-        : Array(landCols.length).fill('');
-      const tr = r.transfers[k];
-      const ins = r.installments[k];
-      const p = r.payments[k];
-      aoa.push([
-        ...land,
-        ...(f.showTransfer ? (tr ? [tr.intiqalNo, tr.inteqalAttachment ? 'Uploaded' : '', tr.registryNo, tr.registryAttachment ? 'Uploaded' : '', tr.area.kanal, tr.area.marla, tr.area.sarsai, tr.transferCharges, tr.commission] : Array(9).fill('')) : []),
-        ...(f.showInstallment ? (ins ? [ins.description, ins.amount, ins.paidAmount, day(ins.dueDate), ins.status] : Array(5).fill('')) : []),
-        ...(f.showPayment ? (p ? [p.refNo, p.description, p.amount, p.chequeNo, day(p.chequeDate), p.payee, STATE_LABEL[p.state] || 'Approved'] : Array(7).fill('')) : [])
-      ]);
-    }
-    if (n > 1) for (let c = 0; c < landCols.length; c += 1) merges.push({ s: { r: start, c }, e: { r: start + n - 1, c } });
+  const { Workbook } = await import('exceljs');
+  const wb = new Workbook();
+  const ws = wb.addWorksheet('Land Purchase Detail', {
+    views: [{ showGridLines: false, state: 'frozen', ySplit: 5 }],
+    pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 } }
   });
-  aoa.push([]);
-  aoa.push(['Total', '', '', '', '', '', totals.area.kanal, totals.area.marla, totals.area.sarsai, '', totals.purchaseAmount]);
-  if (f.showTransfer) aoa.push([`Transferred KMS: (${totals.transferArea.kanal}, ${totals.transferArea.marla}, ${totals.transferArea.sarsai})`, '', '', '', '', '', '', '', '', 'Transfer Amount', totals.transferCharges, 'Commission Amount', totals.commission]);
-  if (f.showTransfer && totals.docs) aoa.push([`Inteqal No.: ${totals.docs.inteqalNo} / ${totals.docs.transfers}`, '', '', '', '', '', '', '', '', `Registry No.: ${totals.docs.registryNo} / ${totals.docs.transfers}`, '', `Documents uploaded — Inteqal: ${totals.docs.inteqalFile}, Registry: ${totals.docs.registryFile}`]);
-  if (f.showPayment) aoa.push(['Unapproved', totals.unapproved, 'Approved', totals.approved, 'Reversed', totals.reversed, 'Total Net Received', totals.netReceived]);
 
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws['!merges'] = merges;
-  ws['!cols'] = aoa[3].map((h) => ({ wch: /Payee|Seller|Khasra/.test(h) ? 40 : Math.max(10, String(h).length + 2) }));
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Land Purchase Detail');
-  XLSX.writeFile(wb, `Land_Purchase_Detail_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  // Column layout: 11 land columns, then the sections that are switched on
+  const LAND = [['#', 4], ['Date', 10], ['Deal No', 7], ['Seller Name', 18], ['Moza', 8], ['Khasra', 18], ['Kanal', 6], ['Marla', 6], ['Sarsai', 6], ['Rate / Kanal', 13], ['Land Purchase', 15]];
+  const sections = [];
+  let col = LAND.length + 1;
+  const addSection = (key, title, cols) => { sections.push({ key, title, cols, from: col, to: col + cols.length - 1 }); col += cols.length; };
+  if (f.showTransfer) addSection('transfers', 'Transfers', [['Inteqal No.', 10], ['Registry No.', 10], ['Kanal', 6], ['Marla', 6], ['Sarsai', 6], ['Transfer Charges', 14], ['Commission Charges', 16]]);
+  if (f.showParties) addSection('parties', 'Seller & Purchaser', [['Inteqal No.', 10], ['Seller Name', 22], ['Seller CNIC', 15], ['Purchaser Name', 22], ['Purchaser CNIC', 15]]);
+  if (f.showPayment) addSection('payments', 'Payments', [['Ref No.', 11], ['Description', 13], ['Amount Paid', 14], ['Cheque No.', 11], ['Cheque Date', 11], ['Payee Name', 32]]);
+  const lastCol = col - 1;
+  ws.columns = [...LAND, ...sections.flatMap((x) => x.cols)].map(([, width]) => ({ width }));
+
+  const cell = (r, c, value, { bold = false, fmt, align, box = true } = {}) => {
+    const x = ws.getCell(r, c);
+    if (value !== undefined) x.value = value;
+    x.font = { ...XL_FONT, bold };
+    x.alignment = { vertical: 'middle', wrapText: true, ...(align ? { horizontal: align } : {}) };
+    if (fmt) x.numFmt = fmt;
+    if (box) x.border = XL_BOX;
+    return x;
+  };
+  const merge = (r1, c1, r2, c2) => { if (r2 > r1 || c2 > c1) ws.mergeCells(r1, c1, r2, c2); };
+  const head = (r, c, text) => cell(r, c, text, { bold: true, align: 'center' });
+
+  // Title, agent and date
+  merge(1, 1, 1, lastCol);
+  ws.getCell(1, 1).value = 'LAND PURCHASE DETAIL REPORT';
+  ws.getCell(1, 1).font = { ...XL_FONT, size: 13, bold: true };
+  ws.getCell(1, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+  ws.getRow(1).height = 20;
+  ws.getCell(3, 1).value = `Agent: ${agentName || 'All agents'}`;
+  ws.getCell(3, 1).font = { ...XL_FONT, size: 11, bold: true };
+  merge(3, 1, 3, 6);
+  ws.getCell(3, lastCol).value = `Date: ${day(new Date())}`;
+  ws.getCell(3, lastCol).font = { ...XL_FONT, size: 11, bold: true };
+  ws.getCell(3, lastCol).alignment = { horizontal: 'right' };
+
+  // Section bands (row 4) and column headings (row 5)
+  const band = (c1, c2, text, rows2 = false) => {
+    merge(4, c1, rows2 ? 5 : 4, c2);
+    const x = cell(4, c1, text, { bold: true, align: 'center' });
+    x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE0E0E0' } };
+    for (let c = c1; c <= c2; c += 1) ws.getCell(4, c).border = XL_BOX;
+  };
+  band(1, LAND.length, 'Land Purchase');
+  LAND.forEach(([h], i) => head(5, i + 1, h));
+  sections.forEach((sec) => band(sec.from, sec.to, sec.title, true));
+  ws.getRow(4).height = 16;
+  ws.getRow(5).height = 16;
+
+  // One block per purchase record
+  let r = 6;
+  rows.forEach((rec, idx) => {
+    const lists = {
+      transfers: rec.transfers.map((t) => [t.intiqalNo, t.registryNo, t.area.kanal, t.area.marla, t.area.sarsai, t.transferCharges, t.commission]),
+      parties: rec.transfers.map((t) => [t.intiqalNo || t.registryNo || '', t.sellerName, t.sellerCnic, t.purchaserName, t.purchaserCnic]),
+      payments: rec.payments.map((p) => [`${p.refNo}${STATE_LABEL[p.state] ? ` (${STATE_LABEL[p.state]})` : ''}`, p.description, p.amount, p.chequeNo, xlDate(p.chequeDate), p.payee])
+    };
+    // header + rows + total (Seller & Purchaser has no total); an empty section still shows its header and a "No …" line
+    const hasTotal = (sec) => sec.key !== 'parties' && lists[sec.key].length > 0;
+    const linesOf = (sec) => 1 + Math.max(1, lists[sec.key].length) + (hasTotal(sec) ? 1 : 0);
+    const n = Math.max(1, ...sections.map(linesOf));
+    const start = r;
+    const end = r + n - 1;
+
+    const land = [idx + 1, xlDate(rec.date), rec.dealNo, rec.sellerName, rec.moza, rec.khasra, rec.area.kanal, rec.area.marla, rec.area.sarsai, rec.ratePerKanal, rec.amount];
+    land.forEach((v, i) => {
+      merge(start, i + 1, end, i + 1);
+      cell(start, i + 1, v, { fmt: i === 1 ? XL_DATE : i >= 9 ? XL_MONEY : undefined, align: [3, 5].includes(i) ? 'center' : i >= 9 ? 'right' : 'center' });
+      for (let k = start + 1; k <= end; k += 1) ws.getCell(k, i + 1).border = XL_BOX;
+    });
+
+    sections.forEach((sec) => {
+      const items = lists[sec.key];
+      const moneyCols = { transfers: [5, 6], parties: [], payments: [2] }[sec.key];
+      const dateCols = { transfers: [], parties: [], payments: [4] }[sec.key];
+      sec.cols.forEach(([h], i) => head(start, sec.from + i, h));
+      let k = start + 1;
+      if (!items.length) {
+        merge(k, sec.from, k, sec.to);
+        cell(k, sec.from, sec.key === 'payments' ? 'No payment' : 'No transfer', { align: 'center' }).font = { ...XL_FONT, italic: true, color: { argb: 'FF808080' } };
+        k += 1;
+      }
+      items.forEach((vals) => {
+        vals.forEach((v, i) => cell(k, sec.from + i, v, {
+          fmt: moneyCols.includes(i) ? XL_MONEY : dateCols.includes(i) ? XL_DATE : undefined,
+          align: moneyCols.includes(i) ? 'right' : (sec.key === 'payments' && i === sec.cols.length - 1) || (sec.key === 'parties' && [1, 3].includes(i)) ? 'left' : 'center'
+        }));
+        k += 1;
+      });
+      if (hasTotal(sec)) {
+        // Total line of the section
+        merge(k, sec.from, k, sec.from + 1);
+        cell(k, sec.from, 'Total', { bold: true, align: 'center' });
+        ws.getCell(k, sec.from + 1).border = XL_BOX;
+        if (sec.key === 'transfers') {
+          const t = rec.transferTotal;
+          [t.area.kanal, t.area.marla, t.area.sarsai, t.transferCharges, t.commission].forEach((v, i) => cell(k, sec.from + 2 + i, v, { bold: true, fmt: i >= 3 ? XL_MONEY : undefined, align: i >= 3 ? 'right' : 'center' }));
+        } else {
+          cell(k, sec.from + 2, rec.paymentTotal, { bold: true, fmt: XL_MONEY, align: 'right' });
+          for (let c = sec.from + 3; c <= sec.to; c += 1) cell(k, c, '');
+        }
+        k += 1;
+      }
+      // Unused lines of the block: one blank merged line per row
+      for (; k <= end; k += 1) { merge(k, sec.from, k, sec.to); ws.getCell(k, sec.from).border = XL_BOX; }
+    });
+    r = end + 1;
+  });
+
+  // Grand totals: 3 lines (5 with the documents count), like the report footer
+  r += 1;
+  const deals = new Set(rows.map((x) => String(x.dealNo ?? x._id))).size;
+  const lines = {
+    transfers: [
+      `KMS: (${totals.transferArea.kanal} , ${totals.transferArea.marla} , ${totals.transferArea.sarsai})`,
+      `Transfer Amount: ${money(totals.transferCharges)}`,
+      `Commission Amount: ${money(totals.commission)}`,
+      ...(totals.docs ? [
+        `Inteqal No.: ${totals.docs.inteqalNo} / ${totals.docs.transfers}  ·  Registry No.: ${totals.docs.registryNo} / ${totals.docs.transfers}`,
+        `Documents uploaded — Inteqal: ${totals.docs.inteqalFile}  ·  Registry: ${totals.docs.registryFile}`
+      ] : [])
+    ],
+    parties: (() => {
+      const all = rows.flatMap((x) => x.transfers);
+      return [`Transfers: ${all.length}`, `Seller entered: ${all.filter((x) => x.sellerName).length}`, `Purchaser entered: ${all.filter((x) => x.purchaserName).length}`];
+    })(),
+    payments: [
+      'Unapproved / Approved Amount - Reversed Amount',
+      `${money(totals.unapproved)} / ${money(totals.approved)} - ${money(totals.reversed)}`,
+      `Total Net Received Amount: ${money(totals.netReceived)}`
+    ]
+  };
+  const footRows = Math.max(3, ...sections.map((sec) => lines[sec.key].length));
+  const fEnd = r + footRows - 1;
+  merge(r, 1, fEnd, 6);
+  cell(r, 1, `Total (${deals} deal${deals === 1 ? '' : 's'}${rows.length !== deals ? `, ${rows.length} purchase records` : ''})`, { bold: true, align: 'center' });
+  [[7, totals.area.kanal], [8, totals.area.marla], [9, totals.area.sarsai], [10, ''], [11, totals.purchaseAmount]].forEach(([c, v]) => {
+    merge(r, c, fEnd, c);
+    cell(r, c, v, { bold: true, fmt: c === 11 ? XL_MONEY : undefined, align: c === 11 ? 'right' : 'center' });
+  });
+  for (let k = r; k <= fEnd; k += 1) for (let c = 1; c <= LAND.length; c += 1) ws.getCell(k, c).border = XL_BOX;
+  sections.forEach((sec) => {
+    for (let k = 0; k < footRows; k += 1) {
+      merge(r + k, sec.from, r + k, sec.to);
+      cell(r + k, sec.from, lines[sec.key][k] || '', { bold: k < 3, align: 'center' });
+    }
+  });
+
+  const buffer = await wb.xlsx.writeBuffer();
+  const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `Land_Purchase_Detail_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
 };
 
 // ─── Filter popup ─────────────────────────────────────────────────────────────────────────────────
@@ -308,7 +447,7 @@ const FilterDialog = ({ open, value, options, loading, onClose, onRun, paper, on
   }, [purchases]);
 
   const run = (mode) => {
-    if (!f.showTransfer && !f.showInstallment && !f.showPayment) { toast.error('Tick at least one of Transfer, Installment or Payment'); return; }
+    if (!f.showTransfer && !f.showParties && !f.showPayment) { toast.error('Tick at least one of Transfer, Seller & Purchaser or Payment'); return; }
     onRun(f, mode);
   };
 
@@ -380,7 +519,7 @@ const FilterDialog = ({ open, value, options, loading, onClose, onRun, paper, on
               </Grid>
               <Grid item xs={12}>
                 <Stack direction="row" gap={1} flexWrap="wrap">
-                  {[['showTransfer', 'Transfer'], ['showInstallment', 'Installment'], ['showPayment', 'Payment']].map(([k, label]) => (
+                  {[['showTransfer', 'Transfer'], ['showParties', 'Seller & Purchaser'], ['showPayment', 'Payment']].map(([k, label]) => (
                     <FormControlLabel key={k} label={label}
                       control={<Checkbox checked={f[k]} onChange={(e) => setF((p) => ({ ...p, [k]: e.target.checked }))} />} />
                   ))}
@@ -460,7 +599,7 @@ const LandPurchaseDetailReport = ({ autoOpen = true }) => {
               <Box>
                 <Typography variant="h6" fontWeight={700}>Land Purchase Detail Report</Typography>
                 <Typography variant="body2" color="text.secondary">
-                  Each deal with its land purchase, transfers (intiqal / registry), installments and payments.
+                  Each deal with its land purchase, transfers (intiqal / registry), seller &amp; purchaser and payments.
                   Filter by deal range, date, moza, agent, deal or land purchase.
                 </Typography>
               </Box>

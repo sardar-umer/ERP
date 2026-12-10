@@ -129,7 +129,9 @@ router.get('/reports/purchase-detail', asyncHandler(async (req, res) => {
 
   const purchaseIds = purchases.map((p) => p._id);
   const transfers = purchaseIds.length
-    ? await LandTransfer.find({ landPurchase: { $in: purchaseIds }, isActive: true }).sort({ transferDate: 1 }).lean()
+    ? await LandTransfer.find({ landPurchase: { $in: purchaseIds }, isActive: true })
+      .populate('seller', 'name cnic').populate('purchaser', 'name cnic')
+      .sort({ transferDate: 1 }).lean()
     : [];
   const docFilter = DOC_FILTERS[String(req.query.docs || '')] || null;
   const transfersBy = new Map();
@@ -179,7 +181,10 @@ router.get('/reports/purchase-detail', asyncHandler(async (req, res) => {
         intiqalNo: t.intiqalNo || '', registryNo: t.registryNo || '', transferDate: t.transferDate,
         inteqalAttachment: hasFile(t.inteqalAttachment) ? t.inteqalAttachment : '',
         registryAttachment: hasFile(t.registryAttachment) ? t.registryAttachment : '',
-        area: normalizeArea(t.transferArea || {}), transferCharges: round2(charges), commission: round2(commission)
+        area: normalizeArea(t.transferArea || {}), transferCharges: round2(charges), commission: round2(commission),
+        // Who transferred the land (seller on the inteqal) and to whom (purchaser)
+        sellerName: t.seller?.name || t.sellerName || '', sellerCnic: t.seller?.cnic || t.sellerCnic || '',
+        purchaserName: t.purchaser?.name || t.purchaserName || '', purchaserCnic: t.purchaser?.cnic || t.purchaserCnic || ''
       };
     });
     const tTotal = tRows.reduce((s, t) => ({

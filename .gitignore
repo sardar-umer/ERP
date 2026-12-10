@@ -151,3 +151,7 @@ backups/
 
 # Finance approvals check output (server/scripts/finance-approvals-check.js)
 finance-approvals-check-*.xlsx
+
+# Backups written by server/scripts/fix-multi-record-deal-transfers.js
+land-transfer-links-backup-*.json
+land-lp025-before-payments-backup.json
