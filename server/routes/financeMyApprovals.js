@@ -16,6 +16,7 @@ const VendorAdvance = require('../models/finance/VendorAdvance');
 const ApPaymentApplication = require('../models/finance/ApPaymentApplication');
 const PayrollPeriodPaymentApplication = require('../models/finance/PayrollPeriodPaymentApplication');
 const ManualSalaryPaymentApplication = require('../models/finance/ManualSalaryPaymentApplication');
+const EobiPaymentApplication = require('../models/finance/EobiPaymentApplication');
 // Registered for the populates below
 require('../models/User');
 require('../models/hr/Supplier');
@@ -128,6 +129,24 @@ const TYPES = [
       detail: d.employeeCount ? `${d.employeeCount} employees` : '',
       voucherId: idOf(d.journalEntryId),
       voucherNumber: d.journalEntryId?.entryNumber || ''
+    })
+  },
+  {
+    type: 'eobi_payment',
+    label: 'EOBI payment',
+    model: EobiPaymentApplication,
+    pending: { workflowStatus: 'pending_authority' },
+    populate: [{ path: 'journalEntryId', select: 'entryNumber' }],
+    approve: (id) => `/finance/eobi-payments/${id}/finance-approve`,
+    reject: (id) => `/finance/eobi-payments/${id}/finance-reject`,
+    describe: (d) => ({
+      number: `EOBI ${d.periodLabel || `${MONTHS[d.month] || d.month} ${d.year}`}`,
+      party: d.companyName || '',
+      amount: d.amount,
+      detail: `${d.employeeCount || 0} employees · employee ${Math.round(d.employeeShare || 0).toLocaleString('en-PK')} + employer ${Math.round(d.employerShare || 0).toLocaleString('en-PK')}`,
+      voucherId: idOf(d.journalEntryId),
+      voucherNumber: d.journalEntryId?.entryNumber || '',
+      openUrl: '/finance/eobi-payments'
     })
   },
   {

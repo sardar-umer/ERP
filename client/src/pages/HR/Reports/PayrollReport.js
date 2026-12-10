@@ -274,6 +274,18 @@ const PayrollReport = () => {
           value: formatPKR(summary.advanceNetPay || 0),
           icon: <AccountBalance />,
           color: '#2e7d32'
+        },
+        {
+          title: 'Advance paid (95%)',
+          value: formatPKR(summary.advancePaidAmount || 0),
+          icon: <AccountBalance />,
+          color: '#388e3c'
+        },
+        {
+          title: 'Balance held (fuel + 5%) — paid with monthly payroll',
+          value: formatPKR(summary.advanceBalanceAmount || 0),
+          icon: <AccountBalance />,
+          color: '#ed6c02'
         }
       );
     }
@@ -385,7 +397,16 @@ const PayrollReport = () => {
                     </TableCell>
                     <TableCell>
                       {row.isAdvancePayroll ? (
-                        <Chip label="Advance Salary" size="small" color="success" title={row.advancePayrollReason || undefined} />
+                        <Box>
+                          <Chip label="Advance Salary" size="small" color="success" title={row.advancePayrollReason || undefined} />
+                          {row.advanceAmount != null && (
+                            <Typography variant="caption" display="block" color="text.secondary" sx={{ mt: 0.5, whiteSpace: 'nowrap' }}>
+                              Advance {formatPKR(row.advanceAmount)} ({row.advanceStatus})
+                              <br />
+                              Balance {formatPKR(row.advanceBalance)} ({row.advanceBalanceStatus})
+                            </Typography>
+                          )}
+                        </Box>
                       ) : (
                         <Chip label="Payroll" size="small" variant="outlined" />
                       )}

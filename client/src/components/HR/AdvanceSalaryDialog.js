@@ -32,12 +32,14 @@ const MONTHS = [
 ];
 
 const nameOf = (v) => (v && typeof v === 'object' ? v.name || '' : v || '');
+const fmt = (n) => Math.round(Number(n) || 0).toLocaleString('en-PK');
 const isEligible = (e) =>
   ['Active', 'Reinstated'].includes(e.employmentStatus) && Number(e.salary?.gross) > 0;
 
 /**
  * Advance salary: make a month's payroll early for the selected employees only (special occasions).
  * Full month, no absence deduction; the month's normal payroll run skips them later.
+ * Paid in two parts: 95% of (net − fuel) now, fuel + 5% held for the regular monthly payroll payment.
  */
 const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
   const now = new Date();
@@ -112,7 +114,7 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
 
   const handleCreate = async () => {
     if (selected.size === 0) return;
-    if (!window.confirm(`Make advance salary for ${selected.size} employee(s) for ${period}?\n\nTheir full ${period} salary will be paid early. The ${period} payroll run for everyone will skip them later.`)) return;
+    if (!window.confirm(`Make advance salary for ${selected.size} employee(s) for ${period}?\n\n95% of their ${period} net salary (after removing fuel allowance) will be paid early.\nFuel allowance + 5% stays held and is paid with the regular ${period} payroll.`)) return;
     setSaving(true);
     setError('');
     try {
@@ -127,6 +129,7 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
       setResult({
         message: res.data?.message,
         created: data.summary?.payrollsCreated || 0,
+        payrolls: data.payrolls || [],
         skipped: data.skippedEmployees || [],
         errors: data.errors || []
       });
@@ -151,6 +154,43 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
               <Typography variant="body2" sx={{ mb: 2 }}>
                 The payrolls are in Draft with an <strong>Advance</strong> tag. Approve them as usual.
               </Typography>
+            )}
+            {result.payrolls.length > 0 && (
+              <TableContainer sx={{ maxHeight: 320, mb: 2, border: 1, borderColor: 'divider', borderRadius: 1 }}>
+                <Table size="small" stickyHeader>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Employee</TableCell>
+                      <TableCell align="right">Net salary</TableCell>
+                      <TableCell align="right">Fuel held</TableCell>
+                      <TableCell align="right">Advance (95%)</TableCell>
+                      <TableCell align="right">Held for monthly payroll</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {result.payrolls.map((p) => {
+                      const sp = p.advanceSplit || {};
+                      const emp = p.employee || {};
+                      return (
+                        <TableRow key={p._id}>
+                          <TableCell>{emp.employeeId} {`${emp.firstName || ''} ${emp.lastName || ''}`.trim()}</TableCell>
+                          <TableCell align="right">{fmt(sp.netSalary ?? p.netSalary)}</TableCell>
+                          <TableCell align="right">{fmt(sp.fuelHeld)}</TableCell>
+                          <TableCell align="right"><strong>{fmt(sp.advanceAmount)}</strong></TableCell>
+                          <TableCell align="right">{fmt(sp.heldAmount)}</TableCell>
+                        </TableRow>
+                      );
+                    })}
+                    <TableRow>
+                      <TableCell><strong>Total</strong></TableCell>
+                      <TableCell align="right"><strong>{fmt(result.payrolls.reduce((t, p) => t + (p.advanceSplit?.netSalary ?? p.netSalary ?? 0), 0))}</strong></TableCell>
+                      <TableCell align="right"><strong>{fmt(result.payrolls.reduce((t, p) => t + (p.advanceSplit?.fuelHeld || 0), 0))}</strong></TableCell>
+                      <TableCell align="right"><strong>{fmt(result.payrolls.reduce((t, p) => t + (p.advanceSplit?.advanceAmount || 0), 0))}</strong></TableCell>
+                      <TableCell align="right"><strong>{fmt(result.payrolls.reduce((t, p) => t + (p.advanceSplit?.heldAmount || 0), 0))}</strong></TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
+              </TableContainer>
             )}
             {result.skipped.length + result.errors.length > 0 && (
               <TableContainer sx={{ maxHeight: 320 }}>
@@ -180,6 +220,9 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
                 Makes the <strong>{period}</strong> payroll now for the employees you select: full month salary
                 (tax, EOBI, loan installment deducted as usual), no absence deduction. The {period} payroll run for
                 everyone will skip them.
+                <br />
+                <strong>Paid in two parts:</strong> 95% of (net salary − fuel allowance) is paid now as advance.
+                Fuel allowance + 5% stays held and is paid with the regular {period} payroll.
               </Alert>
             </Grid>
             <Grid item xs={6} sm={3}>

@@ -298,10 +298,9 @@ function withSalaryHoldRemark(payroll, remarks = '') {
   // Advance salary says so on the payslip: paid early (date) for the month, with the reason
   if (payroll?.isAdvancePayroll) {
     const fmt = (d) => new Date(d).toLocaleDateString('en-GB');
-    const when = payroll.status === 'Paid' && payroll.paymentDate
-      ? `paid on ${fmt(payroll.paymentDate)}`
-      : payroll.advancePayrollDate ? `made on ${fmt(payroll.advancePayrollDate)}` : 'paid early';
-    const advanceNote = `ADVANCE SALARY — ${when}${payroll.advancePayrollReason ? ` (${payroll.advancePayrollReason})` : ''}. Full month salary paid before month end.`;
+    const when = payroll.advancePayrollDate ? `made on ${fmt(payroll.advancePayrollDate)}` : 'paid early';
+    const { advanceSplitNote } = require('../utils/advanceSalarySplit');
+    const advanceNote = `ADVANCE SALARY — ${when}${payroll.advancePayrollReason ? ` (${payroll.advancePayrollReason})` : ''}.\n${advanceSplitNote(payroll)}`;
     // The generated remark "Advance salary for M/YYYY — reason" would only repeat it
     const rest = /^Advance salary for /.test(String(remarks || '')) ? '' : remarks;
     remarks = rest ? `${advanceNote}\n${rest}` : advanceNote;
@@ -596,6 +595,27 @@ async function generatePayslipPDF(payslip, res) {
     doc.text('Net Salary:', 40, currentY + 40)
       .text(formatCurrency(payslip.netSalary), 200, currentY + 40);
 
+    // Advance salary: how the net is paid — 95% early, fuel + 5% with the monthly payroll
+    if (payslip.advanceSplit) {
+      const sp = payslip.advanceSplit;
+      doc.moveTo(300, currentY + 6).lineTo(300, currentY + 59).stroke('#dee2e6');
+      doc.fontSize(9).font('Helvetica-Bold').fillColor('#495057')
+        .text('Advance salary — payment split', 310, currentY + 6);
+      const rows = [
+        [sp.fuelHeld > 0 ? `Net − fuel ${formatCurrency(sp.fuelHeld)}` : 'Base (net)', formatCurrency(sp.baseAmount), ''],
+        ['Advance (95%)', formatCurrency(sp.advanceAmount), sp.advanceStatus],
+        [sp.fuelHeld > 0 ? 'Balance (fuel + 5%)' : 'Balance (5%)', formatCurrency(sp.heldAmount), sp.balanceStatus]
+      ];
+      rows.forEach(([label, amount, status], i) => {
+        const y = currentY + 19 + i * 13;
+        doc.fontSize(8.5).font(i ? 'Helvetica-Bold' : 'Helvetica').fillColor('#495057')
+          .text(label, 310, y, { width: 100 })
+          .text(amount, 405, y, { width: 70, align: 'right' });
+        const shortStatus = /^held/.test(status) ? 'pending' : status;
+        if (shortStatus) doc.font('Helvetica').fillColor('#6c757d').text(shortStatus, 482, y, { width: pageWidth - 482, lineBreak: false });
+      });
+    }
+
     // Attendance section - Professional and clean
     currentY += 70;
 
@@ -825,7 +845,7 @@ router.get('/monthly',
 
     // Select only essential fields for list view to improve performance
     const query = Payroll.find(matchStage)
-      .select('month year basicSalary grossSalary totalEarnings salaryPercentageCut netSalary status employee createdAt remarks isCashSalary proration salaryHold isAdvancePayroll advancePayrollReason advancePayrollDate')
+      .select('month year basicSalary grossSalary totalEarnings salaryPercentageCut netSalary status employee createdAt remarks isCashSalary proration salaryHold isAdvancePayroll advancePayrollReason advancePayrollDate advanceSplit advancePayment')
       .populate({
         path: 'employee',
         select: 'firstName lastName employeeId placementProject placementDepartment cashSalary',
@@ -2154,6 +2174,10 @@ router.post('/', [
           const cutPct = salaryCutByEmployee.get(String(employee._id));
           if (cutPct > 0) {
             applySalaryPercentageCutToPayrollData(payrollData, cutPct);
+          }
+          if (isAdvance) {
+            // insertMany skips save hooks: set the 95% / held split here (after any salary cut)
+            require('../utils/advanceSalarySplit').applyAdvanceSalarySplit(payrollData);
           }
 
           // Validate each record before batching so one bad row never breaks the whole bulk run.
@@ -4002,6 +4026,7 @@ router.post('/:id/generate-payslip',
 
         // Notes
         remarks: withSalaryHoldRemark(payroll, payroll.remarks || `Monthly payslip for ${payroll.month}/${payroll.year}`),
+        advanceSplit: payroll.isAdvancePayroll ? require('../utils/advanceSalarySplit').advanceSplitStatus(payroll) : null,
 
         // User info for PDF
         createdBy: {

@@ -58,6 +58,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 
 import { useData } from '../../contexts/DataContext';
+import { advanceSplitOf } from '../../utils/advanceSalarySplit';
 import api from '../../services/authService';
 import MonthlyPayrollApprovalSection from '../../components/HR/MonthlyPayrollApprovalSection';
 import PayrollMonthlyComparisonDialog from '../../components/HR/PayrollMonthlyComparisonDialog';
@@ -365,6 +366,8 @@ const Payroll = () => {
             heldNetSalary: 0,
             advanceCount: 0,
             advanceNetSalary: 0,
+            advancePaidAmount: 0,
+            advanceHeldAmount: 0,
             statuses: new Set()
           };
         }
@@ -385,6 +388,9 @@ const Payroll = () => {
         if (payroll.isAdvancePayroll) {
           acc[key].advanceCount += 1;
           acc[key].advanceNetSalary += Math.round((payroll.netSalary || 0) + (payroll.attendanceDeduction || 0));
+          const split = advanceSplitOf(payroll);
+          acc[key].advancePaidAmount += split.advanceAmount;
+          acc[key].advanceHeldAmount += split.heldAmount;
         }
         return acc;
       }, {});
@@ -729,7 +735,8 @@ const Payroll = () => {
 
       const headers = [
         'Sr No', 'ID', 'Name', 'CNIC', 'Bank', 'Account No', 'Project', 'Company', 'Department', 'Designation',
-        'Gross Salary', 'Arrears', 'Total Earn', 'Salary Ded', 'Total Ded', 'Net Payable', 'Type'
+        'Gross Salary', 'Arrears', 'Total Earn', 'Salary Ded', 'Total Ded', 'Net Payable', 'Type',
+        'Advance (95%)', 'Balance Held'
       ];
 
       const rows = reportData.data.map((r, i) => [
@@ -749,7 +756,9 @@ const Payroll = () => {
         Math.round(r.salaryDeduction || 0).toLocaleString('en-PK'),
         Math.round(r.deductions || 0).toLocaleString('en-PK'),
         Math.round(r.netPay || r.netPayable || 0).toLocaleString('en-PK'),
-        r.isAdvancePayroll ? 'Advance Salary' : 'Payroll'
+        r.isAdvancePayroll ? 'Advance Salary' : 'Payroll',
+        r.isAdvancePayroll ? Math.round(r.advanceAmount || 0).toLocaleString('en-PK') : '',
+        r.isAdvancePayroll ? Math.round(r.advanceBalance || 0).toLocaleString('en-PK') : ''
       ]);
 
       // Advance salary employees of the month (paid early) are named in the header
@@ -760,7 +769,7 @@ const Payroll = () => {
           .reduce((sum, r) => sum + Math.round(r.netPay || r.netPayable || 0), 0);
         doc.setTextColor(46, 125, 50);
         doc.text(
-          `Includes ${advanceCount} Advance Salary employee(s) — net ${advanceNet.toLocaleString('en-PK')} (paid early, Type = Advance Salary)`,
+          `Includes ${advanceCount} Advance Salary employee(s) — net ${advanceNet.toLocaleString('en-PK')}: advance (95%) ${Math.round(reportData.summary?.advancePaidAmount || 0).toLocaleString('en-PK')} paid early, balance (fuel + 5%) ${Math.round(reportData.summary?.advanceBalanceAmount || 0).toLocaleString('en-PK')} with the monthly payroll`,
           120,
           33
         );
@@ -1041,11 +1050,13 @@ const Payroll = () => {
             ? `Advance Salary (${monthly.advanceCount})`
             : `Payroll (${monthly.totalEmployees - monthly.advanceCount}) + Advance Salary (${monthly.advanceCount}, net ${Math.round(monthly.advanceNetSalary || 0)})`)
           : 'Payroll',
+        advancePaid: monthly.advanceCount ? Math.round(monthly.advancePaidAmount || 0) : '',
+        advanceHeld: monthly.advanceCount ? Math.round(monthly.advanceHeldAmount || 0) : '',
         status: getMonthStatusLabel(monthly.statuses || new Set())
           + (monthly.heldCount ? ` (${monthly.heldCount} on hold, ${Math.round(monthly.heldNetSalary || 0)} not paid)` : '')
       }));
 
-      const csvHeader = ['Pay Period', 'Type', 'Employees', 'Total Basic Salary', 'Total Gross Pay', 'Total Net Pay', 'Status'];
+      const csvHeader = ['Pay Period', 'Type', 'Employees', 'Total Basic Salary', 'Total Gross Pay', 'Total Net Pay', 'Advance Paid (95%)', 'Balance Held (fuel + 5%)', 'Status'];
       const csvRows = rows.map((row) => ([
         row.period,
         row.type,
@@ -1053,6 +1064,8 @@ const Payroll = () => {
         row.totalBasicSalary,
         row.totalGrossSalary,
         row.totalNetSalary,
+        row.advancePaid,
+        row.advanceHeld,
         row.status
       ]));
 
@@ -2589,7 +2602,7 @@ Do you want to:
                                     />
                                   )}
                                   {monthly.advanceCount > 0 && (
-                                    <Tooltip title={`Advance salary: ${monthly.advanceCount} employee(s), net ${formatCurrency(monthly.advanceNetSalary)} — paid early, apart from the month's payroll`}>
+                                    <Tooltip title={`Advance salary: ${monthly.advanceCount} employee(s), net ${formatCurrency(monthly.advanceNetSalary)} — advance (95%) ${formatCurrency(monthly.advancePaidAmount)} paid early; balance (fuel + 5%) ${formatCurrency(monthly.advanceHeldAmount)} paid with the monthly payroll`}>
                                       <Chip
                                         label={`Advance Salary · ${monthly.advanceCount}`}
                                         size="small"
@@ -2885,7 +2898,12 @@ Do you want to:
                                                   )}
                                                   {payroll.isAdvancePayroll && (
                                                     <Tooltip title={`Advance salary${payroll.advancePayrollDate ? ` made ${new Date(payroll.advancePayrollDate).toLocaleDateString('en-GB')}` : ''}${payroll.advancePayrollReason ? ` — ${payroll.advancePayrollReason}` : ''}`}>
-                                                      <Chip label="Advance" size="small" color="success" sx={{ height: 20, fontSize: '0.7rem' }} />
+                                                      <Chip
+                                                        label={(payroll.advancePayment?.advancePaidAt && !payroll.advancePayment?.balancePaidAt && payroll.status !== 'Paid') ? 'Advance paid · balance pending' : 'Advance'}
+                                                        size="small"
+                                                        color={(payroll.advancePayment?.advancePaidAt && !payroll.advancePayment?.balancePaidAt && payroll.status !== 'Paid') ? 'warning' : 'success'}
+                                                        sx={{ height: 20, fontSize: '0.7rem' }}
+                                                      />
                                                     </Tooltip>
                                                   )}
                                                 </Box>

@@ -123,6 +123,16 @@ const statusChip = (status) => {
 };
 
 const PAYROLL_FINANCE_APPROVED = 'GM Finance Approved';
+
+/**
+ * What the bank pays for a row in this payment: an advance salary payment pays the advance (95% of net − fuel);
+ * the regular payment pays an advance salary's held balance (fuel + 5%); everything else its net salary.
+ */
+const payAmountOfRow = (row, isAdvanceMode) => {
+  if (row.advanceBalancePending) return Math.round(Number(row.advanceSplit?.heldAmount) || 0);
+  if (isAdvanceMode && row.isAdvancePayroll && row.advanceSplit) return Math.round(Number(row.advanceSplit.advanceAmount) || 0);
+  return Math.round(Number(row.netSalary) || 0);
+};
 const payrollEmployeeStatusChip = (status, salaryHold = null) => {
   if (salaryHold?.isHeld) {
     return (
@@ -245,7 +255,10 @@ export default function FinancePayroll() {
       || (detail?.companyPayments || []).some((row) => row.isAdvance),
     [detail]
   );
-  const isKindRow = useCallback((row) => Boolean(row.isAdvancePayroll) === isAdvanceMode, [isAdvanceMode]);
+  // Regular view also lists advance salaries whose held balance (fuel + 5%) it pays, or paid
+  const isKindRow = useCallback((row) => (isAdvanceMode
+    ? Boolean(row.isAdvancePayroll)
+    : (!row.isAdvancePayroll || row.advanceBalancePending || Boolean(row.balancePaidAt))), [isAdvanceMode]);
 
   const payFromCompanyId = useMemo(() => {
     if (!companyFilter) return selectedCompanyId;
@@ -330,7 +343,8 @@ export default function FinancePayroll() {
   ].filter(Boolean).map(String)), [selectedCompanyPaymentMeta]);
   const scopePayrolls = useMemo(() => {
     if (!companyFilter) return [];
-    return (detail?.payrolls || []).filter((row) => row.status !== 'Paid' && row.status !== PAYROLL_FINANCE_APPROVED
+    return (detail?.payrolls || []).filter((row) => (row.advanceBalancePending
+      || (row.status !== 'Paid' && row.status !== PAYROLL_FINANCE_APPROVED))
       && !row.salaryHold?.isHeld
       && isKindRow(row)
       && row.employee?.company === companyFilter
@@ -391,11 +405,32 @@ export default function FinancePayroll() {
 
   const bpvPreview = useMemo(() => {
     if (!companyFilter || !companyPendingPayrolls.length) return null;
-    return buildPayrollBpvPreviewLines(companyPendingPayrolls, {
-      periodLabel: detail?.periodLabel || selected?.periodLabel || '',
-      companyName: scopeLabel
-    });
-  }, [companyFilter, scopeLabel, companyPendingPayrolls, detail?.periodLabel, selected?.periodLabel]);
+    const salaryRows = companyPendingPayrolls.filter((row) => !row.advanceBalancePending);
+    const balanceRows = companyPendingPayrolls.filter((row) => row.advanceBalancePending);
+    const preview = salaryRows.length
+      ? buildPayrollBpvPreviewLines(salaryRows, {
+        periodLabel: detail?.periodLabel || selected?.periodLabel || '',
+        companyName: scopeLabel
+      })
+      : { lines: [], totals: null, periodLabel: detail?.periodLabel || selected?.periodLabel || '', companyName: scopeLabel };
+    let lines = [...preview.lines];
+    // Advance salary: the bank pays the 95%; fuel + 5% goes to Salaries Payable until the monthly payroll
+    const advanceHeld = isAdvanceMode
+      ? salaryRows.reduce((sum, row) => sum + Math.round(Number(row.advanceSplit?.heldAmount) || 0), 0)
+      : 0;
+    if (advanceHeld > 0) {
+      lines = lines.map((line) => (line.label === 'Bank Payment (Net Salary)' ? { ...line, amount: line.amount - advanceHeld } : line));
+      lines.push({ side: 'Credit', label: 'Salaries Payable — advance balance held (fuel + 5%)', amount: advanceHeld });
+    }
+    const balanceAmount = balanceRows.reduce((sum, row) => sum + payAmountOfRow(row, false), 0);
+    if (balanceAmount > 0) {
+      lines.push({ side: 'Debit', label: `Salaries Payable — advance salary balance (${balanceRows.length})`, amount: balanceAmount });
+      lines.push({ side: 'Credit', label: 'Bank Payment — advance salary balance (fuel + 5%)', amount: balanceAmount });
+    }
+    const totalDebit = lines.filter((l) => l.side === 'Debit').reduce((sum, l) => sum + l.amount, 0);
+    const totalCredit = lines.filter((l) => l.side === 'Credit').reduce((sum, l) => sum + l.amount, 0);
+    return { ...preview, lines, totalDebit, totalCredit, balanced: Math.abs(totalDebit - totalCredit) <= 1 };
+  }, [companyFilter, scopeLabel, companyPendingPayrolls, detail?.periodLabel, selected?.periodLabel, isAdvanceMode]);
 
   const applyDraftToPaymentForm = (draft) => {
     const meta = draft?.paymentMeta || {};
@@ -425,10 +460,10 @@ export default function FinancePayroll() {
       return;
     }
     const pendingAmount = companyPendingPayrolls.reduce(
-      (sum, row) => sum + Math.round(Number(row.netSalary) || 0),
+      (sum, row) => sum + payAmountOfRow(row, isAdvanceMode),
       0
     );
-    const pendingGross = companyPendingPayrolls.reduce(
+    const pendingGross = companyPendingPayrolls.filter((row) => !row.advanceBalancePending).reduce(
       (sum, row) => sum + Math.round(Number(row.grossSalary) || 0),
       0
     );
@@ -1335,7 +1370,21 @@ export default function FinancePayroll() {
                               <Chip label="Cash" size="small" color="warning" variant="outlined" sx={{ height: 18, fontSize: '0.65rem' }} />
                             )}
                             {row.isAdvancePayroll && (
-                              <Chip label="Advance" size="small" color="success" sx={{ height: 18, fontSize: '0.65rem' }} />
+                              <Chip
+                                label={row.advanceBalancePending
+                                  ? `Advance paid · balance ${fmt(row.advanceSplit?.heldAmount)} pending`
+                                  : row.balancePaidAt
+                                    ? 'Advance · balance paid'
+                                    : row.advanceSplit
+                                      ? `Advance ${fmt(row.advanceSplit.advanceAmount)} (95%) · held ${fmt(row.advanceSplit.heldAmount)}`
+                                      : 'Advance'}
+                                title={row.advanceSplit
+                                  ? `Net ${fmt(row.advanceSplit.netSalary)} − fuel ${fmt(row.advanceSplit.fuelHeld)} = ${fmt(row.advanceSplit.baseAmount)}; advance 95% = ${fmt(row.advanceSplit.advanceAmount)}; held (fuel + 5%) = ${fmt(row.advanceSplit.heldAmount)}, paid with the monthly payroll`
+                                  : undefined}
+                                size="small"
+                                color={row.advanceBalancePending ? 'warning' : 'success'}
+                                sx={{ height: 18, fontSize: '0.65rem' }}
+                              />
                             )}
                           </Box>
                         </TableCell>

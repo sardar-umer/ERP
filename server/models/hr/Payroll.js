@@ -105,6 +105,25 @@ const payrollSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User'
   },
+  // Advance split (HR rule): 95% of (net − fuel) paid early; fuel + 5% held for the regular monthly payroll.
+  // Kept in step with net salary while the payroll is Draft (utils/advanceSalarySplit).
+  advanceSplit: {
+    percent: { type: Number, default: 95 },
+    netSalary: { type: Number, default: 0 },
+    fuelHeld: { type: Number, default: 0 },
+    baseAmount: { type: Number, default: 0 },
+    advanceAmount: { type: Number, default: 0 },
+    heldAmount: { type: Number, default: 0 }
+  },
+  // Advance payroll paid in two parts: the advance (95%) by the advance salary payment, then the held balance
+  // (fuel + 5%) by the month's regular payment. Status turns Paid only when the balance is paid.
+  advancePayment: {
+    advancePaidAt: { type: Date, default: null },
+    advancePaymentApplication: { type: mongoose.Schema.Types.ObjectId, ref: 'PayrollPeriodPaymentApplication', default: null },
+    // Set when GM Finance signs the regular payment carrying the balance (so no other payment picks it up)
+    balancePaymentApplication: { type: mongoose.Schema.Types.ObjectId, ref: 'PayrollPeriodPaymentApplication', default: null },
+    balancePaidAt: { type: Date, default: null }
+  },
   // Basic salary components
   basicSalary: {
     type: Number,
@@ -858,6 +877,20 @@ payrollSchema.post('init', function () {
   this.$locals.originalStatus = this.status;
 });
 
+// Advance payroll: keep the 95% / held split in step with net salary while still Draft
+payrollSchema.pre('save', function (next) {
+  if (!this.isAdvancePayroll) return next();
+  const { isPayrollRecordLocked } = require('../../utils/payrollLock');
+  const originalStatus = this.isNew ? this.status : (this.$locals?.originalStatus ?? this.status);
+  if (isPayrollRecordLocked(originalStatus)) return next();
+  const { computeAdvanceSalarySplit } = require('../../utils/advanceSalarySplit');
+  const next$ = computeAdvanceSalarySplit(this);
+  const cur = this.advanceSplit || {};
+  const changed = Object.keys(next$).some((k) => Number(cur[k]) !== next$[k]);
+  if (changed) this.advanceSplit = next$;
+  return next();
+});
+
 // Non-Draft monthly payrolls are immutable except approval/payment workflow fields
 payrollSchema.pre('save', function (next) {
   if (this.isNew) return next();
@@ -875,6 +908,7 @@ payrollSchema.pre('save', function (next) {
     'paymentReference',
     'paidBy',
     'salaryHold',
+    'advancePayment',
     'updatedBy',
     'updatedAt',
     '__v'

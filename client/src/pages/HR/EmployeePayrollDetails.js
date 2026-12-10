@@ -904,7 +904,12 @@ const EmployeePayrollDetails = () => {
                           size="small"
                         />
                         {payroll.isAdvancePayroll && (
-                          <Chip label="Advance" size="small" color="success" sx={{ ml: 0.5 }} />
+                          <Chip
+                            label={(payroll.advancePayment?.advancePaidAt && !payroll.advancePayment?.balancePaidAt && payroll.status !== 'Paid') ? 'Advance paid · balance pending' : 'Advance'}
+                            size="small"
+                            color={(payroll.advancePayment?.advancePaidAt && !payroll.advancePayment?.balancePaidAt && payroll.status !== 'Paid') ? 'warning' : 'success'}
+                            sx={{ ml: 0.5 }}
+                          />
                         )}
                       </TableCell>
                       <TableCell align="center">

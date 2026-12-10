@@ -51,9 +51,10 @@ const SOURCES = [
   ['utility', 'Utility / store bills'],
   ['final_settlement', 'Final settlements (HR)'],
   ['death_assistance', 'Death assistance (HR)'],
-  ['employee_loan', 'Employee loans (HR)']
+  ['employee_loan', 'Employee loans (HR)'],
+  ['eobi', 'EOBI (payroll)']
 ];
-const ACTION_LABEL = { pay_bill: 'Pay', cash_approval: 'Process', po_advance: 'Pay advance' };
+const ACTION_LABEL = { pay_bill: 'Pay', cash_approval: 'Process', po_advance: 'Pay advance', eobi_payment: 'Pay EOBI' };
 
 const Kpi = ({ label, value, color, hint, onClick }) => (
   <Card variant="outlined" sx={{ height: '100%', cursor: onClick ? 'pointer' : 'default' }} onClick={onClick}>

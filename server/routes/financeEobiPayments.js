@@ -1,0 +1,204 @@
+/**
+ * Finance → EOBI Payments: pay the EOBI (employee + employer share) that signed salary vouchers credited to
+ * EOBI Payable. Mounted at /api/finance/eobi-payments.
+ */
+const express = require('express');
+const mongoose = require('mongoose');
+const path = require('path');
+const fs = require('fs');
+const multer = require('multer');
+const { body, validationResult } = require('express-validator');
+const { authorize } = require('../middleware/auth');
+const { asyncHandler } = require('../middleware/errorHandler');
+const Eobi = require('../utils/eobiPayment');
+const EobiPaymentApplication = require('../models/finance/EobiPaymentApplication');
+
+const router = express.Router();
+
+// Bank receipt of an EOBI payment: same folder as other Finance attachments (/uploads/finance/…)
+const receiptUpload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => {
+      const dir = path.join(__dirname, '..', 'uploads', 'finance');
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      cb(null, dir);
+    },
+    filename: (req, file, cb) => cb(null, `eobi-receipt-${Date.now()}-${Math.round(Math.random() * 1e9)}${path.extname(file.originalname)}`)
+  }),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const okType = /^(image\/|application\/pdf$)/.test(file.mimetype || '');
+    cb(okType ? null : Object.assign(new Error('Receipt must be a PDF or an image'), { statusCode: 400 }), okType);
+  }
+});
+const withReceipt = (req, res, next) => receiptUpload.single('receipt')(req, res, (err) => {
+  if (!err) return next();
+  const message = err.code === 'LIMIT_FILE_SIZE' ? 'Receipt is larger than 10 MB' : err.message;
+  return res.status(400).json({ success: false, message });
+});
+const removeUploaded = (req) => { if (req.file?.path) fs.unlink(req.file.path, () => {}); };
+const FINANCE_ROLES = ['super_admin', 'admin', 'finance_manager', 'developer'];
+
+const fail = (res, err) => {
+  if (err.statusCode) return res.status(err.statusCode).json({ success: false, message: err.message });
+  throw err;
+};
+const validated = (req, res) => {
+  const errors = validationResult(req);
+  if (errors.isEmpty()) return true;
+  res.status(400).json({ success: false, message: errors.array()[0].msg, errors: errors.array() });
+  return false;
+};
+const paymentOptions = (req) => ({
+  companyId: req.body.companyId,
+  paymentMethod: req.body.paymentMethod || 'bank_transfer',
+  reference: req.body.reference || '',
+  narration: req.body.narration || '',
+  paymentDate: req.body.paymentDate,
+  bankAccountId: req.body.bankAccountId || null,
+  costCenterId: req.body.costCenterId || null
+});
+const fmt = (n) => Math.round(Number(n) || 0).toLocaleString('en-PK');
+
+// @route GET /api/finance/eobi-payments/payables?year=2026 — month × company: owed, in progress, paid
+router.get('/payables', authorize(...FINANCE_ROLES), asyncHandler(async (req, res) => {
+  const data = await Eobi.listEobiPayables({ year: req.query.year || null });
+  res.json({ success: true, data });
+}));
+
+// @route GET /api/finance/eobi-payments/employees?month=&year=&companyId= (owed) or ?eobiPaymentId=
+router.get('/employees', authorize(...FINANCE_ROLES), asyncHandler(async (req, res) => {
+  try {
+    const data = await Eobi.listEobiEmployees({
+      month: req.query.month,
+      year: req.query.year,
+      companyId: req.query.companyId,
+      eobiPaymentId: mongoose.Types.ObjectId.isValid(String(req.query.eobiPaymentId || '')) ? req.query.eobiPaymentId : null
+    });
+    res.json({ success: true, data });
+  } catch (err) { fail(res, err); }
+}));
+
+// @route POST /api/finance/eobi-payments/:month/:year/save-draft — make or update the draft BPV
+router.post('/:month/:year/save-draft', authorize(...FINANCE_ROLES), [
+  body('companyId').notEmpty().withMessage('Company is required'),
+  body('costCenterId').notEmpty().withMessage('Select a cost center'),
+  body('paymentMethod').optional().isIn(['bank_transfer', 'cash', 'check']).withMessage('Invalid payment method')
+], asyncHandler(async (req, res) => {
+  if (!validated(req, res)) return;
+  try {
+    const { application, ctx } = await Eobi.saveEobiPaymentDraft(req.params.month, req.params.year, {
+      ...paymentOptions(req),
+      draftId: req.body.draftId || null,
+      createdBy: req.user._id || req.user.id
+    });
+    res.json({
+      success: true,
+      message: `EOBI draft saved for ${ctx.companyName} — ${ctx.periodLabel}: ${fmt(ctx.amount)} (employee ${fmt(ctx.employeeShare)}, employer ${fmt(ctx.employerShare)}). Review the BPV, then submit it for GM Finance approval.`,
+      data: application
+    });
+  } catch (err) { fail(res, err); }
+}));
+
+// @route POST /api/finance/eobi-payments/:id/submit — Sr Manager Accounts (auto) → GM Finance
+router.post('/:id/submit', authorize(...FINANCE_ROLES), [
+  body('financeControllerUser').notEmpty().withMessage('Select GM Finance'),
+  body('paymentMethod').optional().isIn(['bank_transfer', 'cash', 'check']).withMessage('Invalid payment method')
+], asyncHandler(async (req, res) => {
+  if (!validated(req, res)) return;
+  try {
+    const { application, ctx } = await Eobi.submitEobiPaymentDraft(req.params.id, {
+      ...paymentOptions(req),
+      financeControllerUser: req.body.financeControllerUser,
+      actorId: req.user._id || req.user.id
+    });
+    res.json({
+      success: true,
+      message: `EOBI payment for ${ctx.companyName} — ${ctx.periodLabel} (${fmt(ctx.amount)}) is waiting for GM Finance approval.`,
+      data: application
+    });
+  } catch (err) { fail(res, err); }
+}));
+
+// @route DELETE /api/finance/eobi-payments/:id — delete a draft (its draft voucher is cancelled)
+router.delete('/:id', authorize(...FINANCE_ROLES), asyncHandler(async (req, res) => {
+  try {
+    const app = await Eobi.deleteEobiPaymentDraft(req.params.id);
+    res.json({ success: true, message: `Draft EOBI payment for ${app.companyName} — ${app.periodLabel} deleted.` });
+  } catch (err) { fail(res, err); }
+}));
+
+// @route GET /api/finance/eobi-payments/by-journal-entry/:journalEntryId
+router.get('/by-journal-entry/:journalEntryId', authorize(...FINANCE_ROLES), asyncHandler(async (req, res) => {
+  const doc = await Eobi.populateEobiPayment({ journalEntryId: req.params.journalEntryId });
+  if (!doc) return res.status(404).json({ success: false, message: 'EOBI payment not found for this voucher' });
+  res.json({ success: true, data: doc.toObject() });
+}));
+
+// @route GET /api/finance/eobi-payments/:id
+router.get('/:id', authorize(...FINANCE_ROLES), asyncHandler(async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(String(req.params.id))) {
+    return res.status(404).json({ success: false, message: 'EOBI payment not found' });
+  }
+  const doc = await Eobi.populateEobiPayment({ _id: req.params.id });
+  if (!doc) return res.status(404).json({ success: false, message: 'EOBI payment not found' });
+  res.json({ success: true, data: doc.toObject() });
+}));
+
+// @route PUT /api/finance/eobi-payments/:id/finance-approve — signer approves; last signature posts the BPV
+router.put('/:id/finance-approve', asyncHandler(async (req, res) => {
+  const app = await EobiPaymentApplication.findById(req.params.id);
+  if (!app) return res.status(404).json({ success: false, message: 'EOBI payment not found' });
+  try {
+    const { remaining, finalized } = await Eobi.recordEobiAuthorityApproval(app, req.user, req.body?.comments || '');
+    res.json({
+      success: true,
+      message: finalized
+        ? `EOBI payment approved — BPV posted (EOBI Payable cleared, ${fmt(app.amount)} from the bank).`
+        : `Approval recorded. ${remaining} approval(s) remaining.`,
+      data: { _id: app._id, workflowStatus: app.workflowStatus }
+    });
+  } catch (err) { fail(res, err); }
+}));
+
+// @route PUT /api/finance/eobi-payments/:id/finance-reject — back to draft with the observation
+router.put('/:id/finance-reject', asyncHandler(async (req, res) => {
+  const app = await EobiPaymentApplication.findById(req.params.id);
+  if (!app) return res.status(404).json({ success: false, message: 'EOBI payment not found' });
+  try {
+    await Eobi.recordEobiAuthorityRejection(app, req.user, req.body?.comments || '');
+    res.json({ success: true, message: 'EOBI payment returned to Sr Manager Accounts as a draft.', data: { _id: app._id, workflowStatus: app.workflowStatus } });
+  } catch (err) { fail(res, err); }
+}));
+
+// @route PUT /api/finance/eobi-payments/:id/mark-paid — challan / PSID, date, optional receipt (multipart)
+router.put('/:id/mark-paid', authorize(...FINANCE_ROLES), withReceipt, asyncHandler(async (req, res) => {
+  const app = await EobiPaymentApplication.findById(req.params.id);
+  if (!app) { removeUploaded(req); return res.status(404).json({ success: false, message: 'EOBI payment not found' }); }
+  try {
+    await Eobi.markEobiPaymentPaid(app, {
+      challanNumber: req.body.challanNumber,
+      challanDate: req.body.challanDate,
+      remarks: req.body.remarks,
+      receipt: req.file || null,
+      user: req.user
+    });
+    res.json({
+      success: true,
+      message: `EOBI ${app.periodLabel} — ${app.companyName} marked as paid (challan / PSID ${app.challanNumber}).`,
+      data: { _id: app._id, paidAt: app.paidAt, challanNumber: app.challanNumber, receipt: app.receipt }
+    });
+  } catch (err) { removeUploaded(req); fail(res, err); }
+}));
+
+// @route POST /api/finance/eobi-payments/:id/receipt — add / replace the bank receipt after Mark as Paid
+router.post('/:id/receipt', authorize(...FINANCE_ROLES), withReceipt, asyncHandler(async (req, res) => {
+  const app = await EobiPaymentApplication.findById(req.params.id);
+  if (!app) { removeUploaded(req); return res.status(404).json({ success: false, message: 'EOBI payment not found' }); }
+  if (!req.file) return res.status(400).json({ success: false, message: 'Choose the receipt file (PDF or image)' });
+  if (app.workflowStatus !== 'fully_approved') { removeUploaded(req); return res.status(400).json({ success: false, message: 'A receipt is attached after GM Finance approval' }); }
+  await Eobi.attachEobiReceipt(app, req.file, req.user._id || req.user.id);
+  res.json({ success: true, message: 'Receipt attached to the EOBI payment and its voucher.', data: { _id: app._id, receipt: app.receipt } });
+}));
+
+module.exports = router;

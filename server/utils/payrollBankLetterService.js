@@ -49,7 +49,9 @@ const buildLetterPayload = async (app) => {
   }
 
 
-  const payrollIds = Array.isArray(app.payrollIds) ? app.payrollIds.filter(Boolean) : [];
+  // A regular payment also pays the held balance (fuel + 5%) of advance salaries
+  const balanceIdSet = new Set((app.advanceBalancePayrollIds || []).filter(Boolean).map(String));
+  const payrollIds = [...(Array.isArray(app.payrollIds) ? app.payrollIds.filter(Boolean) : []), ...balanceIdSet];
   const payrolls = payrollIds.length
     ? await Payroll.find({ _id: { $in: payrollIds } })
       .populate({
@@ -101,9 +103,16 @@ const buildLetterPayload = async (app) => {
     app.paymentMeta?.reference || je?.reference || ''
   ).trim();
 
+  // Advance salary payment: the bank pays the advance (95%); a balance row: the held fuel + 5%
+  const { advanceSplitOf } = require('./advanceSalarySplit');
+  const bankAmountOf = (p) => {
+    if (balanceIdSet.has(String(p._id))) return advanceSplitOf(p).heldAmount;
+    if (app.isAdvance && p.isAdvancePayroll) return advanceSplitOf(p).advanceAmount;
+    return p.netSalary;
+  };
   const rows = payrolls
     .filter((p) => p.employee && !p.isCashSalary)
-    .map((p) => mapBankLetterRow(p, p.employee, p.employee.bankName))
+    .map((p) => mapBankLetterRow({ ...p, netSalary: bankAmountOf(p) }, p.employee, p.employee.bankName))
     .sort((a, b) => String(a.employeeId).localeCompare(String(b.employeeId), undefined, { numeric: true }));
 
   const totalNetSalary = rows.reduce((sum, row) => sum + (Number(row.netSalary) || 0), 0);

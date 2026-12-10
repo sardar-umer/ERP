@@ -607,6 +607,7 @@ app.use('/api/finance/my-approvals', authMiddleware, financeMyApprovalsRoutes);
 app.use('/api/finance/loan-receipts', authMiddleware, activityLogger, require('./routes/financeLoanReceipts'));
 app.use('/api/finance/approved-loans', authMiddleware, activityLogger, require('./routes/financeApprovedLoans'));
 app.use('/api/finance/death-assistance', authMiddleware, activityLogger, require('./routes/financeDeathAssistance'));
+app.use('/api/finance/eobi-payments', authMiddleware, activityLogger, require('./routes/financeEobiPayments'));
 app.use('/api/finance', authMiddleware, activityLogger, financeAdvancedRoutes);
 app.use('/api/finance/cost-centers', authMiddleware, activityLogger, financeCostCentersRoutes);
 app.use('/api/finance/journals', authMiddleware, activityLogger, financeJournalsRoutes);

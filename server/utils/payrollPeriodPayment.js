@@ -18,6 +18,7 @@ const {
   matchUserToFinanceSlots
 } = require('./financeAuthoritySlots');
 const { withVoucherNarration } = require('./documentNarration');
+const { advanceSplitOf } = require('./advanceSalarySplit');
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -86,6 +87,29 @@ const getPendingPayrollsForPeriod = async (month, year, { advance = false } = {}
   });
 };
 
+/**
+ * Advance payrolls whose advance (95%) is paid and whose held balance (fuel + 5%) is still owed: the month's
+ * regular payment pays it. Not on hold, and not already in a GM Finance-signed payment.
+ */
+const getPendingAdvanceBalancesForPeriod = async (month, year) => {
+  const { month: m, year: y } = parsePeriod(month, year);
+  const rows = await Payroll.find({
+    month: m,
+    year: y,
+    isAdvancePayroll: true,
+    status: PAYROLL_FINANCE_APPROVED_STATUS,
+    'advancePayment.advancePaidAt': { $ne: null },
+    'advancePayment.balancePaidAt': null,
+    'advancePayment.balancePaymentApplication': null,
+    'salaryHold.isHeld': { $ne: true }
+  }).populate({
+    path: 'employee',
+    select: 'placementCompany placementProject',
+    populate: [{ path: 'placementCompany', select: 'name' }, { path: 'placementProject', select: 'name' }]
+  });
+  return rows.filter((row) => advanceSplitOf(row).heldAmount > 0);
+};
+
 /** Project-wise payment: keep only this project's employees (null = all of the company) */
 const filterPayrollsByProject = (payrolls, projectId) => {
   if (!projectId) return payrolls;
@@ -96,9 +120,9 @@ const filterPayrollsByProject = (payrolls, projectId) => {
 const payrollIdsInOtherOpenPayments = async (month, year, excludeId = null) => {
   const q = { month, year, workflowStatus: { $in: ['draft', 'pending_authority'] } };
   if (excludeId) q._id = { $ne: excludeId };
-  const apps = await PayrollPeriodPaymentApplication.find(q).select('payrollIds projectName companyName').lean();
+  const apps = await PayrollPeriodPaymentApplication.find(q).select('payrollIds advanceBalancePayrollIds projectName companyName').lean();
   const map = new Map();
-  apps.forEach((a) => (a.payrollIds || []).forEach((id) => map.set(String(id), a)));
+  apps.forEach((a) => [...(a.payrollIds || []), ...(a.advanceBalancePayrollIds || [])].forEach((id) => map.set(String(id), a)));
   return map;
 };
 
@@ -145,12 +169,15 @@ const populateApplication = (query) =>
 
 const finalizeApplication = async (app, userId) => {
   const payrollIds = Array.isArray(app.payrollIds) ? app.payrollIds.filter(Boolean) : [];
-  const payrolls = payrollIds.length
+  const balanceIds = Array.isArray(app.advanceBalancePayrollIds) ? app.advanceBalancePayrollIds.filter(Boolean) : [];
+  const payrolls = !payrollIds.length && balanceIds.length
+    ? [] // only advance salary balances in this payment
+    : payrollIds.length
     // GM Finance Approved too: a signed payment whose voucher was replaced after a salary hold is signed again
     ? await Payroll.find({ _id: { $in: payrollIds }, status: { $in: [...PAYROLL_FINAL_APPROVED_STATUSES, PAYROLL_FINANCE_APPROVED_STATUS] } })
     : filterPayrollsByProject(filterPayrollsByCompany(await getPendingPayrollsForPeriod(app.month, app.year, { advance: Boolean(app.isAdvance) }), app.companyName), app.projectId);
 
-  if (!payrolls.length) {
+  if (!payrolls.length && !balanceIds.length) {
     throw new Error(`No pending payroll records remain for ${app.companyName}`);
   }
 
@@ -166,7 +193,14 @@ const finalizeApplication = async (app, userId) => {
   // loan recovery / salary advance steps) only when Finance clicks "Mark as Paid" — see markApplicationPaid.
   const ids = payrolls.map((p) => p._id);
   await Payroll.updateMany({ _id: { $in: ids } }, { $set: { status: PAYROLL_FINANCE_APPROVED_STATUS } });
-  if (!(app.payrollIds || []).length) app.payrollIds = ids;
+  if (!(app.payrollIds || []).length && !balanceIds.length) app.payrollIds = ids;
+  // The advance balances of this payment are taken: no other payment picks them up
+  if (balanceIds.length) {
+    await Payroll.updateMany(
+      { _id: { $in: balanceIds } },
+      { $set: { 'advancePayment.balancePaymentApplication': app._id } }
+    );
+  }
 
   app.workflowStatus = 'fully_approved';
   app.finalizedAt = new Date();
@@ -184,15 +218,47 @@ const markApplicationPaid = async (app, userId) => {
   if (app.paidAt) {
     throw Object.assign(new Error('This payment is already marked as paid'), { statusCode: 400 });
   }
-  const payrolls = await Payroll.find({ _id: { $in: app.payrollIds || [] }, status: PAYROLL_FINANCE_APPROVED_STATUS });
-  if (!payrolls.length) {
+  const payrolls = await Payroll.find({
+    _id: { $in: app.payrollIds || [] },
+    status: PAYROLL_FINANCE_APPROVED_STATUS,
+    // An advance salary already marked paid (balance still owed) is not paid again by its advance payment
+    'advancePayment.advancePaidAt': null
+  });
+  const balancePayrolls = (app.advanceBalancePayrollIds || []).length
+    ? await Payroll.find({
+      _id: { $in: app.advanceBalancePayrollIds },
+      status: PAYROLL_FINANCE_APPROVED_STATUS,
+      'advancePayment.balancePaidAt': null
+    })
+    : [];
+  if (!payrolls.length && !balancePayrolls.length) {
     throw Object.assign(new Error('No GM Finance-approved payrolls left in this payment'), { statusCode: 400 });
   }
   const paymentMethodLabel = app.paymentMeta?.paymentMethod === 'cash' ? 'Cash' : 'Bank Transfer';
   let paid = 0;
+  let advancePaid = 0;
   const errors = [];
+  const now = new Date();
   for (const payroll of payrolls) {
     try {
+      if (app.isAdvance && advanceSplitOf(payroll).heldAmount > 0) {
+        // Advance (95%) paid; the payroll turns Paid (loan recovery etc.) when the regular payment pays the balance
+        await Payroll.updateOne({ _id: payroll._id }, {
+          $set: { 'advancePayment.advancePaidAt': now, 'advancePayment.advancePaymentApplication': app._id }
+        });
+        advancePaid += 1;
+      } else {
+        await payroll.markAsPaid(paymentMethodLabel);
+      }
+      paid += 1;
+    } catch (err) {
+      errors.push({ payrollId: String(payroll._id), message: err.message });
+    }
+  }
+  for (const payroll of balancePayrolls) {
+    try {
+      payroll.set('advancePayment.balancePaymentApplication', app._id);
+      payroll.set('advancePayment.balancePaidAt', now);
       await payroll.markAsPaid(paymentMethodLabel);
       paid += 1;
     } catch (err) {
@@ -204,7 +270,7 @@ const markApplicationPaid = async (app, userId) => {
     app.paidBy = userId;
     await app.save();
   }
-  return { app, paid, failed: errors.length, errors };
+  return { app, paid, advancePaid, balancePaid: balancePayrolls.length, failed: errors.length, errors };
 };
 
 const rejectApplication = async (app, user, comments) => {
@@ -421,12 +487,18 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
     projectName = proj.name || '';
   }
   const label = scopeLabel(normalizedCompany, projectName);
+  // Regular payment: also pays the held balance (fuel + 5%) of this month's advance salaries
+  const takenByOthers = await payrollIdsInOtherOpenPayments(m, y, excludeApplicationId);
+  const advanceBalanceRows = advance
+    ? []
+    : filterPayrollsByProject(filterPayrollsByCompany(await getPendingAdvanceBalancesForPeriod(m, y), normalizedCompany), projectId)
+      .filter((row) => !takenByOthers.has(String(row._id)));
   let payrolls;
   if (Array.isArray(options.payrollIdsOverride)) {
     // An existing payment rebuilt (salary hold): exactly its own employees, whatever their status now
     const rows = await Payroll.find({ _id: { $in: options.payrollIdsOverride }, month: m, year: y }).populate(employeePopulate);
     payrolls = rows.filter((row) => !heldIdSet.has(String(row._id)));
-    if (!payrolls.length) {
+    if (!payrolls.length && !advanceBalanceRows.length) {
       const err = new Error(`At least one employee of ${label} must stay in the payment. To stop all of them, return or delete the payment instead.`);
       err.statusCode = 400;
       throw err;
@@ -435,9 +507,9 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
     const allPending = await getPendingPayrollsForPeriod(m, y, { advance });
     const scoped = filterPayrollsByProject(filterPayrollsByCompany(allPending, normalizedCompany), projectId);
     // Skip employees already in another open payment (e.g. a project paid on its own, or the whole company)
-    const taken = await payrollIdsInOtherOpenPayments(m, y, excludeApplicationId);
+    const taken = takenByOthers;
     payrolls = scoped.filter((row) => !taken.has(String(row._id)) && !heldIdSet.has(String(row._id)));
-    if (!payrolls.length) {
+    if (!payrolls.length && !advanceBalanceRows.length) {
       const inOther = scoped.map((row) => taken.get(String(row._id))).find(Boolean);
       const err = new Error(inOther
         ? `All pending payrolls of ${label} are already in another open payment (${scopeLabel(inOther.companyName, inOther.projectName)}). Open, submit or delete that one first.`
@@ -468,9 +540,27 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
   const paymentBreakdown = aggregatePayrollBreakdown([...payrolls, ...heldPayrolls]);
   const heldBreakdown = heldPayrolls.length ? aggregatePayrollBreakdown(heldPayrolls) : null;
   const payableBreakdown = heldBreakdown ? aggregatePayrollBreakdown(payrolls) : paymentBreakdown;
+  // Advance salary payment: the bank pays 95% of (net − fuel); fuel + 5% is held for the regular payment
+  const advanceHeld = { bank: 0, cash: 0, count: 0 };
+  if (advance) {
+    payrolls.forEach((row) => {
+      const held = advanceSplitOf(row).heldAmount;
+      if (!(held > 0)) return;
+      advanceHeld.count += 1;
+      if (row.isCashSalary) advanceHeld.cash += held; else advanceHeld.bank += held;
+    });
+  }
+  const advanceHeldAmount = advanceHeld.bank + advanceHeld.cash;
+  // Regular payment: the advance balances it pays (bank / cash as the employee is paid)
+  const advanceBalance = { bank: 0, cash: 0 };
+  advanceBalanceRows.forEach((row) => {
+    const held = advanceSplitOf(row).heldAmount;
+    if (row.isCashSalary) advanceBalance.cash += held; else advanceBalance.bank += held;
+  });
+  const advanceBalanceAmount = advanceBalance.bank + advanceBalance.cash;
   // Keep payment amount identical to BPV bank+cash credits and bank letter total
-  const amount = payableBreakdown.netPayable;
-  if (paymentBreakdown.grossSalary <= 0) {
+  const amount = (payrolls.length ? payableBreakdown.netPayable : 0) - advanceHeldAmount + advanceBalanceAmount;
+  if (payrolls.length && paymentBreakdown.grossSalary <= 0) {
     const err = new Error('Payroll gross salary must be greater than zero');
     err.statusCode = 400;
     throw err;
@@ -481,8 +571,9 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
     throw err;
   }
 
-  const companyId = payrolls[0]?.employee?.placementCompany?._id
-    || payrolls[0]?.employee?.placementCompany
+  const firstRow = payrolls[0] || advanceBalanceRows[0];
+  const companyId = firstRow?.employee?.placementCompany?._id
+    || firstRow?.employee?.placementCompany
     || null;
   if (!companyId) {
     const err = new Error('Company is required for payroll payment accounts');
@@ -552,13 +643,15 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
   const payRef = reference || `${advance ? 'ADV-' : ''}PAYROLL-${m}-${y}-${label.replace(/[\s—]+/g, '-').replace(/-+/g, '-').toUpperCase()}`;
   const narrationText = String(narration || '').trim();
 
-  let journalLines = await buildDetailedPayrollPaymentLines({
-    companyId,
-    totals: paymentBreakdown,
-    bankAccount,
-    periodLabel,
-    companyName: label
-  });
+  let journalLines = payrolls.length
+    ? await buildDetailedPayrollPaymentLines({
+      companyId,
+      totals: paymentBreakdown,
+      bankAccount,
+      periodLabel,
+      companyName: label
+    })
+    : [];
 
   // Salary hold: cut the held net from the bank / cash credit and owe it to the employees in Salaries Payable
   let holdLineAccountId = null;
@@ -586,6 +679,64 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
       credit: round2(heldBreakdown.netPayable),
       department: 'hr'
     });
+  }
+
+  // Advance salary: the bank pays only the advance; the held fuel + 5% is owed to the employees (Salaries Payable)
+  // until the month's regular payment pays it
+  let salariesPayableForAdvance = null;
+  const resolveSalariesPayable = async () => {
+    if (salariesPayableForAdvance) return salariesPayableForAdvance;
+    salariesPayableForAdvance = await require('./accountResolver').resolveSystemAccount(companyId, FinanceHelper.ACCOUNTS.SALARIES_PAYABLE);
+    if (!salariesPayableForAdvance) {
+      const err = new Error('Salaries Payable account (2200) not found for this company — needed for the advance salary balance');
+      err.statusCode = 400;
+      throw err;
+    }
+    return salariesPayableForAdvance;
+  };
+  if (advanceHeldAmount > 0) {
+    journalLines = journalLines
+      .map((line) => {
+        if (String(line.account) !== String(bankAccount._id) || !(line.credit > 0)) return line;
+        const isCashLine = String(line.description || '').startsWith('Payroll Cash Payment');
+        return { ...line, credit: round2(line.credit - (isCashLine ? advanceHeld.cash : advanceHeld.bank)) };
+      })
+      .filter((line) => !(String(line.account) === String(bankAccount._id) && !(line.debit > 0) && !(line.credit > 0.004)));
+    const salariesPayable = await resolveSalariesPayable();
+    journalLines.push({
+      account: salariesPayable._id,
+      description: `Advance salary balance held (fuel + 5%) — ${advanceHeld.count} employee(s) — ${periodLabel} — ${label} (owed, paid with the monthly payroll)`.slice(0, 200),
+      credit: round2(advanceHeldAmount),
+      department: 'hr',
+      keepDescription: true
+    });
+  }
+  if (advanceBalanceAmount > 0) {
+    const salariesPayable = await resolveSalariesPayable();
+    const n = advanceBalanceRows.length;
+    journalLines.push({
+      account: salariesPayable._id,
+      description: `Advance salary balance (fuel + 5%) paid — ${n} employee(s) — ${MONTH_NAMES[m]} ${y} — ${label}`.slice(0, 200),
+      debit: round2(advanceBalanceAmount),
+      department: 'hr',
+      keepDescription: true
+    });
+    if (advanceBalance.bank > 0) {
+      journalLines.push({
+        account: bankAccount._id,
+        description: `Payroll Bank Payment — advance salary balance (fuel + 5%) — ${MONTH_NAMES[m]} ${y} — ${label}`.slice(0, 200),
+        credit: round2(advanceBalance.bank),
+        department: 'hr'
+      });
+    }
+    if (advanceBalance.cash > 0) {
+      journalLines.push({
+        account: bankAccount._id,
+        description: `Payroll Cash Payment — advance salary balance (fuel + 5%) — ${MONTH_NAMES[m]} ${y} — ${label}`.slice(0, 200),
+        credit: round2(advanceBalance.cash),
+        department: 'hr'
+      });
+    }
   }
 
   // Intercompany: the payroll company and the paying company each get their own voucher, like AP intercompany payments.
@@ -637,7 +788,7 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
       },
       {
         account: bankAccount._id,
-        description: `Payroll ${periodLabel} — ${label} (${payrolls.length} employees)`,
+        description: `Payroll ${periodLabel} — ${label} (${payrolls.length + advanceBalanceRows.length} employees)`,
         credit: amount,
         department: 'hr'
       }
@@ -667,6 +818,9 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
     heldBreakdown,
     heldAmount: heldBreakdown ? heldBreakdown.netPayable : 0,
     holdLineAccountId,
+    advanceHeldAmount,
+    advanceBalanceRows,
+    advanceBalanceAmount,
     amount,
     paymentBreakdown,
     companyId,
@@ -680,18 +834,30 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
   };
 };
 
+const applyAdvanceAmountsToApp = (app, ctx) => {
+  app.advanceHeldAmount = ctx.advanceHeldAmount || 0;
+  app.advanceBalancePayrollIds = (ctx.advanceBalanceRows || []).map((row) => row._id);
+  app.advanceBalanceAmount = ctx.advanceBalanceAmount || 0;
+};
+
 const buildJournalPayloadFromContext = (ctx, { createdBy, submitted = false }) => {
   const isIntercompany = Boolean(ctx.payingLines);
   const stage = submitted ? 'pending GM Finance approval' : 'draft';
-  const heldNote = ctx.heldPayrolls?.length
+  const heldNote = (ctx.heldPayrolls?.length
     ? `; ${ctx.heldPayrolls.length} on hold, ${Number(ctx.heldAmount || 0).toLocaleString('en-PK')} not paid`
-    : '';
+    : '')
+    + (ctx.advanceHeldAmount > 0
+      ? `; advance 95%, balance ${Number(ctx.advanceHeldAmount).toLocaleString('en-PK')} (fuel + 5%) held for monthly payroll`
+      : '')
+    + (ctx.advanceBalanceAmount > 0
+      ? `; incl. advance salary balance ${Number(ctx.advanceBalanceAmount).toLocaleString('en-PK')} for ${ctx.advanceBalanceRows.length} employee(s)`
+      : '');
   const counts = `${ctx.payrolls.length} employees, gross ${ctx.paymentBreakdown.grossSalary.toLocaleString('en-PK')}, net ${ctx.amount.toLocaleString('en-PK')}${heldNote}`;
   const defaultDescription = isIntercompany
     ? `Payroll ${ctx.periodLabel} — ${ctx.label} (${counts}), paid by ${ctx.payingCompanyName} — ${stage}`
     : submitted
-      ? `Payroll payment — ${ctx.periodLabel} — ${ctx.label} (${ctx.payrolls.length} employees, gross ${ctx.paymentBreakdown.grossSalary.toLocaleString('en-PK')}, net bank ${ctx.amount.toLocaleString('en-PK')}${heldNote}, pending GM Finance approval)`
-      : `Payroll payment draft — ${ctx.periodLabel} — ${ctx.label} (${ctx.payrolls.length} employees, gross ${ctx.paymentBreakdown.grossSalary.toLocaleString('en-PK')}, net bank ${ctx.amount.toLocaleString('en-PK')}${heldNote})`;
+      ? `Payroll payment — ${ctx.periodLabel} — ${ctx.label} (${ctx.payrolls.length + (ctx.advanceBalanceRows?.length || 0)} employees, gross ${ctx.paymentBreakdown.grossSalary.toLocaleString('en-PK')}, net bank ${ctx.amount.toLocaleString('en-PK')}${heldNote}, pending GM Finance approval)`
+      : `Payroll payment draft — ${ctx.periodLabel} — ${ctx.label} (${ctx.payrolls.length + (ctx.advanceBalanceRows?.length || 0)} employees, gross ${ctx.paymentBreakdown.grossSalary.toLocaleString('en-PK')}, net bank ${ctx.amount.toLocaleString('en-PK')}${heldNote})`;
 
   const paymentSeries = ctx.isCash ? 'CPV' : 'BPV';
   const main = withVoucherNarration({
@@ -717,6 +883,12 @@ const buildJournalPayloadFromContext = (ctx, { createdBy, submitted = false }) =
       ? { ...line, description: `${ctx.narrationText} — salary on hold, ${ctx.heldPayrolls.length} employee(s), owed not paid`.slice(0, 200) }
       : line));
   }
+  // The advance salary balance lines keep saying what they are; the marker never reaches the voucher
+  main.lines = main.lines.map((line, i) => {
+    const { keepDescription, ...rest } = line;
+    const source = ctx.journalLines[i];
+    return source?.keepDescription && ctx.narrationText ? { ...rest, description: source.description } : rest;
+  });
 
   const paying = isIntercompany
     ? withVoucherNarration({
@@ -860,10 +1032,11 @@ const savePayrollPeriodPaymentDraft = async (month, year, options = {}) => {
     );
 
     app.amount = ctx.amount;
-    app.employeeCount = ctx.payrolls.length;
+    app.employeeCount = ctx.payrolls.length + ctx.advanceBalanceRows.length;
     app.payrollIds = ctx.payrolls.map((row) => row._id);
     app.heldPayrollIds = ctx.heldPayrolls.map((row) => row._id);
     app.heldAmount = ctx.heldAmount;
+    applyAdvanceAmountsToApp(app, ctx);
     app.payingCompanyId = ctx.payingCompanyId;
     app.paymentMeta = {
       paymentMethod: ctx.paymentMethod,
@@ -906,8 +1079,11 @@ const savePayrollPeriodPaymentDraft = async (month, year, options = {}) => {
     projectName: ctx.projectName || '',
     payingCompanyId: ctx.payingCompanyId,
     amount: ctx.amount,
-    employeeCount: ctx.payrolls.length,
+    employeeCount: ctx.payrolls.length + ctx.advanceBalanceRows.length,
     payrollIds: ctx.payrolls.map((row) => row._id),
+    advanceHeldAmount: ctx.advanceHeldAmount,
+    advanceBalancePayrollIds: ctx.advanceBalanceRows.map((row) => row._id),
+    advanceBalanceAmount: ctx.advanceBalanceAmount,
     paymentMeta: {
       paymentMethod: ctx.paymentMethod,
       reference: ctx.payRef,
@@ -987,10 +1163,11 @@ const submitPayrollPeriodPaymentDraft = async (draftId, options = {}) => {
   );
 
   app.amount = ctx.amount;
-  app.employeeCount = ctx.payrolls.length;
+  app.employeeCount = ctx.payrolls.length + ctx.advanceBalanceRows.length;
   app.payrollIds = ctx.payrolls.map((row) => row._id);
   app.heldPayrollIds = ctx.heldPayrolls.map((row) => row._id);
   app.heldAmount = ctx.heldAmount;
+  applyAdvanceAmountsToApp(app, ctx);
   app.payingCompanyId = ctx.payingCompanyId;
   app.paymentMeta = {
     paymentMethod: ctx.paymentMethod,
@@ -1213,10 +1390,11 @@ const holdSalariesInPayment = async (appId, { payrollIds = [], reason = '', deci
     app.financeAuthorityApprovals = [accountsManagerApproval(app.financeApprovalAuthorities?.accountsManagerUser)];
   }
   app.amount = ctx.amount;
-  app.employeeCount = ctx.payrolls.length;
+  app.employeeCount = ctx.payrolls.length + ctx.advanceBalanceRows.length;
   app.payrollIds = ctx.payrolls.map((row) => row._id);
   app.heldPayrollIds = ctx.heldPayrolls.map((row) => row._id);
   app.heldAmount = ctx.heldAmount;
+  applyAdvanceAmountsToApp(app, ctx);
   app.paymentMeta = {
     ...(app.paymentMeta?.toObject ? app.paymentMeta.toObject() : app.paymentMeta || {}),
     costCenter: ctx.costCenter,
@@ -1301,6 +1479,7 @@ const submitPayrollPeriodPayment = async (month, year, options = {}) => {
 };
 
 module.exports = {
+  getPendingAdvanceBalancesForPeriod,
   savePayrollPeriodPaymentDraft,
   submitPayrollPeriodPaymentDraft,
   deletePayrollPeriodPaymentDraft,

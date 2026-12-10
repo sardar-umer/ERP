@@ -425,9 +425,9 @@ const PayrollDetail = () => {
           )}
           {payroll.isAdvancePayroll && (
             <Chip
-              label={`Advance salary${payroll.advancePayrollDate ? ` · made ${new Date(payroll.advancePayrollDate).toLocaleDateString('en-GB')}` : ''}${payroll.advancePayrollReason ? ` · ${payroll.advancePayrollReason}` : ''}`}
+              label={`Advance salary${payroll.advancePayrollDate ? ` · made ${new Date(payroll.advancePayrollDate).toLocaleDateString('en-GB')}` : ''}${payroll.advancePayrollReason ? ` · ${payroll.advancePayrollReason}` : ''}${(payroll.advancePayment?.advancePaidAt && !payroll.advancePayment?.balancePaidAt && payroll.status !== 'Paid') ? ' · advance paid, balance pending' : ''}`}
               size="small"
-              color="success"
+              color={(payroll.advancePayment?.advancePaidAt && !payroll.advancePayment?.balancePaidAt && payroll.status !== 'Paid') ? 'warning' : 'success'}
             />
           )}
         </Box>
@@ -972,6 +972,43 @@ const PayrollDetail = () => {
               </Paper>
             </Grid>
           </Grid>
+          {payroll.isAdvancePayroll && (() => {
+            // Advance split: 95% of (net − fuel) paid early; fuel + 5% held for the regular monthly payroll
+            const net = Math.max(0, Math.round(payroll.netSalary || 0));
+            const fuelHeld = Math.min(net, Math.max(0, Math.round(fuelAllowanceAmount(payroll.allowances))));
+            const sp = payroll.advanceSplit?.advanceAmount != null && payroll.advanceSplit?.netSalary === net
+              ? payroll.advanceSplit
+              : { fuelHeld, baseAmount: net - fuelHeld, advanceAmount: Math.floor(((net - fuelHeld) * 95) / 100) };
+            const held = net - (sp.advanceAmount || 0);
+            const rows = [
+              ['Net salary', net],
+              ['Less: fuel allowance (held)', -(sp.fuelHeld || 0)],
+              ['Base for advance', sp.baseAmount || 0],
+              [`Advance (95%)${payroll.advancePayment?.advancePaidAt ? ` — paid ${new Date(payroll.advancePayment.advancePaidAt).toLocaleDateString('en-GB')}` : ' — not paid yet'}`, sp.advanceAmount || 0, true],
+              [`Balance held (fuel + 5%) — ${payroll.advancePayment?.balancePaidAt
+                ? `paid ${new Date(payroll.advancePayment.balancePaidAt).toLocaleDateString('en-GB')}`
+                : payroll.advancePayment?.advancePaidAt ? 'pending, paid with the regular monthly payroll' : 'paid with the regular monthly payroll'}`, held, true]
+            ];
+            return (
+              <Box sx={{ mt: 3 }}>
+                <Typography variant="subtitle1" gutterBottom>Advance salary — payment split</Typography>
+                <TableContainer component={Paper} variant="outlined" sx={{ maxWidth: 640 }}>
+                  <Table size="small">
+                    <TableBody>
+                      {rows.map(([label, amount, bold]) => (
+                        <TableRow key={label}>
+                          <TableCell sx={bold ? { fontWeight: 700 } : undefined}>{label}</TableCell>
+                          <TableCell align="right" sx={bold ? { fontWeight: 700 } : undefined}>
+                            {amount < 0 ? `(${formatPKR(-amount)})` : formatPKR(amount)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              </Box>
+            );
+          })()}
         </CardContent>
       </Card>
 

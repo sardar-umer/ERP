@@ -1,4 +1,5 @@
 const express = require('express');
+const { advanceSplitStatus } = require('../utils/advanceSalarySplit');
 const {
   vehicleFuelTotal,
   vehicleAllowanceAmount,
@@ -475,7 +476,12 @@ router.get('/monthly',
             // Advance salary (made early for the employee)
             isAdvancePayroll: 1,
             advancePayrollReason: 1,
-            advancePayrollDate: 1
+            advancePayrollDate: 1,
+            advanceSplit: 1,
+            advancePayment: 1,
+            netSalary: 1,
+            status: 1,
+            paymentDate: 1
           }
         }
       ]);
@@ -557,7 +563,18 @@ router.get('/monthly',
           isAdvancePayroll: Boolean(employee.isAdvancePayroll),
           payrollType: employee.isAdvancePayroll ? 'Advance Salary' : 'Payroll',
           advancePayrollReason: employee.advancePayrollReason || '',
-          advancePayrollDate: employee.advancePayrollDate || null
+          advancePayrollDate: employee.advancePayrollDate || null,
+          // Advance salary paid in two parts: 95% of (net − fuel) early, fuel + 5% with the monthly payroll
+          ...(employee.isAdvancePayroll ? (() => {
+            const sp = advanceSplitStatus(employee);
+            return {
+              advanceAmount: sp.advanceAmount,
+              advanceBalance: sp.heldAmount,
+              advanceFuelHeld: sp.fuelHeld,
+              advanceStatus: sp.advanceStatus,
+              advanceBalanceStatus: sp.balanceStatus
+            };
+          })() : {})
         };
         const withCut = applySalaryCutPresentation(base, employee.salaryPercentageCut);
         return applyAttendanceExclusion(withCut, excludeAttendance);
@@ -576,6 +593,8 @@ router.get('/monthly',
       summary.advanceNetPay = advanceRows.reduce((sum, emp) => sum + (emp.netPay || 0), 0);
       summary.payrollEmployees = transformedData.length - advanceRows.length;
       summary.payrollNetPay = summary.netPay - summary.advanceNetPay;
+      summary.advancePaidAmount = advanceRows.reduce((sum, emp) => sum + (emp.advanceAmount || 0), 0);
+      summary.advanceBalanceAmount = advanceRows.reduce((sum, emp) => sum + (emp.advanceBalance || 0), 0);
 
       const reportData = {
         summary,
@@ -967,7 +986,9 @@ function convertToCSV(reportData, options = {}) {
     ...(excludeAttendanceDeduction ? [] : ['Attendance Deduction']),
     'Other Deductions',
     'Net Payable',
-    'Payroll Type'
+    'Payroll Type',
+    'Advance (95%)',
+    'Balance Held (fuel + 5%)'
   ];
 
   const csvRows = [];
@@ -1023,7 +1044,9 @@ function convertToCSV(reportData, options = {}) {
       ...(excludeAttendanceDeduction ? [] : [Math.round(row.attendanceDeduction || 0)]),
       Math.round(row.otherDeductions || 0), // Other Deductions (from actual payroll)
       Math.round(row.netPay || 0), // Net Payable (attendance excluded when applicable)
-      row.payrollType || 'Payroll' // Payroll Type: Payroll / Advance Salary
+      row.payrollType || 'Payroll', // Payroll Type: Payroll / Advance Salary
+      row.isAdvancePayroll ? Math.round(row.advanceAmount || 0) : '', // Advance (95%) paid early
+      row.isAdvancePayroll ? Math.round(row.advanceBalance || 0) : '' // Balance held, paid with the monthly payroll
     ];
 
     // Escape commas and quotes in CSV

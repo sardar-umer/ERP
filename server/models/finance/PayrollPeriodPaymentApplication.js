@@ -19,6 +19,11 @@ const payrollPeriodPaymentApplicationSchema = new mongoose.Schema({
    * Salaries Payable instead of the bank, and left out of the bank letter and Mark as Paid */
   heldPayrollIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Payroll' }],
   heldAmount: { type: Number, default: 0 },
+  /** Advance salary payment: the fuel + 5% the bank does not pay now (credited to Salaries Payable) */
+  advanceHeldAmount: { type: Number, default: 0 },
+  /** Regular payment: advance payrolls whose held balance (fuel + 5%) this payment pays (DR Salaries Payable, CR bank) */
+  advanceBalancePayrollIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Payroll' }],
+  advanceBalanceAmount: { type: Number, default: 0 },
   holdHistory: [{
     payrollIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Payroll' }],
     amount: { type: Number, default: 0 },

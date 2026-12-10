@@ -114,6 +114,8 @@ const mapFinancePayrollEmployee = (employee, projectByEmployeeId) => {
   };
 };
 
+const { advanceSplitOf, isAdvanceBalancePending } = require('./advanceSalarySplit');
+
 const mapBankLetterRow = (payroll, employee, bank) => ({
   employeeId: employee?.employeeId || '—',
   name: employeeDisplayName(employee),
@@ -157,6 +159,17 @@ const listCompanyPaymentStatus = async (month, year) => {
   }));
 };
 
+// Advance salary whose advance (95%) is paid and whose held balance (fuel + 5%) the regular payment still owes
+const ADVANCE_BALANCE_PENDING_EXPR = {
+  $and: [
+    { $eq: ['$isAdvancePayroll', true] },
+    { $eq: ['$status', PAYROLL_FINANCE_APPROVED_STATUS] },
+    { $ne: [{ $ifNull: ['$advancePayment.advancePaidAt', null] }, null] },
+    { $eq: [{ $ifNull: ['$advancePayment.balancePaidAt', null] }, null] },
+    { $ne: ['$salaryHold.isHeld', true] }
+  ]
+};
+
 const listFinancePayrollQueue = async () => {
   const rows = await Payroll.aggregate([
     {
@@ -173,8 +186,14 @@ const listFinancePayrollQueue = async () => {
         totalGrossSalary: { $sum: { $floor: { $add: [{ $ifNull: ['$grossSalary', 0] }, 0.5] } } },
         pendingCount: {
           $sum: {
-            $cond: [{ $and: [{ $in: ['$status', PAYROLL_FINAL_APPROVED_STATUSES] }, { $ne: ['$salaryHold.isHeld', true] }] }, 1, 0]
+            $cond: [{ $or: [
+              { $and: [{ $in: ['$status', PAYROLL_FINAL_APPROVED_STATUSES] }, { $ne: ['$salaryHold.isHeld', true] }] },
+              ADVANCE_BALANCE_PENDING_EXPR
+            ] }, 1, 0]
           }
+        },
+        advanceBalancePendingCount: {
+          $sum: { $cond: [ADVANCE_BALANCE_PENDING_EXPR, 1, 0] }
         },
         heldCount: {
           $sum: { $cond: [{ $eq: ['$salaryHold.isHeld', true] }, 1, 0] }
@@ -194,7 +213,11 @@ const listFinancePayrollQueue = async () => {
         },
         financeApprovedCount: {
           $sum: {
-            $cond: [{ $and: [{ $eq: ['$status', PAYROLL_FINANCE_APPROVED_STATUS] }, { $ne: ['$salaryHold.isHeld', true] }] }, 1, 0]
+            $cond: [{ $and: [
+              { $eq: ['$status', PAYROLL_FINANCE_APPROVED_STATUS] },
+              { $ne: ['$salaryHold.isHeld', true] },
+              { $not: [ADVANCE_BALANCE_PENDING_EXPR] }
+            ] }, 1, 0]
           }
         }
       }
@@ -251,6 +274,7 @@ const listFinancePayrollQueue = async () => {
         heldCount: row.heldCount || 0,
         advanceCount: row.advanceCount || 0,
         advancePendingCount: row.advancePendingCount || 0,
+        advanceBalancePendingCount: row.advanceBalancePendingCount || 0,
         financeStatus,
         comparisonStatus: comparisonDoc?.status || '—',
         comparisonGeneratedAt: comparisonDoc?.generatedAt || null,
@@ -300,12 +324,19 @@ const getFinancePayrollPeriodDetail = async (month, year) => {
         acc.heldNetSalary += Math.round(Number(row.netSalary) || 0);
         return acc;
       }
+      if (isAdvanceBalancePending(row)) {
+        // Advance paid; the held fuel + 5% waits for the regular payment
+        acc.pendingCount += 1;
+        acc.advanceBalancePendingCount += 1;
+        acc.advanceBalancePendingAmount += advanceSplitOf(row).heldAmount;
+        return acc;
+      }
       if (PAYROLL_FINAL_APPROVED_STATUSES.includes(row.status)) acc.pendingCount += 1;
       if (row.status === 'Paid') acc.paidCount += 1;
       if (row.status === PAYROLL_FINANCE_APPROVED_STATUS) acc.financeApprovedCount += 1;
       return acc;
     },
-    { employeeCount: 0, totalGrossSalary: 0, totalNetSalary: 0, pendingCount: 0, paidCount: 0, financeApprovedCount: 0, heldCount: 0, heldNetSalary: 0 }
+    { employeeCount: 0, totalGrossSalary: 0, totalNetSalary: 0, pendingCount: 0, paidCount: 0, financeApprovedCount: 0, heldCount: 0, heldNetSalary: 0, advanceBalancePendingCount: 0, advanceBalancePendingAmount: 0 }
   );
 
   const [comparisonWrap, approvalDoc, pendingPayments, draftPayments, companyPayments, bankLetters] = await Promise.all([
@@ -332,7 +363,7 @@ const getFinancePayrollPeriodDetail = async (month, year) => {
   ]);
 
   const openPaymentByPayroll = new Map();
-  [...draftPayments, ...pendingPayments].forEach((app) => (app.payrollIds || []).forEach((id) => openPaymentByPayroll.set(String(id), {
+  [...draftPayments, ...pendingPayments].forEach((app) => [...(app.payrollIds || []), ...(app.advanceBalancePayrollIds || [])].forEach((id) => openPaymentByPayroll.set(String(id), {
     _id: app._id,
     isAdvance: Boolean(app.isAdvance),
     workflowStatus: app.workflowStatus,
@@ -369,6 +400,10 @@ const getFinancePayrollPeriodDetail = async (month, year) => {
       isAdvancePayroll: Boolean(row.isAdvancePayroll),
       advancePayrollReason: row.advancePayrollReason || '',
       advancePayrollDate: row.advancePayrollDate || null,
+      advanceSplit: row.isAdvancePayroll ? advanceSplitOf(row) : null,
+      advanceBalancePending: isAdvanceBalancePending(row),
+      advancePaidAt: row.advancePayment?.advancePaidAt || null,
+      balancePaidAt: row.advancePayment?.balancePaidAt || null,
       salaryHold: row.salaryHold?.isHeld ? {
         isHeld: true,
         reason: row.salaryHold.reason || '',

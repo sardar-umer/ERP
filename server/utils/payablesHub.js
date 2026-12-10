@@ -2,7 +2,8 @@
  * Payables Hub — one list of everything the company owes, from every module, for the accountant.
  *
  * Sources: vendor bills (AP: manual, PO/GRN, utility, settlement, subcontractor IPC, HR final settlement), cash approvals at Finance,
- * PO advances awaiting Finance, and GRNs received but not yet billed. Payroll is paid from its own queue.
+ * PO advances awaiting Finance, GRNs received but not yet billed, and EOBI owed from signed salary vouchers
+ * (paid on Finance → EOBI Payments; due the 15th of the next month). Payroll is paid from its own queue.
  * Each row has the same shape and a stage:
  *   awaiting_bill → awaiting_approval → ready_to_pay → in_payment_approval → paid
  * `action` says which existing payment window the hub opens for the row (pay_bill = Vendor Bills payment dialog,
@@ -294,6 +295,8 @@ const buildPayablesHub = async ({ companyId = null, paidDays = 60 } = {}) => {
       }));
     });
 
+  (await buildEobiRows({ cid, paidSince })).forEach((r) => rows.push(row(r)));
+
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const in7 = new Date(today.getTime() + 7 * DAY);
   const open = rows.filter((r) => r.stage !== 'paid');
@@ -311,6 +314,79 @@ const buildPayablesHub = async ({ companyId = null, paidDays = 60 } = {}) => {
   };
 
   return { rows, summary, generatedAt: new Date() };
+};
+
+/**
+ * EOBI per month × company (employee + employer share), from Finance → EOBI Payments. Shown here, paid there:
+ * the row's button opens the EOBI page. Due the 15th of the month after the salary month.
+ */
+const buildEobiRows = async ({ cid, paidSince }) => {
+  let list;
+  try {
+    const { listEobiPayables } = require('./eobiPayment');
+    list = await listEobiPayables({});
+  } catch (err) {
+    console.error('Payables hub: EOBI rows skipped:', err.message);
+    return [];
+  }
+  const out = [];
+  list.forEach((e) => {
+    if (cid && String(e.companyId) !== String(cid)) return;
+    const booked = round2(e.booked?.total || 0);
+    if (booked <= 0.01) return; // salary voucher not signed yet: nothing booked to EOBI Payable
+    const payments = e.eobiPayments || [];
+    const drafts = payments.filter((p) => p.workflowStatus === 'draft');
+    const pending = payments.filter((p) => p.workflowStatus === 'pending_authority');
+    const unmarked = payments.filter((p) => p.workflowStatus === 'fully_approved' && !p.paidAt);
+    const paidOnes = payments.filter((p) => p.paidAt);
+    const outstanding = round2(e.outstanding || 0);
+    let stage;
+    let note;
+    if ((e.owed?.total || 0) > 0.01 || drafts.length) {
+      stage = 'ready_to_pay';
+      note = drafts.length ? 'Draft EOBI BPV — submit it to GM Finance' : 'Make the EOBI payment';
+    } else if (pending.length) {
+      stage = 'in_payment_approval';
+      note = 'EOBI BPV waiting for GM Finance';
+    } else if (unmarked.length) {
+      stage = 'in_payment_approval';
+      note = 'BPV posted — mark as paid with the challan / PSID';
+    } else {
+      stage = 'paid';
+      const lastPaid = paidOnes.reduce((m, p) => (new Date(p.paidAt) > m ? new Date(p.paidAt) : m), new Date(0));
+      if (lastPaid < paidSince) return;
+      note = `Paid to EOBI — ${paidOnes.map((p) => `PSID ${p.challanNumber}`).join(', ')}`;
+    }
+    const periodEnd = new Date(e.year, e.month, 0); // last day of the salary month
+    out.push({
+      key: `eobi:${e.key}`,
+      id: e.key,
+      source: 'eobi',
+      sourceLabel: 'EOBI (payroll)',
+      number: `EOBI ${e.periodLabel}`,
+      party: 'EOBI',
+      vendorId: null,
+      company: e.companyName || '',
+      companyId: e.companyId || null,
+      date: periodEnd,
+      arrivedAt: periodEnd,
+      dueDate: new Date(e.year, e.month, 15), // 15th of the next month
+      amount: booked,
+      paid: round2(e.paidAmount || 0),
+      balance: outstanding,
+      inApprovalAmount: round2([...pending, ...unmarked].reduce((t, p) => t + (Number(p.amount) || 0), 0)),
+      stage,
+      note: `${note} · ${e.booked?.employeeCount || 0} employee${(e.booked?.employeeCount || 0) === 1 ? '' : 's'} (employee ${Math.round(e.booked?.employeeShare || 0).toLocaleString('en-PK')} + employer ${Math.round(e.booked?.employerShare || 0).toLocaleString('en-PK')})`,
+      payableInHub: false,
+      action: stage === 'ready_to_pay' ? 'eobi_payment' : null,
+      trail: [
+        ...payments.filter((p) => p.voucherNumber).map((p) => ({ type: p.voucherNumber.split('-')[0] || 'Voucher', number: p.voucherNumber })),
+        ...paidOnes.map((p) => ({ type: 'PSID', number: p.challanNumber }))
+      ],
+      link: `/finance/eobi-payments?year=${e.year}`
+    });
+  });
+  return out;
 };
 
 /** Things the accountant should fix: documents not in the ledger, companies without fiscal periods */
