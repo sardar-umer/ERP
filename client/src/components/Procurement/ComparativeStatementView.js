@@ -231,10 +231,13 @@ const ComparativeStatementView = ({
         }
       }}
       className="print-content comparative-statement-view"
+      data-print-doc="Comparative Statement"
+      data-print-ref={requisition?.indentNumber || ''}
+      data-print-strip=".cs-doc-title"
     >
       {/* Header */}
       <Box sx={{ mb: 3, position: 'relative', '@media print': { mb: 1.5 } }}>
-        <Typography variant="h4" fontWeight={700} align="center" sx={{ textTransform: 'uppercase', mb: { xs: 3, print: 1 }, fontSize: { xs: '1.8rem', print: '1.3rem' }, letterSpacing: 1 }}>
+        <Typography className="cs-doc-title" variant="h4" fontWeight={700} align="center" sx={{ textTransform: 'uppercase', mb: { xs: 3, print: 1 }, fontSize: { xs: '1.8rem', print: '1.3rem' }, letterSpacing: 1 }}>
           Comparative Statement
         </Typography>
         <Typography variant="h6" align="center" sx={{ mb: { xs: 2, print: 0.5 }, fontSize: { xs: '1.2rem', print: '0.9rem' }, fontWeight: 500 }}>

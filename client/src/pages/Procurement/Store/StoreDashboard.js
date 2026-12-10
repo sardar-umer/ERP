@@ -52,7 +52,8 @@ import indentService from '../../../services/indentService';
 import dayjs from 'dayjs';
 import PODocumentView from './PODocumentView';
 import WorkflowHistoryDialog from '../../../components/WorkflowHistoryDialog';
-import { PO_A4_ONE_PAGE_PRINT_CSS, printPoFitToOneA4 } from '../../../utils/poA4PrintStyles';
+import { PO_A4_ONE_PAGE_PRINT_CSS } from '../../../utils/poA4PrintStyles';
+import { printTovusDocumentsIn } from '../../../utils/tovusPrintBrand';
 import StoreStockOverview from '../../../components/Procurement/Store/StoreStockOverview';
 
 import LightDocument from '../../../theme/LightDocument';
@@ -691,7 +692,7 @@ const StoreDashboard = () => {
               >
                 See Workflow History
               </Button>
-              <Button size="small" variant="outlined" startIcon={<PrintIcon />} onClick={() => printPoFitToOneA4()}>
+              <Button size="small" variant="outlined" startIcon={<PrintIcon />} onClick={(e) => printTovusDocumentsIn(e.currentTarget.closest('.MuiDialog-root')?.querySelector('.MuiDialogContent-root'), { fallbackTitle: 'Purchase Order' })}>
                 Print
               </Button>
               {viewDialog.data && (

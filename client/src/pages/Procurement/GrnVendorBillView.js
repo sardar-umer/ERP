@@ -9,7 +9,8 @@ import {
 } from '@mui/icons-material';
 import api from '../../services/api';
 import { getImageUrl } from '../../utils/imageService';
-import { brandPrintHtml, preloadTovusLogo } from '../../utils/tovusPrintBrand';
+import { brandPrintHtml, preloadTovusLogo, printTovusDocumentsIn, tovusWatermarkHtml } from '../../utils/tovusPrintBrand';
+import { usePrintGate } from '../../components/Finance/PrintGate';
 import GrnCopyView from '../../components/Procurement/GrnCopyView';
 
 import LightDocument from '../../theme/LightDocument';
@@ -72,6 +73,8 @@ const GrnVendorBillView = () => {
   const navigate = useNavigate();
   const [bill, setBill] = useState(null);
   const [loading, setLoading] = useState(true);
+  // the bill prints only once its approvals / payment signatures are done (same rule as Vendor Bills)
+  const { guardPrint, printGateDialog } = usePrintGate();
   const [error, setError] = useState('');
   const [tab, setTab] = useState(0);
 
@@ -223,7 +226,7 @@ const GrnVendorBillView = () => {
 </html>`;
   };
 
-  const handlePrint = async () => {
+  const handlePrint = async (watermark = '') => {
     if (!bill) return;
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
@@ -232,7 +235,8 @@ const GrnVendorBillView = () => {
     }
     await preloadTovusLogo(); // embed the Tovus logo in the print
     // Tovus ERP branding: header (logo + title), pinned footer, A4 portrait, one-page auto-fit
-    printWindow.document.write(brandPrintHtml(buildPrintHtml(), { title: 'Vendor Bill (GRN)', docRef: bill.billNumber }));
+    const html = watermark ? buildPrintHtml().replace('</body>', `${tovusWatermarkHtml(watermark)}</body>`) : buildPrintHtml();
+    printWindow.document.write(brandPrintHtml(html, { title: 'Vendor Bill (GRN)', docRef: bill.billNumber }));
     printWindow.document.close();
     // Give signature images a moment to load, re-fit with their real size, then print
     setTimeout(() => {
@@ -264,7 +268,18 @@ const GrnVendorBillView = () => {
           <Button startIcon={<BackIcon />} onClick={backToList}>Back to GRN's &amp; Bills</Button>
           <Chip label={statusLabel(bill)} color={statusColor(bill)} size="small" />
         </Stack>
-        {tab === 0 && <Button variant="outlined" startIcon={<PrintIcon />} onClick={handlePrint}>Print</Button>}
+        {tab === 0 && (
+          <Button
+            variant="outlined"
+            startIcon={<PrintIcon />}
+            onClick={() => guardPrint({ kind: 'bill', id: bill._id || id }, ({ watermark }) => handlePrint(watermark))}
+          >
+            Print
+          </Button>
+        )}
+        {tab === 1 && (bill.grnDocuments || []).length > 0 && (
+          <Button variant="outlined" startIcon={<PrintIcon />} onClick={() => printTovusDocumentsIn('.grn-tab-docs', { fallbackTitle: 'Goods Received Note' })}>Print</Button>
+        )}
       </Stack>
 
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2, borderBottom: 1, borderColor: 'divider' }} variant="scrollable" scrollButtons="auto">
@@ -273,7 +288,7 @@ const GrnVendorBillView = () => {
       </Tabs>
 
       {tab === 1 && (
-        <Box sx={{ overflowX: 'auto' }}>
+        <Box className="grn-tab-docs" sx={{ overflowX: 'auto' }}>
           {(bill.grnDocuments || []).length === 0 ? (
             <Typography color="textSecondary" sx={{ py: 4, textAlign: 'center' }}>No GRN found for this bill.</Typography>
           ) : bill.grnDocuments.map((g) => (
@@ -497,6 +512,7 @@ const GrnVendorBillView = () => {
         )}
       </Box>
       </>)}
+      {printGateDialog}
     </Box>
     </LightDocument>
   );

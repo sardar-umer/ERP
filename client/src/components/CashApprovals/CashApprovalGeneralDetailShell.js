@@ -2,6 +2,7 @@ import React from 'react';
 import { Box, Button, Chip, Stack } from '@mui/material';
 import { ArrowBack as ArrowBackIcon, Print as PrintIcon } from '@mui/icons-material';
 import CashApprovalGeneralDocument from './CashApprovalGeneralDocument';
+import { usePrintGate, usePrintReadiness, BlockBrowserPrint } from '../Finance/PrintGate';
 import CashApprovalCompanyChip from './CashApprovalCompanyChip';
 import { WorkflowAuditFeedbackPanel } from '../Admin/workflowAuditReturn';
 import {
@@ -24,12 +25,15 @@ const CashApprovalGeneralDetailShell = ({
   topAlerts = null,
   showStatusChips = true
 }) => {
+  // In its Finance stage it prints only after the finance signers sign digitally (else a guide opens)
+  const { guardPrint, printGateDialog } = usePrintGate();
+  const printReadiness = usePrintReadiness('cash_approval', ca?._id, ca);
   if (!ca) return null;
 
   const handlePrint = () => {
-    printGeneralCashApproval(ca, (msg) => {
+    guardPrint({ kind: 'cash_approval', id: ca._id }, ({ watermark }) => printGeneralCashApproval(ca, (msg) => {
       if (typeof window !== 'undefined') window.alert(msg);
-    });
+    }, watermark));
   };
 
   return (
@@ -83,7 +87,12 @@ const CashApprovalGeneralDetailShell = ({
         )}
       />
 
-      <CashApprovalGeneralDocument ca={ca} elevation={embedded ? 0 : 2} />
+      <Box className="ca-general-print-doc">
+        <CashApprovalGeneralDocument ca={ca} elevation={embedded ? 0 : 2} />
+      </Box>
+      {printGateDialog}
+      {/* The browser's own print (Ctrl+P) shows a notice until it is signed */}
+      <BlockBrowserPrint active={!printReadiness?.ready} selector=".ca-general-print-doc" />
     </Box>
   );
 };

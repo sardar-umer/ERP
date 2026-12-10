@@ -54,6 +54,9 @@ const QuotationDetailView = ({
         '@media print': { boxShadow: 'none', p: 2.5, maxWidth: '100%', mx: 0, width: '100%', pageBreakInside: 'avoid' }
       }}
       className="print-content quotation-detail-view"
+      data-print-doc="Quotation"
+      data-print-ref={data.quotationNumber || ''}
+      data-print-strip=".quotation-doc-title"
     >
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
         <Box sx={{ flex: 1 }}>
@@ -70,7 +73,7 @@ const QuotationDetailView = ({
         </Box>
       </Box>
 
-      <Typography variant="h4" align="center" sx={{ fontSize: '1.8rem', fontWeight: 700, mb: 3, textDecoration: 'underline', textDecorationThickness: '2px' }}>
+      <Typography className="quotation-doc-title" variant="h4" align="center" sx={{ fontSize: '1.8rem', fontWeight: 700, mb: 3, textDecoration: 'underline', textDecorationThickness: '2px' }}>
         Quotation
       </Typography>
 

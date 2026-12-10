@@ -9,12 +9,13 @@ import { printTovusElement } from './tovusPrintBrand';
  * @param {object} [options]
  * @param {number} [options.marginMm=8]   - @page margin used by the page's print CSS (all sides)
  * @param {string} [options.hiddenInPrint] - selector of parts inside the element that print hides
+ * @param {string} [options.watermark] - faint text across the page (print before the digital signatures)
  */
 const MM_TO_PX = 96 / 25.4;
 
 export function printFitToOneA4(
   selector,
-  { marginMm = 8, hiddenInPrint = '.app-print-hide, .MuiTabs-root', title = 'Cash Approval', docRef, tovus = true } = {}
+  { marginMm = 8, hiddenInPrint = '.app-print-hide, .MuiTabs-root', title = 'Cash Approval', docRef, tovus = true, watermark = '' } = {}
 ) {
   const el = typeof document !== 'undefined' ? document.querySelector(selector) : null;
   if (!el) {
@@ -24,7 +25,7 @@ export function printFitToOneA4(
   // Tovus ERP branded print (header, pinned footer, A4 portrait, one-page auto-fit that never cuts).
   // The document's own uppercase title (e.g. "CASH APPROVAL") moves into the Tovus header.
   if (tovus) {
-    printTovusElement(el, { title, docRef, strip: ['.MuiTypography-h5'] });
+    printTovusElement(el, { title, docRef, watermark, strip: ['.MuiTypography-h5'] });
     return;
   }
 

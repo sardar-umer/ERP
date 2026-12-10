@@ -7,6 +7,7 @@ import {
   ActionBar, InfoCard, JournalCard, SectionHeading, StatusChip, TableCard, TotalsCard, fmtDate, money
 } from './PayablesDetailParts';
 import { printTovusElement } from '../../../utils/tovusPrintBrand';
+import { usePrintGate } from '../../../components/Finance/PrintGate';
 
 const HUB = '/finance/payables-hub';
 
@@ -19,6 +20,8 @@ export default function PayablesPayment() {
   const navigate = useNavigate();
   const [payment, setPayment] = useState(null);
   const [error, setError] = useState('');
+  // a payment voucher prints only once Sr Manager Accounts / GM Finance have signed it
+  const { guardPrint, printGateDialog } = usePrintGate();
 
   useEffect(() => {
     setPayment(null);
@@ -96,17 +99,19 @@ export default function PayablesPayment() {
         <Button
           variant="outlined"
           startIcon={<PrintIcon />}
-          onClick={() => printTovusElement('.tv-payment-doc', {
+          onClick={() => guardPrint({ kind: 'voucher', id: payment.id }, ({ watermark }) => printTovusElement('.tv-payment-doc', {
             title: payment.kindLabel || 'Payment',
             docRef: payment.number,
+            watermark,
             // breadcrumbs, the on-screen title row and the action buttons are not part of the document
             strip: [':scope > .MuiBreadcrumbs-root', ':scope > .MuiStack-root:first-of-type .MuiTypography-h5']
-          })}
+          }))}
         >
           Print
         </Button>
         <Link component="button" type="button" underline="hover" onClick={() => navigate(-1)} sx={{ ml: 0.5 }}>Back</Link>
       </ActionBar>
+      {printGateDialog}
     </Box>
   );
 }

@@ -5,6 +5,7 @@ import {
   Wifi as WifiIcon,
   Close as CloseIcon
 } from '@mui/icons-material';
+import api from '../../services/api';
 
 /**
  * Facebook-style connection notice (bottom-left).
@@ -12,35 +13,97 @@ import {
  * - Back online: green "restored" note that hides itself after a few seconds.
  */
 const RESTORED_HIDE_MS = 4000;
+const CHECK_TIMEOUT_MS = 6000;
+const RECHECK_EVERY_MS = 5000;
+
+const HEALTH_URL = `${(api.defaults.baseURL || '/api').replace(/\/+$/, '')}/health`;
+
+/**
+ * The browser's own online flag (navigator.onLine / 'offline' event) is often
+ * wrong: VPNs, virtual network adapters and short Wi-Fi blips can leave it
+ * "offline" while the internet works. So we only call it offline when the
+ * server itself cannot be reached. Any HTTP answer counts as online.
+ */
+const canReachServer = async () => {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), CHECK_TIMEOUT_MS) : null;
+  try {
+    await fetch(`${HEALTH_URL}?_=${Date.now()}`, {
+      method: 'GET',
+      cache: 'no-store',
+      credentials: 'omit',
+      signal: controller ? controller.signal : undefined
+    });
+    return true;
+  } catch (_e) {
+    return false;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+};
 
 const SlideUp = (props) => <Slide {...props} direction="up" />;
 
 const NetworkStatusBanner = () => {
-  const [online, setOnline] = useState(() =>
-    typeof navigator === 'undefined' ? true : navigator.onLine !== false
-  );
-  const [open, setOpen] = useState(() =>
-    typeof navigator !== 'undefined' && navigator.onLine === false
-  );
-  const wentOffline = useRef(!online);
+  const [online, setOnline] = useState(true);
+  const [open, setOpen] = useState(false);
+  const wentOffline = useRef(false);
 
   useEffect(() => {
-    const goOffline = () => {
-      wentOffline.current = true;
-      setOnline(false);
-      setOpen(true);
+    let cancelled = false;
+    let recheckTimer = null;
+    let checking = false;
+
+    const stopRecheck = () => {
+      if (recheckTimer) clearInterval(recheckTimer);
+      recheckTimer = null;
     };
-    const goOnline = () => {
+
+    const markOnline = () => {
+      stopRecheck();
+      if (cancelled) return;
       setOnline(true);
       // Only announce "restored" if the user actually saw the offline notice
       setOpen(wentOffline.current);
       wentOffline.current = false;
     };
-    window.addEventListener('offline', goOffline);
-    window.addEventListener('online', goOnline);
+
+    const markOffline = () => {
+      if (cancelled) return;
+      wentOffline.current = true;
+      setOnline(false);
+      setOpen(true);
+      if (!recheckTimer) {
+        recheckTimer = setInterval(async () => {
+          if (await canReachServer()) markOnline();
+        }, RECHECK_EVERY_MS);
+      }
+    };
+
+    const verify = async () => {
+      if (checking) return;
+      checking = true;
+      const reachable = await canReachServer();
+      checking = false;
+      if (reachable) {
+        if (wentOffline.current) markOnline();
+      } else {
+        markOffline();
+      }
+    };
+
+    const onOffline = () => { verify(); };
+    const onOnline = () => { if (wentOffline.current) verify(); };
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) verify();
+
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
     return () => {
-      window.removeEventListener('offline', goOffline);
-      window.removeEventListener('online', goOnline);
+      cancelled = true;
+      stopRecheck();
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
     };
   }, []);
 

@@ -16,6 +16,7 @@ import api from '../../services/api';
 import dayjs from 'dayjs';
 import { DigitalSignatureImage } from '../../components/common/DigitalSignatureImage';
 import { TovusPrintDocument, TovusDocDetails } from '../../components/common/TovusDocumentBrand';
+import { printTovusElement } from '../../utils/tovusPrintBrand';
 
 import LightDocument from '../../theme/LightDocument';
 function renderIndentItemDescriptionCell(item) {
@@ -62,8 +63,13 @@ const RequisitionPrintView = () => {
     }
   }, [id]);
 
+  // Same branded print as every document (slim header + footer on every page, page number)
   const handlePrint = () => {
-    window.print();
+    printTovusElement('.tovus-print-body', {
+      title: 'Purchase Request Form',
+      docRef: requisition?.indentNumber,
+      company: requisition?.companyId
+    });
   };
 
   const formatDate = (date) => {

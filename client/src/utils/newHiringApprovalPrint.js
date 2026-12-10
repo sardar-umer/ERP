@@ -225,7 +225,7 @@ export const buildNewHiringApprovalPrintHtml = async (record) => {
   <style>
     * { box-sizing: border-box; }
     body { font-family: Arial, Helvetica, sans-serif; color: #111; font-size: 12px; }
-    ${tovusPrintCss({ pageSize: 'A4', footerSpaceMm: 36 })}
+    ${tovusPrintCss({ pageSize: 'A4' })}
     .details { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 24px; font-size: 13px; line-height: 1.8; margin-bottom: 6px; }
     .details b { font-weight: 700; margin-right: 6px; }
     h2 { font-size: 13px; margin: 18px 0 8px; text-transform: uppercase; letter-spacing: 0.04em; color: #444; }
@@ -264,7 +264,7 @@ export const buildNewHiringApprovalPrintHtml = async (record) => {
 </head>
 <body class="tovus-doc">
   <div class="tv-fit">
-  ${tovusPrintHeaderHtml({ title: 'New-Hiring Approval' })}
+  ${tovusPrintHeaderHtml({ title: 'New-Hiring Approval', docRef: record.recordNumber })}
   <div class="details">
     <div><b>Record No.:</b>${display(record.recordNumber)}</div>
     <div><b>Status:</b>${display(record.workflowStatus || record.status)}</div>
@@ -305,8 +305,8 @@ export const buildNewHiringApprovalPrintHtml = async (record) => {
     ${authorityCards}
   </div>
   </div>
-  ${tovusPrintFooterHtml({ docRef: record.recordNumber })}
-  ${tovusFitScript({ pageWidthMm: 210, pageHeightMm: 297, bottomMm: 36 })}
+  ${tovusPrintFooterHtml()}
+  ${tovusFitScript({ pageWidthMm: 210, pageHeightMm: 297 })}
 </body>
 </html>`;
 };

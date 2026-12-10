@@ -52,7 +52,7 @@ export const buildDeathAssistancePrintHtml = (c) => {
   <style>
     * { box-sizing: border-box; }
     body { font-family: Arial, Helvetica, sans-serif; color: #111; font-size: 12.5px; }
-    ${tovusPrintCss({ pageSize: 'A4', footerSpaceMm: 36 })}
+    ${tovusPrintCss({ pageSize: 'A4' })}
     .meta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 24px; margin-bottom: 10px; line-height: 1.7; }
     .meta b { margin-right: 6px; }
     h2 { font-size: 13px; margin: 16px 0 6px; text-transform: uppercase; letter-spacing: 0.04em; color: #444; }
@@ -82,7 +82,7 @@ export const buildDeathAssistancePrintHtml = (c) => {
 </head>
 <body class="tovus-doc">
   <div class="tv-fit">
-  ${tovusPrintHeaderHtml({ title: 'Death Assistance' })}
+  ${tovusPrintHeaderHtml({ title: 'Death Assistance', docRef: c.caseNumber })}
   <div class="type-band">
     <div class="tb-main">${relative ? 'Relative of Employee' : 'Death of Employee'}</div>
     <div class="tb-sub">${relative
@@ -132,8 +132,8 @@ ${relative ? `
   <div class="approval">${approvalNote}</div>
   ${signatures}
   </div>
-  ${tovusPrintFooterHtml({ docRef: c.caseNumber })}
-  ${tovusFitScript({ pageWidthMm: 210, pageHeightMm: 297, bottomMm: 36 })}
+  ${tovusPrintFooterHtml()}
+  ${tovusFitScript({ pageWidthMm: 210, pageHeightMm: 297 })}
 </body>
 </html>`;
 };

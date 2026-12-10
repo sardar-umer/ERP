@@ -71,7 +71,6 @@ import {
   TrendingDown as ReduceRateIcon
 } from '@mui/icons-material';
 import AuditRateReductionDialog from '../../components/Procurement/AuditRateReductionDialog';
-import AuditRateRevisionPanel from '../../components/Procurement/AuditRateRevisionPanel';
 import IpcReviewDialog from '../../components/ProjectManagement/IpcReviewDialog';
 import BudgetReviewDialog from '../../components/ProjectManagement/BudgetReviewDialog';
 import ManualSalaryAuditView from '../../components/Audit/ManualSalaryAuditView';
@@ -107,7 +106,7 @@ import {
 } from '../../components/Audit/AuditActionAttachments';
 import PreviousPoAuditHistory from '../../components/Audit/PreviousPoAuditHistory';
 import PoItemHistoryDialog from '../../components/Audit/PoItemHistoryDialog';
-import { AUDIT_RED_BOX_SX, AUDIT_RED_TITLE_SX, AUDIT_RED_ITEM_SX } from '../../components/Audit/auditRedBoxStyles';
+import { AUDIT_RED_BOX_SX, AUDIT_RED_TITLE_SX } from '../../components/Audit/auditRedBoxStyles';
 import { getInitialAuditNotes as sharedInitialAuditNotes } from '../../components/Audit/auditInitialNotes';
 import CentralizedStoreBillInvoiceBody from '../../components/UtilityBill/CentralizedStoreBillInvoiceBody';
 import DuplicateConfirmationNote from '../../components/UtilityBill/DuplicateConfirmationNote';
@@ -121,18 +120,16 @@ import {
   isCentralizedStoreBill
 } from '../../utils/centralizedStoreBillDisplay';
 import { canPerformInitialPreAuditActions } from '../../utils/auditAccess';
-import { formatPurchaseOrderCostCenter } from '../../utils/purchaseOrderAuthority';
-import { PO_A4_ONE_PAGE_PRINT_CSS, printPoFitToOneA4 } from '../../utils/poA4PrintStyles';
-import StoreVettingNotice from '../../components/Procurement/StoreVettingNotice';
+import { PO_A4_ONE_PAGE_PRINT_CSS } from '../../utils/poA4PrintStyles';
+import { printTovusDocumentsIn } from '../../utils/tovusPrintBrand';
 import { scopeComparativeToDocumentLot } from '../../utils/comparativeQuoteItemMatch';
 import { PurchaseOrderAttachmentsPanel } from '../../components/Procurement/PurchaseOrderAttachments';
 import BillSupportingDocuments from '../../components/Finance/BillSupportingDocuments';
 import GrnCopyView from '../../components/Procurement/GrnCopyView';
-import { ChargedToPanel } from '../../components/Procurement/ChargedToPanel';
-import { ProjectBudgetCheck } from '../../components/Procurement/ProjectBudgetCheck';
-import { poAuthorityLabel } from '../../utils/poAuthorityLabel';
 
 import LightDocument from '../../theme/LightDocument';
+import PurchaseRequestDocument from '../../components/Procurement/PurchaseRequestDocument';
+import PODocumentView from '../Procurement/Store/PODocumentView';
 /** Comment from the most recent workflow step that moved the document to Pre-Audit (Send to Audit), e.g. resubmit notes. */
 function getLatestSendToAuditWorkflowComment(workflowHistory) {
   if (!Array.isArray(workflowHistory) || !workflowHistory.length) return '';
@@ -1824,657 +1821,11 @@ const PreAudit = () => {
     return parseFloat(num).toFixed(2);
   };
 
-  const renderIndentApprovalProgress = (indent, { title = 'Indent approval progress' } = {}) => {
-    if (!indent) return null;
-    const steps = Array.isArray(indent.approvalChain) ? indent.approvalChain : [];
-    return (
-      <Box sx={{ mt: 3 }}>
-        <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.5 }}>
-          {title}
-        </Typography>
-        {steps.length === 0 ? (
-          <Typography variant="body2" color="text.secondary">
-            No indent approval chain is recorded for this requisition.
-          </Typography>
-        ) : (
-          <Table size="small" sx={{ border: '1px solid', borderColor: 'divider', maxWidth: 760 }}>
-            <TableHead>
-              <TableRow sx={{ bgcolor: 'action.hover' }}>
-                <TableCell sx={{ fontWeight: 700 }}>Approver</TableCell>
-                <TableCell sx={{ fontWeight: 700 }}>Status</TableCell>
-                <TableCell sx={{ fontWeight: 700 }}>Date &amp; time</TableCell>
-                <TableCell sx={{ fontWeight: 700 }} align="center">Digital signature</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {steps.map((step, idx) => {
-                const approver = step.approver;
-                const aid = approver?._id || approver;
-                const name =
-                  [approver?.firstName, approver?.lastName].filter(Boolean).join(' ').trim() ||
-                  approver?.email ||
-                  (aid ? `User ${String(aid).slice(-6)}` : `Approver ${idx + 1}`);
-                const status = step.status || 'pending';
-                const chipColor = status === 'approved' ? 'success' : status === 'rejected' ? 'error' : 'warning';
-                const chipLabel = status === 'approved' ? 'Approved' : status === 'rejected' ? 'Rejected' : 'Pending approval';
-                return (
-                  <TableRow key={String(aid || idx)}>
-                    <TableCell>{name}</TableCell>
-                    <TableCell>
-                      <Chip
-                        size="small"
-                        label={chipLabel}
-                        color={chipColor}
-                        variant={status === 'pending' ? 'outlined' : 'filled'}
-                      />
-                    </TableCell>
-                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                      {step.actedAt ? new Date(step.actedAt).toLocaleString() : '—'}
-                    </TableCell>
-                    <TableCell align="center">
-                      {status === 'approved' && approver?.digitalSignature ? (
-                        <DigitalSignatureImage userOrPath={approver} alt={`Signature ${name}`} />
-                      ) : status === 'approved' ? (
-                        <Typography variant="caption" color="text.secondary">No signature on file</Typography>
-                      ) : (
-                        <Typography variant="caption" color="text.secondary">—</Typography>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        )}
-      </Box>
-    );
-  };
-
   // Purchase Order View Component
-  const PurchaseOrderView = ({ poData }) => {
-    if (!poData) return null;
-    const authorityText = poData.approvalAuthorities || {};
-    const indent = poData.indent && typeof poData.indent === 'object' ? poData.indent : {};
-    const csa = indent.comparativeStatementApprovals || {};
-    const approvalSteps = Array.isArray(indent?.comparativeApproval?.approvers)
-      ? indent.comparativeApproval.approvers
-      : [];
-    const stepByUserId = new Map(
-      approvalSteps.map((step) => [String(step?.approver?._id || step?.approver || ''), step])
-    );
-    const personName = (user, fallback = '') => {
-      if (fallback && String(fallback).trim()) return String(fallback).trim();
-      if (user) {
-        const n = [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim();
-        if (n) return n;
-        if (user?.email) return user.email;
-      }
-      return '—';
-    };
-    const authorityRows = [
-      { key: 'preparedBy', label: 'Prepared By', user: csa.preparedByUser, fallback: authorityText.preparedBy || csa.preparedBy || '' },
-      { key: 'managerProcurement', label: 'Manager Procurement', user: csa.managerProcurementUser, fallback: authorityText.managerProcurement || csa.managerProcurement || '' },
-      ...(authorityText.srManagerProcurement ? [
-        { key: 'srManagerProcurement', label: 'Sr Manager Procurement', user: null, fallback: authorityText.srManagerProcurement || '' }
-      ] : []),
-      { key: 'chiefOperatingOfficer', label: 'Chief operating officer', user: null, fallback: authorityText.chiefOperatingOfficer || authorityText.verifiedBy || csa.verifiedBy || '' },
-      { key: 'avpTaj', label: poAuthorityLabel(poData, 'avpTaj', 'AVP Taj'), user: null, fallback: authorityText.avpTaj || authorityText.authorisedRep || csa.authorisedRep || '' },
-      ...(authorityText.technicalDepartment || csa.technicalDepartment ? [
-        { key: 'technicalDepartment', label: 'Technical Department', user: null, fallback: authorityText.technicalDepartment || csa.technicalDepartment || '' }
-      ] : []),
-      { key: 'preAuditInitial', label: 'Initial Pre-Audit', user: poData.preAuditInitialApprovedBy, fallback: '' },
-      { key: 'auditDirectorApproval', label: 'Audit Director', user: poData.auditApprovedBy, fallback: '' }
-    ];
-    const authorityApprovalByKey = new Map(
-      (Array.isArray(poData.authorityApprovals) ? poData.authorityApprovals : [])
-        .filter((entry) => entry?.authorityKey)
-        .map((entry) => [String(entry.authorityKey), entry])
-    );
-    const auditAction = poData.auditRejectedBy
-        ? {
-            label: 'Rejected by Pre-Audit',
-            user: poData.auditRejectedBy,
-            actedAt: poData.auditRejectedAt,
-            comments: poData.auditRejectionComments || ''
-          }
-        : poData.auditReturnedBy
-          ? {
-              label: 'Returned by Pre-Audit',
-              user: poData.auditReturnedBy,
-              actedAt: poData.auditReturnedAt,
-              comments: poData.auditReturnComments || ''
-            }
-          : null;
-    
-    return (
-      <LightDocument><Paper
-        className="po-print-page"
-        data-doc-ref={poData?.orderNumber || undefined}
-        sx={{
-          p: { xs: 3, sm: 3.5, md: 4 },
-          maxWidth: '210mm',
-          mx: 'auto',
-          backgroundColor: 'background.paper',
-          boxShadow: 'none',
-          width: '100%',
-          fontFamily: 'Arial, sans-serif',
-          '@media print': {
-            boxShadow: 'none',
-            p: '7mm 9mm',
-            maxWidth: '100%',
-            backgroundColor: 'background.paper',
-            mx: 0,
-            width: '100%'
-          }
-        }}
-      >
-        <ChargedToPanel chargeTo={poData?.chargeTo} items={poData?.items} />
-        <ProjectBudgetCheck poId={poData?._id} chargeTo={poData?.chargeTo} />
-        <AuditRateRevisionPanel po={poData} />
-        <PurchaseOrderAttachmentsPanel attachments={poData?.attachments} indentAttachments={poData?.indent?.attachments} />
-
-        {/* Title - Centered */}
-        <Typography
-          variant="h4"
-          fontWeight={700}
-          align="center"
-          sx={{
-            textTransform: 'uppercase',
-            mb: 3,
-            fontSize: { xs: '1.8rem', print: '1.6rem' },
-            letterSpacing: 1,
-            '@media print': { mb: 1, fontSize: '22px' }
-          }}
-        >
-          Purchase Order
-        </Typography>
-
-        {/* Audit Rejection Observations - Show if status is Rejected */}
-        {poData.status === 'Rejected' && poData.auditRejectObservations && poData.auditRejectObservations.length > 0 && (
-          <Box sx={{ mb: 3, p: 2, ...AUDIT_RED_BOX_SX }}>
-            <Typography variant="h6" sx={{ mb: 2, ...AUDIT_RED_TITLE_SX }}>
-              Audit Rejection Observations
-            </Typography>
-            {poData.auditRejectionComments && (
-              <Box sx={{ mb: 2 }}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 0.5 }}>Rejection Comments:</Typography>
-                <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', color: 'text.secondary' }}>
-                  {poData.auditRejectionComments}
-                </Typography>
-              </Box>
-            )}
-            {poData.auditRejectObservations.map((obs, index) => (
-              <Box key={index} sx={{ mb: 1.5, p: 1.5, ...AUDIT_RED_ITEM_SX }}>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 0.5 }}>
-                  <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-                    Observation {index + 1}
-                  </Typography>
-                  {obs.severity && (
-                    <Chip 
-                      label={obs.severity.charAt(0).toUpperCase() + obs.severity.slice(1)} 
-                      size="small" 
-                      color={obs.severity === 'critical' ? 'error' : obs.severity === 'high' ? 'warning' : 'default'}
-                    />
-                  )}
-                </Box>
-                <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', color: 'text.secondary' }}>
-                  {obs.observation}
-                </Typography>
-              </Box>
-            ))}
-            {poData.auditRejectedBy && (
-              <Typography variant="caption" sx={{ display: 'block', mt: 1, color: 'text.secondary' }}>
-                Rejected by: {poData.auditRejectedBy?.firstName || ''} {poData.auditRejectedBy?.lastName || ''}
-                {poData.auditRejectedAt && ` on ${formatDate(poData.auditRejectedAt)}`}
-              </Typography>
-            )}
-          </Box>
-        )}
-
-        {/* Audit Observations & Procurement Responses - Show when PO was returned/rejected and resubmitted (Pending Audit) or has answers */}
-        {(() => {
-          const observations = poData.auditObservations && poData.auditObservations.length > 0
-            ? poData.auditObservations
-            : (poData.auditRejectObservations || []).map((obs, idx) => ({
-                observation: typeof obs === 'object' ? obs.observation : obs,
-                severity: typeof obs === 'object' ? (obs.severity || 'medium') : 'medium',
-                addedBy: poData.auditRejectedBy,
-                addedAt: poData.auditRejectedAt,
-                answer: null,
-                answeredBy: null,
-                answeredAt: null,
-                resolved: false
-              }));
-          const showSection = ['Pending Audit', 'Forwarded to Audit Director', 'Returned from Audit'].includes(poData.status) && observations.length > 0;
-          const hasChangeSummary = poData.resubmissionChangeSummary && String(poData.resubmissionChangeSummary).trim().length > 0;
-          if (!showSection) return null;
-          return (
-            <Box sx={{ mb: 3, p: 2, ...AUDIT_RED_BOX_SX }}>
-              <Typography variant="h6" sx={{ mb: 2, ...AUDIT_RED_TITLE_SX }}>
-                Audit Observations &amp; Procurement Responses
-              </Typography>
-              {poData.auditReturnComments && poData.status === 'Returned from Audit' && (
-                <Box sx={{ mb: 2 }}>
-                  <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 0.5 }}>Return Comments:</Typography>
-                  <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', color: 'text.secondary' }}>
-                    {poData.auditReturnComments}
-                  </Typography>
-                </Box>
-              )}
-              {poData.auditRejectionComments && (
-                <Box sx={{ mb: 2 }}>
-                  <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 0.5 }}>Rejection Comments:</Typography>
-                  <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', color: 'text.secondary' }}>
-                    {poData.auditRejectionComments}
-                  </Typography>
-                </Box>
-              )}
-              {/* Show changes made to PO by Procurement when they resubmitted (e.g. quantity reduced) */}
-              {hasChangeSummary && (
-                <Box sx={{ mb: 2, p: 1.5, bgcolor: alpha(theme.palette.info.main, 0.08), borderRadius: 1, border: '1px solid', borderColor: 'info.light' }}>
-                  <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 0.5, color: 'info.dark' }}>
-                    Changes made to PO by Procurement (on resubmission):
-                  </Typography>
-                  <Typography variant="body2" component="pre" sx={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit', fontSize: '0.875rem', m: 0 }}>
-                    {poData.resubmissionChangeSummary}
-                  </Typography>
-                </Box>
-              )}
-              {observations.map((obs, index) => (
-                <Box key={obs._id || index} sx={{ mb: 2, p: 1.5, ...AUDIT_RED_ITEM_SX }}>
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 0.5 }}>
-                    <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-                      Observation {index + 1}
-                    </Typography>
-                    {obs.severity && (
-                      <Chip
-                        label={String(obs.severity).charAt(0).toUpperCase() + String(obs.severity).slice(1)}
-                        size="small"
-                        color={obs.severity === 'critical' ? 'error' : obs.severity === 'high' ? 'warning' : 'default'}
-                      />
-                    )}
-                  </Box>
-                  <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
-                    Raised by Audit{obs.addedBy ? `: ${obs.addedBy?.firstName || ''} ${obs.addedBy?.lastName || ''}` : ''}
-                    {obs.addedAt ? ` on ${formatDate(obs.addedAt)}` : ''}
-                  </Typography>
-                  <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', mb: obs.answer ? 1.5 : 0 }}>
-                    {obs.observation}
-                  </Typography>
-                  {obs.answer ? (
-                    <Box sx={{ mt: 1.5, p: 1.5, bgcolor: alpha(theme.palette.success.main, 0.1), borderRadius: 1, border: '1px solid', borderColor: 'success.light' }}>
-                      <Typography variant="caption" sx={{ fontWeight: 'bold', display: 'block', mb: 0.5, color: 'success.dark' }}>
-                        Response from Procurement (edit / correction):
-                      </Typography>
-                      <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{obs.answer}</Typography>
-                      {obs.answeredBy && (
-                        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>
-                          Answered by: {obs.answeredBy?.firstName || ''} {obs.answeredBy?.lastName || ''}
-                          {obs.answeredAt ? ` on ${formatDate(obs.answeredAt)}` : ''}
-                        </Typography>
-                      )}
-                    </Box>
-                  ) : hasChangeSummary ? (
-                    <Typography variant="caption" sx={{ color: 'info.dark', display: 'block', mt: 1 }}>
-                      Procurement updated the PO in response (see changes above).
-                    </Typography>
-                  ) : (
-                    <Typography variant="caption" sx={{ color: 'text.secondary', fontStyle: 'italic', display: 'block', mt: 1 }}>
-                      No response from Procurement yet
-                    </Typography>
-                  )}
-                </Box>
-              ))}
-            </Box>
-          );
-        })()}
-
-        {/* Buyer Information - First Row */}
-        <Box sx={{ mb: 2.5 }}>
-          <Typography variant="h6" fontWeight={600} sx={{ mb: 1, fontSize: '1.1rem' }}>
-            {poData.companyId?.name || poData.indent?.companyId?.name || '—'}
-          </Typography>
-          <Typography sx={{ fontSize: '0.9rem' }}>
-            Link Road I-14, adjacent to CDA Sectors I-14 and I-15
-          </Typography>
-        </Box>
-
-        {/* Divider */}
-        <Divider sx={{ my: 2.5, borderWidth: 1, borderColor: 'divider' }} />
-
-        {/* Vendor and PO Details - Second Row in Columns */}
-        <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', gap: 3 }}>
-          {/* Left Column - Vendor Info */}
-          <Box sx={{ width: '45%', fontSize: '0.9rem' }}>
-            <Typography variant="h6" fontWeight={600} sx={{ mb: 1, fontSize: '1.1rem' }}>
-              {poData.vendor?.name || 'Vendor Name'}
-            </Typography>
-            <Typography sx={{ fontSize: '0.9rem', lineHeight: 1.6, mb: 2 }}>
-              {poData.vendor?.address || 'Vendor Address'}
-            </Typography>
-            <Box sx={{ display: 'flex', alignItems: 'flex-start', lineHeight: 1.6 }}>
-              <Typography component="span" sx={{ fontWeight: 600, mr: 1 }}>Indent Details:</Typography>
-              <Typography component="span">
-                Indent# {poData.indent?.indentNumber || 'N/A'} Dated. {poData.indent?.requestedDate ? formatDateForPrint(poData.indent.requestedDate) : 'N/A'}.
-                {poData.indent?.title && ` ${poData.indent.title}.`}
-                {poData.indent?.requestedBy && ` End User. ${poData.indent.requestedBy.firstName} ${poData.indent.requestedBy.lastName}`}
-              </Typography>
-            </Box>
-          </Box>
-
-          {/* Right Column - PO Details */}
-          <Box sx={{ width: '50%', fontSize: '0.9rem', lineHeight: 2 }}>
-            <Box sx={{ display: 'flex', mb: 0.5 }}>
-              <Typography component="span" sx={{ minWidth: '140px', fontWeight: 600 }}>P.O No.:</Typography>
-              <Typography component="span">
-                {poData.orderNumber ? 
-                  (poData.orderNumber.startsWith('P') && !poData.orderNumber.includes('-')
-                    ? poData.orderNumber
-                    : 'P' + (poData.orderNumber.match(/\d+$/)?.[0] || poData.orderNumber.split('-').pop() || '').padStart(9, '0'))
-                  : 'N/A'}
-              </Typography>
-            </Box>
-            <Box sx={{ display: 'flex', mb: 0.5 }}>
-              <Typography component="span" sx={{ minWidth: '140px', fontWeight: 600 }}>Date:</Typography>
-              <Typography component="span">{formatDateForPrint(poData.orderDate)}</Typography>
-            </Box>
-            <Box sx={{ display: 'flex', mb: 0.5 }}>
-              <Typography component="span" sx={{ minWidth: '140px', fontWeight: 600 }}>Delivery Date:</Typography>
-              <Typography component="span">{poData.expectedDeliveryDate ? formatDateForPrint(poData.expectedDeliveryDate) : '___________'}</Typography>
-            </Box>
-            <Box sx={{ display: 'flex', mb: 0.5 }}>
-              <Typography component="span" sx={{ minWidth: '140px', fontWeight: 600 }}>Delivery Address:</Typography>
-              <Typography component="span">
-                {typeof poData.deliveryAddress === 'string' && poData.deliveryAddress.trim()
-                  ? poData.deliveryAddress.trim()
-                  : poData.shippingAddress && typeof poData.shippingAddress === 'object'
-                    ? [poData.shippingAddress.street, poData.shippingAddress.city, poData.shippingAddress.state, poData.shippingAddress.zipCode, poData.shippingAddress.country].filter(Boolean).join(', ') || (poData.vendor?.address || '___________')
-                    : poData.vendor?.address || '___________'}
-              </Typography>
-            </Box>
-            <Box sx={{ display: 'flex', mb: 0.5 }}>
-              <Typography component="span" sx={{ minWidth: '140px', fontWeight: 600 }}>Cost Center:</Typography>
-              <Typography component="span">{formatPurchaseOrderCostCenter(poData)}</Typography>
-            </Box>
-          </Box>
-        </Box>
-
-        {/* Items Table */}
-        <Box sx={{ mb: 3 }}>
-          <table
-            style={{
-              width: '100%',
-              borderCollapse: 'collapse',
-              border: '1px solid #000',
-              fontSize: '0.85rem',
-              fontFamily: 'Arial, sans-serif'
-            }}
-          >
-            <thead>
-              <tr style={{ backgroundColor: '#f5f5f5', border: '1px solid #000' }}>
-                <th style={{ border: '1px solid #000', padding: '10px 8px', fontWeight: 700, textAlign: 'center', width: '5%' }}>
-                  Sr no
-                </th>
-                <th style={{ border: '1px solid #000', padding: '10px 8px', fontWeight: 700, textAlign: 'left', width: '11%' }}>
-                  Product
-                </th>
-                <th style={{ border: '1px solid #000', padding: '10px 8px', fontWeight: 700, textAlign: 'left', width: '23%' }}>
-                  Description
-                </th>
-                <th style={{ border: '1px solid #000', padding: '10px 8px', fontWeight: 700, textAlign: 'left', width: '14%' }}>
-                  Specification
-                </th>
-                <th style={{ border: '1px solid #000', padding: '10px 8px', fontWeight: 700, textAlign: 'left', width: '11%' }}>
-                  Brand
-                </th>
-                <th style={{ border: '1px solid #000', padding: '10px 8px', fontWeight: 700, textAlign: 'center', width: '11%' }}>
-                  Quantity Unit
-                </th>
-                <th style={{ border: '1px solid #000', padding: '10px 8px', fontWeight: 700, textAlign: 'right', width: '10%' }}>
-                  Rate
-                </th>
-                <th style={{ border: '1px solid #000', padding: '10px 8px', fontWeight: 700, textAlign: 'right', width: '10%' }}>
-                  Discount
-                </th>
-                <th style={{ border: '1px solid #000', padding: '10px 8px', fontWeight: 700, textAlign: 'right', width: '11%' }}>
-                  Amount
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {poData.items && poData.items.length > 0 ? (
-                poData.items.map((item, index) => (
-                  <tr key={index} style={{ border: '1px solid #000' }}>
-                    <td style={{ border: '1px solid #000', padding: '10px 8px', textAlign: 'center', verticalAlign: 'top' }}>
-                      {index + 1}
-                    </td>
-                    <td style={{ border: '1px solid #000', padding: '10px 8px', verticalAlign: 'top' }}>
-                      {item.productCode || poData.indent?.items?.[index]?.itemCode || `44-001-${String(index + 1).padStart(4, '0')}`}
-                    </td>
-                    <td style={{ border: '1px solid #000', padding: '10px 8px', verticalAlign: 'top' }}>
-                      {item.description || poData.indent?.items?.[index]?.itemName || '___________'}
-                      {poData._id && item.description && (
-                        <Box sx={{ mt: 0.5, '@media print': { display: 'none' } }}>
-                          <Button
-                            size="small"
-                            variant="outlined"
-                            startIcon={<HistoryIcon sx={{ fontSize: 16 }} />}
-                            onClick={() => setItemHistory({ purchaseOrderId: poData._id, lineIndex: index })}
-                            sx={{ textTransform: 'none', fontSize: 12, py: 0, px: 1, minWidth: 0 }}
-                          >
-                            Bought before?
-                          </Button>
-                        </Box>
-                      )}
-                    </td>
-                    <td style={{ border: '1px solid #000', padding: '10px 8px', verticalAlign: 'top' }}>
-                      {item.specification || poData.indent?.items?.[index]?.specification || poData.indent?.items?.[index]?.description || poData.indent?.items?.[index]?.purpose || '___________'}
-                    </td>
-                    <td style={{ border: '1px solid #000', padding: '10px 8px', verticalAlign: 'top' }}>
-                      {item.brand || poData.indent?.items?.[index]?.brand || '___________'}
-                    </td>
-                    <td style={{ border: '1px solid #000', padding: '10px 8px', textAlign: 'center', verticalAlign: 'top' }}>
-                      {item.quantity ? `${formatNumber(item.quantity)} ${item.unit || 'Nos'}` : '___________'}
-                    </td>
-                    <td style={{ border: '1px solid #000', padding: '10px 8px', textAlign: 'right', verticalAlign: 'top' }}>
-                      {item.unitPrice != null ? formatNumber(item.unitPrice) : '___________'}
-                    </td>
-                    <td style={{ border: '1px solid #000', padding: '10px 8px', textAlign: 'right', verticalAlign: 'top' }}>
-                      {formatNumber(item.discount || 0)}
-                    </td>
-                    <td style={{ border: '1px solid #000', padding: '10px 8px', textAlign: 'right', verticalAlign: 'top' }}>
-                      {item.amount != null ? formatNumber(item.amount) : '___________'}
-                    </td>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={9} style={{ border: '1px solid #000', padding: '10px 8px', textAlign: 'center' }}>
-                    No items
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </Box>
-
-        {/* Financial Summary - Right Aligned */}
-        {(() => {
-          // totalAmount is already net of line discounts and the order-level discount; show the gross before it.
-          const itemDiscount = (poData.items || []).reduce((sum, it) => sum + (Number(it.discount) || 0), 0)
-            || Number(poData.discountAmount) || 0;
-          const orderDiscount = Number(poData.orderDiscount) || 0;
-          const totalDiscount = itemDiscount + orderDiscount;
-          const netTotal = Number(poData.totalAmount) || 0;
-          return (
-        <Box sx={{ mb: 3, display: 'flex', justifyContent: 'flex-end' }}>
-          <Box sx={{ width: '300px', fontSize: '0.9rem' }}>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
-              <Typography component="span" fontWeight={600}>Total (Rupees):</Typography>
-              <Typography component="span">{formatNumber(netTotal + totalDiscount)}</Typography>
-            </Box>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
-              <Typography component="span" fontWeight={600}>Discount:</Typography>
-              <Typography component="span" sx={totalDiscount > 0 ? { color: 'error.main' } : undefined}>
-                {totalDiscount > 0 ? `- ${formatNumber(totalDiscount)}` : formatNumber(0)}
-              </Typography>
-            </Box>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
-              <Typography component="span" fontWeight={600}>Net Total:</Typography>
-              <Typography component="span">{formatNumber(netTotal)}</Typography>
-            </Box>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2 }}>
-              <Typography component="span" fontWeight={600}>Freight Charges:</Typography>
-              <Typography component="span">{formatNumber(poData.shippingCost || 0)}</Typography>
-            </Box>
-            <Typography sx={{ fontSize: '0.85rem', fontWeight: 600, fontStyle: 'italic' }}>
-              Rupees {numberToWords(poData.totalAmount || 0)}
-            </Typography>
-          </Box>
-        </Box>
-          );
-        })()}
-
-        {/* Terms & Conditions */}
-        <Box sx={{ mb: 3, border: (t) => `1px solid ${t.palette.divider}`, p: 2, fontSize: '0.9rem' }}>
-          <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1.5, textDecoration: 'underline' }}>
-            TERMS & CONDITIONS
-          </Typography>
-          <Box sx={{ lineHeight: 1.8 }}>
-            <Typography sx={{ mb: 1, fontWeight: 600 }}>Main Terms & Conditions</Typography>
-            <Box sx={{ mb: 1 }}>
-              <Typography component="span" fontWeight={600}>Payment Terms:</Typography>
-              <Typography component="span" sx={{ ml: 1 }}>
-                {poData.paymentTerms || '100% Advance Payment'}
-              </Typography>
-            </Box>
-            <Box sx={{ mb: 1 }}>
-              <Typography component="span" fontWeight={600}>Delivery Terms:</Typography>
-              <Typography component="span" sx={{ ml: 1 }}>
-                At-Site Delivery
-              </Typography>
-            </Box>
-            <Box sx={{ mb: 1 }}>
-              <Typography component="span" fontWeight={600}>Delivery Time.</Typography>
-              <Typography component="span" sx={{ ml: 1 }}>
-                Delivery within: {poData.quotation?.deliveryTime || '03 days'} of confirmed PO & Payment
-              </Typography>
-            </Box>
-            <Typography sx={{ mb: 1 }}>
-              Rates Are Exclusive Of all The Taxes
-            </Typography>
-            {poData.vendor?.cnic && (
-              <Typography sx={{ mb: 1 }}>
-                CNIC {poData.vendor.cnic}
-              </Typography>
-            )}
-            {poData.vendor?.payeeName && (
-              <Typography>
-                Payee Name: {poData.vendor.payeeName}
-              </Typography>
-            )}
-          </Box>
-        </Box>
-
-        <Divider sx={{ my: 3, '@media print': { my: 0.6 } }} />
-
-        <Box
-          className="po-approval-block"
-          sx={{ '@media print': { mb: 0 } }}
-        >
-        <StoreVettingNotice indent={indent} sx={{ mb: 0.75, '@media print': { mb: 0.25 } }} />
-        <Typography variant="subtitle1" fontWeight={700} mb={1.5} sx={{ textAlign: 'center', '@media print': { mb: 0.35, fontSize: '9px' } }}>
-          APPROVAL AUTHORITIES
-        </Typography>
-        <TableContainer component={Box} sx={{ border: (t) => `1px solid ${t.palette.divider}`, mb: 4, '@media print': { mb: 0.5 } }}>
-          <Table
-            size="small"
-            className="po-authority-table"
-            sx={{
-              '& th, & td': {
-                '@media print': { py: '1px !important', px: '3px !important', fontSize: '8.5px !important', lineHeight: 1.15 }
-              },
-              '& img': {
-                '@media print': { maxHeight: '14px !important', maxWidth: '70px !important' }
-              }
-            }}
-          >
-            <TableHead>
-              <TableRow sx={{ bgcolor: 'grey.100' }}>
-                <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, fontWeight: 700 }}>Authority</TableCell>
-                <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, fontWeight: 700 }}>Name</TableCell>
-                <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, fontWeight: 700, textAlign: 'center' }}>Digital Signature</TableCell>
-                <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, fontWeight: 700 }}>Date</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {authorityRows.map((row) => {
-                const uid = String(row?.user?._id || row?.user || '');
-                const step = uid ? stepByUserId.get(uid) : null;
-                const authorityApproval = authorityApprovalByKey.get(String(row.key));
-                const authorityUser = authorityApproval?.approver && typeof authorityApproval.approver === 'object'
-                  ? authorityApproval.approver
-                  : step?.approver && typeof step.approver === 'object'
-                    ? step.approver
-                    : row.user;
-                const actionDate = authorityApproval?.approvedAt
-                  || step?.actedAt
-                  || (row.key === 'preAuditInitial' ? poData.preAuditInitialApprovedAt : null)
-                  || (row.key === 'auditDirectorApproval' ? poData.auditApprovedAt : null)
-                  || null;
-                const displayAuthorityName = authorityApproval?.approver
-                  ? ([authorityApproval.approver.firstName, authorityApproval.approver.lastName].filter(Boolean).join(' ').trim() || authorityApproval.approver.email || row.fallback || '—')
-                  : personName(authorityUser, row.fallback);
-                return (
-                  <TableRow key={row.key}>
-                    <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, fontWeight: 600 }}>{row.label}</TableCell>
-                    <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}` }}>{displayAuthorityName}</TableCell>
-                    <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, textAlign: 'center' }}>
-                      {authorityUser?.digitalSignature ? (
-                        <DigitalSignatureImage userOrPath={authorityUser} alt={`${row.label} signature`} />
-                      ) : (
-                        <Typography variant="body2" color="text.secondary">—</Typography>
-                      )}
-                    </TableCell>
-                    <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}` }}>
-                      {actionDate ? formatDateTime(actionDate) : '—'}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-              {auditAction && (
-                <TableRow>
-                  <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, fontWeight: 700, color: 'primary.main' }}>
-                    {auditAction.label}
-                  </TableCell>
-                  <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}` }}>
-                    {personName(auditAction.user)}
-                    {auditAction.comments ? (
-                      <Typography variant="caption" sx={{ display: 'block', color: 'text.secondary', mt: 0.25 }}>
-                        {auditAction.comments}
-                      </Typography>
-                    ) : null}
-                  </TableCell>
-                  <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}`, textAlign: 'center' }}>
-                    {auditAction.user?.digitalSignature ? (
-                      <DigitalSignatureImage userOrPath={auditAction.user} alt="Pre-Audit signature" />
-                    ) : (
-                      <Typography variant="body2" color="text.secondary">—</Typography>
-                    )}
-                  </TableCell>
-                  <TableCell sx={{ border: (t) => `1px solid ${t.palette.divider}` }}>
-                    {auditAction.actedAt ? formatDateTime(auditAction.actedAt) : '—'}
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </TableContainer>
-        </Box>
-
-      </Paper></LightDocument>
-    );
-  };
+  // The shared Purchase Order document (same on every screen), with Audit's "Bought before?" per line
+  const PurchaseOrderView = ({ poData }) => (
+    <PODocumentView data={poData} onItemHistory={(lineIndex) => setItemHistory({ purchaseOrderId: poData?._id, lineIndex })} />
+  );
 
   return (
     <Box sx={{ p: { xs: 2, md: 3 } }}>
@@ -3395,11 +2746,33 @@ const PreAudit = () => {
                         : 'PAYMENT SETTLEMENT'}
             </Typography>
             <Box sx={{ display: 'flex', gap: 1 }}>
-              {(viewDialog.document?.isPurchaseOrder || viewDialog.document?.isCashApproval || (viewDialog.document?.isWorkflowDocument && (viewDialog.fullDocument?.isPurchaseOrder || viewDialog.document?.workflowSubmodule === 'utility_bills_management' || viewDialog.document?.workflowSubmodule === 'payment_settlement' || viewDialog.document?.workflowSubmodule === 'rental_management'))) && (
+              {(viewDialog.document?.isPurchaseOrder || viewDialog.document?.isCashApproval || viewDialog.document?.isVendorBill || (viewDialog.document?.isWorkflowDocument && (viewDialog.fullDocument?.isPurchaseOrder || viewDialog.document?.workflowSubmodule === 'utility_bills_management' || viewDialog.document?.workflowSubmodule === 'payment_settlement' || viewDialog.document?.workflowSubmodule === 'rental_management'))) && (
                 <Button
                   variant="contained"
                   startIcon={<PrintIcon />}
-                  onClick={() => printPoFitToOneA4()}
+                  // each document the open tab shows on its own Tovus-branded page; a tab with no shared
+                  // document (bill, cash approval, supporting files) prints as one page under the tab's title
+                  onClick={(e) => {
+                    const doc = viewDialog.document || {};
+                    const tab = viewDialog.poAuditTab ?? 0;
+                    const fallbackTitle = doc.isVendorBill
+                      ? ['Vendor Bill', 'Purchase Order', 'Purchase Request Form', 'Comparative Statement', 'Quotation', 'Goods Received Note', 'Supporting Documents'][tab] || 'Vendor Bill'
+                      : doc.isCashApproval
+                        ? ['Purchase Request Form', 'Cash Approval', 'Comparative Statement', 'Quotation', 'Cash Approval Bill'][tab] || 'Cash Approval'
+                        : doc.workflowSubmodule === 'utility_bills_management'
+                          ? 'Utility Bill'
+                          : doc.workflowSubmodule === 'rental_management'
+                            ? 'Rental Management'
+                            : doc.workflowSubmodule === 'payment_settlement'
+                              ? 'Payment Settlement'
+                              : 'Purchase Order';
+                    const full = viewDialog.fullDocument || {};
+                    printTovusDocumentsIn(e.currentTarget.closest('.MuiDialog-root')?.querySelector('.MuiDialogContent-root'), {
+                      fallbackTitle,
+                      fallbackRef: full.billNumber || full.caNumber || full.orderNumber || full.referenceNumber || doc.documentNumber || '',
+                      company: full.companyId && typeof full.companyId === 'object' ? full.companyId : undefined
+                    });
+                  }}
                   size="small"
                   sx={{ '@media print': { display: 'none' } }}
                 >
@@ -3545,66 +2918,7 @@ const PreAudit = () => {
                       ) : (
                         <>
                         <LightDocument><PurchaseOrderAttachmentsPanel attachments={viewDialog.fullDocument.indent.attachments} title="Indent Attachments" sx={{ maxWidth: '210mm', mx: 'auto' }} /></LightDocument>
-                        <LightDocument><Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: 'background.paper', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
-                          <Typography variant="h5" fontWeight={700} align="center" sx={{ textTransform: 'uppercase', mb: 1 }}>
-                            Purchase Request Form
-                          </Typography>
-                          {viewDialog.fullDocument.indent.title && (
-                            <Typography variant="h6" fontWeight={600} align="center" sx={{ mb: 2 }}>{viewDialog.fullDocument.indent.title}</Typography>
-                          )}
-                          <Box sx={{ mb: 1.5, fontSize: '0.9rem', textAlign: 'center' }}>
-                            <Typography component="span" fontWeight={600}>ERP Ref:</Typography>
-                            <Typography component="span" sx={{ ml: 1 }}>{viewDialog.fullDocument.indent.erpRef || 'PR #' + (viewDialog.fullDocument.indent.indentNumber?.split('-').pop() || '')}</Typography>
-                          </Box>
-                          <Box sx={{ mb: 1.5, fontSize: '0.9rem', display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                            <Box><Typography component="span" fontWeight={600}>Date:</Typography><Typography component="span" sx={{ ml: 1 }}>{formatDateForPrint(viewDialog.fullDocument.indent.requestedDate)}</Typography></Box>
-                            <Box><Typography component="span" fontWeight={600}>Required Date:</Typography><Typography component="span" sx={{ ml: 1 }}>{formatDateForPrint(viewDialog.fullDocument.indent.requiredDate) || '—'}</Typography></Box>
-                            <Box><Typography component="span" fontWeight={600}>Indent No.:</Typography><Typography component="span" sx={{ ml: 1 }}>{viewDialog.fullDocument.indent.indentNumber || '—'}</Typography></Box>
-                          </Box>
-                          <Box sx={{ mb: 3, fontSize: '0.9rem', display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                            <Box><Typography component="span" fontWeight={600}>Department:</Typography><Typography component="span" sx={{ ml: 1 }}>{viewDialog.fullDocument.indent.department?.name || viewDialog.fullDocument.indent.department || '—'}</Typography></Box>
-                            <Box><Typography component="span" fontWeight={600}>Originator:</Typography><Typography component="span" sx={{ ml: 1 }}>{viewDialog.fullDocument.indent.requestedBy?.firstName && viewDialog.fullDocument.indent.requestedBy?.lastName ? `${viewDialog.fullDocument.indent.requestedBy.firstName} ${viewDialog.fullDocument.indent.requestedBy.lastName}` : viewDialog.fullDocument.indent.requestedBy?.name || '—'}</Typography></Box>
-                          </Box>
-                          <Box sx={{ mb: 3 }}>
-                            <Table size="small" sx={{ border: '1px solid', borderColor: 'divider' }}>
-                              <TableHead>
-                                <TableRow sx={{ bgcolor: 'grey.100' }}>
-                                  <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>S#</TableCell>
-                                  <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Item Name</TableCell>
-                                  <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Description</TableCell>
-                                  <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Brand</TableCell>
-                                  <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Unit</TableCell>
-                                  <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }} align="center">Qty</TableCell>
-                                  <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Purpose</TableCell>
-                                  <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }} align="right">Est. Cost</TableCell>
-                                </TableRow>
-                              </TableHead>
-                              <TableBody>
-                                {(viewDialog.fullDocument.indent.items || []).map((item, idx) => (
-                                  <TableRow key={idx}>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }} align="center">{idx + 1}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.itemName || '—'}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.description || '—'}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.brand || '—'}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.unit || '—'}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }} align="center">{item.quantity ?? '—'}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.purpose || '—'}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }} align="right">{item.estimatedCost != null ? Number(item.estimatedCost).toFixed(2) : '—'}</TableCell>
-                                  </TableRow>
-                                ))}
-                              </TableBody>
-                            </Table>
-                          </Box>
-                          {viewDialog.fullDocument.indent.justification && (
-                            <Box sx={{ mb: 2 }}>
-                              <Typography variant="subtitle2" fontWeight={600} sx={{ mb: 1 }}>Justification:</Typography>
-                              <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>{viewDialog.fullDocument.indent.justification}</Typography>
-                            </Box>
-                          )}
-                          {renderIndentApprovalProgress(viewDialog.fullDocument.indent, {
-                            title: 'Indent approval progress'
-                          })}
-                        </Paper></LightDocument>
+                        <PurchaseRequestDocument indent={viewDialog.fullDocument.indent} />
                         </>
                       )}
                     </Box>
@@ -3674,90 +2988,7 @@ const PreAudit = () => {
                         <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>No GRN(s) attached to this Purchase Order.</Typography>
                       ) : (
                         viewDialog.grns.map((grn) => (
-                          <LightDocument><Paper key={grn._id} sx={{ p: 4, mb: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: 'background.paper', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
-                            <Typography variant="overline" color="textSecondary" sx={{ display: 'block', mb: 1 }}>Goods Received Note</Typography>
-                            <Grid container sx={{ mb: 2, borderBottom: 1, borderColor: 'divider', pb: 2 }} alignItems="center">
-                              <Grid item xs={4}><Typography variant="h6" fontWeight="bold">SGC</Typography><Typography variant="body2" color="textSecondary">Head Office</Typography></Grid>
-                              <Grid item xs={4} sx={{ textAlign: 'center' }}><Typography variant="h5" fontWeight="bold">Goods Received Note</Typography></Grid>
-                              <Grid item xs={4} />
-                            </Grid>
-                            <Grid container spacing={3} sx={{ mb: 2 }}>
-                              <Grid item xs={12} md={6}>
-                                <Typography variant="caption" color="textSecondary">No.</Typography>
-                                <Typography variant="body1" fontWeight="bold">{grn.receiveNumber || grn._id}</Typography>
-                                <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1 }}>Supplier</Typography>
-                                <Typography variant="body2">{[grn.supplier?.supplierId, grn.supplierName || grn.supplier?.name].filter(Boolean).join(' ') || '—'}</Typography>
-                                <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1 }}>Address</Typography>
-                                <Typography variant="body2">{grn.supplierAddress || grn.supplier?.address || '—'}</Typography>
-                                <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1 }}>Narration</Typography>
-                                <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{grn.narration || '—'}</Typography>
-                              </Grid>
-                              <Grid item xs={12} md={6}>
-                                <Typography variant="caption" color="textSecondary">Date</Typography>
-                                <Typography variant="body2">{formatDateForPrint(grn.receiveDate)}</Typography>
-                                <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1 }}>Currency</Typography>
-                                <Typography variant="body2">{grn.currency || 'Rupees'}</Typography>
-                                <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1 }}>P.R No.</Typography>
-                                <Typography variant="body2">{grn.prNumber || '—'}</Typography>
-                                <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1 }}>P.O No.</Typography>
-                                <Typography variant="body2">{grn.poNumber || viewDialog.fullDocument?.orderNumber || '—'}</Typography>
-                                <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1 }}>Store</Typography>
-                                <Typography variant="body2">{grn.storeSnapshot || '—'}</Typography>
-                                <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1 }}>Gate Pass No.</Typography>
-                                <Typography variant="body2">{grn.gatePassNo || '—'}</Typography>
-                              </Grid>
-                            </Grid>
-                            <TableContainer sx={{ mb: 2, border: 1, borderColor: 'divider', borderRadius: 1 }}>
-                              <Table size="small">
-                                <TableHead>
-                                  <TableRow sx={{ bgcolor: 'grey.100' }}>
-                                    <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>S. No</TableCell>
-                                    <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Product Code</TableCell>
-                                    <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Description</TableCell>
-                                    <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Unit</TableCell>
-                                    <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }} align="right">Quantity</TableCell>
-                                    <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }} align="right">Rate</TableCell>
-                                    <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }} align="right">Value Excl. ST</TableCell>
-                                  </TableRow>
-                                </TableHead>
-                                <TableBody>
-                                  {(grn.items || []).map((item, idx) => (
-                                    <TableRow key={idx}>
-                                      <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{idx + 1}</TableCell>
-                                      <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.itemCode || '—'}</TableCell>
-                                      <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.itemName || '—'}</TableCell>
-                                      <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.unit || '—'}</TableCell>
-                                      <TableCell sx={{ border: '1px solid', borderColor: 'divider' }} align="right">{formatNumber(item.quantity)}</TableCell>
-                                      <TableCell sx={{ border: '1px solid', borderColor: 'divider' }} align="right">{formatNumber(item.unitPrice)}</TableCell>
-                                      <TableCell sx={{ border: '1px solid', borderColor: 'divider' }} align="right">{formatNumber(item.valueExcludingSalesTax ?? ((item.quantity || 0) * (item.unitPrice || 0)))}</TableCell>
-                                    </TableRow>
-                                  ))}
-                                </TableBody>
-                              </Table>
-                            </TableContainer>
-                            <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}>
-                              <Grid container spacing={1} sx={{ maxWidth: 320 }}>
-                                <Grid item xs={6}><Typography variant="body2">Discount</Typography></Grid>
-                                <Grid item xs={6} sx={{ textAlign: 'right' }}><Typography variant="body2">{formatNumber(grn.discount)}</Typography></Grid>
-                                <Grid item xs={6}><Typography variant="body2">Other Charges</Typography></Grid>
-                                <Grid item xs={6} sx={{ textAlign: 'right' }}><Typography variant="body2">{formatNumber(grn.otherCharges)}</Typography></Grid>
-                                <Grid item xs={6}><Typography variant="body2" fontWeight="bold">Net Amount</Typography></Grid>
-                                <Grid item xs={6} sx={{ textAlign: 'right' }}><Typography variant="body2" fontWeight="bold">{formatNumber(grn.netAmount)}</Typography></Grid>
-                                <Grid item xs={6}><Typography variant="body2" fontWeight="bold">Total</Typography></Grid>
-                                <Grid item xs={6} sx={{ textAlign: 'right' }}><Typography variant="body2" fontWeight="bold">{formatNumber(grn.total ?? grn.netAmount)}</Typography></Grid>
-                              </Grid>
-                            </Box>
-                            <Divider sx={{ my: 2 }} />
-                            <Typography variant="caption" color="textSecondary">Observation</Typography>
-                            <Typography variant="body2" sx={{ minHeight: 24 }}>{grn.observation || ' '}</Typography>
-                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', mt: 3 }}>
-                              <Box>
-                                <Typography variant="caption" color="textSecondary">Prepared By</Typography>
-                                <Typography variant="body2" fontWeight="medium">{grn.preparedByName || (grn.receivedBy?.firstName && grn.receivedBy?.lastName ? `${grn.receivedBy.firstName} ${grn.receivedBy.lastName}` : '—')}</Typography>
-                              </Box>
-                              <Box sx={{ width: 120, height: 40, border: '2px dashed', borderColor: 'divider' }} />
-                            </Box>
-                          </Paper></LightDocument>
+                          <GrnCopyView key={grn._id} grn={grn} poNumber={viewDialog.fullDocument?.orderNumber} companyName={viewDialog.fullDocument?.companyId?.name || viewDialog.fullDocument?.indent?.companyId?.name} />
                         ))
                       )}
                     </Box>
@@ -3931,27 +3162,7 @@ const PreAudit = () => {
                       {!viewDialog.fullDocument?.poDetail?.indent ? (
                         <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>No Indent linked to this Vendor Bill.</Typography>
                       ) : (
-                        <LightDocument><Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: 'background.paper', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
-                          <Typography variant="h5" fontWeight={700} align="center" sx={{ textTransform: 'uppercase', mb: 1 }}>
-                            Purchase Request Form
-                          </Typography>
-                          <Typography variant="subtitle2" align="center" color="text.secondary" sx={{ mb: 3 }}>
-                            Requisition #{viewDialog.fullDocument.poDetail.indent.indentNumber || '—'}
-                          </Typography>
-                          <Grid container spacing={2} sx={{ mb: 3 }}>
-                            <Grid item xs={6}><Typography variant="caption" color="text.secondary" display="block">Title</Typography><Typography variant="body2">{viewDialog.fullDocument.poDetail.indent.title || '—'}</Typography></Grid>
-                            <Grid item xs={6}><Typography variant="caption" color="text.secondary" display="block">Department</Typography><Typography variant="body2">{viewDialog.fullDocument.poDetail.indent.department?.name || '—'}</Typography></Grid>
-                            <Grid item xs={6}><Typography variant="caption" color="text.secondary" display="block">Requested By</Typography><Typography variant="body2">{[viewDialog.fullDocument.poDetail.indent.requestedBy?.firstName, viewDialog.fullDocument.poDetail.indent.requestedBy?.lastName].filter(Boolean).join(' ') || '—'}</Typography></Grid>
-                            <Grid item xs={6}><Typography variant="caption" color="text.secondary" display="block">Required Date</Typography><Typography variant="body2">{formatDate(viewDialog.fullDocument.poDetail.indent.requiredDate)}</Typography></Grid>
-                          </Grid>
-                          {viewDialog.fullDocument.poDetail.indent.justification && (
-                            <Box sx={{ mb: 3 }}>
-                              <Typography variant="subtitle2" fontWeight={600} mb={0.5}>Justification</Typography>
-                              <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>{viewDialog.fullDocument.poDetail.indent.justification}</Typography>
-                            </Box>
-                          )}
-                          {renderIndentApprovalProgress(viewDialog.fullDocument.poDetail.indent, { title: 'Indent approval progress' })}
-                        </Paper></LightDocument>
+                        <PurchaseRequestDocument indent={viewDialog.fullDocument.poDetail.indent} />
                       )}
                     </Box>
                   )}
@@ -4559,72 +3770,7 @@ const PreAudit = () => {
                       ) : (
                         <>
                         <LightDocument><PurchaseOrderAttachmentsPanel attachments={viewDialog.fullDocument.indent.attachments} title="Indent Attachments" sx={{ maxWidth: '210mm', mx: 'auto' }} /></LightDocument>
-                        <LightDocument><Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: 'background.paper', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
-                          <Typography variant="h5" fontWeight={700} align="center" sx={{ textTransform: 'uppercase', mb: 1 }}>
-                            Purchase Request Form
-                          </Typography>
-                          {viewDialog.fullDocument.indent.title && (
-                            <Typography variant="h6" fontWeight={600} align="center" sx={{ mb: 2 }}>
-                              {viewDialog.fullDocument.indent.title}
-                            </Typography>
-                          )}
-                          <Box sx={{ mb: 1.5, fontSize: '0.9rem', textAlign: 'center' }}>
-                            <Typography component="span" fontWeight={600}>ERP Ref:</Typography>
-                            <Typography component="span" sx={{ ml: 1 }}>
-                              {viewDialog.fullDocument.indent.erpRef || 'PR #' + (viewDialog.fullDocument.indent.indentNumber?.split('-').pop() || '')}
-                            </Typography>
-                          </Box>
-                          <Box sx={{ mb: 1.5, fontSize: '0.9rem', display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                            <Box><Typography component="span" fontWeight={600}>Date:</Typography><Typography component="span" sx={{ ml: 1 }}>{formatDateForPrint(viewDialog.fullDocument.indent.requestedDate)}</Typography></Box>
-                            <Box><Typography component="span" fontWeight={600}>Required Date:</Typography><Typography component="span" sx={{ ml: 1 }}>{formatDateForPrint(viewDialog.fullDocument.indent.requiredDate) || '—'}</Typography></Box>
-                            <Box><Typography component="span" fontWeight={600}>Indent No.:</Typography><Typography component="span" sx={{ ml: 1 }}>{viewDialog.fullDocument.indent.indentNumber || '—'}</Typography></Box>
-                          </Box>
-                          <Box sx={{ mb: 3, fontSize: '0.9rem', display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                            <Box><Typography component="span" fontWeight={600}>Department:</Typography><Typography component="span" sx={{ ml: 1 }}>{viewDialog.fullDocument.indent.department?.name || viewDialog.fullDocument.indent.department || '—'}</Typography></Box>
-                            <Box><Typography component="span" fontWeight={600}>Originator:</Typography><Typography component="span" sx={{ ml: 1 }}>{viewDialog.fullDocument.indent.requestedBy?.firstName && viewDialog.fullDocument.indent.requestedBy?.lastName ? `${viewDialog.fullDocument.indent.requestedBy.firstName} ${viewDialog.fullDocument.indent.requestedBy.lastName}` : viewDialog.fullDocument.indent.requestedBy?.name || '—'}</Typography></Box>
-                          </Box>
-                          <Box sx={{ mb: 3 }}>
-                            <Table size="small" sx={{ border: '1px solid', borderColor: 'divider' }}>
-                              <TableHead>
-                                <TableRow sx={{ bgcolor: 'grey.100' }}>
-                                  <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>S#</TableCell>
-                                  <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Item Name</TableCell>
-                                  <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Description</TableCell>
-                                  <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Brand</TableCell>
-                                  <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Unit</TableCell>
-                                  <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }} align="center">Qty</TableCell>
-                                  <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Purpose</TableCell>
-                                  <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }} align="right">Est. Cost</TableCell>
-                                </TableRow>
-                              </TableHead>
-                              <TableBody>
-                                {(viewDialog.fullDocument.indent.items || []).map((item, idx) => (
-                                  <TableRow key={idx}>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }} align="center">{idx + 1}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.itemName || '—'}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.description || '—'}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.brand || '—'}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.unit || '—'}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }} align="center">{item.quantity ?? '—'}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.purpose || '—'}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }} align="right">{item.estimatedCost != null ? Number(item.estimatedCost).toFixed(2) : '—'}</TableCell>
-                                  </TableRow>
-                                ))}
-                              </TableBody>
-                            </Table>
-                          </Box>
-                          {viewDialog.fullDocument.indent.justification && (
-                            <Box sx={{ mb: 2 }}>
-                              <Typography variant="subtitle2" fontWeight={600} sx={{ mb: 1 }}>Justification:</Typography>
-                              <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
-                                {viewDialog.fullDocument.indent.justification}
-                              </Typography>
-                            </Box>
-                          )}
-                          {renderIndentApprovalProgress(viewDialog.fullDocument.indent, {
-                            title: 'Indent approval progress'
-                          })}
-                        </Paper></LightDocument>
+                        <PurchaseRequestDocument indent={viewDialog.fullDocument.indent} />
                         </>
                       )}
                     </Box>

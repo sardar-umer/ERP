@@ -24,7 +24,8 @@ import AccountsPayable from './AccountsPayable';
 import VendorAdvance from './VendorAdvance';
 import PODocumentView from '../Procurement/Store/PODocumentView';
 import { AuditReducedChip } from '../../components/Procurement/AuditRateRevisionPanel';
-import { PO_A4_ONE_PAGE_PRINT_CSS, printPoFitToOneA4 } from '../../utils/poA4PrintStyles';
+import { PO_A4_ONE_PAGE_PRINT_CSS } from '../../utils/poA4PrintStyles';
+import { printTovusDocumentsIn } from '../../utils/tovusPrintBrand';
 import ChangeCompanyDialog, { COMPANY_CHANGE_KIND } from './payables/ChangeCompanyDialog';
 
 import LightDocument from '../../theme/LightDocument';
@@ -511,7 +512,7 @@ export default function PayablesHub() {
         PaperProps={{ sx: { width: '90%', maxWidth: '210mm', maxHeight: '95vh', m: 2 } }}>
         <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1, borderBottom: 1, borderColor: 'divider' }}>
           <Box component="span" sx={{ flex: 1 }}>Purchase Order {poView.data?.orderNumber || ''}</Box>
-          <Button size="small" variant="outlined" startIcon={<PrintIcon />} disabled={!poView.data} onClick={() => printPoFitToOneA4()}>Print</Button>
+          <Button size="small" variant="outlined" startIcon={<PrintIcon />} disabled={!poView.data} onClick={(e) => printTovusDocumentsIn(e.currentTarget.closest('.MuiDialog-root')?.querySelector('.MuiDialogContent-root'), { fallbackTitle: 'Purchase Order' })}>Print</Button>
           <IconButton onClick={() => setPoView({ open: false, data: null, loading: false })} size="small"><CloseIcon /></IconButton>
         </DialogTitle>
         <DialogContent sx={{ p: 0 }}>

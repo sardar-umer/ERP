@@ -45,7 +45,9 @@ import {
 import { resolveUploadPublicUrl } from '../../components/CashApprovals/cashApprovalGeneralDocumentUtils';
 import { AuditActionAttachmentsPanel } from '../../components/Audit/AuditActionAttachments';
 import { printFitToOneA4 } from '../../utils/printFitToOneA4';
+import { usePrintGate } from '../../components/Finance/PrintGate';
 import { AUDIT_RED_BOX_SX, AUDIT_RED_TITLE_SX, AUDIT_RED_ITEM_SX } from '../../components/Audit/auditRedBoxStyles';
+import { collectTovusDocuments, printTovusDocuments } from '../../utils/tovusPrintBrand';
 
 // ─── Status helpers ───────────────────────────────────────────────────────────
 const STATUS_COLORS = {
@@ -250,6 +252,8 @@ const CashApprovalsPage = ({ embedCaId = null, embedViewCaId = null, onEmbedClos
   }, []);
 
   const [viewDialog, setViewDialog] = useState({ open: false, data: null, tab: 0, quotations: [], linkedDocs: [] });
+  // In its Finance stage a cash approval prints only after the finance signers sign digitally (else a guide opens)
+  const { guardPrint, printGateDialog } = usePrintGate();
   const [deleteDialog, setDeleteDialog] = useState({ open: false, id: null });
   const [actionDialog, setActionDialog] = useState({ open: false, type: '', ca: null });
   const [workflowHistoryDialog, setWorkflowHistoryDialog] = useState({ open: false, document: null });
@@ -1970,9 +1974,17 @@ const CashApprovalsPage = ({ embedCaId = null, embedViewCaId = null, onEmbedClos
                   <Button variant="outlined" size="small" startIcon={<EditIcon />} onClick={() => openCashApprovalEdit(viewDialog.data)}>Edit</Button>
                 )}
                 <Button variant="outlined" size="small" startIcon={<HistoryIcon />} onClick={() => setWorkflowHistoryDialog({ open: true, document: viewDialog.data })}>Workflow History</Button>
-                <Button variant="contained" size="small" startIcon={<PrintIcon />} onClick={() => (isGeneralModuleCashApproval(viewDialog.data)
-                  ? printGeneralCashApproval(viewDialog.data, (msg) => window.alert(msg))
-                  : printFitToOneA4('.print-content'))}>Print</Button>
+                <Button variant="contained" size="small" startIcon={<PrintIcon />} onClick={() => {
+                  const caDoc = viewDialog.data;
+                  const tabDocs = isGeneralModuleCashApproval(caDoc) ? [] : collectTovusDocuments('.MuiDialog-root .print-content');
+                  if (tabDocs.length) {
+                    guardPrint({ kind: 'cash_approval', id: caDoc?._id }, ({ watermark }) => printTovusDocuments(tabDocs, { watermark }));
+                    return;
+                  }
+                  guardPrint({ kind: 'cash_approval', id: caDoc?._id }, ({ watermark }) => (isGeneralModuleCashApproval(caDoc)
+                    ? printGeneralCashApproval(caDoc, (msg) => window.alert(msg), watermark)
+                    : printFitToOneA4('.print-content', { watermark })));
+                }}>Print</Button>
               </Stack>
             </Box>
           </DialogTitle>
@@ -2705,6 +2717,7 @@ const CashApprovalsPage = ({ embedCaId = null, embedViewCaId = null, onEmbedClos
           }}>Delete</Button>
         </DialogActions>
       </Dialog>
+      {printGateDialog}
     </Box>
   );
 };

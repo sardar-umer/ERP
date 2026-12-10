@@ -13,6 +13,7 @@ import { getDocCompanyName } from '../../utils/documentCompany';
 import CashApprovalGeneralDetailShell from '../../components/CashApprovals/CashApprovalGeneralDetailShell';
 import { isGeneralModuleCashApproval } from '../../components/CashApprovals/cashApprovalGeneralDocumentUtils';
 import { printFitToOneA4 } from '../../utils/printFitToOneA4';
+import { usePrintGate, usePrintReadiness, BlockBrowserPrint } from '../../components/Finance/PrintGate';
 
 const CashApprovalDocumentView = () => {
   const { id } = useParams();
@@ -20,6 +21,9 @@ const CashApprovalDocumentView = () => {
   const [ca, setCa] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  // In its Finance stage it prints only after the finance signers sign digitally (else a guide opens)
+  const { guardPrint, printGateDialog } = usePrintGate();
+  const printReadiness = usePrintReadiness('cash_approval', id);
 
   useEffect(() => {
     (async () => {
@@ -76,8 +80,11 @@ const CashApprovalDocumentView = () => {
       {/* Screen-only action bar */}
       <Box sx={{ display: 'flex', gap: 1, p: 2, mb: 1 }} className="app-print-hide">
         <Button startIcon={<BackIcon />} onClick={() => navigate(-1)}>Back</Button>
-        <Button variant="contained" startIcon={<PrintIcon />} onClick={() => printFitToOneA4('#ca-print-area')}>Print</Button>
+        <Button variant="contained" startIcon={<PrintIcon />} onClick={() => guardPrint({ kind: 'cash_approval', id }, ({ watermark }) => printFitToOneA4('#ca-print-area', { watermark }))}>Print</Button>
       </Box>
+      {printGateDialog}
+      {/* The browser's own print (Ctrl+P) shows a notice until it is signed */}
+      <BlockBrowserPrint active={!printReadiness?.ready} selector="#ca-print-area" />
 
       {/* Printable document */}
       <Box sx={{ maxWidth: 900, mx: 'auto', p: 4, bgcolor: 'background.paper', fontFamily: 'Arial, sans-serif' }}

@@ -24,8 +24,8 @@ import LocationSelector, { clearBinStockCache } from '../../components/Procureme
 import GrnReturnDialog from '../../components/Procurement/Store/GrnReturnDialog';
 import GrnDeveloperEditDialog from '../../components/Procurement/Store/GrnDeveloperEditDialog';
 import { resolveUploadFileHref } from '../../utils/uploadPaths';
-import { ChargedToPanel } from '../../components/Procurement/ChargedToPanel';
 import { printTovusElement } from '../../utils/tovusPrintBrand';
+import GrnCopyView from '../../components/Procurement/GrnCopyView';
 
 // Keep in step with GRN_ATTACHMENT_MAX_MB in server/routes/procurement.js.
 const GRN_ATTACHMENT_MAX_MB = 20;
@@ -1568,152 +1568,7 @@ const GoodsReceive = () => {
           {viewLoading && <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress /></Box>}
           {!viewLoading && viewDialog.data && (
             <Box id="grn-document" sx={{ pt: 1 }}>
-              {/* Header: Taj Residencia / Head Office (left), Goods Received Note (center) */}
-              <Grid container sx={{ mb: 2, borderBottom: 1, borderColor: 'divider', pb: 2 }} alignItems="center">
-                <Grid item xs={4}>
-                  <Typography variant="h6" fontWeight="bold">Taj Residencia</Typography>
-                  <Typography variant="body2" color="textSecondary">Head Office</Typography>
-                </Grid>
-                <Grid item xs={4} sx={{ textAlign: 'center' }}>
-                  <Typography variant="h5" fontWeight="bold">Goods Received Note</Typography>
-                </Grid>
-                <Grid item xs={4} />
-              </Grid>
-              {/* Two-column: Left (No., Supplier, Address, Narration) | Right (Date, Currency, P.O No., Store, Gate Pass No.) */}
-              <Grid container spacing={3} sx={{ mb: 2 }}>
-                <Grid item xs={12} md={6}>
-                  <Typography variant="caption" color="textSecondary">No.</Typography>
-                  <Typography variant="body1" fontWeight="bold">{viewDialog.data.receiveNumber}</Typography>
-                  <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1 }}>Company</Typography>
-                  <Typography variant="body2">{getDocCompanyName(viewDialog.data)}</Typography>
-                  <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1 }}>Supplier</Typography>
-                  <Typography variant="body2">{[viewDialog.data.supplier?.supplierId, viewDialog.data.supplierName || viewDialog.data.supplier?.name].filter(Boolean).join(' ') || '-'}</Typography>
-                  <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1 }}>Address</Typography>
-                  <Typography variant="body2">{viewDialog.data.supplierAddress || viewDialog.data.supplier?.address || '-'}</Typography>
-                  <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1 }}>Narration</Typography>
-                  <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{viewDialog.data.narration || '—'}</Typography>
-                </Grid>
-                <Grid item xs={12} md={6}>
-                  <Typography variant="caption" color="textSecondary">Date</Typography>
-                  <Typography variant="body2">{formatGRNDate(viewDialog.data.receiveDate)}</Typography>
-                  <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1 }}>Currency</Typography>
-                  <Typography variant="body2">{viewDialog.data.currency || 'Rupees'}</Typography>
-                  <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1 }}>P.O No.</Typography>
-                  <Typography variant="body2">{viewDialog.data.poNumber || viewDialog.data.purchaseOrder?.orderNumber || '—'}</Typography>
-                  <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1 }}>Cost Center</Typography>
-                  <Typography variant="body2">
-                    {viewDialog.data.costCenter && typeof viewDialog.data.costCenter === 'object'
-                      ? `${viewDialog.data.costCenter.code} — ${viewDialog.data.costCenter.path || viewDialog.data.costCenter.name}`
-                      : '—'}
-                  </Typography>
-                  {viewDialog.data.deliveryChallan && (
-                    <>
-                      <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1 }}>Delivery challan</Typography>
-                      <Typography variant="body2">
-                        {typeof viewDialog.data.deliveryChallan === 'object'
-                          ? `${viewDialog.data.deliveryChallan.dcNumber || ''}${viewDialog.data.deliveryChallan.gatePassNo ? ` · ${viewDialog.data.deliveryChallan.gatePassNo}` : ''} (${viewDialog.data.deliveryChallan.status || ''})`
-                          : String(viewDialog.data.deliveryChallan)}
-                      </Typography>
-                    </>
-                  )}
-                  <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1 }}>Store</Typography>
-                  <Typography variant="body2">{viewDialog.data.store || '—'}</Typography>
-                  <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1 }}>Gate Pass No.</Typography>
-                  <Typography variant="body2">{viewDialog.data.gatePassNo || '—'}</Typography>
-                </Grid>
-              </Grid>
-              <ChargedToPanel chargeTo={viewDialog.data.chargeTo} items={viewDialog.data.items} />
-              {/* Items table */}
-              <TableContainer component={Paper} variant="outlined" sx={{ mb: 2 }}>
-                <Table size="small">
-                  <TableHead>
-                    <TableRow>
-                      <TableCell sx={{ fontWeight: 'bold' }}>S. No</TableCell>
-                      <TableCell sx={{ fontWeight: 'bold' }}>Product Code</TableCell>
-                      <TableCell sx={{ fontWeight: 'bold' }}>Description</TableCell>
-                      <TableCell sx={{ fontWeight: 'bold' }}>Unit</TableCell>
-                      <TableCell sx={{ fontWeight: 'bold' }} align="right">Quantity</TableCell>
-                      <TableCell sx={{ fontWeight: 'bold' }} align="right">Rate</TableCell>
-                      <TableCell sx={{ fontWeight: 'bold' }} align="right">Value Excluding Sales Tax</TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {(viewDialog.data.items || []).map((item, idx) => (
-                      <TableRow key={idx}>
-                        <TableCell>{idx + 1}</TableCell>
-                        <TableCell>{item.productCode || item.itemCode || '—'}</TableCell>
-                        <TableCell>{item.itemName || '—'}</TableCell>
-                        <TableCell>{item.unit || '—'}</TableCell>
-                        <TableCell align="right">{formatNumber(item.quantity)}</TableCell>
-                        <TableCell align="right">{formatNumber(item.unitPrice)}</TableCell>
-                        <TableCell align="right">{formatNumber(item.valueExcludingSalesTax ?? (item.quantity * item.unitPrice))}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-              {/* Summary: Discount, Other Charges, Net Amount, Total (right-aligned) */}
-              <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}>
-                <Grid container spacing={1} sx={{ maxWidth: 320 }}>
-                  <Grid item xs={6}><Typography variant="body2">Discount</Typography></Grid>
-                  <Grid item xs={6} sx={{ textAlign: 'right' }}><Typography variant="body2">{formatNumber(viewDialog.data.discount)}</Typography></Grid>
-                  <Grid item xs={6}><Typography variant="body2">Other Charges</Typography></Grid>
-                  <Grid item xs={6} sx={{ textAlign: 'right' }}><Typography variant="body2">{formatNumber(viewDialog.data.otherCharges)}</Typography></Grid>
-                  <Grid item xs={6}><Typography variant="body2" fontWeight="bold">Net Amount</Typography></Grid>
-                  <Grid item xs={6} sx={{ textAlign: 'right' }}><Typography variant="body2" fontWeight="bold">{formatNumber(viewDialog.data.netAmount)}</Typography></Grid>
-                  <Grid item xs={6}><Typography variant="body2" fontWeight="bold">Total</Typography></Grid>
-                  <Grid item xs={6} sx={{ textAlign: 'right' }}><Typography variant="body2" fontWeight="bold">{formatNumber(viewDialog.data.total ?? viewDialog.data.netAmount)}</Typography></Grid>
-                </Grid>
-              </Box>
-              {/* Footer: Observation, Prepared By */}
-              <Divider sx={{ my: 2 }} />
-              <Typography variant="caption" color="textSecondary">Observation</Typography>
-              <Typography variant="body2" sx={{ minHeight: 24 }}>{viewDialog.data.observation || ' '}</Typography>
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', mt: 3 }}>
-                <Box>
-                  <Typography variant="caption" color="textSecondary">Prepared By</Typography>
-                  <Typography variant="body2" fontWeight="medium">{viewDialog.data.preparedByName || (viewDialog.data.receivedBy?.firstName && viewDialog.data.receivedBy?.lastName ? `${viewDialog.data.receivedBy.firstName} ${viewDialog.data.receivedBy.lastName}` : '—')}</Typography>
-                </Box>
-                <Box sx={{ width: 120, height: 40, border: '1px dashed', borderColor: 'divider' }} />
-              </Box>
-              {Array.isArray(viewDialog.data.editHistory) && viewDialog.data.editHistory.length > 0 && (
-                <Box sx={{ mt: 2, '@media print': { display: 'none' } }}>
-                  <Divider sx={{ mb: 1 }} />
-                  <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Correction history</Typography>
-                  {viewDialog.data.editHistory.map((h, idx) => (
-                    <Box key={idx} sx={{ mb: 1 }}>
-                      <Typography variant="body2" fontWeight={600}>
-                        {h.reference} · {formatDate(h.at)} · {h.by?.firstName ? `${h.by.firstName} ${h.by.lastName || ''}`.trim() : 'Developer'}
-                        {h.journalEntry?.entryNumber ? ` · Journal ${h.journalEntry.entryNumber}` : ''}
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>Reason: {h.reason}</Typography>
-                      {(h.changes || []).map((c, j) => (
-                        <Typography key={j} variant="caption" sx={{ display: 'block' }}>
-                          • {c.line ? `${c.line} — ` : ''}{c.field}: {c.from || '—'} → {c.to || '—'}
-                        </Typography>
-                      ))}
-                    </Box>
-                  ))}
-                </Box>
-              )}
-              {Array.isArray(viewDialog.data.attachments) && viewDialog.data.attachments.length > 0 && (
-                <Box sx={{ mt: 2, '@media print': { display: 'none' } }}>
-                  <Divider sx={{ mb: 1 }} />
-                  <Typography variant="subtitle2" sx={{ mb: 0.5 }}>
-                    Attachments ({viewDialog.data.attachments.length})
-                  </Typography>
-                  <Stack spacing={0.5}>
-                    {viewDialog.data.attachments.map((att, idx) => {
-                      const href = resolveUploadFileHref(att.path || att.url || '');
-                      return (
-                        <Typography key={att._id || idx} variant="body2" component="a" href={href || undefined} target="_blank" rel="noopener noreferrer" sx={{ color: 'primary.main' }}>
-                          {att.filename || `Attachment ${idx + 1}`}
-                        </Typography>
-                      );
-                    })}
-                  </Stack>
-                </Box>
-              )}
+              <GrnCopyView grn={viewDialog.data} sx={{ border: 'none', p: 0, mb: 0, maxWidth: '100%' }} />
             </Box>
           )}
         </DialogContent>

@@ -39,6 +39,7 @@ const biometricRoutes = require('./routes/biometric');
 const financeRoutes = require('./routes/finance');
 const financeAdvancedRoutes = require('./routes/financeAdvanced');
 const financeMyApprovalsRoutes = require('./routes/financeMyApprovals');
+const financePrintGateRoutes = require('./routes/financePrintGate');
 const financeCostCentersRoutes = require('./routes/financeCostCenters');
 const procurementRoutes = require('./routes/procurement');
 const salesRoutes = require('./routes/sales');
@@ -604,6 +605,7 @@ app.use('/api/finance/recovery-tasks', authMiddleware, activityLogger, recoveryT
 app.use('/api/finance/recovery-campaigns', authMiddleware, activityLogger, recoveryCampaignsRoutes);
 app.use('/api/finance/companies', authMiddleware, activityLogger, financeCompaniesRoutes);
 app.use('/api/finance/my-approvals', authMiddleware, financeMyApprovalsRoutes);
+app.use('/api/finance/print-gate', authMiddleware, financePrintGateRoutes);
 app.use('/api/finance/loan-receipts', authMiddleware, activityLogger, require('./routes/financeLoanReceipts'));
 app.use('/api/finance/approved-loans', authMiddleware, activityLogger, require('./routes/financeApprovedLoans'));
 app.use('/api/finance/death-assistance', authMiddleware, activityLogger, require('./routes/financeDeathAssistance'));

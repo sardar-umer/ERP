@@ -11,7 +11,8 @@ import api from '../../../services/api';
 import AccountsPayable from '../AccountsPayable';
 import VendorAdvance from '../VendorAdvance';
 import PODocumentView from '../../Procurement/Store/PODocumentView';
-import { PO_A4_ONE_PAGE_PRINT_CSS, printPoFitToOneA4 } from '../../../utils/poA4PrintStyles';
+import { printTovusDocumentsIn } from '../../../utils/tovusPrintBrand';
+import { usePrintGate } from '../../../components/Finance/PrintGate';
 import {
   ActionBar, InfoCard, JournalCard, NotesBlock, SectionHeading, StatusChip, TableCard, TotalsCard, fmtDate, money
 } from './PayablesDetailParts';
@@ -39,6 +40,8 @@ export default function PayablesDocument() {
   const [sourceBillId, setSourceBillId] = useState(null);
   const [sourceCaId, setSourceCaId] = useState(null);
   const [poView, setPoView] = useState({ open: false, data: null });
+  // the PO prints only once an advance on it waiting for Finance signatures is signed (same as Vendor Advance)
+  const { guardPrint, printGateDialog } = usePrintGate();
 
   const load = useCallback(async () => {
     try {
@@ -207,26 +210,29 @@ export default function PayablesDocument() {
         className="payables-po-print" PaperProps={{ sx: { width: '90%', maxWidth: '210mm', maxHeight: '95vh', m: 2 } }}>
         <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1, borderBottom: 1, borderColor: 'divider' }}>
           <Box component="span" sx={{ flex: 1 }}>Purchase Order {doc.number}</Box>
-          <Button size="small" variant="outlined" startIcon={<PrintIcon />} disabled={!poView.data} onClick={() => printPoFitToOneA4()}>Print</Button>
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<PrintIcon />}
+            disabled={!poView.data}
+            onClick={(e) => {
+              const host = e.currentTarget.closest('.MuiDialog-root')?.querySelector('.MuiDialogContent-root');
+              guardPrint({ kind: 'po_advance', id: poView.data?._id || doc.id }, ({ watermark }) => printTovusDocumentsIn(host, {
+                fallbackTitle: 'Purchase Order',
+                fallbackRef: poView.data?.orderNumber || doc.number,
+                watermark
+              }));
+            }}
+          >
+            Print
+          </Button>
           <IconButton onClick={() => setPoView({ open: false, data: null })} size="small"><CloseIcon /></IconButton>
         </DialogTitle>
         <DialogContent sx={{ p: 0 }}>
           {poView.data ? <PODocumentView data={poView.data} /> : <Box sx={{ p: 3 }}><Skeleton height={400} /></Box>}
         </DialogContent>
       </Dialog></LightDocument>
-      {poView.open && (
-        <Box component="style" dangerouslySetInnerHTML={{ __html: `
-          @media print {
-            body * { visibility: hidden; }
-            .payables-po-print .po-print-page, .payables-po-print .po-print-page * { visibility: visible; }
-            .payables-po-print .MuiDialog-container { position: absolute !important; inset: 0 !important; display: block !important; }
-            .payables-po-print .MuiDialog-paper { box-shadow: none !important; margin: 0 !important; max-width: 100% !important; width: 100% !important; max-height: none !important; overflow: visible !important; }
-            .payables-po-print .MuiDialogContent-root { overflow: visible !important; padding: 0 !important; }
-            .payables-po-print .MuiDialogTitle-root, .MuiBackdrop-root { display: none !important; }
-            ${PO_A4_ONE_PAGE_PRINT_CSS}
-          }
-        ` }} />
-      )}
+      {printGateDialog}
     </Box>
   );
 }

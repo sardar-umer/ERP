@@ -44,7 +44,11 @@ const challanLabel = (dc) => {
   return `${dc.dcNumber || ''}${dc.gatePassNo ? ` · ${dc.gatePassNo}` : ''}${dc.status ? ` (${dc.status})` : ''}`;
 };
 
-const GrnCopyView = ({ grn, companyName, poNumber }) => {
+/**
+ * THE Goods Received Note — one layout for the GRN's own screen, the PO, Pre-Audit, Payables and
+ * Voucher Center. Correction history and attachment links show on screen only (not printed).
+ */
+const GrnCopyView = ({ grn, companyName, poNumber, sx = {} }) => {
   if (!grn) return null;
   const company = getDocCompanyName(grn, '') || companyName || '';
   const preparedBy = grn.preparedByName
@@ -54,14 +58,14 @@ const GrnCopyView = ({ grn, companyName, poNumber }) => {
 
   return (
     <LightDocument>
-    <Paper sx={{ p: { xs: 2, md: 4 }, mb: 3, maxWidth: 1100, mx: 'auto', backgroundColor: 'background.paper', border: '1px solid', borderColor: 'divider' }}>
+    <Paper className="grn-document" data-print-doc="Goods Received Note" data-print-ref={grn.receiveNumber || ''} data-print-strip=".grn-doc-title" sx={{ p: { xs: 2, md: 4 }, mb: 3, maxWidth: 1100, mx: 'auto', backgroundColor: 'background.paper', border: '1px solid', borderColor: 'divider', '@media print': { p: 0, mb: 0, border: 'none', boxShadow: 'none', maxWidth: '100%' }, ...sx }}>
       <Grid container sx={{ mb: 2, borderBottom: 1, borderColor: 'divider', pb: 2 }} alignItems="center">
         <Grid item xs={12} md={4}>
           <Typography variant="h6" fontWeight="bold">{company || '—'}</Typography>
           <Typography variant="body2" color="textSecondary">Head Office</Typography>
         </Grid>
         <Grid item xs={12} md={4} sx={{ textAlign: { xs: 'left', md: 'center' } }}>
-          <Typography variant="h5" fontWeight="bold">Goods Received Note</Typography>
+          <Typography className="grn-doc-title" variant="h5" fontWeight="bold">Goods Received Note</Typography>
         </Grid>
         <Grid item xs={12} md={4} sx={{ textAlign: { xs: 'left', md: 'right' } }}>
           {grn.status && <Chip size="small" label={grn.status} variant="outlined" />}
@@ -138,11 +142,36 @@ const GrnCopyView = ({ grn, companyName, poNumber }) => {
       <Divider sx={{ my: 2 }} />
       <Typography variant="caption" color="textSecondary">Observation</Typography>
       <Typography variant="body2" sx={{ minHeight: 24 }}>{grn.observation || ' '}</Typography>
-      <Box sx={{ mt: 3 }}>
-        <Typography variant="caption" color="textSecondary">Prepared By</Typography>
-        <Typography variant="body2" fontWeight="medium">{preparedBy}</Typography>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', mt: 3 }}>
+        <Box>
+          <Typography variant="caption" color="textSecondary">Prepared By</Typography>
+          <Typography variant="body2" fontWeight="medium">{preparedBy}</Typography>
+        </Box>
+        <Box sx={{ width: 120, height: 40, border: '1px dashed', borderColor: 'divider' }} />
       </Box>
 
+      {Array.isArray(grn.editHistory) && grn.editHistory.length > 0 && (
+        <Box sx={{ mt: 2, '@media print': { display: 'none' } }}>
+          <Divider sx={{ mb: 1 }} />
+          <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Correction history</Typography>
+          {grn.editHistory.map((h, idx) => (
+            <Box key={idx} sx={{ mb: 1 }}>
+              <Typography variant="body2" fontWeight={600}>
+                {h.reference} · {formatDate(h.at)} · {h.by?.firstName ? `${h.by.firstName} ${h.by.lastName || ''}`.trim() : 'Developer'}
+                {h.journalEntry?.entryNumber ? ` · Journal ${h.journalEntry.entryNumber}` : ''}
+              </Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>Reason: {h.reason}</Typography>
+              {(h.changes || []).map((c, j) => (
+                <Typography key={j} variant="caption" sx={{ display: 'block' }}>
+                  • {c.line ? `${c.line} — ` : ''}{c.field}: {c.from || '—'} → {c.to || '—'}
+                </Typography>
+              ))}
+            </Box>
+          ))}
+        </Box>
+      )}
+
+      <Box sx={{ '@media print': { display: 'none' } }}>
       <Divider sx={{ my: 2 }} />
       <Typography variant="subtitle2" sx={{ mb: 1 }}>GRN Attachments ({attachments.length})</Typography>
       {attachments.length === 0 ? (
@@ -168,6 +197,7 @@ const GrnCopyView = ({ grn, companyName, poNumber }) => {
           })}
         </Stack>
       )}
+      </Box>
     </Paper>
     </LightDocument>
   );

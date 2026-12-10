@@ -66,6 +66,7 @@ import {
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
+import { usePrintGate } from '../../components/Finance/PrintGate';
 import { formatPKR } from '../../utils/currency';
 import { formatDate } from '../../utils/dateUtils';
 import {
@@ -77,7 +78,6 @@ import {
 import toast from 'react-hot-toast';
 import ComparativeStatementView from '../../components/Procurement/ComparativeStatementView';
 import QuotationDetailView from '../../components/Procurement/QuotationDetailView';
-import StoreVettingNotice from '../../components/Procurement/StoreVettingNotice';
 import CentralizedStoreBillInvoiceBody from '../../components/UtilityBill/CentralizedStoreBillInvoiceBody';
 import BillCostCenterPanel from '../../components/CostCenter/BillCostCenterPanel';
 import CostCenterSelect from '../../components/CostCenter/CostCenterSelect';
@@ -114,9 +114,10 @@ import GrnCopyView from '../../components/Procurement/GrnCopyView';
 import WhtField, { computeWht, whtPayload } from '../../components/Finance/WhtField';
 import { ChargedToPanel } from '../../components/Procurement/ChargedToPanel';
 import { ProjectBudgetCheck } from '../../components/Procurement/ProjectBudgetCheck';
-import { poAuthorityLabel } from '../../utils/poAuthorityLabel';
 
-import LightDocument from '../../theme/LightDocument';
+import PurchaseRequestDocument from '../../components/Procurement/PurchaseRequestDocument';
+import PODocumentView from '../Procurement/Store/PODocumentView';
+import { collectTovusDocuments, printTovusDocuments } from '../../utils/tovusPrintBrand';
 const getBillPayeeEmployeeId = (bill) => {
   const pe = bill?.payeeEmployee;
   if (!pe) return '';
@@ -234,14 +235,19 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
     && bill.approvalStatus !== 'Submitted'
     && bill.approvalStatus !== 'Rejected';
 
+  // A bill prints only after its digital signatures (payment: Sr Manager Accounts → GM Finance, or its approval
+  // chain); otherwise a guide opens with the next step
+  const { guardPrint, printGateDialog } = usePrintGate();
+
   // Print a bill straight to the browser's print preview: the bill print page loads in a hidden frame and prints
   // itself, so there is no extra screen in between. The frame is removed after printing.
-  const printBillDirect = (billId) => {
+  // `unsigned`: developer / super admin printing before the signatures (reason already recorded) — watermarked
+  const printBillDirect = (billId, unsigned = false) => {
     if (!billId) return;
     const frame = document.createElement('iframe');
     frame.setAttribute('aria-hidden', 'true');
     frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:1100px;height:1400px;border:0;';
-    frame.src = `/finance/bill-print/${billId}?autoprint=1`;
+    frame.src = `/finance/bill-print/${billId}?autoprint=1${unsigned ? '&unsigned=1' : ''}`;
     const cleanup = () => { if (frame.parentNode) frame.parentNode.removeChild(frame); };
     frame.onload = () => {
       try { frame.contentWindow.addEventListener('afterprint', () => setTimeout(cleanup, 500)); } catch { /* ignore */ }
@@ -2741,7 +2747,16 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
                 color="primary"
                 size="small"
                 startIcon={<PrintIcon />}
-                onClick={() => printBillDirect(selectedBill._id)}
+                onClick={(e) => {
+                  const billId = selectedBill._id;
+                  // the open tab's documents (PO, indent, comparative, quotations, GRNs), each on its own branded page
+                  const docs = billViewTab === 0 ? [] : collectTovusDocuments(e.currentTarget.closest('.MuiDialog-root')?.querySelector('.MuiDialogContent-root'));
+                  if (docs.length) {
+                    printTovusDocuments(docs);
+                    return;
+                  }
+                  guardPrint({ kind: 'bill', id: billId }, ({ watermark }) => printBillDirect(billId, Boolean(watermark)));
+                }}
               >
                 Print
               </Button>
@@ -3115,118 +3130,7 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
                     {!selectedBill?.poDetail?.indent ? (
                       <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>No Indent linked to this Vendor Bill.</Typography>
                     ) : (
-                      <LightDocument><Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: 'background.paper', boxShadow: 'none' }}>
-                        <Typography variant="h5" fontWeight={700} align="center" sx={{ textTransform: 'uppercase', mb: 1 }}>
-                          Purchase Request Form
-                        </Typography>
-                        {selectedBill.poDetail.indent.title && (
-                          <Typography variant="h6" fontWeight={600} align="center" sx={{ mb: 2 }}>{selectedBill.poDetail.indent.title}</Typography>
-                        )}
-                        <Box sx={{ mb: 1.5, fontSize: '0.9rem', textAlign: 'center' }}>
-                          <Typography component="span" fontWeight={600}>ERP Ref:</Typography>
-                          <Typography component="span" sx={{ ml: 1 }}>{selectedBill.poDetail.indent.erpRef || 'PR #' + (selectedBill.poDetail.indent.indentNumber?.split('-').pop() || '')}</Typography>
-                        </Box>
-                        <Box sx={{ mb: 1.5, fontSize: '0.9rem', display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                          <Box><Typography component="span" fontWeight={600}>Date:</Typography><Typography component="span" sx={{ ml: 1 }}>{formatDateForPrint(selectedBill.poDetail.indent.requestedDate)}</Typography></Box>
-                          <Box><Typography component="span" fontWeight={600}>Required Date:</Typography><Typography component="span" sx={{ ml: 1 }}>{formatDateForPrint(selectedBill.poDetail.indent.requiredDate) || '—'}</Typography></Box>
-                          <Box><Typography component="span" fontWeight={600}>Indent No.:</Typography><Typography component="span" sx={{ ml: 1 }}>{selectedBill.poDetail.indent.indentNumber || '—'}</Typography></Box>
-                        </Box>
-                        <Box sx={{ mb: 3, fontSize: '0.9rem', display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                          <Box><Typography component="span" fontWeight={600}>Department:</Typography><Typography component="span" sx={{ ml: 1 }}>{selectedBill.poDetail.indent.department?.name || selectedBill.poDetail.indent.department || '—'}</Typography></Box>
-                          <Box><Typography component="span" fontWeight={600}>Originator:</Typography><Typography component="span" sx={{ ml: 1 }}>{selectedBill.poDetail.indent.requestedBy?.firstName && selectedBill.poDetail.indent.requestedBy?.lastName ? `${selectedBill.poDetail.indent.requestedBy.firstName} ${selectedBill.poDetail.indent.requestedBy.lastName}` : selectedBill.poDetail.indent.requestedBy?.name || '—'}</Typography></Box>
-                        </Box>
-                        <Box sx={{ mb: 3 }}>
-                          <Table size="small" sx={{ border: '1px solid', borderColor: 'divider' }}>
-                            <TableHead>
-                              <TableRow sx={{ bgcolor: 'grey.100' }}>
-                                <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>S#</TableCell>
-                                <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Item Name</TableCell>
-                                <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Description</TableCell>
-                                <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Brand</TableCell>
-                                <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Unit</TableCell>
-                                <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }} align="center">Qty</TableCell>
-                                <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Purpose</TableCell>
-                                <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }} align="right">Est. Cost</TableCell>
-                              </TableRow>
-                            </TableHead>
-                            <TableBody>
-                              {(selectedBill.poDetail.indent.items || []).map((item, idx) => (
-                                <TableRow key={idx}>
-                                  <TableCell sx={{ border: '1px solid', borderColor: 'divider' }} align="center">{idx + 1}</TableCell>
-                                  <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.itemName || '—'}</TableCell>
-                                  <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.description || '—'}</TableCell>
-                                  <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.brand || '—'}</TableCell>
-                                  <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.unit || '—'}</TableCell>
-                                  <TableCell sx={{ border: '1px solid', borderColor: 'divider' }} align="center">{item.quantity ?? '—'}</TableCell>
-                                  <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.purpose || '—'}</TableCell>
-                                  <TableCell sx={{ border: '1px solid', borderColor: 'divider' }} align="right">{item.estimatedCost != null ? Number(item.estimatedCost).toFixed(2) : '—'}</TableCell>
-                                </TableRow>
-                              ))}
-                            </TableBody>
-                          </Table>
-                        </Box>
-                        {selectedBill.poDetail.indent.justification && (
-                          <Box sx={{ mb: 2 }}>
-                            <Typography variant="subtitle2" fontWeight={600} sx={{ mb: 1 }}>Justification:</Typography>
-                            <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>{selectedBill.poDetail.indent.justification}</Typography>
-                          </Box>
-                        )}
-                        {/* Approval Authorities for Indent */}
-                        <Box sx={{ mt: 3 }}>
-                          <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>
-                            Approval Authorities (Indent)
-                          </Typography>
-                          <TableContainer component={Paper} variant="outlined">
-                            <Table size="small">
-                              <TableHead>
-                                <TableRow sx={{ bgcolor: 'grey.100' }}>
-                                  <TableCell sx={{ fontWeight: 800 }}>Authority</TableCell>
-                                  <TableCell sx={{ fontWeight: 800 }}>Name</TableCell>
-                                  <TableCell sx={{ fontWeight: 800 }}>Status</TableCell>
-                                  <TableCell sx={{ fontWeight: 800 }}>Date &amp; Time</TableCell>
-                                  <TableCell sx={{ fontWeight: 800 }} align="center">Digital Signature</TableCell>
-                                </TableRow>
-                              </TableHead>
-                              <TableBody>
-                                {(() => {
-                                  const ind = selectedBill.poDetail.indent;
-                                  const formatDt = (d) => d ? new Date(d).toLocaleString('en-PK', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-';
-                                  const userNm = (u) => [u?.firstName, u?.lastName].filter(Boolean).join(' ') || u?.name || '-';
-                                  const reqUser = ind.requestedBy;
-                                  const compApprovals = ind.comparativeStatementApprovals || {};
-
-                                  const rows = [
-                                    { authority: 'Requester / Originator', name: userNm(reqUser), status: 'Submitted', dateTime: formatDt(ind.requestedDate || ind.createdAt), user: reqUser },
-                                    { authority: 'Prepared By', name: userNm(compApprovals.preparedByUser), status: compApprovals.preparedByUser ? 'Approved' : 'Pending', dateTime: formatDt(compApprovals.preparedAt), user: compApprovals.preparedByUser },
-                                    { authority: 'Verified By', name: userNm(compApprovals.verifiedByUser), status: compApprovals.verifiedByUser ? 'Approved' : 'Pending', dateTime: formatDt(compApprovals.verifiedAt), user: compApprovals.verifiedByUser },
-                                    { authority: 'Authorised Rep', name: userNm(compApprovals.authorisedRepUser), status: compApprovals.authorisedRepUser ? 'Approved' : 'Pending', dateTime: formatDt(compApprovals.authorisedRepAt), user: compApprovals.authorisedRepUser },
-                                    { authority: 'Finance Rep', name: userNm(compApprovals.financeRepUser), status: compApprovals.financeRepUser ? 'Approved' : 'Pending', dateTime: formatDt(compApprovals.financeRepAt), user: compApprovals.financeRepUser },
-                                    { authority: 'Manager Procurement', name: userNm(compApprovals.managerProcurementUser), status: compApprovals.managerProcurementUser ? 'Approved' : 'Pending', dateTime: formatDt(compApprovals.managerProcurementAt), user: compApprovals.managerProcurementUser }
-                                  ];
-
-                                  return rows.map((r, i) => (
-                                    <TableRow key={i}>
-                                      <TableCell sx={{ fontWeight: 700 }}>{r.authority}</TableCell>
-                                      <TableCell>{r.name}</TableCell>
-                                      <TableCell>
-                                        <Chip size="small" label={r.status} color={r.status === 'Approved' || r.status === 'Submitted' ? 'success' : 'default'} variant="outlined" />
-                                      </TableCell>
-                                      <TableCell>{r.dateTime}</TableCell>
-                                      <TableCell align="center">
-                                        {r.user?.digitalSignature ? (
-                                          <DigitalSignatureImage userOrPath={r.user} alt={`${r.authority} signature`} />
-                                        ) : (
-                                          '-'
-                                        )}
-                                      </TableCell>
-                                    </TableRow>
-                                  ));
-                                })()}
-                              </TableBody>
-                            </Table>
-                          </TableContainer>
-                        </Box>
-                      </Paper></LightDocument>
+                      <PurchaseRequestDocument indent={selectedBill.poDetail.indent} approvals="authorities" />
                     )}
                     </Box>
                   )}
@@ -3280,203 +3184,7 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
                     {!selectedBill?.poDetail?.po ? (
                       <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>No Purchase Order linked to this Vendor Bill.</Typography>
                     ) : (
-                      <LightDocument><Paper
-                        className="finance-po-print-page"
-                        sx={{
-                          p: 2,
-                          maxWidth: '210mm',
-                          mx: 'auto',
-                          backgroundColor: 'background.paper',
-                          boxShadow: 'none',
-                          fontFamily: 'Arial, sans-serif',
-                          '@media print': { p: '5mm 7mm', pageBreakInside: 'avoid', breakInside: 'avoid' }
-                        }}
-                      >
-                        <Typography variant="h4" fontWeight={700} align="center" sx={{ textTransform: 'uppercase', mb: 1, fontSize: { xs: '1.25rem', print: '1.05rem' }, '@media print': { mb: 0.5 } }}>Purchase Order</Typography>
-                        <Box sx={{ mb: 0.75, '@media print': { mb: 0.4 } }}>
-                          <Typography variant="h6" fontWeight={600} sx={{ mb: 0.25, fontSize: '0.9rem', '@media print': { fontSize: '0.78rem' } }}>
-                            {selectedBill.poDetail.po.companyId?.name || selectedBill.poDetail.po.indent?.companyId?.name || '—'}
-                          </Typography>
-                          <Typography variant="body2" sx={{ fontSize: '0.78rem', lineHeight: 1.25, '@media print': { fontSize: '0.68rem' } }}>Link Road I-14, adjacent to CDA Sectors I-14 and I-15</Typography>
-                        </Box>
-                        <Divider sx={{ my: 0.75, '@media print': { my: 0.4 } }} />
-                        <Box sx={{ mb: 1, display: 'flex', justifyContent: 'space-between', gap: 1.5, flexWrap: 'wrap', '@media print': { mb: 0.6 } }}>
-                          <Box sx={{ width: { xs: '100%', md: '45%' }, fontSize: '0.78rem', '@media print': { fontSize: '0.68rem' } }}>
-                            <Typography variant="h6" fontWeight={600} sx={{ mb: 0.25, fontSize: '0.85rem', '@media print': { fontSize: '0.74rem' } }}>{selectedBill.poDetail.po.vendor?.name || 'Vendor Name'}</Typography>
-                            <Typography variant="body2" sx={{ mb: 0.25, fontSize: 'inherit', lineHeight: 1.3, fontWeight: 600 }}>
-                              Payee Name: {selectedBill.poDetail.po.vendor?.payeeName || selectedBill.poDetail.po.vendor?.name || '—'}
-                            </Typography>
-                            {(selectedBill.poDetail.po.vendor?.cnic || selectedBill.poDetail.po.vendor?.ntnCnic) && (
-                              <Typography variant="body2" sx={{ mb: 0.35, fontSize: 'inherit', lineHeight: 1.3, fontWeight: 600, color: 'text.secondary' }}>
-                                NTN / CNIC: {selectedBill.poDetail.po.vendor.ntnCnic || selectedBill.poDetail.po.vendor.cnic}
-                              </Typography>
-                            )}
-                            <Typography variant="body2" sx={{ mb: 0.75, fontSize: 'inherit', lineHeight: 1.3 }}>{typeof selectedBill.poDetail.po.vendor?.address === 'string' ? selectedBill.poDetail.po.vendor.address : (selectedBill.poDetail.po.vendor?.address ? Object.values(selectedBill.poDetail.po.vendor.address).filter(Boolean).join(', ') : 'Vendor Address')}</Typography>
-                            <Box>
-                              <Typography component="span" fontWeight={600} sx={{ fontSize: 'inherit' }}>Indent Details: </Typography>
-                              <Typography component="span" sx={{ fontSize: 'inherit' }}>Indent# {selectedBill.poDetail.po.indent?.indentNumber || selectedBill.poDetail.indent?.indentNumber || 'N/A'} Dated. {formatDateForPrint(selectedBill.poDetail.po.indent?.requestedDate || selectedBill.poDetail.indent?.requestedDate) || 'N/A'}.
-                                {selectedBill.poDetail.po.indent?.title && ` ${selectedBill.poDetail.po.indent.title}.`}
-                                {selectedBill.poDetail.indent?.requestedBy && ` End User. ${selectedBill.poDetail.indent.requestedBy.firstName || ''} ${selectedBill.poDetail.indent.requestedBy.lastName || selectedBill.poDetail.indent.requestedBy.name || ''}`}
-                              </Typography>
-                            </Box>
-                          </Box>
-                          <Box sx={{ width: { xs: '100%', md: '50%' }, fontSize: '0.78rem', '@media print': { fontSize: '0.68rem' } }}>
-                            <Box sx={{ display: 'flex', mb: 0.15 }}><Typography component="span" sx={{ minWidth: 120, fontWeight: 600, fontSize: 'inherit' }}>P.O No.:</Typography><Typography component="span" sx={{ fontSize: 'inherit' }}>{selectedBill.poDetail.po.orderNumber || 'N/A'}</Typography></Box>
-                            <Box sx={{ display: 'flex', mb: 0.15 }}><Typography component="span" sx={{ minWidth: 120, fontWeight: 600, fontSize: 'inherit' }}>Date:</Typography><Typography component="span" sx={{ fontSize: 'inherit' }}>{formatDateForPrint(selectedBill.poDetail.po.orderDate)}</Typography></Box>
-                            <Box sx={{ display: 'flex', mb: 0.15 }}><Typography component="span" sx={{ minWidth: 120, fontWeight: 600, fontSize: 'inherit' }}>Delivery Date:</Typography><Typography component="span" sx={{ fontSize: 'inherit' }}>{formatDateForPrint(selectedBill.poDetail.po.expectedDeliveryDate) || '—'}</Typography></Box>
-                            <Box sx={{ display: 'flex', mb: 0.15 }}><Typography component="span" sx={{ minWidth: 120, fontWeight: 600, fontSize: 'inherit' }}>Delivery Address:</Typography><Typography component="span" sx={{ fontSize: 'inherit' }}>{selectedBill.poDetail.po.deliveryAddress || '—'}</Typography></Box>
-                          </Box>
-                        </Box>
-                        <TableContainer sx={{ mb: 1, border: '1px solid', borderColor: 'divider', '@media print': { mb: 0.5 } }}>
-                          <Table size="small" sx={{
-                            '& th, & td': {
-                              fontSize: '0.7rem',
-                              py: 0.35,
-                              px: 0.5,
-                              '@media print': { fontSize: '9.5px', py: 0.2, px: 0.35 }
-                            }
-                          }}>
-                            <TableHead>
-                              <TableRow sx={{ bgcolor: 'grey.100' }}>
-                                <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Sr</TableCell>
-                                <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Product</TableCell>
-                                <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Description</TableCell>
-                                <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Specification</TableCell>
-                                <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Brand</TableCell>
-                                <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Qty Unit</TableCell>
-                                <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }} align="right">Rate</TableCell>
-                                <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }} align="right">Discount</TableCell>
-                                <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }} align="right">Amount</TableCell>
-                              </TableRow>
-                            </TableHead>
-                            <TableBody>
-                              {(selectedBill.poDetail.po.items || []).map((item, idx) => {
-                                const indentItem = selectedBill.poDetail.indent?.items?.[idx];
-                                return (
-                                  <TableRow key={idx}>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }} align="center">{idx + 1}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.productCode || indentItem?.itemCode || item.description?.split(' ')[0] || '—'}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.description || indentItem?.itemName || '—'}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.specification || indentItem?.description || indentItem?.specification || '—'}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.brand || indentItem?.brand || '—'}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }} align="center">{item.quantity} {item.unit || 'pcs'}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }} align="right">{formatPKR(item.unitPrice)}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }} align="right">{formatPKR(item.discount || 0)}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }} align="right">{formatPKR(item.amount != null ? item.amount : ((item.quantity || 0) * (item.unitPrice || 0) - (item.discount || 0)))}</TableCell>
-                                  </TableRow>
-                                );
-                              })}
-                            </TableBody>
-                          </Table>
-                        </TableContainer>
-                        <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 0.75, '@media print': { mb: 0.4 } }}>
-                          <Typography variant="body1" fontWeight="bold" sx={{ fontSize: '0.8rem', '@media print': { fontSize: '0.7rem' } }}>Total: {formatPKR(selectedBill.poDetail.po.totalAmount)}</Typography>
-                        </Box>
-                        {/* Approval Authorities for PO — compact like vendor bill */}
-                        <Box sx={{ mt: 1, '@media print': { mt: 0.5, pageBreakInside: 'avoid', breakInside: 'avoid' } }}>
-                          <StoreVettingNotice indent={selectedBill.poDetail.po?.indent} sx={{ mb: 1 }} />
-                          <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 0.35, fontSize: '0.72rem', color: 'text.primary', '@media print': { fontSize: '10px', mb: 0.25 } }}>
-                            Finance Document Approval Authority
-                          </Typography>
-                          <TableContainer>
-                            <Table
-                              size="small"
-                              sx={{
-                                border: '1.5px solid #334155',
-                                '& th': {
-                                  bgcolor: 'grey.100',
-                                  fontWeight: 800,
-                                  fontSize: 12,
-                                  border: (t) => `1px solid ${t.palette.divider}`,
-                                  py: 0.4,
-                                  px: 0.8,
-                                  '@media print': { py: 0.25, px: 0.5, fontSize: '9.5px' }
-                                },
-                                '& td': {
-                                  fontSize: 12,
-                                  border: (t) => `1px solid ${t.palette.divider}`,
-                                  py: 0.4,
-                                  px: 0.8,
-                                  verticalAlign: 'middle',
-                                  '@media print': { py: 0.2, px: 0.5, fontSize: '9.5px' }
-                                }
-                              }}
-                            >
-                              <TableHead>
-                                <TableRow>
-                                  <TableCell>Authority</TableCell>
-                                  <TableCell>Name</TableCell>
-                                  <TableCell>Status</TableCell>
-                                  <TableCell>Date &amp; Time</TableCell>
-                                  <TableCell align="center">Digital Signature</TableCell>
-                                </TableRow>
-                              </TableHead>
-                              <TableBody>
-                                {(() => {
-                                  const po = selectedBill.poDetail.po;
-                                  const history = Array.isArray(po.workflowHistory) ? [...po.workflowHistory].reverse() : [];
-                                  const formatDt = (d) => d ? new Date(d).toLocaleString('en-PK', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-';
-                                  const userNm = (u) => [u?.firstName, u?.lastName].filter(Boolean).join(' ') || u?.name || '-';
-
-                                  const preAuditEntry = history.find(e => e.toStatus === 'Forwarded to Audit Director' || e.toStatus === 'initial audit approval' || e.toStatus?.includes('Pre-Audit'));
-                                  const directorEntry = history.find(e => e.toStatus === 'approved' || e.toStatus === 'Approved' || e.toStatus?.includes('Audit Director'));
-
-                                  const authText = po.approvalAuthorities || {};
-                                  const approvalByKey = new Map(
-                                    (Array.isArray(po.authorityApprovals) ? po.authorityApprovals : [])
-                                      .filter((a) => a?.authorityKey)
-                                      .map((a) => [String(a.authorityKey), a])
-                                  );
-                                  const poAuthorityRows = [
-                                    { key: 'managerProcurement', label: 'Manager Procurement', value: authText.managerProcurement },
-                                    { key: 'srManagerProcurement', label: 'Sr Manager Procurement', value: authText.srManagerProcurement },
-                                    { key: 'chiefOperatingOfficer', label: 'Chief operating officer', value: authText.chiefOperatingOfficer || authText.verifiedBy },
-                                    { key: 'avpTaj', label: poAuthorityLabel(po, 'avpTaj', 'AVP Taj'), value: authText.avpTaj || authText.authorisedRep },
-                                    { key: 'technicalDepartment', label: 'Technical Department', value: authText.technicalDepartment }
-                                  ]
-                                    .filter((a) => a.value && String(a.value).trim())
-                                    .map((a) => {
-                                      const approval = approvalByKey.get(a.key);
-                                      const approver = approval?.approver && typeof approval.approver === 'object' ? approval.approver : null;
-                                      return {
-                                        authority: a.label,
-                                        name: approver ? userNm(approver) : String(a.value).trim(),
-                                        status: approval ? 'Approved' : 'Pending',
-                                        dateTime: formatDt(approval?.approvedAt),
-                                        user: approver
-                                      };
-                                    });
-
-                                  const rows = [
-                                    { authority: 'Prepared By (Procurement)', name: userNm(po.createdBy), status: 'Created', dateTime: formatDt(po.createdAt || po.orderDate), user: po.createdBy },
-                                    ...poAuthorityRows,
-                                    { authority: 'Pre-Audit Authority', name: userNm(preAuditEntry?.changedBy), status: preAuditEntry ? 'Approved' : 'Pending', dateTime: formatDt(preAuditEntry?.changedAt), user: preAuditEntry?.changedBy },
-                                    { authority: 'Audit Director', name: userNm(po.auditApprovedBy || directorEntry?.changedBy), status: (po.auditApprovedBy || directorEntry) ? 'Approved' : 'Pending', dateTime: formatDt(po.auditApprovedAt || directorEntry?.changedAt), user: po.auditApprovedBy || directorEntry?.changedBy, stampPath: directorEntry?.stampUsed && directorEntry?.stampImage ? directorEntry.stampImage : '' }
-                                  ];
-
-                                  return rows.map((r, i) => (
-                                    <TableRow key={i}>
-                                      <TableCell sx={{ fontWeight: 800 }}>{r.authority}</TableCell>
-                                      <TableCell>{r.name}</TableCell>
-                                      <TableCell>{r.status}</TableCell>
-                                      <TableCell>{r.dateTime}</TableCell>
-                                      <TableCell align="center">
-                                        {(r.stampPath || r.user?.digitalSignature) ? (
-                                          <Box sx={{ maxHeight: 24, display: 'flex', justifyContent: 'center', alignItems: 'center', '& img': { maxHeight: 24, width: 'auto', objectFit: 'contain' }, '@media print': { maxHeight: 20, '& img': { maxHeight: 20 } } }}>
-                                            <DigitalSignatureImage userOrPath={r.stampPath || r.user} alt={`${r.authority} signature`} sx={{ maxHeight: 24, maxWidth: 90, '@media print': { maxHeight: 20, maxWidth: 80 } }} />
-                                          </Box>
-                                        ) : (
-                                          '-'
-                                        )}
-                                      </TableCell>
-                                    </TableRow>
-                                  ));
-                                })()}
-                              </TableBody>
-                            </Table>
-                          </TableContainer>
-                        </Box>
-                      </Paper></LightDocument>
+                      <PODocumentView data={{ ...selectedBill.poDetail.po, indent: selectedBill.poDetail.po.indent && typeof selectedBill.poDetail.po.indent === 'object' ? selectedBill.poDetail.po.indent : selectedBill.poDetail.indent }} extras={false} />
                     )}
                     </Box>
                   )}
@@ -4984,6 +4692,7 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
         preselectedVendorName={selectedPayee.vendorName}
         preselectedBillId={selectedBill?._id}
       />
+      {printGateDialog}
     </Box>
   );
 };

@@ -24,6 +24,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { printTovusElement } from '../../utils/tovusPrintBrand';
 import { auditSignatureEntries } from '../../utils/auditSignatureEntries';
+import { usePrintGate, usePrintReadiness, BlockBrowserPrint, UNSIGNED_WATERMARK } from '../../components/Finance/PrintGate';
 
 import LightDocument from '../../theme/LightDocument';
 const STATUS_COLOR = {
@@ -36,9 +37,10 @@ const STATUS_COLOR = {
 };
 
 /** Tovus-branded print: the bill fits page 1 (A4, footer pinned); attachments follow on their own pages. */
-const printBillDocument = (bill) => {
+const printBillDocument = (bill, watermark = '') => {
   const isCentralizedStore = bill?.referenceType === 'utility_bill' || bill?.module === 'taj_utilities';
   return printTovusElement('.print-content', {
+    watermark,
     title: isCentralizedStore ? (getCentralizedStoreDocumentTypeLabel(bill) || 'Bill') : 'Vendor Bill Invoice',
     docRef: bill?.billNumber,
     fitTarget: '.bill-print-page',
@@ -53,6 +55,13 @@ export default function BillPrint() {
   // ?autoprint=1: opened in a hidden frame by Vendor Bills — open the print preview as soon as the bill is drawn
   const [searchParams] = useSearchParams();
   const autoPrint = searchParams.get('autoprint') === '1';
+  // &unsigned=1: developer / super admin printing before the signatures (reason recorded by Vendor Bills)
+  const unsignedRequested = searchParams.get('unsigned') === '1';
+  // Prints only after the digital signatures; otherwise the Print button opens a guide
+  const { guardPrint, printGateDialog } = usePrintGate();
+  const readiness = usePrintReadiness('bill', id);
+  const signedReady = Boolean(readiness?.ready);
+  const unsignedAllowed = Boolean(unsignedRequested && readiness && !readiness.ready && readiness.canOverride);
   // PDF attachments are drawn before printing; automatic print waits for them
   const [attachmentsReady, setAttachmentsReady] = useState(false);
   const markAttachmentsReady = useCallback(() => setAttachmentsReady(true), []);
@@ -76,6 +85,8 @@ export default function BillPrint() {
 
   useEffect(() => {
     if (!autoPrint || loading || (bill?.attachments?.length && !attachmentsReady)) return undefined;
+    // Opened from Vendor Bills, which already checked: print only when signed (or an allowed unsigned print)
+    if (!signedReady && !unsignedAllowed) return undefined;
     // Wait for signatures / logos so they appear in the preview
     const timer = setTimeout(async () => {
       const images = Array.from(document.images || []).filter((img) => !img.complete);
@@ -83,10 +94,10 @@ export default function BillPrint() {
         img.addEventListener('load', resolve, { once: true });
         img.addEventListener('error', resolve, { once: true });
       })));
-      printBillDocument(bill);
+      printBillDocument(bill, signedReady ? '' : UNSIGNED_WATERMARK);
     }, 300);
     return () => clearTimeout(timer);
-  }, [autoPrint, loading, bill, attachmentsReady]);
+  }, [autoPrint, loading, bill, attachmentsReady, signedReady, unsignedAllowed]);
 
   if (loading) return <Box display="flex" justifyContent="center" py={10}><CircularProgress /></Box>;
   if (error) return <Box p={3}><Alert severity="error">{error}</Alert></Box>;
@@ -347,7 +358,7 @@ export default function BillPrint() {
           Back
         </Button>
         <Box display="flex" gap={1}>
-          <Button variant="contained" color="primary" startIcon={<PrintIcon />} onClick={() => printBillDocument(bill)}>
+          <Button variant="contained" color="primary" startIcon={<PrintIcon />} onClick={() => guardPrint({ kind: 'bill', id }, ({ watermark }) => printBillDocument(bill, watermark))}>
             Print Bill
           </Button>
         </Box>
@@ -492,6 +503,10 @@ export default function BillPrint() {
       {/* Attachments, each on its own printed page */}
       <BillAttachmentPages attachments={bill.attachments || []} onReady={markAttachmentsReady} />
       </Box>
+
+      {/* The browser's own print (Ctrl+P) shows a notice until the bill is signed */}
+      <BlockBrowserPrint active={!signedReady && !unsignedAllowed} selector=".print-content" />
+      {printGateDialog}
 
       {/* Global CSS for Print Media */}
       <style>{`

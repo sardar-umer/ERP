@@ -718,7 +718,7 @@ async function callLlm(provider, messages, { json = false, timeoutMs = LLM_TIMEO
 
 // Grok with live web search (xAI Responses API + web_search tool), for today's rates, prices, news and laws.
 // About US$0.02–0.04 per question (tokens + a few searches). Model: XAI_SEARCH_MODEL.
-async function callGrokWithWebSearch(provider, messages, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
+async function callGrokWithWebSearch(provider, messages, { timeoutMs = LLM_TIMEOUT_MS, model } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -730,7 +730,7 @@ async function callGrokWithWebSearch(provider, messages, { timeoutMs = LLM_TIMEO
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        model: process.env.XAI_SEARCH_MODEL || 'grok-4.20-0309-non-reasoning',
+        model: model || process.env.XAI_SEARCH_MODEL || 'grok-4.20-0309-non-reasoning',
         input: messages,
         tools: [{ type: 'web_search' }],
         include: ['no_inline_citations']
@@ -1631,6 +1631,98 @@ async function answerGeneralQuestion(req, rawQuery, history = []) {
   return null;
 }
 
+/** Model that answers general questions and attachments (vision + web search) */
+const grokAnswerModel = () => process.env.XAI_VISION_MODEL || process.env.XAI_SEARCH_MODEL || 'grok-4.20-0309-non-reasoning';
+
+/** "grok-4.20-0309-non-reasoning" → "Grok 4.20"; "grok-3-mini" → "Grok 3 mini" */
+const grokLabel = (model) => {
+  const m = /^grok-(\d+(?:\.\d+)?)(?:-(mini|fast|vision))?/i.exec(String(model || '').trim());
+  if (!m) return 'Grok';
+  return `Grok ${m[1]}${m[2] ? ` ${m[2].toLowerCase()}` : ''}`;
+};
+
+/** What the chat header shows: which Grok answers, and whether this user may attach files */
+const aiInfo = (user) => {
+  const grokReady = Boolean(process.env.XAI_API_KEY);
+  const allowed = grokReady && canUseGrok(user);
+  const model = grokAnswerModel();
+  return { grokAllowed: allowed, model: allowed ? model : null, label: allowed ? grokLabel(model) : null, attachments: allowed };
+};
+
+const ATTACH_MAX_FILES = 4;
+const ATTACH_MAX_IMAGE_CHARS = 7 * 1024 * 1024; // base64 data URL (~5 MB image)
+const ATTACH_MAX_TEXT_CHARS = 60000; // per file
+const ATTACH_MAX_TOTAL_TEXT = 120000;
+const IMAGE_DATA_URL = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+
+/**
+ * Check what the browser sent: images as data URLs, documents as text read in the browser
+ * (PDF text, spreadsheets as CSV, text files). Returns { files } or { error }.
+ */
+const cleanAttachments = (raw) => {
+  if (!Array.isArray(raw) || !raw.length) return { files: [] };
+  if (raw.length > ATTACH_MAX_FILES) return { error: `Attach at most ${ATTACH_MAX_FILES} files at a time.` };
+  let totalText = 0;
+  const files = [];
+  for (const a of raw) {
+    const name = String(a?.name || 'file').slice(0, 120);
+    const images = (Array.isArray(a?.images) ? a.images : (a?.dataUrl ? [a.dataUrl] : [])).slice(0, 4);
+    for (const img of images) {
+      if (typeof img !== 'string' || !IMAGE_DATA_URL.test(img)) return { error: `${name}: this image type can't be read. Use PNG, JPG, WEBP or GIF.` };
+      if (img.length > ATTACH_MAX_IMAGE_CHARS) return { error: `${name} is too large. Images up to about 5 MB.` };
+    }
+    const text = typeof a?.text === 'string' ? a.text.slice(0, ATTACH_MAX_TEXT_CHARS) : '';
+    totalText += text.length;
+    if (totalText > ATTACH_MAX_TOTAL_TEXT) return { error: 'The attached files have too much text. Attach fewer or shorter files.' };
+    if (!images.length && !text.trim()) return { error: `${name}: nothing could be read from this file.` };
+    files.push({ name, images, text });
+  }
+  return { files };
+};
+
+const ATTACH_SYSTEM_NOTE = `The user attached files. Images are shown to you directly; documents are given as their text between "--- file: name ---" lines.
+Read them carefully and answer about them: describe, summarise, extract figures or tables, check totals, translate, or whatever the user asks. If the user asked nothing specific, say briefly what the files contain and what stands out.`;
+
+/** Grok reads the user's attached images / files with the question (Responses API, vision + web search) */
+async function answerWithAttachments(req, rawQuery, history = [], files = []) {
+  const provider = llmProviders().find((p) => p.name === 'Grok');
+  if (!provider) return { message: 'Grok is not set up on the server, so attachments cannot be read.', provider: null };
+
+  const userKey = String(req.user?._id || req.user?.id || 'anon');
+  const now = Date.now();
+  const recent = (generalAnswerUsage.get(userKey) || []).filter((t) => now - t < 60 * 60 * 1000);
+  if (recent.length >= GENERAL_ANSWER_PER_HOUR) {
+    return { message: `You have asked ${GENERAL_ANSWER_PER_HOUR} questions in the last hour. Please try again a little later.`, provider: null };
+  }
+
+  const question = String(rawQuery || '').trim().slice(0, 2000) || 'What is in these files?';
+  const docText = files
+    .filter((f) => f.text.trim())
+    .map((f) => `--- file: ${f.name} ---\n${f.text.trim()}\n--- end of ${f.name} ---`)
+    .join('\n\n');
+  const content = [
+    { type: 'input_text', text: `${question}${docText ? `\n\n${docText}` : ''}` },
+    ...files.flatMap((f) => f.images.map((img) => ({ type: 'input_image', image_url: img, detail: 'high' })))
+  ];
+  const input = [
+    {
+      role: 'system',
+      content: `${GENERAL_SYSTEM_PROMPT}\n${ATTACH_SYSTEM_NOTE}\nToday is ${new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Karachi', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} (Pakistan time).`
+    },
+    ...cleanHistory(history),
+    { role: 'user', content }
+  ];
+  const model = grokAnswerModel();
+  const res = await callGrokWithWebSearch(provider, input, { timeoutMs: 90000, model });
+  if (res.error || !res.content) {
+    return { message: `Grok could not read the attachments${res.error ? ` (${res.error})` : ''}. Please try again.`, provider: null };
+  }
+  recent.push(now);
+  generalAnswerUsage.set(userKey, recent);
+  const sourceLine = res.sources?.length ? `\n\nSources: ${res.sources.join(' , ')}` : '';
+  return { message: `${toPlainText(res.content)}${sourceLine}`, provider: grokLabel(model) };
+}
+
 /**
  * Run permission-aware search for a user query.
  * @returns {{ intent, results, message, llmUsed }}
@@ -1891,6 +1983,9 @@ module.exports = {
   searchDocuments,
   canUseGrok,
   testLlmProviders,
+  aiInfo,
+  cleanAttachments,
+  answerWithAttachments,
   tryTovusConversation,
   tovusUnknownReply,
   hasFinanceAccess,

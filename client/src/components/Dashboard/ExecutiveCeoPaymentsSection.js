@@ -100,11 +100,14 @@ import {
   getNewHiringEmployees
 } from '../../utils/newHiringEmployees';
 import { scopeComparativeToDocumentLot } from '../../utils/comparativeQuoteItemMatch';
-import { brandPrintHtml } from '../../utils/tovusPrintBrand';
+import { brandPrintHtml, printTovusDocumentsIn } from '../../utils/tovusPrintBrand';
 import JobDescriptions from '../../pages/HR/NonEmployeeOnboarding/JobDescriptions';
 import CeoSalaryPaymentsTab from './CeoSalaryPaymentsTab';
 
 import LightDocument from '../../theme/LightDocument';
+import PurchaseRequestDocument from '../Procurement/PurchaseRequestDocument';
+import QuotationDetailView from '../Procurement/QuotationDetailView';
+import GrnCopyView from '../Procurement/GrnCopyView';
 /** Tab value of the view-only Payroll tab (GM Finance-approved payroll + manual salary), CEO only */
 const CEO_PAYROLL_TAB = 7;
 
@@ -318,13 +321,6 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
   });
 
   // Helpers matching Payments.js
-  const formatDateForPrint = (date) => {
-    if (!date) return '';
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const d = new Date(date);
-    return `${d.getDate()}-${months[d.getMonth()]}-${d.getFullYear()}`;
-  };
-
   const formatDateForDocument = (dateString) => {
     if (!dateString) return 'N/A';
     try {
@@ -2352,7 +2348,10 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
                 <Button
                   variant="outlined"
                   startIcon={<PrintIcon />}
-                  onClick={() => window.print()}
+                  onClick={(e) => printTovusDocumentsIn(e.currentTarget.closest('.MuiDialog-root')?.querySelector('.MuiDialogContent-root'), {
+                    fallbackTitle: 'Purchase Order',
+                    fallbackRef: viewDialog.settlement?.orderNumber
+                  })}
                   size="small"
                   sx={{ '@media print': { display: 'none' }, textTransform: 'none', fontWeight: 600 }}
                 >
@@ -2482,88 +2481,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
                       ) : (
                         <>
                         <LightDocument><PurchaseOrderAttachmentsPanel attachments={viewDialog.settlement.indent.attachments} title="Indent Attachments" sx={{ maxWidth: '210mm', mx: 'auto' }} /></LightDocument>
-                        <LightDocument><Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: 'background.paper', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
-                          <Typography variant="h5" fontWeight={700} align="center" sx={{ textTransform: 'uppercase', mb: 1 }}>
-                            Purchase Request Form
-                          </Typography>
-                          {viewDialog.settlement.indent.title && (
-                            <Typography variant="h6" fontWeight={600} align="center" sx={{ mb: 2 }}>
-                              {viewDialog.settlement.indent.title}
-                            </Typography>
-                          )}
-                          <Box sx={{ mb: 1.5, fontSize: '0.9rem', textAlign: 'center' }}>
-                            <Typography component="span" fontWeight={600}>ERP Ref:</Typography>
-                            <Typography component="span" sx={{ ml: 1 }}>
-                              {viewDialog.settlement.indent.erpRef || 'PR #' + (viewDialog.settlement.indent.indentNumber?.split('-').pop() || '')}
-                            </Typography>
-                          </Box>
-                          <Box sx={{ mb: 1.5, fontSize: '0.9rem', display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                            <Box>
-                              <Typography component="span" fontWeight={600}>Date:</Typography>
-                              <Typography component="span" sx={{ ml: 1 }}>{formatDateForPrint(viewDialog.settlement.indent.requestedDate)}</Typography>
-                            </Box>
-                            <Box>
-                              <Typography component="span" fontWeight={600}>Required Date:</Typography>
-                              <Typography component="span" sx={{ ml: 1 }}>{formatDateForPrint(viewDialog.settlement.indent.requiredDate) || '—'}</Typography>
-                            </Box>
-                            <Box>
-                              <Typography component="span" fontWeight={600}>Indent No.:</Typography>
-                              <Typography component="span" sx={{ ml: 1 }}>{viewDialog.settlement.indent.indentNumber || '—'}</Typography>
-                            </Box>
-                          </Box>
-                          <Box sx={{ mb: 3, fontSize: '0.9rem', display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                            <Box>
-                              <Typography component="span" fontWeight={600}>Department:</Typography>
-                              <Typography component="span" sx={{ ml: 1 }}>{viewDialog.settlement.indent.department?.name || viewDialog.settlement.indent.department || '—'}</Typography>
-                            </Box>
-                            <Box>
-                              <Typography component="span" fontWeight={600}>Originator:</Typography>
-                              <Typography component="span" sx={{ ml: 1 }}>
-                                {viewDialog.settlement.indent.requestedBy?.firstName && viewDialog.settlement.indent.requestedBy?.lastName
-                                  ? `${viewDialog.settlement.indent.requestedBy.firstName} ${viewDialog.settlement.indent.requestedBy.lastName}`
-                                  : viewDialog.settlement.indent.requestedBy?.name || '—'}
-                              </Typography>
-                            </Box>
-                          </Box>
-                          <Box sx={{ mb: 3 }}>
-                            <Table size="small" sx={{ border: '1px solid', borderColor: 'divider' }}>
-                              <TableHead>
-                                <TableRow sx={{ bgcolor: 'grey.100' }}>
-                                  <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>S#</TableCell>
-                                  <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Item Name</TableCell>
-                                  <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Description</TableCell>
-                                  <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Brand</TableCell>
-                                  <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Unit</TableCell>
-                                  <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }} align="center">Qty</TableCell>
-                                  <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Purpose</TableCell>
-                                  <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }} align="right">Est. Cost</TableCell>
-                                </TableRow>
-                              </TableHead>
-                              <TableBody>
-                                {(viewDialog.settlement.indent.items || []).map((item, idx) => (
-                                  <TableRow key={idx}>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }} align="center">{idx + 1}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.itemName || '—'}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.description || '—'}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.brand || '—'}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.unit || '—'}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }} align="center">{item.quantity ?? '—'}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.purpose || '—'}</TableCell>
-                                    <TableCell sx={{ border: '1px solid', borderColor: 'divider' }} align="right">{item.estimatedCost != null ? Number(item.estimatedCost).toFixed(2) : '—'}</TableCell>
-                                  </TableRow>
-                                ))}
-                              </TableBody>
-                            </Table>
-                          </Box>
-                          {viewDialog.settlement.indent.justification && (
-                            <Box sx={{ mb: 2 }}>
-                              <Typography variant="subtitle2" fontWeight={600} sx={{ mb: 1 }}>Justification:</Typography>
-                              <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
-                                {viewDialog.settlement.indent.justification}
-                              </Typography>
-                            </Box>
-                          )}
-                        </Paper></LightDocument>
+                        <PurchaseRequestDocument indent={viewDialog.settlement.indent} approvals="none" />
                         </>
                       )}
                     </Box>
@@ -2596,34 +2514,11 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
                       {(!viewDialog.poQuotations || viewDialog.poQuotations.length === 0) ? (
                         <Typography color="text.secondary">No quotations linked with this PO.</Typography>
                       ) : (
-                        <TableContainer component={Paper} variant="outlined">
-                          <Table size="small">
-                            <TableHead>
-                              <TableRow>
-                                <TableCell>#</TableCell>
-                                <TableCell>Quotation No</TableCell>
-                                <TableCell>Vendor</TableCell>
-                                <TableCell>Date</TableCell>
-                                <TableCell align="right">Total</TableCell>
-                                <TableCell>Status</TableCell>
-                              </TableRow>
-                            </TableHead>
-                            <TableBody>
-                              {viewDialog.poQuotations.map((q, idx) => (
-                                <TableRow key={q._id || idx}>
-                                  <TableCell>{idx + 1}</TableCell>
-                                  <TableCell>{q.quotationNumber || q.quotationRef || '—'}</TableCell>
-                                  <TableCell>{q.vendor?.name || '—'}</TableCell>
-                                  <TableCell>{formatDateForDocument(q.quotationDate || q.createdAt)}</TableCell>
-                                  <TableCell align="right">{formatPKR(q.totalAmount || 0)}</TableCell>
-                                  <TableCell>
-                                    <Chip label={q.status || 'Received'} size="small" />
-                                  </TableCell>
-                                </TableRow>
-                              ))}
-                            </TableBody>
-                          </Table>
-                        </TableContainer>
+                        <Stack spacing={4}>
+                          {viewDialog.poQuotations.map((q) => (
+                            <QuotationDetailView key={q._id} quotation={q} />
+                          ))}
+                        </Stack>
                       )}
                     </Box>
                   )}
@@ -2634,32 +2529,11 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
                       {(!viewDialog.poGrns || viewDialog.poGrns.length === 0) ? (
                         <Typography color="text.secondary">No Goods Receipt Notes (GRN) created yet.</Typography>
                       ) : (
-                        <TableContainer component={Paper} variant="outlined">
-                          <Table size="small">
-                            <TableHead>
-                              <TableRow>
-                                <TableCell>#</TableCell>
-                                <TableCell>GRN Number</TableCell>
-                                <TableCell>Received Date</TableCell>
-                                <TableCell>Received By</TableCell>
-                                <TableCell>Status</TableCell>
-                              </TableRow>
-                            </TableHead>
-                            <TableBody>
-                              {viewDialog.poGrns.map((grn, idx) => (
-                                <TableRow key={grn._id || idx}>
-                                  <TableCell>{idx + 1}</TableCell>
-                                  <TableCell>{grn.receiveNumber || grn.grnNumber || '—'}</TableCell>
-                                  <TableCell>{formatDateForDocument(grn.receivedDate || grn.createdAt)}</TableCell>
-                                  <TableCell>{grn.receivedBy?.name || grn.receivedBy?.firstName || '—'}</TableCell>
-                                  <TableCell>
-                                    <Chip label={grn.status || 'Received'} size="small" />
-                                  </TableCell>
-                                </TableRow>
-                              ))}
-                            </TableBody>
-                          </Table>
-                        </TableContainer>
+                        <Box>
+                          {viewDialog.poGrns.map((grn) => (
+                            <GrnCopyView key={grn._id} grn={grn} poNumber={viewDialog.settlement?.orderNumber} companyName={viewDialog.settlement?.companyId?.name || viewDialog.settlement?.indent?.companyId?.name} />
+                          ))}
+                        </Box>
                       )}
                     </Box>
                   )}

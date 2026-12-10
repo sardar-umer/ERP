@@ -88,3 +88,20 @@
     color-adjust: exact !important;
   }
 }
+
+/* Every print in solid black: grey / coloured text prints too light to read.
+   The Tovus print header, footer and watermark keep their own brand colours. */
+@media print {
+  body *:not(.tv-headbar):not(.tv-headbar *):not(.tv-footer):not(.tv-footer *):not(.tv-watermark):not(.tv-watermark *) {
+    color: #000 !important;
+    opacity: 1 !important;
+    text-shadow: none !important;
+  }
+  .MuiTableCell-root, .MuiDivider-root, td, th, hr { border-color: #444 !important; }
+  /* coloured status chips: black text on a plain outlined chip */
+  .MuiChip-root { background: none !important; border: 1px solid #000 !important; }
+  .MuiChip-root .MuiChip-icon { color: #000 !important; }
+  /* no tiny print text */
+  .MuiTypography-caption, .MuiTypography-overline, .MuiChip-label, small { font-size: 10.5px !important; }
+  .MuiTableCell-root { font-size: 11.5px !important; }
+}

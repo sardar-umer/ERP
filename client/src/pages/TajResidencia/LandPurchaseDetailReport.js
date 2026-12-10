@@ -138,7 +138,7 @@ export const buildLandPurchaseDetailHtml = (data, f, { paper = 'A4' } = {}) => {
 <style>
   * { box-sizing: border-box; }
   body { font-family: Calibri, Arial, Helvetica, sans-serif; color: #111; font-size: 12px; }
-  ${tovusPrintCss({ pageSize: sheet.css, footerSpaceMm: 30 })}
+  ${tovusPrintCss({ pageSize: sheet.css })}
   .bar { display: flex; justify-content: space-between; font-weight: 700; font-size: 13px; margin: 6px 0 4px; }
   /* Soft grey grid; each section has its own colour (band, sub-headers, totals) and a coloured rule on
      its left edge, so Land Purchase | Transfers | Payments read as separate sections at a glance */
@@ -210,8 +210,8 @@ export const buildLandPurchaseDetailHtml = (data, f, { paper = 'A4' } = {}) => {
     </tbody>
   </table>
   </div>
-  ${tovusPrintFooterHtml({ docRef: 'Land Purchase Detail Report' })}
-  ${tovusFitScript({ pageWidthMm: sheet.widthMm, pageHeightMm: 100000, bottomMm: 30, minScale: 0.45 })}
+  ${tovusPrintFooterHtml()}
+  ${tovusFitScript({ pageWidthMm: sheet.widthMm, pageHeightMm: 100000, minScale: 0.45 })}
   <script>
   /* On screen (the Preview window) size the report to the window instead of to an A4 sheet, so a wide
      screen shows it full size. The print frame is 0px wide, so printing still fits the chosen paper. */

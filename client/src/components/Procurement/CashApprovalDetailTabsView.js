@@ -25,6 +25,7 @@ import CashApprovalCompanyChip from '../CashApprovals/CashApprovalCompanyChip';
 import LineAttachmentsView from '../UtilityBill/LineAttachmentsView';
 
 import LightDocument from '../../theme/LightDocument';
+import PurchaseRequestDocument from './PurchaseRequestDocument';
 const formatDateForPrint = (date) => {
   if (!date) return '';
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -55,67 +56,6 @@ const resolveIssuedAdvanceAmount = (cashApproval) => {
   if (Number.isFinite(issued) && issued > 0) return issued;
   const fallback = Number(cashApproval?.totalAmount);
   return Number.isFinite(fallback) && fallback > 0 ? fallback : 0;
-};
-
-const renderIndentApprovalProgress = (indent, { title = 'Indent approval progress' } = {}) => {
-  if (!indent) return null;
-  const steps = Array.isArray(indent.approvalChain) ? indent.approvalChain : [];
-  return (
-    <Box sx={{ mt: 3 }}>
-      <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.5 }}>
-        {title}
-      </Typography>
-      {steps.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">
-          No indent approval chain is recorded for this requisition.
-        </Typography>
-      ) : (
-        <Table size="small" sx={{ border: '1px solid', borderColor: 'divider', maxWidth: 760 }}>
-          <TableHead>
-            <TableRow sx={{ bgcolor: 'action.hover' }}>
-              <TableCell sx={{ fontWeight: 700 }}>Approver</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Status</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Date &amp; time</TableCell>
-              <TableCell sx={{ fontWeight: 700 }} align="center">Digital signature</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {steps.map((step, idx) => {
-              const approver = step.approver;
-              const aid = approver?._id || approver;
-              const name =
-                [approver?.firstName, approver?.lastName].filter(Boolean).join(' ').trim() ||
-                approver?.email ||
-                (aid ? `User ${String(aid).slice(-6)}` : `Approver ${idx + 1}`);
-              const status = step.status || 'pending';
-              const chipColor = status === 'approved' ? 'success' : status === 'rejected' ? 'error' : 'warning';
-              const chipLabel = status === 'approved' ? 'Approved' : status === 'rejected' ? 'Rejected' : 'Pending approval';
-              return (
-                <TableRow key={String(aid || idx)}>
-                  <TableCell>{name}</TableCell>
-                  <TableCell>
-                    <Chip size="small" label={chipLabel} color={chipColor} variant={status === 'pending' ? 'outlined' : 'filled'} />
-                  </TableCell>
-                  <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                    {formatDateTime(step?.actedAt)}
-                  </TableCell>
-                  <TableCell align="center">
-                    {status === 'approved' && approver?.digitalSignature ? (
-                      <DigitalSignatureImage userOrPath={approver} alt={`Signature ${name}`} />
-                    ) : status === 'approved' ? (
-                      <Typography variant="caption" color="text.secondary">No signature on file</Typography>
-                    ) : (
-                      <Typography variant="caption" color="text.secondary">—</Typography>
-                    )}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      )}
-    </Box>
-  );
 };
 
 const CashApprovalDetailTabsView = ({
@@ -156,72 +96,7 @@ const CashApprovalDetailTabsView = ({
               No indent linked to this Cash Approval.
             </Typography>
           ) : (
-            <LightDocument><Paper sx={{ p: 4, maxWidth: '210mm', mx: 'auto', backgroundColor: 'background.paper', boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}>
-              <Typography variant="h5" fontWeight={700} align="center" sx={{ textTransform: 'uppercase', mb: 1 }}>
-                Purchase Request Form
-              </Typography>
-              {cashApproval.indent.title && (
-                <Typography variant="h6" fontWeight={600} align="center" sx={{ mb: 2 }}>
-                  {cashApproval.indent.title}
-                </Typography>
-              )}
-              <Box sx={{ mb: 1.5, fontSize: '0.9rem', textAlign: 'center' }}>
-                <Typography component="span" fontWeight={600}>ERP Ref:</Typography>
-                <Typography component="span" sx={{ ml: 1 }}>
-                  {cashApproval.indent.erpRef || 'PR #' + (cashApproval.indent.indentNumber?.split('-').pop() || '')}
-                </Typography>
-              </Box>
-              <Box sx={{ mb: 1.5, fontSize: '0.9rem', display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                <Box><Typography component="span" fontWeight={600}>Date:</Typography><Typography component="span" sx={{ ml: 1 }}>{formatDateForPrint(cashApproval.indent.requestedDate)}</Typography></Box>
-                <Box><Typography component="span" fontWeight={600}>Required Date:</Typography><Typography component="span" sx={{ ml: 1 }}>{formatDateForPrint(cashApproval.indent.requiredDate) || '—'}</Typography></Box>
-                <Box><Typography component="span" fontWeight={600}>Indent No.:</Typography><Typography component="span" sx={{ ml: 1 }}>{cashApproval.indent.indentNumber || '—'}</Typography></Box>
-              </Box>
-              <Box sx={{ mb: 3, fontSize: '0.9rem', display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                <Box><Typography component="span" fontWeight={600}>Department:</Typography><Typography component="span" sx={{ ml: 1 }}>{cashApproval.indent.department?.name || cashApproval.indent.department || '—'}</Typography></Box>
-                <Box><Typography component="span" fontWeight={600}>Originator:</Typography><Typography component="span" sx={{ ml: 1 }}>{cashApproval.indent.requestedBy?.firstName && cashApproval.indent.requestedBy?.lastName ? `${cashApproval.indent.requestedBy.firstName} ${cashApproval.indent.requestedBy.lastName}` : cashApproval.indent.requestedBy?.name || '—'}</Typography></Box>
-              </Box>
-              <Box sx={{ mb: 3 }}>
-                <Table size="small" sx={{ border: '1px solid', borderColor: 'divider' }}>
-                  <TableHead>
-                    <TableRow sx={{ bgcolor: 'grey.100' }}>
-                      <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>S#</TableCell>
-                      <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Item Name</TableCell>
-                      <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Description</TableCell>
-                      <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Brand</TableCell>
-                      <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Unit</TableCell>
-                      <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }} align="center">Qty</TableCell>
-                      <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }}>Purpose</TableCell>
-                      <TableCell sx={{ fontWeight: 'bold', border: '1px solid', borderColor: 'divider' }} align="right">Est. Cost</TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {(cashApproval.indent.items || []).map((item, idx) => (
-                      <TableRow key={idx}>
-                        <TableCell sx={{ border: '1px solid', borderColor: 'divider' }} align="center">{idx + 1}</TableCell>
-                        <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.itemName || '—'}</TableCell>
-                        <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.description || '—'}</TableCell>
-                        <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.brand || '—'}</TableCell>
-                        <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.unit || '—'}</TableCell>
-                        <TableCell sx={{ border: '1px solid', borderColor: 'divider' }} align="center">{item.quantity ?? '—'}</TableCell>
-                        <TableCell sx={{ border: '1px solid', borderColor: 'divider' }}>{item.purpose || '—'}</TableCell>
-                        <TableCell sx={{ border: '1px solid', borderColor: 'divider' }} align="right">{item.estimatedCost != null ? Number(item.estimatedCost).toFixed(2) : '—'}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </Box>
-              {cashApproval.indent.justification && (
-                <Box sx={{ mb: 2 }}>
-                  <Typography variant="subtitle2" fontWeight={600} sx={{ mb: 1 }}>Justification:</Typography>
-                  <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
-                    {cashApproval.indent.justification}
-                  </Typography>
-                </Box>
-              )}
-              {renderIndentApprovalProgress(cashApproval.indent, {
-                title: 'Indent approval progress'
-              })}
-            </Paper></LightDocument>
+            <PurchaseRequestDocument indent={cashApproval.indent} />
           )}
         </Box>
       )}

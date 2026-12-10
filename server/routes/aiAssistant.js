@@ -1,6 +1,8 @@
 const express = require('express');
 const router = express.Router();
-const { searchDocuments, testLlmProviders, canUseGrok } = require('../utils/aiDocumentSearch');
+const {
+  searchDocuments, testLlmProviders, canUseGrok, aiInfo, cleanAttachments, answerWithAttachments
+} = require('../utils/aiDocumentSearch');
 const { authorize } = require('../middleware/auth');
 
 /**
@@ -12,6 +14,32 @@ const { authorize } = require('../middleware/auth');
 router.post('/assistant', async (req, res) => {
   try {
     const query = String(req.body?.query || req.body?.message || '').trim();
+
+    // Attached images / files: Grok reads them with the question (Grok users only)
+    if (Array.isArray(req.body?.attachments) && req.body.attachments.length) {
+      if (!aiInfo(req.user).attachments) {
+        return res.status(403).json({ success: false, message: 'Attachments are read by Grok, which is not available for your account.' });
+      }
+      const { files, error } = cleanAttachments(req.body.attachments);
+      if (error) return res.status(400).json({ success: false, message: error });
+      if (query.length > 2000) return res.status(400).json({ success: false, message: 'Question is too long (max 2000 characters)' });
+      const history = Array.isArray(req.body?.history) ? req.body.history.slice(-6) : [];
+      console.log('[aiAssistant] attachments', { userId: String(req.user?._id || ''), files: files.length, q: query.slice(0, 120) });
+      const answer = await answerWithAttachments(req, query, history, files);
+      return res.json({
+        success: true,
+        message: answer.message,
+        data: {
+          intent: { types: [], source: 'attachments', provider: answer.provider },
+          results: [],
+          llmUsed: Boolean(answer.provider),
+          engine: answer.provider ? `${answer.provider} (read your attachments)` : null,
+          general: true,
+          grokAllowed: true
+        }
+      });
+    }
+
     if (!query) {
       return res.status(400).json({
         success: false,
@@ -60,6 +88,9 @@ router.post('/assistant', async (req, res) => {
     });
   }
 });
+
+/** GET /api/ai/info — which Grok answers (for the chat header) and whether this user can attach files */
+router.get('/info', (req, res) => res.json({ success: true, data: aiInfo(req.user) }));
 
 /**
  * GET /api/ai/status — Super Admin / Developer: is Grok (or OpenAI) set up and answering?

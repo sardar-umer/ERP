@@ -21,6 +21,7 @@ import { DigitalSignatureImage } from '../../components/common/DigitalSignatureI
 import { useAuth } from '../../contexts/AuthContext';
 import { useFinanceCompany } from '../../context/FinanceCompanyContext';
 import { printTovusElement } from '../../utils/tovusPrintBrand';
+import { usePrintGate, usePrintReadiness, BlockBrowserPrint } from '../../components/Finance/PrintGate';
 
 const formatDateForPrint = (date) => {
   if (!date) return '—';
@@ -174,8 +175,12 @@ const VoucherView = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { companies } = useFinanceCompany();
+  // Print waits for the digital signatures (Sr Manager Accounts → GM Finance); otherwise a guide opens
+  const { guardPrint, printGateDialog, checkingPrint } = usePrintGate();
   const [loading, setLoading] = useState(true);
   const [entry, setEntry] = useState(null);
+  // Re-checked whenever the voucher reloads (e.g. after a signature on this page)
+  const printReadiness = usePrintReadiness('voucher', entry?._id, entry);
   const [cashApproval, setCashApproval] = useState(null);
   const [vendorAdvanceDoc, setVendorAdvanceDoc] = useState(null);
   const [apPaymentApp, setApPaymentApp] = useState(null);
@@ -552,12 +557,14 @@ const VoucherView = () => {
           <Button
             variant="contained"
             startIcon={<PrintIcon />}
-            onClick={() => printTovusElement('.voucher-print-doc', {
+            disabled={checkingPrint}
+            onClick={() => guardPrint({ kind: 'voucher', id: entry._id }, ({ watermark }) => printTovusElement('.voucher-print-doc', {
               title: voucherTitle,
               docRef: entry?.entryNumber,
+              watermark,
               // the voucher's own coloured title line (now in the Tovus header)
               strip: [':scope > .MuiBox-root:first-of-type > .MuiBox-root:first-child > .MuiTypography-root:nth-child(2)']
-            })}
+            }))}
           >
             Print
           </Button>
@@ -901,6 +908,9 @@ const VoucherView = () => {
           ) : null}
         </Box>
       </Paper>
+      {printGateDialog}
+      {/* The browser's own print (Ctrl+P) shows a notice until the voucher is signed */}
+      <BlockBrowserPrint active={Boolean(entry) && !printReadiness?.ready} selector=".voucher-print-doc" />
     </Box>
   );
 };

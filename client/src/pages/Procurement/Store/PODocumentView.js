@@ -1,5 +1,6 @@
 import React from 'react';
-import { Box, Typography, Paper, Divider, Chip, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, alpha, useTheme } from '@mui/material';
+import { History as HistoryIcon } from '@mui/icons-material';
+import { Box, Button, Typography, Paper, Divider, Chip, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, alpha, useTheme } from '@mui/material';
 import { DigitalSignatureImage, ProcurementDigitalSignaturesRow } from '../../../components/common/DigitalSignatureImage';
 import StoreVettingNotice from '../../../components/Procurement/StoreVettingNotice';
 import { sanitizeApprovalAuthorities, formatPurchaseOrderCostCenter } from '../../../utils/purchaseOrderAuthority';
@@ -57,11 +58,19 @@ const numberToWords = (num) => {
 };
 
 /**
- * Full Purchase Order document view (same layout as Store Dashboard PO view).
- * Used by Store Dashboard PO view dialog.
- * Includes audit observations, approval authority values, and supports workflow history from parent.
+ * THE Purchase Order document — one layout for every screen that shows a PO (Purchase Orders,
+ * Store, Pre-Audit, Payments, Indents, Payables, Voucher Center, Vendor Advance, CEO payments,
+ * projects), so it looks and prints the same everywhere.
+ *
+ *  hideAuditRevision — leave out the Audit rate-revision panel
+ *  extras            — false leaves out the working panels above the document (charged-to, budget,
+ *                      CEO returns, attachments, audit observations): the bare PO, e.g. in a print pack
+ *  onItemHistory     — (lineIndex) => … shows a "Bought before?" button on each line (not printed)
+ *
+ * The approval table lists the PO authorities, then Pre-Audit, Audit Director, CEO Secretariat and
+ * CEO approval once those steps have happened, and an Audit return / rejection when there is one.
  */
-const PODocumentView = ({ data, hideAuditRevision = false }) => {
+const PODocumentView = ({ data, hideAuditRevision = false, extras = true, onItemHistory = null }) => {
   const theme = useTheme();
   if (!data) return null;
 
@@ -135,6 +144,20 @@ const PODocumentView = ({ data, hideAuditRevision = false }) => {
         }]
       : [])
   ];
+  // Approvals after the PO authorities: listed once that step has happened
+  const workflowRows = [
+    { key: 'preAuditInitial', label: 'Initial Pre-Audit', user: data?.preAuditInitialApprovedBy, at: data?.preAuditInitialApprovedAt },
+    { key: 'auditDirectorApproval', label: 'Audit Director', user: data?.auditApprovedBy, at: data?.auditApprovedAt },
+    { key: 'ceoSecretariatForward', label: 'CEO Secretariat', user: data?.ceoForwardedBy, at: data?.ceoForwardedAt },
+    { key: 'ceoApproval', label: 'CEO Approval', user: data?.ceoApprovedBy, at: data?.ceoApprovedAt }
+  ].filter((r) => r.user && typeof r.user === 'object');
+  const auditAction = data?.auditRejectedBy && typeof data.auditRejectedBy === 'object'
+    ? { label: 'Rejected by Pre-Audit', user: data.auditRejectedBy, at: data.auditRejectedAt }
+    : data?.auditReturnedBy && typeof data.auditReturnedBy === 'object'
+      ? { label: 'Returned by Pre-Audit', user: data.auditReturnedBy, at: data.auditReturnedAt }
+      : null;
+  const indentItem = (index) => data?.indent?.items?.[index] || {};
+  const taxAmount = Number(data?.taxAmount || 0);
   const authorityApprovalHistory = Array.isArray(data?.workflowHistory)
     ? [...data.workflowHistory]
         .reverse()
@@ -168,6 +191,9 @@ const PODocumentView = ({ data, hideAuditRevision = false }) => {
     <LightDocument><Paper
       className="po-print-page"
         data-doc-ref={data?.orderNumber || undefined}
+      data-print-doc="Purchase Order"
+      data-print-ref={data?.orderNumber || ''}
+      data-print-strip=".po-doc-title"
       sx={{
         p: { xs: 3, sm: 3.5, md: 4 },
         maxWidth: '210mm',
@@ -187,6 +213,7 @@ const PODocumentView = ({ data, hideAuditRevision = false }) => {
       }}
     >
       <Typography
+        className="po-doc-title"
         variant="h4"
         fontWeight={700}
         align="center"
@@ -201,6 +228,7 @@ const PODocumentView = ({ data, hideAuditRevision = false }) => {
         Purchase Order
       </Typography>
 
+      {extras && (<>
       <ChargedToPanel chargeTo={data?.chargeTo} items={data?.items} />
       <ProjectBudgetCheck poId={data?._id} chargeTo={data?.chargeTo} />
       <CeoReturnHistory po={data} />
@@ -279,6 +307,7 @@ const PODocumentView = ({ data, hideAuditRevision = false }) => {
           ))}
         </Box>
       )}
+      </>)}
 
       <Box sx={{ mb: 2.5, '@media print': { mb: 1 } }}>
         <Typography variant="h6" fontWeight={600} sx={{ mb: 1, fontSize: '1.1rem', '@media print': { mb: 0.45, fontSize: '14px' } }}>
@@ -328,7 +357,9 @@ const PODocumentView = ({ data, hideAuditRevision = false }) => {
           <Box sx={{ display: 'flex', mb: 0.5, flexWrap: 'wrap' }}>
             <Typography component="span" sx={{ minWidth: { xs: 110, sm: 140 }, fontWeight: 600 }}>Delivery Address:</Typography>
             <Typography component="span">
-              {data.shippingAddress ? `${(data.shippingAddress.street || '')} ${(data.shippingAddress.city || '')}`.trim() || '___________' : '___________'}
+              {(data.shippingAddress ? `${(data.shippingAddress.street || '')} ${(data.shippingAddress.city || '')}`.trim() : '')
+                || (typeof data.deliveryAddress === 'string' ? data.deliveryAddress.trim() : '')
+                || '___________'}
             </Typography>
           </Box>
           <Box sx={{ display: 'flex', mb: 0.5, flexWrap: 'wrap' }}>
@@ -358,10 +389,25 @@ const PODocumentView = ({ data, hideAuditRevision = false }) => {
               data.items.map((item, index) => (
                 <tr key={index}>
                   <td style={{ border: '1px solid #000', padding: '8px', textAlign: 'center' }}>{index + 1}</td>
-                  <td style={{ border: '1px solid #000', padding: '8px' }}>{item.product || item.description?.split(' ')[0] || '-'}</td>
-                  <td style={{ border: '1px solid #000', padding: '8px' }}>{item.description || '-'}</td>
-                  <td style={{ border: '1px solid #000', padding: '8px' }}>{item.specification || '-'}</td>
-                  <td style={{ border: '1px solid #000', padding: '8px' }}>{item.brand || '-'}</td>
+                  <td style={{ border: '1px solid #000', padding: '8px' }}>{item.product || item.productCode || indentItem(index).itemCode || item.description?.split(' ')[0] || '-'}</td>
+                  <td style={{ border: '1px solid #000', padding: '8px' }}>
+                    {item.description || indentItem(index).itemName || '-'}
+                    {onItemHistory && data._id && item.description && (
+                      <Box sx={{ mt: 0.5, '@media print': { display: 'none' } }}>
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          startIcon={<HistoryIcon sx={{ fontSize: 16 }} />}
+                          onClick={() => onItemHistory(index)}
+                          sx={{ textTransform: 'none', fontSize: 12, py: 0, px: 1, minWidth: 0 }}
+                        >
+                          Bought before?
+                        </Button>
+                      </Box>
+                    )}
+                  </td>
+                  <td style={{ border: '1px solid #000', padding: '8px' }}>{item.specification || indentItem(index).specification || '-'}</td>
+                  <td style={{ border: '1px solid #000', padding: '8px' }}>{item.brand || indentItem(index).brand || '-'}</td>
                   <td style={{ border: '1px solid #000', padding: '8px', textAlign: 'center' }}>{item.quantity} {item.unit || 'pcs'}</td>
                   <td style={{ border: '1px solid #000', padding: '8px', textAlign: 'right' }}>{formatNumber(item.unitPrice || 0)}</td>
                   <td style={{ border: '1px solid #000', padding: '8px', textAlign: 'right' }}>{formatNumber(item.discount || 0)}</td>
@@ -379,6 +425,18 @@ const PODocumentView = ({ data, hideAuditRevision = false }) => {
 
       <Box sx={{ mb: 3, display: 'flex', justifyContent: { xs: 'stretch', sm: 'flex-end' }, '@media print': { mb: 1 } }}>
         <Box sx={{ width: { xs: '100%', sm: 300 }, fontSize: '0.9rem', '@media print': { fontSize: '12.5px', width: 300 } }}>
+          {taxAmount > 0 && (
+            <>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
+                <Typography component="span" fontWeight={600}>Subtotal:</Typography>
+                <Typography component="span">{formatNumber(data.subtotal || (Number(data.totalAmount || 0) - taxAmount))}</Typography>
+              </Box>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
+                <Typography component="span" fontWeight={600}>Tax:</Typography>
+                <Typography component="span">{formatNumber(taxAmount)}</Typography>
+              </Box>
+            </>
+          )}
           <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
             <Typography component="span" fontWeight={600}>Total (Rupees):</Typography>
             <Typography component="span">{formatNumber(data.totalAmount || 0)}</Typography>
@@ -523,6 +581,28 @@ const PODocumentView = ({ data, hideAuditRevision = false }) => {
                   );
                 });
               })()}
+              {[...workflowRows, ...(auditAction ? [{ key: 'auditAction', ...auditAction }] : [])].map((row) => (
+                <TableRow key={row.key}>
+                  <TableCell sx={{ fontWeight: 800 }}>{row.label}</TableCell>
+                  <TableCell>{approverLabel(row.user) || '—'}</TableCell>
+                  <TableCell align="center">
+                    {row.key !== 'auditAction' && row.user?.digitalSignature ? (
+                      <Box sx={{ maxHeight: 28, display: 'flex', justifyContent: 'center', '& img': { maxHeight: 28, width: 'auto', objectFit: 'contain' } }}>
+                        <DigitalSignatureImage
+                          userOrPath={row.user}
+                          alt={`Signature ${row.label}`}
+                          sx={{ maxHeight: 28, maxWidth: 100, '@media print': { maxHeight: 28, maxWidth: 110 } }}
+                        />
+                      </Box>
+                    ) : (
+                      <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem', '@media print': { fontSize: '8px' } }}>
+                        {row.key === 'auditAction' ? row.label.split(' ')[0] : 'Approved'}
+                      </Typography>
+                    )}
+                  </TableCell>
+                  <TableCell>{row.at ? formatDateTime(row.at) : '—'}</TableCell>
+                </TableRow>
+              ))}
             </TableBody>
           </Table>
         </TableContainer>

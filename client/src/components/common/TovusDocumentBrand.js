@@ -4,7 +4,8 @@ import { fitTovusContent, resetTovusFit } from '../../utils/tovusPrintBrand';
 import dayjs from 'dayjs';
 
 /**
- * Tovus ERP branding for printable documents (indent, PO, GRN, bills, …).
+ * Tovus ERP branding for printable documents (indent, PO, GRN, bills, …) — the on-screen version of
+ * the slim header / one-line footer that utils/tovusPrintBrand prints on every page.
  *
  *  <TovusDocHeader title="Purchase Request Form" docNumber="IND-…" companyName="…" />
  *  …document body…
@@ -24,15 +25,6 @@ const printExact = {
   printColorAdjust: 'exact'
 };
 
-/** Navy | orange | navy strip (used at the very bottom of the page). */
-const SegmentBar = ({ height = 6, sx = {} }) => (
-  <Box sx={{ display: 'flex', height, width: '100%', ...printExact, ...sx }}>
-    <Box sx={{ flex: '0 0 30%', bgcolor: TOVUS_NAVY }} />
-    <Box sx={{ flex: '0 0 45%', bgcolor: TOVUS_ORANGE }} />
-    <Box sx={{ flex: '1 1 auto', bgcolor: TOVUS_NAVY }} />
-  </Box>
-);
-
 /** "TOVUS ERP" wordmark in brand colours. */
 export const TovusWordmark = ({ fontSize = '0.95rem' }) => (
   <Typography component="span" sx={{ fontWeight: 800, letterSpacing: 0.6, fontSize, lineHeight: 1.2, ...printExact }}>
@@ -42,110 +34,56 @@ export const TovusWordmark = ({ fontSize = '0.95rem' }) => (
 );
 
 /**
- * Document header: thin brand bar on top, Tovus logo on the left,
- * document title / number / issuing company on the right.
+ * Slim document header (same look as the printed Tovus header): small logo left, document title,
+ * number and issuing company right, thin navy rule with an orange end.
  */
 export const TovusDocHeader = ({ title, docNumber, companyName, sx = {} }) => (
-  <Box sx={{ mb: 3.5, '@media print': { mb: 2.5 }, ...printExact, ...sx }}>
-    <Box sx={{ display: 'flex', height: 5, mb: 4, '@media print': { mb: 3 } }}>
-      <Box sx={{ flex: '1 1 auto', bgcolor: TOVUS_NAVY }} />
-      <Box sx={{ flex: '0 0 28%', bgcolor: TOVUS_ORANGE }} />
-    </Box>
-    {/* logo | centred title block | equal spacer, so the title sits in the true centre of the page */}
-    <Box
-      sx={{
-        display: 'grid',
-        gridTemplateColumns: { xs: '1fr', sm: '1fr auto 1fr' },
-        justifyItems: { xs: 'center', sm: 'stretch' },
-        alignItems: 'center',
-        gap: { xs: 1, sm: 2 },
-        '@media print': { gridTemplateColumns: '1fr auto 1fr', justifyItems: 'stretch', columnGap: '8px' }
-      }}
-    >
+  <Box className="tv-doc-header" sx={{ mb: 2.5, '@media print': { mb: 2 }, ...printExact, ...sx }}>
+    <Box sx={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 2, pb: 0.75 }}>
       <Box
         component="img"
         src={TOVUS_LOGO_SRC}
         alt="Tovus ERP"
-        sx={{
-          height: { xs: 40, sm: 50 },
-          width: 'auto',
-          maxWidth: '100%',
-          objectFit: 'contain',
-          display: 'block',
-          justifySelf: { xs: 'center', sm: 'start' },
-          '@media print': { height: 44, justifySelf: 'start' }
-        }}
+        sx={{ height: { xs: 26, sm: 30 }, width: 'auto', display: 'block', '@media print': { height: 26 } }}
       />
-      <Box sx={{ textAlign: 'center' }}>
-        <Typography
-          component="div"
-          sx={{
-            fontWeight: 800,
-            textTransform: 'uppercase',
-            letterSpacing: { xs: 1.5, sm: 3 },
-            color: TOVUS_NAVY,
-            fontSize: { xs: '1.15rem', sm: '1.5rem' },
-            lineHeight: 1.15,
-            whiteSpace: { sm: 'nowrap' },
-            '@media print': { fontSize: '1.3rem', letterSpacing: 2.5, whiteSpace: 'nowrap' }
-          }}
-        >
+      <Box sx={{ textAlign: 'right', minWidth: 0 }}>
+        <Typography component="div" sx={{ fontWeight: 700, color: TOVUS_NAVY, fontSize: { xs: '1rem', sm: '1.1rem' }, lineHeight: 1.2, '@media print': { fontSize: '14px' } }}>
           {title}
         </Typography>
-        {/* brand accent under the title: orange bar flanked by thin navy rules */}
-        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.75, mt: 0.75 }}>
-          <Box sx={{ width: 36, height: '1px', bgcolor: TOVUS_NAVY, opacity: 0.6 }} />
-          <Box sx={{ width: 44, height: 3, bgcolor: TOVUS_ORANGE, borderRadius: 2 }} />
-          <Box sx={{ width: 36, height: '1px', bgcolor: TOVUS_NAVY, opacity: 0.6 }} />
-        </Box>
         {docNumber && (
-          <Typography component="div" sx={{ fontSize: '0.85rem', color: '#444', mt: 0.25, letterSpacing: 0.3 }}>
-            {docNumber}
-          </Typography>
+          <Typography component="div" sx={{ fontSize: '0.75rem', color: '#555', lineHeight: 1.35 }}>{docNumber}</Typography>
         )}
         {companyName && (
-          <Typography
-            component="div"
-            sx={{ fontSize: '0.8rem', fontWeight: 700, color: TOVUS_NAVY, textTransform: 'uppercase', mt: 0.25, letterSpacing: 0.4 }}
-          >
-            {companyName}
-          </Typography>
+          <Typography component="div" sx={{ fontSize: '0.72rem', color: '#555', lineHeight: 1.35 }}>{companyName}</Typography>
         )}
       </Box>
-      <Box sx={{ display: { xs: 'none', sm: 'block' }, '@media print': { display: 'block' } }} />
+    </Box>
+    <Box sx={{ display: 'flex', height: '1.5px' }}>
+      <Box sx={{ flex: '1 1 auto', bgcolor: TOVUS_NAVY }} />
+      <Box sx={{ flex: '0 0 18%', bgcolor: TOVUS_ORANGE }} />
     </Box>
   </Box>
 );
 
 /**
- * Document footer: navy→orange rule, Tovus wordmark with the issuing company's
- * details on the left, website + print stamp on the right, brand strip at the bottom.
+ * One-line document footer (same look as the printed Tovus footer): TOVUS ERP · system-generated ·
+ * number · printed date, the issuing company on a second line, www.tovus.net on the right.
  * `company` is the populated company document (name, contactInfo { address, phone, email }).
  */
 export const TovusDocFooter = ({ company, docRef, pinToPageBottom = false, sx = {} }) => {
   const printedAt = dayjs().format('DD/MM/YYYY hh:mm A');
   const contact = company?.contactInfo || {};
-  const phoneEmail = [contact.phone, contact.email].filter(Boolean).join('  ·  ');
+  const companyLine = [company?.name, contact.address, contact.phone, contact.email].filter(Boolean).join('  ·  ');
+  const line = { fontSize: '0.68rem', color: '#6b7280', lineHeight: 1.45, '@media print': { fontSize: '8.5px' } };
   return (
     <Box
+      className="tv-doc-footer"
       sx={{
         // on screen: pushed to the bottom of the A4 sheet (parent must be a flex column)
-        mt: pinToPageBottom ? 'auto' : 4,
-        pt: pinToPageBottom ? 4 : 0,
+        mt: pinToPageBottom ? 'auto' : 3,
+        pt: pinToPageBottom ? 3 : 0,
         '@media print': pinToPageBottom
-          ? {
-              // fixed in print = stuck to the bottom edge of the printed page.
-              // The document must leave ~40mm bottom padding so content never runs under it.
-              position: 'fixed',
-              left: 0,
-              right: 0,
-              bottom: 0,
-              mt: 0,
-              pt: 0,
-              px: '12mm',
-              pb: '6mm',
-              bgcolor: '#fff'
-            }
+          ? { position: 'fixed', left: 0, right: 0, bottom: 0, mt: 0, pt: 0, px: '12mm', pb: '2mm', bgcolor: '#fff' }
           : { mt: 2 },
         breakInside: 'avoid',
         pageBreakInside: 'avoid',
@@ -153,39 +91,19 @@ export const TovusDocFooter = ({ company, docRef, pinToPageBottom = false, sx = 
         ...sx
       }}
     >
-      <Box sx={{ display: 'flex', height: 2, mb: 1.25 }}>
-        <Box sx={{ flex: '0 0 55%', bgcolor: TOVUS_NAVY }} />
-        <Box sx={{ flex: '1 1 auto', bgcolor: TOVUS_ORANGE }} />
-      </Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 2, flexWrap: 'wrap', mb: 1.25 }}>
+      <Box sx={{ height: '1px', bgcolor: '#d0d5dd', mb: 0.5 }} />
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2 }}>
         <Box sx={{ minWidth: 0 }}>
-          <TovusWordmark />
-          <Typography sx={{ fontSize: '0.66rem', fontStyle: 'italic', color: '#777', lineHeight: 1.3 }}>
-            {TOVUS_OWNER_TAGLINE}
+          <Typography component="div" sx={line}>
+            <TovusWordmark fontSize="inherit" />
+            {'  ·  System-generated document'}{docRef ? `  ·  ${docRef}` : ''}{`  ·  Printed ${printedAt}`}
           </Typography>
-          {company?.name && (
-            <Typography sx={{ fontSize: '0.72rem', color: '#333', lineHeight: 1.45, mt: 0.75 }}>{company.name}</Typography>
-          )}
-          {contact.address && (
-            <Typography sx={{ fontSize: '0.72rem', color: '#333', lineHeight: 1.45 }}>{contact.address}</Typography>
-          )}
-          {phoneEmail && (
-            <Typography sx={{ fontSize: '0.72rem', color: '#333', lineHeight: 1.45 }}>{phoneEmail}</Typography>
-          )}
+          {companyLine && <Typography component="div" sx={line}>{companyLine}</Typography>}
         </Box>
-        <Box sx={{ textAlign: 'right' }}>
-          <Typography sx={{ fontSize: '0.66rem', color: '#666', lineHeight: 1.45 }}>
-            System-generated document by Tovus ERP
-          </Typography>
-          <Typography sx={{ fontSize: '0.66rem', color: '#666', lineHeight: 1.45 }}>
-            {docRef ? `${docRef}  ·  ` : ''}Printed: {printedAt}
-          </Typography>
-          <Typography sx={{ fontSize: '0.75rem', fontWeight: 700, color: TOVUS_NAVY, lineHeight: 1.45 }}>
-            {TOVUS_WEBSITE}
-          </Typography>
-        </Box>
+        <Typography component="div" sx={{ ...line, fontWeight: 700, color: TOVUS_NAVY, whiteSpace: 'nowrap' }}>
+          {TOVUS_WEBSITE}
+        </Typography>
       </Box>
-      <SegmentBar />
     </Box>
   );
 };
@@ -239,7 +157,9 @@ export const TovusDocDetails = ({ fields = [], columns = 3, blank = '___________
  *     …existing document body (remove its old logo / company / title heading)…
  *   </TovusPrintDocument>
  *
- * It adds the Tovus header (logo + centred title) and the footer, and when printing:
+ * It adds the slim Tovus header and footer. The page's Print button should print the body with
+ * printTovusElement('.tovus-print-body', { title, docRef, company }) (same print as every document);
+ * the browser's own print (Ctrl+P) of the page also works:
  *  - A4 portrait (or `pageSize="A4 landscape"`), @page margin 0 (no browser date/title/URL)
  *  - white page, footer pinned to the bottom edge of every sheet
  *  - a page frame that keeps top / footer space on every page, so nothing is ever cut off
@@ -248,7 +168,7 @@ export const TovusDocDetails = ({ fields = [], columns = 3, blank = '___________
  * `fit={false}` turns the auto-fit off (e.g. long reports that should flow over several pages).
  * `footerSpaceMm` must cover the footer height (taller company address → raise it).
  */
-const FOOTER_SPACE_MM = 38;
+const FOOTER_SPACE_MM = 14;
 
 export const TovusPrintDocument = ({
   title,
@@ -272,7 +192,7 @@ export const TovusPrintDocument = ({
         pageWidthMm: portrait ? 210 : 297,
         pageHeightMm: portrait ? 297 : 210,
         sideMm: sideMm + 5,
-        topMm: 10,
+        topMm: 7,
         bottomMm: footerSpaceMm
       });
     };
@@ -315,7 +235,7 @@ export const TovusPrintDocument = ({
             '.tovus-print-doc table.tv-page': { width: '100%', borderCollapse: 'collapse' },
             '.tovus-print-doc table.tv-page > thead > tr > td, .tovus-print-doc table.tv-page > tbody > tr > td, .tovus-print-doc table.tv-page > tfoot > tr > td':
               { border: '0 !important', padding: '0 !important', background: 'none !important' },
-            '.tovus-print-doc .tv-sp-top': { display: 'block !important', height: '10mm' },
+            '.tovus-print-doc .tv-sp-top': { display: 'block !important', height: '7mm' },
             '.tovus-print-doc .tv-sp-bot': { display: 'block !important', height: `${footerSpaceMm}mm` }
           },
           '.tv-fit.tv-dense th, .tv-fit.tv-dense td': { padding: '3px 5px !important', lineHeight: '1.25 !important' },
@@ -335,8 +255,8 @@ export const TovusPrintDocument = ({
           <tr>
             <td style={{ padding: 0, border: 0, verticalAlign: 'top' }}>
               <div className="tv-fit" ref={fitRef}>
-                <TovusDocHeader title={title} />
-                {children}
+                <TovusDocHeader title={title} docNumber={docRef} />
+                <div className="tovus-print-body">{children}</div>
               </div>
             </td>
           </tr>

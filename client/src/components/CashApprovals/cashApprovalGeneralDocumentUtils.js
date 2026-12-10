@@ -1,7 +1,7 @@
 import { normalizeUploadPath, resolveUploadFileHref } from '../../utils/uploadPaths';
 import { getImageUrl } from '../../utils/imageService';
 import { numberToWords } from '../../utils/numberToWords';
-import { brandPrintHtml } from '../../utils/tovusPrintBrand';
+import { brandPrintHtml, tovusWatermarkHtml } from '../../utils/tovusPrintBrand';
 
 export { normalizeUploadPath };
 
@@ -507,8 +507,9 @@ export const buildGeneralCashApprovalPrintHtml = (ca) => {
  * Opens the A4 print page, waits for signature images, shrinks it to one page if it is taller (down to 70%),
  * then prints.
  */
-export const printGeneralCashApproval = (ca, onError) => {
-  const html = buildGeneralCashApprovalPrintHtml(ca);
+export const printGeneralCashApproval = (ca, onError, watermark = '') => {
+  // watermark: print before the digital signatures (developer / super admin) — faint text on every page
+  const html = buildGeneralCashApprovalPrintHtml(ca) + (watermark ? tovusWatermarkHtml(watermark) : '');
   const w = window.open('', '_blank');
   if (!w) {
     onError?.('Allow pop-ups to print');

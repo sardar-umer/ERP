@@ -17,6 +17,7 @@ import indentService from '../../../services/indentService';
 import dayjs from 'dayjs';
 import { DigitalSignatureImage } from '../../../components/common/DigitalSignatureImage';
 import { TovusDocHeader, TovusDocFooter } from '../../../components/common/TovusDocumentBrand';
+import { printTovusElement } from '../../../utils/tovusPrintBrand';
 
 import LightDocument from '../../../theme/LightDocument';
 const IndentPrintView = () => {
@@ -44,8 +45,15 @@ const IndentPrintView = () => {
     }
   }, [id]);
 
+  // Same branded print as every document (slim header + footer on every page, page number);
+  // the on-screen header / footer are left out of the copy, the print adds its own
   const handlePrint = () => {
-    window.print();
+    printTovusElement('.indent-print-doc', {
+      title: 'Purchase Request Form',
+      docRef: indent?.indentNumber,
+      company: indent?.companyId,
+      strip: ['.tv-doc-header', '.tv-doc-footer']
+    });
   };
 
   const formatDate = (date) => {
@@ -134,7 +142,7 @@ const IndentPrintView = () => {
           }
         }}
       >
-        <TovusDocHeader title="Purchase Request Form" />
+        <TovusDocHeader title="Purchase Request Form" docNumber={indent.indentNumber} />
 
         {/* Date / Required Date / Indent No. and Department / Originator / Category:
             same plain "Label: value" style, laid out on a 3-column grid so every column lines up */}

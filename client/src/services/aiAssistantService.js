@@ -7,12 +7,21 @@ const aiAssistantService = {
    * @param {{ limit?: number }} [options]
    */
   ask: async (query, options = {}) => {
+    const hasFiles = Array.isArray(options.attachments) && options.attachments.length > 0;
     const response = await api.post('/ai/assistant', {
       query,
       limit: options.limit,
       // Last few chat lines (text only) so a general follow-up question makes sense
-      history: options.history
-    });
+      history: options.history,
+      // images / file text read in the browser (Grok users)
+      ...(hasFiles ? { attachments: options.attachments } : {})
+    }, hasFiles ? { timeout: 120000 } : undefined);
+    return response.data;
+  },
+
+  /** Which Grok answers (label like "Grok 4.20") and whether this user can attach files */
+  info: async () => {
+    const response = await api.get('/ai/info');
     return response.data;
   },
 

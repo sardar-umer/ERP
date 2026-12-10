@@ -5172,6 +5172,7 @@ router.get('/goods-receive',
       .populate({ path: 'purchaseOrder', select: 'orderNumber companyId indent', populate: [{ path: 'companyId', select: 'name code symbol' }, { path: 'indent', select: 'companyId', populate: { path: 'companyId', select: 'name code symbol' } }] })
       .populate('deliveryChallan', 'dcNumber gatePassNo status')
       .populate('receivedBy', 'firstName lastName')
+      .populate('costCenter', 'code name path')
       .sort({ receiveDate: -1 })
       .limit(limit * 1)
       .skip((page - 1) * limit);
