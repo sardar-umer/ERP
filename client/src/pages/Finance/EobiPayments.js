@@ -34,6 +34,8 @@ import {
 } from '../../services/financeApprovalAuthorityService';
 import { fetchPayFromAccounts, formatPayFromAccountLabel } from '../../utils/payFromAccounts';
 import { resolveUploadFileHref } from '../../utils/uploadPaths';
+import { useFinanceCompany } from '../../context/FinanceCompanyContext';
+import { useAuth } from '../../contexts/AuthContext';
 import { brandPrintHtml } from '../../utils/tovusPrintBrand';
 
 const SR_MANAGER_ACCOUNTS_NAME = 'Muhammad Iftikhar Rashid';
@@ -43,14 +45,14 @@ const today = () => new Date().toISOString().split('T')[0];
 const STATUS = {
   owed: { label: 'EOBI owed', color: 'error' },
   draft: { label: 'Draft BPV', color: 'default' },
-  pending_approval: { label: 'Pending GM Finance', color: 'warning' },
+  pending_approval: { label: 'Pending approval', color: 'warning' },
   awaiting_mark_paid: { label: 'BPV posted — mark as paid', color: 'warning' },
   paid: { label: 'Paid to EOBI', color: 'success' },
   salary_not_signed: { label: 'Salary voucher not signed yet', color: 'info' }
 };
 const PAYMENT_STATUS = {
   draft: { label: 'Draft', color: 'default' },
-  pending_authority: { label: 'Pending GM Finance', color: 'warning' },
+  pending_authority: { label: 'Pending approval', color: 'warning' },
   fully_approved: { label: 'Posted', color: 'success' }
 };
 
@@ -67,6 +69,7 @@ const downloadCsv = (name, lines) => {
 const escapeHtml = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const emptyForm = () => ({
+  payingCompanyId: '',
   paymentMethod: 'bank_transfer',
   bankAccountId: '',
   costCenterId: '',
@@ -81,6 +84,9 @@ const emptyForm = () => ({
  */
 const EobiPayments = () => {
   const [searchParams] = useSearchParams();
+  const { companies: financeCompanies = [] } = useFinanceCompany();
+  const { user } = useAuth();
+  const iAmSrManager = /iftikhar/i.test(`${user?.fullName || ''} ${user?.firstName || ''} ${user?.lastName || ''} ${user?.email || ''}`);
   const [year, setYear] = useState(() => Number(searchParams.get('year')) || new Date().getFullYear());
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -234,6 +240,7 @@ const EobiPayments = () => {
     setGmFinance(null);
     const meta = open?.paymentMeta || {};
     setForm(open ? {
+      payingCompanyId: open.payingCompanyId ? String(open.payingCompanyId) : '',
       paymentMethod: meta.paymentMethod || 'bank_transfer',
       bankAccountId: meta.bankAccountId ? String(meta.bankAccountId) : '',
       costCenterId: meta.costCenter ? String(meta.costCenter) : '',
@@ -243,13 +250,21 @@ const EobiPayments = () => {
     } : emptyForm());
   };
 
-  // Accounts, cost centers and GM Finance candidates for the company being paid
+  // Pay-from accounts belong to the paying company (the EOBI's own company unless another one pays)
+  const payFromCompanyId = form.payingCompanyId || paymentRow?.companyId || '';
+  useEffect(() => {
+    if (!payFromCompanyId) return undefined;
+    let cancelled = false;
+    fetchPayFromAccounts(api, { companyId: payFromCompanyId })
+      .then((list) => { if (!cancelled) setBankAccounts(list); })
+      .catch(() => { if (!cancelled) setBankAccounts([]); });
+    return () => { cancelled = true; };
+  }, [payFromCompanyId]);
+
+  // Cost centers (the EOBI company's) and GM Finance candidates
   useEffect(() => {
     if (!paymentRow) return undefined;
     let cancelled = false;
-    fetchPayFromAccounts(api, { companyId: paymentRow.companyId })
-      .then((list) => { if (!cancelled) setBankAccounts(list); })
-      .catch(() => { if (!cancelled) setBankAccounts([]); });
     api.get('/finance/cost-centers', { params: { companyId: paymentRow.companyId } })
       .then((res) => { if (!cancelled) setCostCenters((res.data?.data || []).filter((cc) => cc.isActive !== false)); })
       .catch(() => { if (!cancelled) setCostCenters([]); });
@@ -277,7 +292,10 @@ const EobiPayments = () => {
       employeeCount: (paymentRow?.owed?.employeeCount || 0) + (draft?.employeeCount || 0)
     };
 
-  const payload = () => ({ ...form, companyId: paymentRow.companyId });
+  const payload = () => ({ ...form, payingCompanyId: form.payingCompanyId || null, companyId: paymentRow.companyId });
+  const payingCompany = form.payingCompanyId && String(form.payingCompanyId) !== String(paymentRow?.companyId)
+    ? (financeCompanies.find((c) => String(c._id) === String(form.payingCompanyId))?.name || draft?.payingCompanyName || 'Paying company')
+    : '';
 
   const saveDraft = async () => {
     const res = await api.post(`/finance/eobi-payments/${paymentRow.month}/${paymentRow.year}/save-draft`, {
@@ -372,7 +390,7 @@ const EobiPayments = () => {
         {[
           [`EOBI booked ${year}`, totals.booked, 'text.primary'],
           ['Not in a payment yet', totals.owed, 'error.main'],
-          ['Draft / pending GM Finance', totals.pending, 'warning.main'],
+          ['Draft / pending approval', totals.pending, 'warning.main'],
           ['BPV posted, not marked paid', totals.posted, 'warning.main'],
           ['Paid to EOBI (challan)', totals.paid, 'success.main'],
           ['Outstanding', totals.outstanding, totals.outstanding > 0 ? 'error.main' : 'success.main']
@@ -430,11 +448,17 @@ const EobiPayments = () => {
                   <TableCell>
                     {(row.eobiPayments || []).map((p) => (
                       <Box key={p._id} sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.5, flexWrap: 'wrap' }}>
-                        <Chip size="small" variant="outlined" label={PAYMENT_STATUS[p.workflowStatus]?.label || p.workflowStatus} color={PAYMENT_STATUS[p.workflowStatus]?.color || 'default'} />
+                        <Chip size="small" variant="outlined" label={p.waitingOn ? `Pending ${p.waitingOn}` : (PAYMENT_STATUS[p.workflowStatus]?.label || p.workflowStatus)} color={PAYMENT_STATUS[p.workflowStatus]?.color || 'default'} />
                         {p.voucherId ? (
                           <Button size="small" component={RouterLink} to={`/finance/vouchers/${p.voucherId}`}>{p.voucherNumber || 'Voucher'}</Button>
                         ) : null}
+                        {p.payingVoucherId ? (
+                          <Button size="small" component={RouterLink} to={`/finance/vouchers/${p.payingVoucherId}`}>{p.payingVoucherNumber || 'Paying voucher'}</Button>
+                        ) : null}
                         <Typography variant="caption">{fmt(p.amount)}</Typography>
+                        {p.payingCompanyName && (
+                          <Chip size="small" variant="outlined" label={`Paid by ${p.payingCompanyName}`} />
+                        )}
                         <Button size="small" onClick={() => openEmployees(row, p)}>Employees</Button>
                         {p.workflowStatus === 'fully_approved' && !p.paidAt && (
                           <Button size="small" color="success" variant="outlined" onClick={() => openMarkPaid(row, p)}>Mark as paid</Button>
@@ -529,13 +553,15 @@ const EobiPayments = () => {
         <DialogContent dividers>
           {isPending && (
             <Alert severity="info" sx={{ mb: 2 }}>
-              Waiting for GM Finance approval. GM Finance approves it from Finance → Approvals; the BPV posts on approval.
+              Waiting for {draft?.waitingOn || 'approval'}. {draft?.waitingOn === 'Sr Manager Accounts' ? `${SR_MANAGER_ACCOUNTS_NAME} approves it first, then GM Finance` : 'GM Finance approves it'} from Finance → Approvals; the voucher posts on GM Finance's approval.
             </Alert>
           )}
           {draft?.rejectionObservation && draft.workflowStatus === 'draft' && (
             <Alert severity="warning" sx={{ mb: 2 }}>Returned by GM Finance: {draft.rejectionObservation}</Alert>
           )}
-          <Typography variant="subtitle2" gutterBottom>BPV preview</Typography>
+          <Typography variant="subtitle2" gutterBottom>
+            {payingCompany ? `JV preview — ${paymentRow?.companyName}` : `${form.paymentMethod === 'cash' ? 'CPV' : 'BPV'} preview`}
+          </Typography>
           <TableContainer component={Paper} variant="outlined" sx={{ mb: 2 }}>
             <Table size="small">
               <TableHead>
@@ -547,7 +573,7 @@ const EobiPayments = () => {
               </TableHead>
               <TableBody>
                 <TableRow>
-                  <TableCell>2211-01 EOBI Payable — Employee Contribution ({preview.employeeCount} employees)</TableCell>
+                  <TableCell>2211-01 EOBI Payable — Employee Contribution ({preview.employeeCount} employee{preview.employeeCount === 1 ? '' : 's'})</TableCell>
                   <TableCell align="right">{fmt(preview.employeeShare)}</TableCell>
                   <TableCell />
                 </TableRow>
@@ -557,15 +583,62 @@ const EobiPayments = () => {
                   <TableCell />
                 </TableRow>
                 <TableRow>
-                  <TableCell>{form.paymentMethod === 'cash' ? 'Cash' : 'Bank'} — pay from account</TableCell>
+                  <TableCell>
+                    {payingCompany
+                      ? `Payable to Related Parties — due to ${payingCompany}`
+                      : `${form.paymentMethod === 'cash' ? 'Cash' : 'Bank'} — pay from account`}
+                  </TableCell>
                   <TableCell />
                   <TableCell align="right">{fmt(preview.amount)}</TableCell>
                 </TableRow>
               </TableBody>
             </Table>
           </TableContainer>
+          {payingCompany && (
+            <>
+              <Typography variant="subtitle2" gutterBottom>{form.paymentMethod === 'cash' ? 'CPV' : 'BPV'} preview — {payingCompany} (paying company)</Typography>
+              <TableContainer component={Paper} variant="outlined" sx={{ mb: 1 }}>
+                <Table size="small">
+                  <TableBody>
+                    <TableRow>
+                      <TableCell>Payable to Related Parties — due from {paymentRow?.companyName}</TableCell>
+                      <TableCell align="right">{fmt(preview.amount)}</TableCell>
+                      <TableCell />
+                    </TableRow>
+                    <TableRow>
+                      <TableCell>{form.paymentMethod === 'cash' ? 'Cash' : 'Bank'} — pay from account of {payingCompany}</TableCell>
+                      <TableCell />
+                      <TableCell align="right">{fmt(preview.amount)}</TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
+              </TableContainer>
+              <Alert severity="info" sx={{ mb: 2 }}>
+                Both companies need a Payable to Related Parties account for each other in Chart of Accounts. GM Finance's approval posts both vouchers.
+              </Alert>
+            </>
+          )}
 
           <Grid container spacing={2}>
+            <Grid item xs={12}>
+              <FormControl fullWidth size="small" disabled={isPending}>
+                <InputLabel>Paying company</InputLabel>
+                <Select
+                  value={form.payingCompanyId}
+                  label="Paying company"
+                  onChange={(e) => {
+                    const v = String(e.target.value || '') === String(paymentRow?.companyId) ? '' : e.target.value;
+                    // Bank accounts belong to the paying company: a pick from the old list no longer applies
+                    setForm((f) => ({ ...f, payingCompanyId: v, bankAccountId: '' }));
+                  }}
+                >
+                  <MenuItem value=""><em>{paymentRow?.companyName} (its own bank)</em></MenuItem>
+                  {financeCompanies.filter((c) => String(c._id) !== String(paymentRow?.companyId)).map((c) => (
+                    <MenuItem key={c._id} value={c._id}>{c.name}</MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </Grid>
             <Grid item xs={12} sm={6}>
               <FormControl fullWidth size="small" disabled={isPending}>
                 <InputLabel>Payment method</InputLabel>
@@ -585,8 +658,8 @@ const EobiPayments = () => {
             </Grid>
             <Grid item xs={12} sm={6}>
               <FormControl fullWidth size="small" disabled={isPending}>
-                <InputLabel>Pay From Account</InputLabel>
-                <Select value={form.bankAccountId} label="Pay From Account" onChange={(e) => setForm((f) => ({ ...f, bankAccountId: e.target.value }))}>
+                <InputLabel>{payingCompany ? `Pay From Account (${payingCompany})` : 'Pay From Account'}</InputLabel>
+                <Select value={form.bankAccountId} label={payingCompany ? `Pay From Account (${payingCompany})` : 'Pay From Account'} onChange={(e) => setForm((f) => ({ ...f, bankAccountId: e.target.value }))}>
                   <MenuItem value="">— Auto (default bank) —</MenuItem>
                   {bankAccounts.map((item) => {
                     const account = item?.account || item;
@@ -622,7 +695,9 @@ const EobiPayments = () => {
                 <Paper variant="outlined" sx={{ p: 2 }}>
                   <Typography variant="subtitle2">Finance approval authorities</Typography>
                   <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1.5 }}>
-                    Sr Manager Accounts: <strong>{SR_MANAGER_ACCOUNTS_NAME}</strong> — auto-approved when you submit. GM Finance approves after submission.
+                    Sr Manager Accounts: <strong>{SR_MANAGER_ACCOUNTS_NAME}</strong> — {iAmSrManager
+                      ? 'your submission is your approval; it then goes to GM Finance.'
+                      : 'approves it first in Finance → Approvals, then it goes to GM Finance.'}
                   </Typography>
                   <Autocomplete
                     options={candidates}
@@ -658,7 +733,7 @@ const EobiPayments = () => {
                 variant="contained" onClick={handleSubmit} disabled={saving}
                 startIcon={saving ? <CircularProgress size={16} /> : null}
               >
-                Submit for GM Finance approval
+                {iAmSrManager ? 'Approve & submit to GM Finance' : 'Submit to Sr Manager Accounts'}
               </Button>
             </>
           )}

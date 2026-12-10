@@ -340,6 +340,7 @@ const buildEobiRows = async ({ cid, paidSince }) => {
     const unmarked = payments.filter((p) => p.workflowStatus === 'fully_approved' && !p.paidAt);
     const paidOnes = payments.filter((p) => p.paidAt);
     const outstanding = round2(e.outstanding || 0);
+    const payers = [...new Set(payments.map((p) => p.payingCompanyName).filter(Boolean))];
     let stage;
     let note;
     if ((e.owed?.total || 0) > 0.01 || drafts.length) {
@@ -347,7 +348,7 @@ const buildEobiRows = async ({ cid, paidSince }) => {
       note = drafts.length ? 'Draft EOBI BPV — submit it to GM Finance' : 'Make the EOBI payment';
     } else if (pending.length) {
       stage = 'in_payment_approval';
-      note = 'EOBI BPV waiting for GM Finance';
+      note = `EOBI voucher waiting for ${pending[0].waitingOn || 'approval'}`;
     } else if (unmarked.length) {
       stage = 'in_payment_approval';
       note = 'BPV posted — mark as paid with the challan / PSID';
@@ -376,11 +377,12 @@ const buildEobiRows = async ({ cid, paidSince }) => {
       balance: outstanding,
       inApprovalAmount: round2([...pending, ...unmarked].reduce((t, p) => t + (Number(p.amount) || 0), 0)),
       stage,
-      note: `${note} · ${e.booked?.employeeCount || 0} employee${(e.booked?.employeeCount || 0) === 1 ? '' : 's'} (employee ${Math.round(e.booked?.employeeShare || 0).toLocaleString('en-PK')} + employer ${Math.round(e.booked?.employerShare || 0).toLocaleString('en-PK')})`,
+      note: `${note}${payers.length ? ` · paid by ${payers.join(', ')}` : ''} · ${e.booked?.employeeCount || 0} employee${(e.booked?.employeeCount || 0) === 1 ? '' : 's'} (employee ${Math.round(e.booked?.employeeShare || 0).toLocaleString('en-PK')} + employer ${Math.round(e.booked?.employerShare || 0).toLocaleString('en-PK')})`,
       payableInHub: false,
       action: stage === 'ready_to_pay' ? 'eobi_payment' : null,
       trail: [
         ...payments.filter((p) => p.voucherNumber).map((p) => ({ type: p.voucherNumber.split('-')[0] || 'Voucher', number: p.voucherNumber })),
+        ...payments.filter((p) => p.payingVoucherNumber).map((p) => ({ type: `${p.payingVoucherNumber.split('-')[0] || 'Voucher'} (${p.payingCompanyName})`, number: p.payingVoucherNumber })),
         ...paidOnes.map((p) => ({ type: 'PSID', number: p.challanNumber }))
       ],
       link: `/finance/eobi-payments?year=${e.year}`

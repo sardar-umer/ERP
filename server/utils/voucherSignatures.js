@@ -71,7 +71,7 @@ const attachVoucherSignatures = async (entries) => {
     [optionalModel('VendorAdvance', '../models/finance/VendorAdvance'), { $or: [{ journalEntryId: { $in: ids } }, { payingJournalEntryId: { $in: ids } }] }],
     [optionalModel('CashApproval', '../models/procurement/CashApproval'), { $or: [{ voucherEntryId: { $in: ids } }, { _id: { $in: caIds } }] }],
     // Added after CashApproval so its index (4) stays as checked below
-    [optionalModel('EobiPaymentApplication', '../models/finance/EobiPaymentApplication'), { journalEntryId: { $in: ids } }]
+    [optionalModel('EobiPaymentApplication', '../models/finance/EobiPaymentApplication'), { $or: [{ journalEntryId: { $in: ids } }, { payingJournalEntryId: { $in: ids } }] }]
   ];
 
   // Voucher id -> first matching source document (same precedence as the voucher view)

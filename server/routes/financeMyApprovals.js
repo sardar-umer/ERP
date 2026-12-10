@@ -134,6 +134,8 @@ const TYPES = [
   {
     type: 'eobi_payment',
     label: 'EOBI payment',
+    // Signed in order: Sr Manager Accounts, then GM Finance (GM Finance sees it once Sr Manager has approved)
+    sequential: true,
     model: EobiPaymentApplication,
     pending: { workflowStatus: 'pending_authority' },
     populate: [{ path: 'journalEntryId', select: 'entryNumber' }],
@@ -143,7 +145,7 @@ const TYPES = [
       number: `EOBI ${d.periodLabel || `${MONTHS[d.month] || d.month} ${d.year}`}`,
       party: d.companyName || '',
       amount: d.amount,
-      detail: `${d.employeeCount || 0} employees · employee ${Math.round(d.employeeShare || 0).toLocaleString('en-PK')} + employer ${Math.round(d.employerShare || 0).toLocaleString('en-PK')}`,
+      detail: `${d.employeeCount || 0} employees · employee ${Math.round(d.employeeShare || 0).toLocaleString('en-PK')} + employer ${Math.round(d.employerShare || 0).toLocaleString('en-PK')}${d.payingCompanyName ? ` · paid by ${d.payingCompanyName}` : ''}`,
       voucherId: idOf(d.journalEntryId),
       voucherNumber: d.journalEntryId?.entryNumber || '',
       openUrl: '/finance/eobi-payments'
@@ -214,7 +216,8 @@ const itemsForType = async (cfg, userId, { seeAll = false } = {}) => {
     const authorities = doc.financeApprovalAuthorities || {};
     const done = approvedKeys(doc);
     const slots = FINANCE_AUTHORITY_SLOT_CONFIG.filter((slot) => authorities[slot.key]);
-    const mine = slots.filter((slot) => idOf(authorities[slot.key]) === userId && !done.has(slot.key));
+    const mine = slots.filter((slot, i) => idOf(authorities[slot.key]) === userId && !done.has(slot.key)
+      && (!cfg.sequential || slots.slice(0, i).every((earlier) => done.has(earlier.key) || idOf(authorities[earlier.key]) === userId)));
     if (!mine.length && !seeAll) return [];
     const waitingOn = slots
       .filter((slot) => !done.has(slot.key))

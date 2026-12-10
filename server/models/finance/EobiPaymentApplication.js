@@ -55,6 +55,10 @@ const eobiPaymentApplicationSchema = new mongoose.Schema({
   }],
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   finalizedAt: { type: Date, default: null },
+  /** Another company paid this EOBI from its own bank: its BPV / CPV (this company's voucher is then a JV) */
+  payingCompanyId: { type: mongoose.Schema.Types.ObjectId, ref: 'PlacementCompany', default: null },
+  payingCompanyName: { type: String, trim: true, default: '' },
+  payingJournalEntryId: { type: mongoose.Schema.Types.ObjectId, ref: 'JournalEntry', default: null },
   /** Finance confirmed EOBI received the money (after GM Finance approval): challan / PSID and bank receipt */
   paidAt: { type: Date, default: null },
   paidBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },

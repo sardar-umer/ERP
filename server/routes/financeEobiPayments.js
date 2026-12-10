@@ -56,7 +56,8 @@ const paymentOptions = (req) => ({
   narration: req.body.narration || '',
   paymentDate: req.body.paymentDate,
   bankAccountId: req.body.bankAccountId || null,
-  costCenterId: req.body.costCenterId || null
+  costCenterId: req.body.costCenterId || null,
+  payingCompanyId: req.body.payingCompanyId || null
 });
 const fmt = (n) => Math.round(Number(n) || 0).toLocaleString('en-PK');
 
@@ -114,7 +115,7 @@ router.post('/:id/submit', authorize(...FINANCE_ROLES), [
     });
     res.json({
       success: true,
-      message: `EOBI payment for ${ctx.companyName} — ${ctx.periodLabel} (${fmt(ctx.amount)}) is waiting for GM Finance approval.`,
+      message: `EOBI payment for ${ctx.companyName} — ${ctx.periodLabel} (${fmt(ctx.amount)}) is waiting for ${(application.financeAuthorityApprovals || []).length ? 'GM Finance' : 'Sr Manager Accounts, then GM Finance'} approval.`,
       data: application
     });
   } catch (err) { fail(res, err); }
@@ -130,7 +131,10 @@ router.delete('/:id', authorize(...FINANCE_ROLES), asyncHandler(async (req, res)
 
 // @route GET /api/finance/eobi-payments/by-journal-entry/:journalEntryId
 router.get('/by-journal-entry/:journalEntryId', authorize(...FINANCE_ROLES), asyncHandler(async (req, res) => {
-  const doc = await Eobi.populateEobiPayment({ journalEntryId: req.params.journalEntryId });
+  const jid = req.params.journalEntryId;
+  const doc = mongoose.Types.ObjectId.isValid(jid)
+    ? await Eobi.populateEobiPayment({ $or: [{ journalEntryId: jid }, { payingJournalEntryId: jid }] })
+    : null;
   if (!doc) return res.status(404).json({ success: false, message: 'EOBI payment not found for this voucher' });
   res.json({ success: true, data: doc.toObject() });
 }));
@@ -155,7 +159,7 @@ router.put('/:id/finance-approve', asyncHandler(async (req, res) => {
       success: true,
       message: finalized
         ? `EOBI payment approved — BPV posted (EOBI Payable cleared, ${fmt(app.amount)} from the bank).`
-        : `Approval recorded. ${remaining} approval(s) remaining.`,
+        : 'Sr Manager Accounts approved — the EOBI payment now goes to GM Finance.',
       data: { _id: app._id, workflowStatus: app.workflowStatus }
     });
   } catch (err) { fail(res, err); }

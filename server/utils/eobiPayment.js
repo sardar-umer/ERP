@@ -5,6 +5,10 @@
  * Unit of what is owed: a GM Finance-signed salary payment (PayrollPeriodPaymentApplication) of a company and month.
  * Its EOBI is in its voucher breakdown (held salaries included — their EOBI was booked too). An EOBI payment takes
  * one or more of them; a taken salary payment is never offered again.
+ *
+ * Intercompany (like payroll): another company may pay it from its own bank. Then the EOBI company's voucher is a JV
+ * (DR EOBI Payable, CR Payable to Related Parties → paying company) and the paying company gets a BPV / CPV
+ * (DR Payable to Related Parties → EOBI company, CR Bank). Both related-party accounts must already exist.
  */
 const mongoose = require('mongoose');
 const JournalEntry = require('../models/finance/JournalEntry');
@@ -61,6 +65,13 @@ const eobiOfSalaryPayment = async (app) => {
   };
 };
 
+/** Who signs next on a pending EOBI payment: 'Sr Manager Accounts' or 'GM Finance' */
+const nextSigner = (app) => {
+  const done = new Set((app.financeAuthorityApprovals || []).filter((a) => a.decision !== 'rejected').map((a) => String(a.authorityKey)));
+  const slot = getRequiredFinanceAuthoritySlots(app).find((s) => !done.has(s.key));
+  return slot ? slot.label : '';
+};
+
 /** Salary payment ids already in an EOBI payment (open or signed), optionally ignoring one EOBI payment */
 const takenSalaryPaymentIds = async (excludeId = null) => {
   const q = { workflowStatus: { $in: TAKEN_STATUSES } };
@@ -82,6 +93,7 @@ async function listEobiPayables({ year = null } = {}) {
       .lean(),
     EobiPaymentApplication.find({ ...periodQ })
       .populate('journalEntryId', 'entryNumber status')
+      .populate('payingJournalEntryId', 'entryNumber status')
       .lean(),
     takenSalaryPaymentIds()
   ]);
@@ -139,7 +151,12 @@ async function listEobiPayables({ year = null } = {}) {
       employeeCount: app.employeeCount,
       voucherId: idStr(app.journalEntryId),
       voucherNumber: app.journalEntryId?.entryNumber || '',
+      payingCompanyId: app.payingCompanyId ? idStr(app.payingCompanyId) : null,
+      payingCompanyName: app.payingCompanyName || '',
+      payingVoucherId: app.payingJournalEntryId ? idStr(app.payingJournalEntryId) : null,
+      payingVoucherNumber: app.payingJournalEntryId?.entryNumber || '',
       rejectionObservation: app.rejectionObservation || '',
+      waitingOn: app.workflowStatus === 'pending_authority' ? nextSigner(app) : '',
       paymentMeta: app.paymentMeta || {},
       finalizedAt: app.finalizedAt || null,
       paidAt: app.paidAt || null,
@@ -291,11 +308,43 @@ async function buildEobiPaymentContext(month, year, opts = {}) {
   const payrollIds = await payrollIdsWithEobi(salaryPayments.map((a) => a._id));
 
   const paymentMethod = opts.paymentMethod === 'cash' ? 'cash' : (opts.paymentMethod || 'bank_transfer');
+
+  // Another company may pay it from its own bank; default is the EOBI's own company
+  let payingCompanyId = companyId;
+  let payingCompanyName = company.name;
+  if (opts.payingCompanyId && String(opts.payingCompanyId) !== companyId) {
+    const payingCo = mongoose.Types.ObjectId.isValid(String(opts.payingCompanyId))
+      ? await mongoose.model('PlacementCompany').findById(opts.payingCompanyId).select('name').lean()
+      : null;
+    if (!payingCo) throw httpError('Paying company not found');
+    payingCompanyId = String(payingCo._id);
+    payingCompanyName = payingCo.name;
+  }
+  const isIntercompany = payingCompanyId !== companyId;
+
   const [{ employee: empAcc, employer: erAcc }, bank, costCenter] = await Promise.all([
     ensureEobiPayableAccounts(companyId),
-    resolveBankAccount(companyId, opts.bankAccountId, paymentMethod),
+    resolveBankAccount(payingCompanyId, opts.bankAccountId, paymentMethod),
     resolveCostCenter(companyId, opts.costCenterId)
   ]);
+
+  let targetRelatedParty = null;
+  let payingRelatedParty = null;
+  let payingCostCenter = null;
+  if (isIntercompany) {
+    const { findExistingRelatedPartyAccount } = require('./financePosting');
+    [targetRelatedParty, payingRelatedParty] = await Promise.all([
+      findExistingRelatedPartyAccount(companyId, payingCompanyName),
+      findExistingRelatedPartyAccount(payingCompanyId, company.name)
+    ]);
+    if (!targetRelatedParty) {
+      throw httpError(`${company.name} needs a Payable to Related Parties account for ${payingCompanyName}. Set it up in Chart of Accounts — nothing is auto-created.`);
+    }
+    if (!payingRelatedParty) {
+      throw httpError(`${payingCompanyName} needs a Payable to Related Parties account for ${company.name}. Set it up in Chart of Accounts — nothing is auto-created.`);
+    }
+    payingCostCenter = await require('./costCenterLink').mapFinanceCostCenterToCompany(costCenter, payingCompanyId);
+  }
 
   const periodLabel = `${MONTH_NAMES[m]} ${y}`;
   const label = `EOBI ${periodLabel} — ${company.name}`;
@@ -306,24 +355,49 @@ async function buildEobiPaymentContext(month, year, opts = {}) {
   const lines = [
     { account: empAcc._id, description: `${label} — employee share (${payrollIds.length} employees)`, debit: round2(employeeShare), department: 'hr' },
     { account: erAcc._id, description: `${label} — employer share`, debit: round2(employerShare), department: 'hr' },
-    { account: bank._id, description: `${paymentMethod === 'cash' ? 'Cash' : 'Bank'} payment — ${label}`, credit: round2(amount), department: 'hr' }
+    isIntercompany
+      ? { account: targetRelatedParty._id, description: `Due to ${payingCompanyName} — ${label} paid on our behalf`, credit: round2(amount), department: 'hr' }
+      : { account: bank._id, description: `${paymentMethod === 'cash' ? 'Cash' : 'Bank'} payment — ${label}`, credit: round2(amount), department: 'hr' }
   ].filter((l) => (l.debit || l.credit) > 0).map((l) => ({ ...l, costCenter }));
+  const paymentSeries = paymentMethod === 'cash' ? 'CPV' : 'BPV';
 
   const stage = opts.submitted ? 'pending GM Finance approval' : 'draft';
   const journalPayload = withVoucherNarration({
     companyId,
     date: paymentDate,
     reference,
-    description: `${label} (${payrollIds.length} employees; employee ${employeeShare.toLocaleString('en-PK')}, employer ${employerShare.toLocaleString('en-PK')}) — ${stage}`,
+    description: `${label} (${payrollIds.length} employees; employee ${employeeShare.toLocaleString('en-PK')}, employer ${employerShare.toLocaleString('en-PK')})${isIntercompany ? `, paid by ${payingCompanyName}` : ''} — ${stage}`,
     department: 'hr',
     module: 'payroll',
     referenceType: 'payment',
     journalCode: 'BANK',
-    voucherSeries: paymentMethod === 'cash' ? 'CPV' : 'BPV',
+    // This company's bank is not used when another company pays, so its side is a JV
+    voucherSeries: isIntercompany ? 'JV' : paymentSeries,
+    payingCompanyId: isIntercompany ? payingCompanyId : null,
     costCenter,
     createdBy: opts.createdBy,
     lines
   }, narration);
+  const payingPayload = isIntercompany
+    ? withVoucherNarration({
+      companyId: payingCompanyId,
+      date: paymentDate,
+      reference,
+      description: `${label} paid on behalf of ${company.name} (${payrollIds.length} employees, ${amount.toLocaleString('en-PK')}) — ${stage}`,
+      department: 'hr',
+      module: 'payroll',
+      referenceType: 'payment',
+      journalCode: 'BANK',
+      voucherSeries: paymentSeries,
+      payingCompanyId: null,
+      costCenter: payingCostCenter || null,
+      createdBy: opts.createdBy,
+      lines: [
+        { account: payingRelatedParty._id, description: `Due from ${company.name} — ${label} paid on their behalf`, debit: round2(amount), department: 'hr' },
+        { account: bank._id, description: `${paymentMethod === 'cash' ? 'Cash' : 'Bank'} payment — ${label}`, credit: round2(amount), department: 'hr' }
+      ].map((l) => ({ ...l, costCenter: payingCostCenter || null }))
+    }, narration)
+    : null;
 
   return {
     month: m,
@@ -331,6 +405,8 @@ async function buildEobiPaymentContext(month, year, opts = {}) {
     periodLabel,
     companyId,
     companyName: company.name,
+    payingCompanyId: isIntercompany ? payingCompanyId : null,
+    payingCompanyName: isIntercompany ? payingCompanyName : '',
     salaryPayments,
     payrollIds,
     employeeShare,
@@ -344,7 +420,8 @@ async function buildEobiPaymentContext(month, year, opts = {}) {
       bankAccountId: bank._id,
       costCenter
     },
-    journalPayload
+    journalPayload,
+    payingPayload
   };
 }
 
@@ -356,29 +433,61 @@ const applyContextToApp = (app, ctx) => {
   app.employerShare = ctx.employerShare;
   app.amount = ctx.amount;
   app.paymentMeta = ctx.paymentMeta;
+  app.payingCompanyId = ctx.payingCompanyId || null;
+  app.payingCompanyName = ctx.payingCompanyName || '';
 };
 
-const syncVoucher = async (app, payload) => {
-  const je = await JournalEntry.findById(app.journalEntryId);
-  if (!je || je.status !== 'draft') throw httpError('The EOBI voucher draft is missing or no longer editable');
-  if (String(je.voucherSeries || '') !== String(payload.voucherSeries || '')) {
-    // Bank ↔ cash changes the series (its own numbering): make the voucher again
+const cancelDraft = async (id) => {
+  if (!id) return;
+  const je = await JournalEntry.findById(id);
+  if (je && je.status === 'draft') {
     je.status = 'cancelled';
     await je.save();
-    const fresh = await FinanceHelper.createDraftJournalEntry(payload);
-    app.journalEntryId = fresh._id;
-    return fresh;
   }
-  Object.assign(je, {
-    date: payload.date,
-    reference: payload.reference,
-    description: payload.description,
-    voucherSeries: payload.voucherSeries,
-    costCenter: payload.costCenter || null,
-    lines: payload.lines
-  });
-  await je.save();
+};
+
+const createDraft = async (payload) => {
+  const je = await FinanceHelper.createDraftJournalEntry(payload);
+  if (String(je.companyId || '') !== String(payload.companyId || '')) {
+    je.companyId = payload.companyId;
+    await je.save();
+  }
   return je;
+};
+
+/** Update a draft voucher in place, or cancel and make it again when its series or company changes (own numbering) */
+const syncOne = async (currentId, payload) => {
+  const je = currentId ? await JournalEntry.findById(currentId) : null;
+  if (je && je.status === 'draft'
+    && String(je.voucherSeries || '') === String(payload.voucherSeries || '')
+    && String(je.companyId || '') === String(payload.companyId || '')) {
+    Object.assign(je, {
+      date: payload.date,
+      reference: payload.reference,
+      description: payload.description,
+      voucherSeries: payload.voucherSeries,
+      costCenter: payload.costCenter || null,
+      payingCompanyId: payload.payingCompanyId || null,
+      lines: payload.lines
+    });
+    await je.save();
+    return je;
+  }
+  if (je) await cancelDraft(je._id);
+  return createDraft(payload);
+};
+
+/** The EOBI company's voucher (journalEntryId) and, when another company pays, its BPV / CPV (payingJournalEntryId) */
+const syncVouchers = async (app, ctx) => {
+  const je = await JournalEntry.findById(app.journalEntryId);
+  if (!je || je.status !== 'draft') throw httpError('The EOBI voucher draft is missing or no longer editable');
+  app.journalEntryId = (await syncOne(je._id, ctx.journalPayload))._id;
+  if (ctx.payingPayload) {
+    app.payingJournalEntryId = (await syncOne(app.payingJournalEntryId, ctx.payingPayload))._id;
+  } else {
+    await cancelDraft(app.payingJournalEntryId);
+    app.payingJournalEntryId = null;
+  }
 };
 
 /** One open EOBI payment per company and month: what is owed goes on it */
@@ -408,13 +517,14 @@ async function saveEobiPaymentDraft(month, year, opts = {}) {
       throw httpError('Company / month cannot be changed on an existing draft');
     }
     await assertNoOpenEobiPayment(ctx.month, ctx.year, ctx.companyId, app._id);
-    await syncVoucher(app, ctx.journalPayload);
+    await syncVouchers(app, ctx);
     applyContextToApp(app, ctx);
     await app.save();
     return { application: app, ctx };
   }
   await assertNoOpenEobiPayment(ctx.month, ctx.year, ctx.companyId);
-  const je = await FinanceHelper.createDraftJournalEntry(ctx.journalPayload);
+  const je = await createDraft(ctx.journalPayload);
+  const payingJe = ctx.payingPayload ? await createDraft(ctx.payingPayload) : null;
   const app = new EobiPaymentApplication({
     month: ctx.month,
     year: ctx.year,
@@ -422,6 +532,7 @@ async function saveEobiPaymentDraft(month, year, opts = {}) {
     companyId: ctx.companyId,
     companyName: ctx.companyName,
     journalEntryId: je._id,
+    payingJournalEntryId: payingJe?._id || null,
     workflowStatus: 'draft',
     createdBy: opts.createdBy
   });
@@ -445,22 +556,28 @@ async function submitEobiPaymentDraft(draftId, opts = {}) {
     paymentDate: opts.paymentDate || meta.paymentDate,
     bankAccountId: opts.bankAccountId || meta.bankAccountId,
     costCenterId: opts.costCenterId || meta.costCenter,
+    payingCompanyId: opts.payingCompanyId !== undefined ? opts.payingCompanyId : app.payingCompanyId,
     excludeEobiPaymentId: app._id,
     createdBy: opts.actorId || app.createdBy,
     submitted: true
   });
-  await syncVoucher(app, ctx.journalPayload);
+  await syncVouchers(app, ctx);
   applyContextToApp(app, ctx);
+  // Sr Manager Accounts signs first, then GM Finance. When he submits it himself his submission is his signature;
+  // when an accounts officer submits it, it waits for him in Finance → Approvals before it reaches GM Finance.
   const iftikhar = await resolveIftikharAccountsManager().catch(() => null);
-  app.financeApprovalAuthorities = { accountsManagerUser: iftikhar?._id || null, financeControllerUser: fc };
-  app.financeAuthorityApprovals = iftikhar?._id
+  if (!iftikhar?._id) throw httpError('Sr Manager Accounts (Muhammad Iftikhar Rashid) user was not found. Add the user in User Management.');
+  if (String(iftikhar._id) === String(fc)) throw httpError('GM Finance must be a different person from Sr Manager Accounts');
+  const submittedBySrManager = opts.actorId && String(opts.actorId) === String(iftikhar._id);
+  app.financeApprovalAuthorities = { accountsManagerUser: iftikhar._id, financeControllerUser: fc };
+  app.financeAuthorityApprovals = submittedBySrManager
     ? [{
       authorityKey: 'accountsManagerUser',
       authorityLabel: 'Sr Manager Accounts',
       approver: iftikhar._id,
       decision: 'approved',
       approvedAt: new Date(),
-      comments: 'Sr Manager Accounts — auto-approved on submission'
+      comments: 'Sr Manager Accounts — approved on submission (prepared by him)'
     }]
     : [];
   app.workflowStatus = 'pending_authority';
@@ -473,26 +590,21 @@ async function deleteEobiPaymentDraft(draftId) {
   const app = await EobiPaymentApplication.findById(draftId);
   if (!app) throw httpError('Draft EOBI payment not found', 404);
   if (app.workflowStatus !== 'draft') throw httpError('Only a draft EOBI payment can be deleted');
-  const je = await JournalEntry.findById(app.journalEntryId);
-  if (je && je.status === 'draft') {
-    je.status = 'cancelled';
-    await je.save();
-  }
+  await cancelDraft(app.journalEntryId);
+  await cancelDraft(app.payingJournalEntryId);
   await EobiPaymentApplication.deleteOne({ _id: app._id });
   return app;
 }
 
 const populateEobiPayment = (query) => EobiPaymentApplication.findOne(query)
   .populate('journalEntryId')
+  .populate('payingJournalEntryId')
   .populate('financeApprovalAuthorities.accountsManagerUser', 'firstName lastName email digitalSignature')
   .populate('financeApprovalAuthorities.financeControllerUser', 'firstName lastName email digitalSignature')
   .populate('financeAuthorityApprovals.approver', 'firstName lastName email digitalSignature')
   .populate('createdBy', 'firstName lastName email');
 
-/** All signatures done: post the voucher (EOBI Payable cleared, bank credited) */
-async function finalizeEobiPayment(app, userId) {
-  const je = await JournalEntry.findById(app.journalEntryId);
-  if (!je) throw httpError('The EOBI voucher is missing');
+const postDraft = async (je, userId) => {
   if (je.status === 'draft') {
     await je.post(userId);
     const GeneralLedger = require('../models/finance/GeneralLedger');
@@ -500,8 +612,18 @@ async function finalizeEobiPayment(app, userId) {
       await FinanceHelper.postToGeneralLedger(je._id);
     }
   } else if (je.status !== 'posted') {
-    throw httpError(`The EOBI voucher cannot be posted from status ${je.status}`);
+    throw httpError(`The EOBI voucher ${je.entryNumber || ''} cannot be posted from status ${je.status}`);
   }
+};
+
+/** All signatures done: post the voucher(s) — EOBI Payable cleared, bank credited (paying company's, if another pays) */
+async function finalizeEobiPayment(app, userId) {
+  const je = await JournalEntry.findById(app.journalEntryId);
+  if (!je) throw httpError('The EOBI voucher is missing');
+  const payingJe = app.payingJournalEntryId ? await JournalEntry.findById(app.payingJournalEntryId) : null;
+  if (app.payingJournalEntryId && !payingJe) throw httpError('The paying company voucher of this EOBI payment is missing');
+  await postDraft(je, userId);
+  if (payingJe) await postDraft(payingJe, userId);
   app.workflowStatus = 'fully_approved';
   app.finalizedAt = new Date();
   app.rejectionObservation = '';
@@ -517,8 +639,12 @@ async function recordEobiAuthorityApproval(app, user, comments = '') {
   if (!matched.length) throw httpError('You are not assigned as a finance authority for this EOBI payment', 403);
   const approvals = [...(app.financeAuthorityApprovals || [])];
   const done = new Set(approvals.filter((a) => a.decision !== 'rejected').map((a) => String(a.authorityKey || '')));
-  const toApprove = matched.filter((s) => !done.has(s.key));
+  let toApprove = matched.filter((s) => !done.has(s.key));
   if (!toApprove.length) throw httpError('You have already approved your assigned finance authority slot');
+  // In order: GM Finance signs only after Sr Manager Accounts
+  toApprove = toApprove.filter((s) => slots.slice(0, slots.findIndex((x) => x.key === s.key))
+    .every((earlier) => done.has(earlier.key) || toApprove.some((t) => t.key === earlier.key)));
+  if (!toApprove.length) throw httpError('Waiting for Sr Manager Accounts to approve this EOBI payment first');
   const now = new Date();
   toApprove.forEach((slot) => approvals.push({
     authorityKey: slot.key,
@@ -589,8 +715,8 @@ async function attachEobiReceipt(app, file, by, { save = true } = {}) {
     uploadedAt: new Date(),
     uploadedBy: by
   };
-  const je = await JournalEntry.findById(app.journalEntryId);
-  if (je) {
+  const vouchers = await JournalEntry.find({ _id: { $in: [app.journalEntryId, app.payingJournalEntryId].filter(Boolean) } });
+  for (const je of vouchers) {
     je.attachments = [...(je.attachments || []), {
       filename: file.filename,
       originalName: file.originalname,
