@@ -38,6 +38,7 @@ import { resolveUploadFileHref } from '../../utils/uploadPaths';
 import { useFinanceCompany } from '../../context/FinanceCompanyContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { brandPrintHtml } from '../../utils/tovusPrintBrand';
+import { printEobiEmployees, exportEobiEmployeesPdf } from '../../utils/eobiEmployeesExport';
 
 const SR_MANAGER_ACCOUNTS_NAME = 'Muhammad Iftikhar Rashid';
 const fmt = (n) => `Rs. ${Math.round(Number(n) || 0).toLocaleString('en-PK')}`;
@@ -212,7 +213,12 @@ const EobiPayments = () => {
   };
 
   const openEmployees = async (row, eobiPayment = null) => {
-    setEmployeesDialog({ title: `EOBI employees — ${row.companyName} — ${row.periodLabel}${eobiPayment ? ` (${eobiPayment.voucherNumber || 'payment'})` : ' (owed)'}`, rows: [], loading: true });
+    setEmployeesDialog({
+      title: `EOBI employees — ${row.companyName} — ${row.periodLabel}${eobiPayment ? ` (${eobiPayment.voucherNumber || 'payment'})` : ' (owed)'}`,
+      info: { company: row.companyName, period: row.periodLabel, ref: eobiPayment ? (eobiPayment.voucherNumber || '') : '', owed: !eobiPayment },
+      rows: [],
+      loading: true
+    });
     try {
       const res = await api.get('/finance/eobi-payments/employees', {
         params: eobiPayment
@@ -231,6 +237,25 @@ const EobiPayments = () => {
       ['Employee ID', 'Name', 'CNIC', 'Employee share', 'Employer share', 'Total'],
       ...employeesDialog.rows.map((r) => [r.employeeId, r.name, r.cnic, r.employeeShare, r.employerShare, r.total])
     ]);
+  };
+
+  const printEmployees = () => {
+    if (!employeesDialog?.rows?.length) return;
+    if (!printEobiEmployees(employeesDialog.info || {}, employeesDialog.rows)) setError('Allow pop-ups to print the employees list');
+  };
+
+  const [employeesPdfBusy, setEmployeesPdfBusy] = useState(false);
+  const exportEmployeesPdf = async () => {
+    if (!employeesDialog?.rows?.length) return;
+    setEmployeesPdfBusy(true);
+    try {
+      await exportEobiEmployeesPdf(employeesDialog.info || {}, employeesDialog.rows);
+    } catch (err) {
+      console.error('EOBI employees PDF failed:', err);
+      setEmployeesDialog((d) => d && { ...d, error: 'Could not create the PDF' });
+    } finally {
+      setEmployeesPdfBusy(false);
+    }
   };
 
   const openPayment = (row) => {
@@ -543,6 +568,10 @@ const EobiPayments = () => {
           )}
         </DialogContent>
         <DialogActions>
+          <Button onClick={printEmployees} disabled={!employeesDialog?.rows?.length}>Print</Button>
+          <Button onClick={exportEmployeesPdf} disabled={!employeesDialog?.rows?.length || employeesPdfBusy}>
+            {employeesPdfBusy ? 'Creating PDF…' : 'Export PDF'}
+          </Button>
           <Button onClick={exportEmployeesCsv} disabled={!employeesDialog?.rows?.length}>Export CSV</Button>
           <Button variant="contained" onClick={() => setEmployeesDialog(null)}>Close</Button>
         </DialogActions>
