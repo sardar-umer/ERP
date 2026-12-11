@@ -65,6 +65,15 @@ import { buildSidebarTheme, sidebarBackground } from '../../theme/themes';
 const drawerWidth = 280;
 
 // Dynamic menu items based on user permissions
+// MODULES sub-items → menu items, every level kept (e.g. Taj Residencia → Land Acquisition → Reports → Finance Reports)
+const toMenuSubItems = (items) => (items ? items.map((item) => ({
+  text: item.name,
+  path: item.path,
+  exact: item.exact,
+  match: item.match,
+  subItems: toMenuSubItems(item.subItems)
+})) : undefined);
+
 const getMenuItems = (userRole) => {
   return getModuleMenuItems(userRole).map(module => ({
     text: module.text,
@@ -461,6 +470,8 @@ const Sidebar = () => {
       '/taj-residencia/land-transfers': 'land_transfer',
       '/taj-residencia/land-acquisition/dashboard': 'land_acquisition_reports',
       '/taj-residencia/land-acquisition/reports': 'land_acquisition_reports',
+      '/taj-residencia/land-acquisition/reports/land': 'land_acquisition_reports',
+      '/taj-residencia/land-acquisition/reports/finance': 'land_acquisition_reports',
 
       // Developer Module
       '/developer/server-monitor': 'server_monitor',
@@ -553,18 +564,7 @@ const Sidebar = () => {
         text: module.name,
         icon: getIconComponent(module.icon),
         path: module.path,
-        subItems: module.subItems ? module.subItems.map(subItem => ({
-          text: subItem.name,
-          path: subItem.path,
-          exact: subItem.exact,
-          match: subItem.match,
-          subItems: subItem.subItems ? subItem.subItems.map(subSubItem => ({
-            text: subSubItem.name,
-            path: subSubItem.path,
-            exact: subSubItem.exact,
-            match: subSubItem.match
-          })) : undefined
-        })) : undefined
+        subItems: toMenuSubItems(module.subItems)
       };
     }).filter(item => item !== null);
   }, []);

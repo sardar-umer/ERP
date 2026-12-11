@@ -18,6 +18,7 @@ const PossessionViewer = lazy(() => import('./PossessionViewer'));
 const LandAcquisitionDashboard = lazy(() => import('./LandAcquisitionDashboard'));
 const LandAcquisitionReports = lazy(() => import('./LandAcquisitionReports'));
 const LandExchangeViewer = lazy(() => import('./LandExchangeViewer'));
+const LandFinanceReports = lazy(() => import('./LandFinanceReports'));
 
 const BASE_PATH = '/taj-residencia/land-acquisition';
 const DASHBOARD_PATH = `${BASE_PATH}/dashboard`;
@@ -27,6 +28,7 @@ const REGISTRY_PATH = `${BASE_PATH}/registry`;
 const POSSESSION_PATH = `${BASE_PATH}/possession`;
 const EXCHANGE_PATH = `${BASE_PATH}/exchange`;
 const REPORTS_PATH = `${BASE_PATH}/reports`;
+const FINANCE_REPORTS_PATH = `${REPORTS_PATH}/finance`;
 
 const LandAcquisition = () => {
   const location = useLocation();
@@ -38,6 +40,7 @@ const LandAcquisition = () => {
   const isPossessionTab = location.pathname.startsWith(POSSESSION_PATH);
   const isExchangeTab = location.pathname.startsWith(EXCHANGE_PATH);
   const isReportsTab = location.pathname.startsWith(REPORTS_PATH);
+  const isFinanceReports = location.pathname.startsWith(FINANCE_REPORTS_PATH);
 
   if (location.pathname === BASE_PATH) {
     return <Navigate to={DASHBOARD_PATH} replace />;
@@ -106,7 +109,7 @@ const LandAcquisition = () => {
         {isRegistryTab && <RegistryViewer />}
         {isPossessionTab && <PossessionViewer />}
         {isExchangeTab && <LandExchangeViewer />}
-        {isReportsTab && <LandAcquisitionReports />}
+        {isReportsTab && (isFinanceReports ? <LandFinanceReports /> : <LandAcquisitionReports />)}
       </Suspense>
     </Box>
   );

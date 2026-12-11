@@ -2286,6 +2286,14 @@ function App() {
                       element={<ProtectedRoute requiredRole={["super_admin", "taj_residencia_manager"]}><LandAcquisition /></ProtectedRoute>}
                     />
                     <Route
+                      path="/taj-residencia/land-acquisition/reports/land"
+                      element={<ProtectedRoute requiredRole={["super_admin", "taj_residencia_manager"]}><LandAcquisition /></ProtectedRoute>}
+                    />
+                    <Route
+                      path="/taj-residencia/land-acquisition/reports/finance"
+                      element={<ProtectedRoute requiredRole={["super_admin", "taj_residencia_manager"]}><LandAcquisition /></ProtectedRoute>}
+                    />
+                    <Route
                       path="/taj-residencia/land-acquisition/dashboard"
                       element={<ProtectedRoute requiredRole={["super_admin", "taj_residencia_manager"]}><LandAcquisition /></ProtectedRoute>}
                     />

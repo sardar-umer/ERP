@@ -1044,7 +1044,14 @@ export const MODULES = {
           },
           { name: 'Land Purchase', path: '/taj-residencia/land-purchase' },
           { name: 'Land Transfers', path: '/taj-residencia/land-transfers' },
-          { name: 'Reports', path: '/taj-residencia/land-acquisition/reports' }
+          {
+            name: 'Reports',
+            path: '/taj-residencia/land-acquisition/reports',
+            subItems: [
+              { name: 'Land Reports', path: '/taj-residencia/land-acquisition/reports/land' },
+              { name: 'Finance Reports', path: '/taj-residencia/land-acquisition/reports/finance' }
+            ]
+          }
         ]
       }
     ]
@@ -1355,6 +1362,15 @@ export const getAccessibleModules = (userRole) => {
   return userPermissions.modules;
 };
 
+// MODULES items → menu items, every level kept (e.g. Land Acquisition → Reports → Finance Reports)
+const toMenuItems = (items) => (items ? items.map((item) => ({
+  text: item.name,
+  path: item.path,
+  exact: item.exact,
+  match: item.match,
+  subItems: toMenuItems(item.subItems)
+})) : undefined);
+
 export const getModuleMenuItems = (userRole) => {
   const accessibleModules = getAccessibleModules(userRole);
   
@@ -1433,12 +1449,7 @@ export const getModuleMenuItems = (userRole) => {
           path: subItem.path,
           exact: subItem.exact,
           match: subItem.match,
-          subItems: filteredSubItems ? filteredSubItems.map(subSubItem => ({
-            text: subSubItem.name,
-            path: subSubItem.path,
-            exact: subSubItem.exact,
-            match: subSubItem.match
-          })) : undefined
+          subItems: toMenuItems(filteredSubItems)
         };
       }) : undefined,
       description: module.description

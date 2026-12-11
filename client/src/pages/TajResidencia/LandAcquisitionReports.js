@@ -29,7 +29,6 @@ import RegistryViewer from './RegistryViewer';
 import PossessionViewer from './PossessionViewer';
 import KhasraSummaryViewer from './KhasraSummaryViewer';
 import PendingPossessionRegistryViewer from './PendingPossessionRegistryViewer';
-import LandPurchaseDetailReport from './LandPurchaseDetailReport';
 import useClientPagination from '../../hooks/useClientPagination';
 
 const TABLE_HEAD_SX = {
@@ -422,10 +421,10 @@ const LandAcquisitionReports = () => {
     <Box>
       <Box sx={{ mb: 3 }}>
         <Typography variant="h5" fontWeight={700} gutterBottom>
-          Land Acquisition Reports
+          Land Reports
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Select a report below to view detailed breakdown and analytics.
+          Select a report below to view detailed breakdown and analytics. Land Purchase Detail is under Reports → Finance Reports.
         </Typography>
       </Box>
 
@@ -482,21 +481,11 @@ const LandAcquisitionReports = () => {
         >
           Pending Possession Registries
         </Button>
-        <Button
-          variant={reportType === 'purchase-detail' ? 'contained' : 'text'}
-          color="primary"
-          onClick={() => setReportType('purchase-detail')}
-          sx={{ borderRadius: 1.5, px: 2.5, fontWeight: 700 }}
-        >
-          Land Purchase Detail Report
-        </Button>
       </Paper>
 
       {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>{error}</Alert>}
 
-      {reportType === 'purchase-detail' ? (
-        <LandPurchaseDetailReport />
-      ) : listLoading ? (
+      {listLoading ? (
         <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
           <CircularProgress />
         </Box>
