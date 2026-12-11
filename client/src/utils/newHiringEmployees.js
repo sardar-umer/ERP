@@ -56,9 +56,14 @@ export function formatNewHiringPackage(value) {
  * All amounts written in one package cell, added together.
  * The field is free text, so every number in it is picked up:
  *   "80000" → 80000, "Rs 1,25,000" → 125000, "Rs. 80,000 + fuel 10,000" → 90000, "As per negotiation" → 0
+ *   "Rs.375,000 and 180 Liters fuel" → 375000 (litres are not rupees)
  */
 export function sumAmountsInText(value) {
-  const matches = String(value ?? '').match(/\d[\d,]*(?:\.\d+)?/g) || [];
+  // Fuel quantities ("180 Liters fuel", "150 Ltr") are not rupees: skip them
+  const text = String(value ?? '');
+  const matches = [...text.matchAll(/\d[\d,]*(?:\.\d+)?/g)]
+    .filter((m) => !/^\s*l(?:i?t(?:e?r|re)s?|trs?)?\b/i.test(text.slice(m.index + m[0].length)))
+    .map((m) => m[0]);
   return matches.reduce((sum, m) => {
     const n = Number(m.replace(/,/g, ''));
     return Number.isFinite(n) ? sum + n : sum;

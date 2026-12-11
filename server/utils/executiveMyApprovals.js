@@ -63,6 +63,39 @@ const resolveCompanyLabel = (...sources) => {
   return null;
 };
 
+/**
+ * New-Hiring Approval amount: total "Current Package Monthly" of all candidates
+ * (same rule as the view dialog: the field is free text, every number in it is added).
+ * Older records keep one candidate in flat fields. Null when no row has an amount.
+ */
+const sumAmountsInText = (value) => {
+  // Fuel quantities ("180 Liters fuel", "150 Ltr") are not rupees: skip them
+  const text = String(value ?? '');
+  const matches = [...text.matchAll(/\d[\d,]*(?:\.\d+)?/g)]
+    .filter((m) => !/^\s*l(?:i?t(?:e?r|re)s?|trs?)?\b/i.test(text.slice(m.index + m[0].length)))
+    .map((m) => m[0]);
+  return matches.reduce((sum, m) => {
+    const n = Number(m.replace(/,/g, ''));
+    return Number.isFinite(n) ? sum + n : sum;
+  }, 0);
+};
+
+const newHiringPackageTotal = (record) => {
+  const rows = Array.isArray(record?.employees) && record.employees.length
+    ? record.employees
+    : [record || {}];
+  let total = 0;
+  let counted = 0;
+  rows.forEach((e) => {
+    const rowTotal = sumAmountsInText(e?.currentPackageMonthly ?? e?.expectedWages);
+    if (rowTotal > 0) {
+      total += rowTotal;
+      counted += 1;
+    }
+  });
+  return counted ? total : null;
+};
+
 const card = (partial) => ({
   id: String(partial.id),
   type: partial.type,
@@ -761,7 +794,7 @@ async function fetchOnboardingForUser(user) {
       number: r.recordNumber || first?.cnic || String(r._id),
       status: r.workflowStatus,
       date: r.updatedAt || r.createdAt,
-      amount: null,
+      amount: newHiringPackageTotal(r),
       party: `${party || '—'}${extra}`,
       company: resolveCompanyLabel(r, first) || first?.project || first?.location || null,
       subtitle: 'New-Hiring Approval',
