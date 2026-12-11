@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import CostCenterPicker from '../../components/CostCenter/CostCenterPicker';
 import {
   Box, Typography, Paper, Button, Table, TableBody, TableCell, TableContainer,
   TableHead, TableRow, TablePagination, IconButton, Dialog, DialogTitle,
@@ -947,13 +948,16 @@ const GoodsIssue = ({ initialTab = 0 }) => {
                 <MenuItem value=""><em>— Select Store —</em></MenuItem>
                 {mainStores.map(s => <MenuItem key={s._id} value={s._id}>{s.name} ({s.code})</MenuItem>)}
               </TextField>
-              <TextField fullWidth select label="Cost Center" value={formData.costCenter} onChange={(e) => {
-                const cc = costCenters.find(c => c._id === e.target.value);
-                setFormData({ ...formData, costCenter: e.target.value, costCenterCode: cc?.code || '', costCenterName: cc?.name || '' });
-              }} sx={{ mt: 1 }}>
-                <MenuItem value="">Select Cost Center</MenuItem>
-                {costCenters.map((cc) => <MenuItem key={cc._id} value={cc._id}>{cc.name} {cc.code ? `(${cc.code})` : ''}</MenuItem>)}
-              </TextField>
+              <CostCenterPicker
+                size="medium"
+                options={costCenters}
+                value={formData.costCenter}
+                onChange={(id) => {
+                  const cc = costCenters.find(c => String(c._id) === String(id));
+                  setFormData({ ...formData, costCenter: id, costCenterCode: cc?.code || '', costCenterName: cc?.name || '' });
+                }}
+                sx={{ mt: 1 }}
+              />
               <TextField fullWidth label="Required For" value={formData.requiredFor} onChange={(e) => setFormData({ ...formData, requiredFor: e.target.value })} placeholder="e.g. Plinth beam waterproofing" sx={{ mt: 1 }} />
               <TextField fullWidth label="Justification" value={formData.justification} onChange={(e) => setFormData({ ...formData, justification: e.target.value })} placeholder="e.g. MY Builders (Street #10)" sx={{ mt: 1 }} />
               {formData.issueType !== 'customer' && (

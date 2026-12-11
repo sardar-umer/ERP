@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import CostCenterPicker from '../CostCenter/CostCenterPicker';
 import {
   Dialog, DialogTitle, DialogContent, DialogActions, Button,
   Grid, TextField, FormControl, InputLabel, Select, MenuItem,
@@ -792,19 +793,12 @@ export default function QuickbooksReceivePaymentModal({
             </Grid>
 
             <Grid item xs={12} sm={3}>
-              <FormControl fullWidth size="small">
-                <InputLabel>Cost Center</InputLabel>
-                <Select
-                  value={paymentForm.costCenter}
-                  label="Cost Center"
-                  onChange={(e) => setPaymentForm({ ...paymentForm, costCenter: e.target.value })}
-                >
-                  <MenuItem value="">-- None --</MenuItem>
-                  {costCenters.filter(cc => cc.isActive).map(cc => (
-                    <MenuItem key={cc._id} value={cc._id}>{cc.name}</MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
+              <CostCenterPicker
+                options={costCenters.filter(cc => cc.isActive)}
+                value={paymentForm.costCenter}
+                emptyLabel="-- None --"
+                onChange={(id) => setPaymentForm({ ...paymentForm, costCenter: id })}
+              />
             </Grid>
 
             <Grid item xs={12} sm={6}>

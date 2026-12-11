@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import CostCenterPicker from '../../components/CostCenter/CostCenterPicker';
 import {
   createFilterOptions,
   Box,
@@ -863,40 +864,19 @@ const StandardCustomerInvoiceForm = () => {
                   </TextField>
                 </Grid>
                 <Grid item xs={12} sm={6}>
-                  <TextField
-                    fullWidth
-                    select
-                    required
-                    label="Cost Center"
-                    size="small"
+                  <CostCenterPicker
+                    options={costCenters.filter((cc) => cc.isActive !== false)}
                     value={costCenter}
-                    onChange={(e) => {
-                      if (e.target.value === '__add_new__') {
-                        setNewCostCenter({ open: true, name: '', description: '', saving: false });
-                        return;
-                      }
-                      setCostCenter(e.target.value);
-                    }}
+                    required
+                    onChange={(id) => setCostCenter(id)}
+                    onCreateNew={() => setNewCostCenter({ open: true, name: '', description: '', saving: false })}
                     error={!costCenter && Boolean(error)}
                     helperText={
                       costCenters.filter((cc) => cc.isActive !== false).length === 0
                         ? 'No cost centers yet — use "Add new cost center" in this list'
                         : 'Required'
                     }
-                  >
-                    <MenuItem value="" disabled>
-                      Select cost center…
-                    </MenuItem>
-                    {costCenters.filter((cc) => cc.isActive !== false).map((cc) => (
-                      <MenuItem key={cc._id} value={cc._id}>
-                        {cc.code ? `${cc.code} — ${cc.name}` : cc.name}
-                      </MenuItem>
-                    ))}
-                    <Divider />
-                    <MenuItem value="__add_new__" sx={{ color: 'primary.main', fontWeight: 600 }}>
-                      <AddIcon fontSize="small" sx={{ mr: 1 }} /> Add new cost center
-                    </MenuItem>
-                  </TextField>
+                  />
                   <Dialog
                     open={newCostCenter.open}
                     onClose={() => !newCostCenter.saving && setNewCostCenter({ open: false, name: '', description: '', saving: false })}

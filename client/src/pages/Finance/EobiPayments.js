@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import CostCenterPicker from '../../components/CostCenter/CostCenterPicker';
 import {
   Alert,
   Autocomplete,
@@ -669,12 +670,14 @@ const EobiPayments = () => {
               </FormControl>
             </Grid>
             <Grid item xs={12} sm={6}>
-              <FormControl fullWidth size="small" required disabled={isPending}>
-                <InputLabel>Cost center</InputLabel>
-                <Select value={form.costCenterId} label="Cost center" onChange={(e) => setForm((f) => ({ ...f, costCenterId: e.target.value }))}>
-                  {costCenters.map((cc) => <MenuItem key={cc._id} value={cc._id}>{[cc.code, cc.name].filter(Boolean).join(' — ')}</MenuItem>)}
-                </Select>
-              </FormControl>
+              <CostCenterPicker
+                label="Cost center"
+                options={costCenters}
+                value={form.costCenterId}
+                required
+                disabled={isPending}
+                onChange={(id) => setForm((f) => ({ ...f, costCenterId: id }))}
+              />
             </Grid>
             <Grid item xs={12} sm={6}>
               <TextField

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import CostCenterPicker from '../../components/CostCenter/CostCenterPicker';
 import {
   Box, Typography, Paper, Grid, Button, CircularProgress, Alert, Divider,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Chip,
@@ -15,6 +16,8 @@ import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { useFinanceCompany } from '../../context/FinanceCompanyContext';
 import FinanceCompanySelector from '../../components/Finance/FinanceCompanySelector';
+
+const UNTAGGED_OPTION = [{ value: 'untagged', label: 'Not tagged only' }];
 
 const fmt = (n) => Number(n || 0).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
 
@@ -445,17 +448,14 @@ function CostCenterView() {
             <FinanceCompanySelector allowAll minWidth="100%" sx={{ '& .MuiFormControl-root': { width: '100%' } }} />
           </Grid>
           <Grid item xs={12} sm={6} md={3}>
-            <FormControl fullWidth size="small">
-              <InputLabel shrink>Cost Center</InputLabel>
-              <Select value={selCostCenter} label="Cost Center" notched displayEmpty onChange={(e) => setSelCostCenter(e.target.value)}
-                disabled={selectedCompanyId === 'all'}>
-                <MenuItem value="">All cost centers</MenuItem>
-                <MenuItem value="untagged"><em>Not tagged only</em></MenuItem>
-                {costCenterOptions.map((c) => (
-                  <MenuItem key={c._id} value={c._id}>{c.code ? `${c.code} — ` : ''}{c.name}{c.isActive === false ? ' (inactive)' : ''}</MenuItem>
-                ))}
-              </Select>
-            </FormControl>
+            <CostCenterPicker
+              options={costCenterOptions}
+              value={selCostCenter}
+              emptyLabel="All cost centers"
+              extraOptions={UNTAGGED_OPTION}
+              disabled={selectedCompanyId === 'all'}
+              onChange={(id) => setSelCostCenter(id)}
+            />
           </Grid>
           <Grid item xs={6} md={2}>
             <TextField fullWidth size="small" label="From Date" type="date" value={fromDate}

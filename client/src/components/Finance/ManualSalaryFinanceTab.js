@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import CostCenterPicker from '../CostCenter/CostCenterPicker';
 import {
   Alert,
   Autocomplete,
@@ -745,30 +746,15 @@ export default function ManualSalaryFinanceTab({ onSnackbar }) {
               />
             </Grid>
             <Grid item xs={12} sm={4}>
-              <FormControl fullWidth size="small" required error={!paymentData.costCenterId}>
-                <InputLabel>Cost Center</InputLabel>
-                <Select
-                  value={paymentData.costCenterId || ''}
-                  label="Cost Center"
-                  onChange={(e) => {
-                    if (e.target.value === '__new__') {
-                      setNewCostCenter({ ...emptyNewCostCenter, open: true, name: projectFilter || '' });
-                      return;
-                    }
-                    setPaymentData((prev) => ({ ...prev, costCenterId: e.target.value }));
-                  }}
-                >
-                  <MenuItem value="__new__" sx={{ color: 'primary.main', fontWeight: 600 }}>
-                    <AddIcon fontSize="small" sx={{ mr: 1 }} /> Create new cost center
-                  </MenuItem>
-                  <MenuItem value=""><em>— Select cost center —</em></MenuItem>
-                  {costCenters.map((cc) => (
-                    <MenuItem key={cc._id} value={String(cc._id)}>
-                      {cc.code ? `${cc.code} — ${cc.name}` : cc.name}
-                    </MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
+              <CostCenterPicker
+                options={costCenters}
+                value={paymentData.costCenterId || ''}
+                required
+                error={!paymentData.costCenterId}
+                onChange={(id) => setPaymentData((prev) => ({ ...prev, costCenterId: id }))}
+                onCreateNew={() => setNewCostCenter({ ...emptyNewCostCenter, open: true, name: projectFilter || '' })}
+                createLabel="Create new cost center"
+              />
               <Dialog
                 open={newCostCenter.open}
                 onClose={() => !newCostCenter.saving && setNewCostCenter(emptyNewCostCenter)}

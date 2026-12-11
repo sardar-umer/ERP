@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import CostCenterPicker from '../../components/CostCenter/CostCenterPicker';
 import {
   Alert,
   Box,
@@ -492,15 +493,12 @@ const LoanReceipts = () => {
                       </FormControl>
                     </Grid>
                     <Grid item xs={12} sm={6}>
-                      <FormControl fullWidth size="small">
-                        <InputLabel>Cost Center</InputLabel>
-                        <Select value={form.costCenter} label="Cost Center" onChange={setField('costCenter')}>
-                          <MenuItem value="">-- None --</MenuItem>
-                          {costCenters.filter((cc) => cc.isActive).map((cc) => (
-                            <MenuItem key={cc._id} value={cc._id}>{cc.name}</MenuItem>
-                          ))}
-                        </Select>
-                      </FormControl>
+                      <CostCenterPicker
+                        options={costCenters.filter((cc) => cc.isActive)}
+                        value={form.costCenter}
+                        emptyLabel="-- None --"
+                        onChange={(id) => setField('costCenter')({ target: { value: id } })}
+                      />
                     </Grid>
                     <Grid item xs={12} sm={6}>
                       <TextField

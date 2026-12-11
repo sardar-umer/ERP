@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import CostCenterPicker from '../../components/CostCenter/CostCenterPicker';
 import {
   Box,
   Typography,
@@ -4230,17 +4231,13 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
               </Grid>
             )}
             <Grid item xs={12}>
-              <FormControl fullWidth size="small">
-                <InputLabel>Cost Center (Optional)</InputLabel>
-                <Select value={paymentData.costCenter || ''}
-                  onChange={(e) => setPaymentData({ ...paymentData, costCenter: e.target.value })}
-                  label="Cost Center (Optional)">
-                  <MenuItem value="">None</MenuItem>
-                  {costCenters.filter(cc => cc.isActive).map((cc) => (
-                    <MenuItem key={cc._id} value={cc._id}>{cc.name}</MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
+              <CostCenterPicker
+                label="Cost Center (Optional)"
+                options={costCenters.filter(cc => cc.isActive)}
+                value={paymentData.costCenter || ''}
+                emptyLabel="None"
+                onChange={(id) => setPaymentData({ ...paymentData, costCenter: id })}
+              />
             </Grid>
             <Grid item xs={6}>
               <TextField fullWidth label="Payment Date" type="date"

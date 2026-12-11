@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import CostCenterPicker from '../../components/CostCenter/CostCenterPicker';
 import {
   Box,
   Typography,
@@ -664,21 +665,13 @@ const JournalEntryForm = () => {
               </Grid>
 
               <Grid item xs={12} md={4}>
-                <FormControl fullWidth>
-                  <InputLabel>Cost Center</InputLabel>
-                  <Select
-                    value={formData.costCenter || ''}
-                    onChange={handleInputChange('costCenter')}
-                    label="Cost Center"
-                  >
-                    <MenuItem value="">None</MenuItem>
-                    {costCenters.filter(cc => cc.isActive).map((cc) => (
-                      <MenuItem key={cc._id} value={cc._id}>
-                        {cc.name}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
+                <CostCenterPicker
+                  size="medium"
+                  options={costCenters.filter(cc => cc.isActive)}
+                  value={formData.costCenter || ''}
+                  emptyLabel="None"
+                  onChange={(id) => handleInputChange('costCenter')({ target: { value: id } })}
+                />
               </Grid>
 
               <Grid item xs={12}>
