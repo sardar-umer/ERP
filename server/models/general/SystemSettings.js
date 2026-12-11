@@ -70,6 +70,19 @@ const systemSettingsSchema = new mongoose.Schema(
       disabledAt: { type: Date, default: Date.now },
       disabledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null }
     }],
+    /**
+     * Project Management: let Sub Projects make sublet contracts while the Main Project's budget is still with the
+     * approvers (or before a Sub Project has its share). Developer switches it on / off; `until` turns it off by itself.
+     * See utils/projectBudgetGate.
+     */
+    projectBudgetGateBypass: {
+      enabled: { type: Boolean, default: false },
+      until: { type: Date, default: null },
+      reason: { type: String, trim: true, default: '' },
+      updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+      updatedByName: { type: String, trim: true, default: '' },
+      updatedAt: { type: Date, default: null }
+    },
     updatedBy:      { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
   },
   { timestamps: true }

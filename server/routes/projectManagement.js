@@ -38,6 +38,7 @@ const {
   hasCeoSecretariatCoordinatorAccess
 } = require('../utils/executiveAccess');
 const { createAndEmitNotification } = require('../services/realtimeNotificationService');
+const { getBudgetGateBypass, setBudgetGateBypass, canChangeBudgetGate } = require('../utils/projectBudgetGate');
 
 const router = express.Router();
 
@@ -225,6 +226,8 @@ const buildBudgetAllocationSummary = async (mainProject) => {
     budgetApprovedAt: mainProject.budgetApprovedAt || null,
     budgetApprovedBy: approver ? `${approver.firstName || ''} ${approver.lastName || ''}`.trim() : null,
     budgetNotes: mainProject.budgetNotes || '',
+    // Developer's switch: contracts may be made before the budget is approved / shared
+    gateBypass: await getBudgetGateBypass(),
     subProjects: subs.map((s) => {
       const c = committed.get(String(s._id)) || { amount: 0, contracts: 0 };
       const allocated = Number(s.allocatedBudget) || 0;
@@ -253,25 +256,41 @@ const fmtPkr = (n) => `Rs ${Math.round(Number(n) || 0).toLocaleString('en-PK')}`
 
 /**
  * Budget gate for sublet contracts: the Main Project's budget must be fully approved (COO → AVP → CEO), the Sub Project must have
- * budget distributed to it, and all its contracts together must fit inside that budget. Returns an error message or null.
+ * budget distributed to it, and all its contracts together must fit inside that budget.
+ * While the developer's bypass is on (utils/projectBudgetGate) the first two checks are skipped; a Sub Project that
+ * has an approved share still cannot go over it.
+ * Returns { error, bypassed }: error = message to show, bypassed = only the bypass let it through.
  */
 const checkContractBudget = async (subProjectId, amount, excludeContractId = null) => {
   const sub = await ConstructionProject.findById(subProjectId).select('name parentProject allocatedBudget').lean();
-  if (!sub?.parentProject) return null;
+  if (!sub?.parentProject) return { error: null, bypassed: false };
   const main = await ConstructionProject.findById(sub.parentProject).select('name lumpSumBudget budgetStatus approvedBudget.amount').lean();
-  if (!main) return null;
-  if (approvedBudgetAmount(main) <= 0) {
-    return `${main.name}'s budget is ${main.budgetStatus === 'Submitted' ? 'still in approval' : 'not approved yet'} — contracts can be made once it is approved`;
-  }
+  if (!main) return { error: null, bypassed: false };
   const allocated = Number(sub.allocatedBudget) || 0;
-  if (allocated <= 0) return `${sub.name} is not in ${main.name}'s approved budget yet — add it to the budget (revise it) and get the revision approved`;
+  let blocked = null;
+  if (approvedBudgetAmount(main) <= 0) {
+    blocked = `${main.name}'s budget is ${main.budgetStatus === 'Submitted' ? 'still in approval' : 'not approved yet'} — contracts can be made once it is approved`;
+  } else if (allocated <= 0) {
+    blocked = `${sub.name} is not in ${main.name}'s approved budget yet — add it to the budget (revise it) and get the revision approved`;
+  }
+  if (blocked) {
+    const bypass = await getBudgetGateBypass();
+    return bypass.active ? { error: null, bypassed: true, note: blocked } : { error: blocked, bypassed: false };
+  }
   const used = (await committedBySub([sub._id], excludeContractId)).get(String(sub._id))?.amount || 0;
   const value = Number(amount) || 0;
   if (used + value > allocated + 0.5) {
-    return `${sub.name} has ${fmtPkr(Math.max(0, allocated - used))} of its ${fmtPkr(allocated)} budget left — this contract is ${fmtPkr(value)}. Ask for more budget to be distributed to it`;
+    return { error: `${sub.name} has ${fmtPkr(Math.max(0, allocated - used))} of its ${fmtPkr(allocated)} budget left — this contract is ${fmtPkr(value)}. Ask for more budget to be distributed to it`, bypassed: false };
   }
-  return null;
+  return { error: null, bypassed: false };
 };
+
+/** Tag for a contract that only the bypass let through: {} otherwise (an existing tag is never cleared) */
+const budgetBypassFields = (gate) => (gate?.bypassed ? {
+  madeBeforeBudgetApproval: true,
+  madeBeforeBudgetApprovalNote: String(gate.note || '').replace(/ — contracts can be made once it is approved$/, '').slice(0, 300)
+} : {});
+const markBudgetBypass = (contract, gate) => Object.assign(contract, budgetBypassFields(gate));
 
 // ─── PROJECTS ────────────────────────────────────────────────────────────────
 
@@ -284,6 +303,31 @@ const employeeOption = (e) => ({
   designation: e.placementDesignation?.title || ''
 });
 const escapeRegex = (v) => String(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// GET /api/project-management/budget-gate — is the budget-approval check for sublet contracts switched off right now?
+router.get('/budget-gate', asyncHandler(async (req, res) => {
+  res.json({ success: true, data: { ...(await getBudgetGateBypass()), canChange: canChangeBudgetGate(req.user) } });
+}));
+
+// PUT /api/project-management/budget-gate — developer only: { enabled, until?, reason? }
+router.put('/budget-gate', asyncHandler(async (req, res) => {
+  if (!canChangeBudgetGate(req.user)) {
+    return res.status(403).json({ success: false, message: 'Only the developer can change the budget approval check' });
+  }
+  try {
+    const data = await setBudgetGateBypass(req.body || {}, req.user);
+    res.json({
+      success: true,
+      message: data.active
+        ? 'Budget approval check is off: sub projects can make sublet contracts before the budget is approved'
+        : 'Budget approval check is on again',
+      data: { ...data, canChange: true }
+    });
+  } catch (err) {
+    if (err.statusCode) return res.status(err.statusCode).json({ success: false, message: err.message });
+    throw err;
+  }
+}));
 
 // GET /api/project-management/employee-options?q= — active employees to pick as Project Manager (+ the default one)
 router.get('/employee-options', asyncHandler(async (req, res) => {
@@ -6697,10 +6741,11 @@ router.post('/projects/:id/sublet-contracts', asyncHandler(async (req, res) => {
     throw err;
   }
 
-  const budgetError = await checkContractBudget(req.params.id, typeFields.totalAmount);
-  if (budgetError) return badRequest(res, budgetError);
+  const budgetGate = await checkContractBudget(req.params.id, typeFields.totalAmount);
+  if (budgetGate.error) return badRequest(res, budgetGate.error);
 
   const contract = await SubletContract.create({
+    ...budgetBypassFields(budgetGate),
     project: req.params.id,
     masterProject: masterProjectId,
     mainProjectName,
@@ -6845,8 +6890,9 @@ router.put('/projects/:id/sublet-contracts/:scId', asyncHandler(async (req, res)
   }
   contract.contractType = contractType;
 
-  const budgetError = await checkContractBudget(req.params.id, contract.totalAmount, contract._id);
-  if (budgetError) return badRequest(res, budgetError);
+  const budgetGate = await checkContractBudget(req.params.id, contract.totalAmount, contract._id);
+  if (budgetGate.error) return badRequest(res, budgetGate.error);
+  markBudgetBypass(contract, budgetGate);
 
   contract.updatedBy = req.user?._id;
   await contract.save();
@@ -7147,8 +7193,9 @@ router.post('/projects/:id/sublet-contracts/:scId/activate', asyncHandler(async 
     throw err;
   }
 
-  const budgetError = await checkContractBudget(req.params.id, contract.totalAmount, contract._id);
-  if (budgetError) return badRequest(res, budgetError);
+  const budgetGate = await checkContractBudget(req.params.id, contract.totalAmount, contract._id);
+  if (budgetGate.error) return badRequest(res, budgetGate.error);
+  markBudgetBypass(contract, budgetGate);
 
   contract.status = 'Active';
   contract.activatedAt = new Date();

@@ -28,6 +28,7 @@ import { ContractTypeTag } from '../../components/ProjectManagement/mainProjectU
 import { ProjectStatusMenu, ProjectTypeMenu } from '../../components/ProjectManagement/ProjectQuickMenus';
 import ProjectBudgetPanel from '../../components/ProjectManagement/ProjectBudgetPanel';
 import EmployeePicker from '../../components/ProjectManagement/EmployeePicker';
+import BudgetGateBanner from '../../components/ProjectManagement/BudgetGateBanner';
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../services/api';
 import { normalizeWbsProjectType } from '../../utils/wbsProjectTypes';
@@ -1173,6 +1174,9 @@ const ProjectManagement = () => {
           </Stack>
         </Stack>
       </Paper>
+
+      {/* Budget approval check for sublet contracts: banner while off; developer gets the switch */}
+      <BudgetGateBanner />
 
       {/* Alerts */}
       {error && <Alert severity="error" onClose={() => setError('')} sx={{ mb: 2 }}>{error}</Alert>}

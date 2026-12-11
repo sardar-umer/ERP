@@ -65,6 +65,7 @@ import BarterPropertiesDialog from '../../components/ProjectManagement/BarterPro
 import BarterBalancesPanel from '../../components/ProjectManagement/BarterBalancesPanel';
 import CancelSubletContractDialog, { SettlementFigures, WorkDoneTable } from '../../components/ProjectManagement/CancelSubletContractDialog';
 import SubletContractHistory from '../../components/ProjectManagement/SubletContractHistory';
+import BudgetGateBanner from '../../components/ProjectManagement/BudgetGateBanner';
 
 const fmt = (v) =>
   new Intl.NumberFormat('en-PK', {
@@ -136,6 +137,8 @@ const SubletContractsTab = ({ projectId, project, onGoToTab }) => {
   const budgetBlocked = (() => {
     const b = project?.budgetAllocation;
     if (!b || !project?.parentProject) return null;
+    // Developer switched the budget approval check off: contracts can be made before approval (server still checks)
+    if (b.gateBypass?.active) return null;
     if (!(b.inForce ?? b.budgetStatus === 'Approved')) return 'The Main Project budget is not approved yet';
     const mine = b.subProjects.find((s) => String(s._id) === String(project._id));
     return mine?.allocatedBudget > 0 ? null : 'This sub project is not in the approved budget yet — add it with a budget revision';
@@ -469,6 +472,7 @@ const SubletContractsTab = ({ projectId, project, onGoToTab }) => {
 
   return (
     <Box>
+      <BudgetGateBanner compact />
       <SubBudgetStrip project={project} />
       {paymentMode !== 'Cash' && <BarterBalancesPanel projectId={projectId} reloadKey={rows} />}
       <Stack direction="row" justifyContent="space-between" alignItems="center" mb={2} flexWrap="wrap" gap={1}>
@@ -655,6 +659,11 @@ const SubletContractsTab = ({ projectId, project, onGoToTab }) => {
                   </TableCell>
                   <TableCell>
                     <Chip size="small" label={row.status} color={STATUS_COLOR[row.status] || 'default'} />
+                    {row.madeBeforeBudgetApproval && (
+                      <Tooltip title={row.madeBeforeBudgetApprovalNote || 'Made while the budget approval check was off'}>
+                        <Chip size="small" color="warning" variant="outlined" label="Before budget approval" sx={{ ml: 0.5 }} />
+                      </Tooltip>
+                    )}
                     {row.status === 'Cancelled' && row.cancellation?.cancellationDate && (
                       <Tooltip title={row.cancellation.reason || ''}>
                         <Typography variant="caption" color="text.secondary" display="block">
@@ -1300,6 +1309,11 @@ const SubletContractsTab = ({ projectId, project, onGoToTab }) => {
             <Stack spacing={1.5}>
               <Stack direction="row" spacing={1} alignItems="center">
                 <Chip size="small" label={viewRow.status} color={STATUS_COLOR[viewRow.status]} />
+                {viewRow.madeBeforeBudgetApproval && (
+                  <Tooltip title={viewRow.madeBeforeBudgetApprovalNote || 'Made while the budget approval check was off'}>
+                    <Chip size="small" color="warning" variant="outlined" label="Before budget approval" />
+                  </Tooltip>
+                )}
                 <Chip
                   size="small"
                   variant="outlined"

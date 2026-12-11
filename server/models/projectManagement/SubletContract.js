@@ -233,6 +233,13 @@ const subletContractSchema = new mongoose.Schema(
     /** … and a cancelled contract lists the contracts that took over its remaining work */
     replacedBy: [{ type: mongoose.Schema.Types.ObjectId, ref: 'SubletContract' }],
 
+    /**
+     * Saved or activated while the developer's budget-approval bypass was on and the budget check would have
+     * stopped it (budget not approved yet, or this Sub Project had no share). Stays set so Audit / Finance can find it.
+     */
+    madeBeforeBudgetApproval: { type: Boolean, default: false },
+    madeBeforeBudgetApprovalNote: { type: String, trim: true, default: '' },
+
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
   },
