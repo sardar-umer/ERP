@@ -898,7 +898,8 @@ const Sidebar = () => {
             if (subGroup.subItems) {
               return {
                 ...subGroup,
-                subItems: subGroup.subItems.filter(item => item.path !== '/finance/payroll-queue' && item.path !== '/finance/eobi-payments')
+                // EOBI Payments is not limited to this list: it follows Accounts Payable rights
+                subItems: subGroup.subItems.filter(item => item.path !== '/finance/payroll-queue')
               };
             }
             return subGroup;

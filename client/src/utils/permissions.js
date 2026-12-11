@@ -1203,7 +1203,7 @@ const CATALOG_PATH_OVERRIDES = {
   '/finance/bill-to-receive': 'accounts_payable',
   '/finance/billed-not-received': 'accounts_payable',
   '/finance/payroll-queue': 'payroll_management',
-  '/finance/eobi-payments': 'payroll_management',
+  '/finance/eobi-payments': 'accounts_payable',
   '/finance/loan-receipts': 'customer_payments',
   '/finance/approved-loans': 'customer_payments',
   '/finance/death-assistance': 'customer_payments',
@@ -1677,7 +1677,7 @@ export const isRouteAccessible = (userRole, path, userSubRoles = [], userRoleRef
       '/finance/utility-bills': 'accounts_payable',
       '/finance/cash-approvals': 'accounts_payable',
       '/finance/payroll-queue': 'payroll_management',
-      '/finance/eobi-payments': 'payroll_management',
+      '/finance/eobi-payments': 'accounts_payable', // EOBI is a payable: general finance can see and pay it
       '/finance/vendor-advance': 'accounts_payable',
       '/finance/banking': 'banking',
       '/finance/taxes': 'tax_management',
