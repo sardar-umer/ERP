@@ -370,7 +370,7 @@ export default function FinancePayroll() {
     selectedCompanyPaymentMeta?.pendingPayment,
     selectedCompanyPaymentMeta?.draftPayment,
     approvedCompanyPayment
-  ].find((app) => app && (app.heldPayrollIds || []).length) || null;
+  ].find((app) => app && ((app.heldPayrollIds || []).length || (app.heldAdvanceBalancePayrollIds || []).length)) || null;
 
   // This company's payments that were made per project (e.g. Royal Crete Services → "Royal Creat Services")
   const companyProjectPayments = useMemo(() => {
@@ -1092,7 +1092,7 @@ export default function FinancePayroll() {
                         try {
                           setMarkingPaid(true);
                           const res = await api.put(`/finance/payroll-period-payments/${approvedCompanyPayment._id}/mark-paid`);
-                          setSnackbar({ open: true, severity: res.data?.data?.failed ? 'warning' : 'success', message: res.data?.message || 'Marked as paid' });
+                          setSnackbar({ open: true, severity: (res.data?.data?.failed || res.data?.data?.loanWarnings?.length) ? 'warning' : 'success', message: res.data?.message || 'Marked as paid' });
                           if (selected) await Promise.all([loadQueue(), loadDetail(selected.month, selected.year)]);
                         } catch (err) {
                           setSnackbar({ open: true, severity: 'error', message: err.response?.data?.message || 'Could not mark as paid' });
@@ -1151,8 +1151,18 @@ export default function FinancePayroll() {
 
               {companyFilter && paymentWithHolds ? (
                 <Alert severity="warning" sx={{ mb: 2 }}>
-                  <strong>{paymentWithHolds.heldPayrollIds.length} salary(ies) on hold</strong> in {scopeLabel}
-                  {' '}({fmt(paymentWithHolds.heldAmount)}): left out of the bank payment, bank letter and Mark as Paid; owed in Salaries Payable.
+                  {(paymentWithHolds.heldPayrollIds || []).length > 0 && (
+                    <>
+                      <strong>{paymentWithHolds.heldPayrollIds.length} salary(ies) on hold</strong> in {scopeLabel}
+                      {' '}({fmt(paymentWithHolds.heldAmount)}): left out of the bank payment, bank letter and Mark as Paid; owed in Salaries Payable.
+                    </>
+                  )}
+                  {(paymentWithHolds.heldAdvanceBalancePayrollIds || []).length > 0 && (
+                    <div>
+                      <strong>{paymentWithHolds.heldAdvanceBalancePayrollIds.length} advance salary balance(s) on hold</strong>
+                      {' '}(fuel + 5%, {fmt(paymentWithHolds.heldAdvanceBalanceAmount)}): not paid by this payment; still owed in Salaries Payable.
+                    </div>
+                  )}
                   {(paymentWithHolds.holdHistory || []).slice(-3).map((h, i) => (
                     <div key={i}>
                       {fmtDateTime(h.at)} — {(h.payrollIds || []).length} held by decision of {h.decidedBy || '—'}: {h.reason || '—'}

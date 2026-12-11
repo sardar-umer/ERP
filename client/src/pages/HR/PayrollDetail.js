@@ -128,7 +128,9 @@ const PayrollDetail = () => {
   const handleMarkAsPaid = async () => {
     try {
       setActionLoading(true);
-      await api.patch(`/payroll/${id}/mark-paid`);
+      const res = await api.patch(`/payroll/${id}/mark-paid`);
+      // Loan installment not recorded: the salary was deducted but the loan was not reduced — say so
+      if (res.data?.loanWarnings?.length) window.alert(res.data.message);
       await fetchPayrollDetail();
     } catch (error) {
       console.error('Error marking payroll as paid:', error);

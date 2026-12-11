@@ -480,10 +480,17 @@ const markFinancePayrollPeriodPaid = async (month, year, { paymentMethod = 'bank
 
   let paid = 0;
   const errors = [];
+  const loanWarnings = [];
 
   for (const payroll of payrolls) {
     try {
       await payroll.markAsPaid(paymentMethod === 'cash' ? 'Cash' : 'Bank Transfer');
+      (payroll.$locals?.loanFailures || []).forEach((f) => loanWarnings.push({
+        payrollId: String(payroll._id),
+        loanId: f.loanId ? String(f.loanId) : '',
+        amount: f.amount,
+        message: f.message
+      }));
       await FinanceHelper.recordPayrollPayment(payroll, paymentMethod, actorId);
       paid += 1;
     } catch (error) {
@@ -494,7 +501,7 @@ const markFinancePayrollPeriodPaid = async (month, year, { paymentMethod = 'bank
     }
   }
 
-  return { paid, failed: errors.length, errors };
+  return { paid, failed: errors.length, errors, loanWarnings };
 };
 
 module.exports = {

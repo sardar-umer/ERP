@@ -12724,6 +12724,11 @@ router.post('/payroll-queue/:month/:year/make-payment',
 );
 
 // @route   POST /api/finance/payroll-queue/:month/:year/mark-paid
+// Mark as Paid: loans whose installment could not be recorded (shown to Finance, not only logged)
+const loanWarningText = (warnings = []) => (warnings.length
+  ? ` WARNING: ${warnings.length} loan installment(s) could not be recorded${warnings.some((w) => w.employeeId) ? ` (${[...new Set(warnings.map((w) => w.employeeId).filter(Boolean))].join(', ')})` : ''} — the salary was deducted but the loan balance was not reduced. Correct these loans in HR → Loans.`
+  : '');
+
 router.post('/payroll-queue/:month/:year/mark-paid',
   authorize('super_admin', 'admin', 'finance_manager'),
   [
@@ -12740,7 +12745,7 @@ router.post('/payroll-queue/:month/:year/mark-paid',
     });
     res.json({
       success: true,
-      message: `${result.paid} payroll record(s) marked as paid${result.failed ? `; ${result.failed} failed` : ''}.`,
+      message: `${result.paid} payroll record(s) marked as paid${result.failed ? `; ${result.failed} failed` : ''}.${loanWarningText(result.loanWarnings)}`,
       data: result
     });
   })
@@ -12793,8 +12798,8 @@ router.put('/payroll-period-payments/:id/mark-paid',
       const scope = app.projectName ? `${app.companyName} — ${app.projectName}` : app.companyName;
       res.json({
         success: true,
-        message: `${result.paid} payroll(s) of ${scope} marked as paid${result.failed ? ` — ${result.failed} could not be updated` : ''}`,
-        data: { _id: app._id, paidAt: app.paidAt, paid: result.paid, failed: result.failed, errors: result.errors }
+        message: `${result.paid} payroll(s) of ${scope} marked as paid${result.failed ? ` — ${result.failed} could not be updated` : ''}.${loanWarningText(result.loanWarnings)}`,
+        data: { _id: app._id, paidAt: app.paidAt, paid: result.paid, failed: result.failed, errors: result.errors, loanWarnings: result.loanWarnings || [] }
       });
     } catch (err) {
       if (err.statusCode) return res.status(err.statusCode).json({ success: false, message: err.message });

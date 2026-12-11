@@ -59,6 +59,8 @@ class LoanPayrollService {
       let processedLoans = 0;
       const loanUpdates = [];
       const skippedLoans = [];
+      // Loans whose installment could not be recorded (the salary was deducted, the loan not reduced)
+      const failedLoans = [];
 
       const month = payroll.month;
       const year = payroll.year;
@@ -147,6 +149,12 @@ class LoanPayrollService {
             
           } catch (loanError) {
             console.error(`❌ Error processing payment for loan ${loan._id}:`, loanError.message);
+            failedLoans.push({
+              loanId: loan._id,
+              loanType: loan.loanType,
+              amount: Math.round(loanShare * 100) / 100,
+              message: loanError.message
+            });
           }
         }
       }
@@ -156,11 +164,14 @@ class LoanPayrollService {
       console.log(`   Total amount processed: Rs ${payroll.loanDeductions}`);
       
       return {
-        success: true,
-        message: `Successfully processed ${processedLoans} loans`,
+        success: failedLoans.length === 0,
+        message: failedLoans.length
+          ? `${failedLoans.length} loan installment(s) could not be recorded: ${failedLoans.map((f) => f.message).join('; ')}`
+          : `Successfully processed ${processedLoans} loans`,
         processedLoans,
         loanUpdates,
         skippedLoans,
+        failedLoans,
         totalProcessed: payroll.loanDeductions
       };
       

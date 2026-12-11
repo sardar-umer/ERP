@@ -1300,6 +1300,8 @@ payrollSchema.methods.markAsPaid = async function(paymentMethod = 'Bank Transfer
   this.paymentDate = new Date();
   
   // 🏦 Process loan payments from payroll deductions
+  // Failures are kept on the document ($locals.loanFailures) so Mark as Paid can tell Finance / HR, not just the log
+  this.$locals.loanFailures = [];
   try {
     const LoanPayrollService = require('../../services/loanPayrollService');
     const loanResult = await LoanPayrollService.processLoanPayments(this, 'paid');
@@ -1308,10 +1310,14 @@ payrollSchema.methods.markAsPaid = async function(paymentMethod = 'Bank Transfer
       console.log(`🏦 Loan payments processed: ${loanResult.processedLoans} loans, Rs ${loanResult.totalProcessed}`);
     } else {
       console.error(`❌ Loan payment processing failed: ${loanResult.message}`);
+      this.$locals.loanFailures = (loanResult.failedLoans && loanResult.failedLoans.length)
+        ? loanResult.failedLoans
+        : [{ loanId: null, amount: Number(this.loanDeductions) || 0, message: loanResult.message }];
     }
   } catch (loanError) {
     console.error(`❌ Error processing loan payments:`, loanError);
     // Continue with payroll processing even if loan processing fails
+    this.$locals.loanFailures = [{ loanId: null, amount: Number(this.loanDeductions) || 0, message: loanError.message }];
   }
 
   // 💵 Adjust Salary Advances when payroll is paid

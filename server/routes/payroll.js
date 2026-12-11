@@ -3129,9 +3129,13 @@ router.patch('/:id/mark-paid', [
     .populate('createdBy', 'firstName lastName')
     .populate('approvedBy', 'firstName lastName');
 
+  const loanFailures = payroll.$locals?.loanFailures || [];
   res.json({
     success: true,
-    message: 'Payroll marked as paid successfully',
+    message: loanFailures.length
+      ? `Payroll marked as paid. WARNING: ${loanFailures.length} loan installment(s) could not be recorded — the salary was deducted but the loan balance was not reduced. Correct the loan in HR → Loans.`
+      : 'Payroll marked as paid successfully',
+    loanWarnings: loanFailures,
     data: updatedPayroll
   });
 }));

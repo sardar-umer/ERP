@@ -110,6 +110,29 @@ const getPendingAdvanceBalancesForPeriod = async (month, year) => {
   return rows.filter((row) => advanceSplitOf(row).heldAmount > 0);
 };
 
+/**
+ * The advance balances an existing payment keeps when it is rebuilt (salary hold): exactly these payrolls, even when
+ * GM Finance already signed the payment (then they carry this payment as advancePayment.balancePaymentApplication).
+ */
+const getAdvanceBalancesByIds = async (month, year, ids = []) => {
+  if (!ids.length) return [];
+  const { month: m, year: y } = parsePeriod(month, year);
+  const rows = await Payroll.find({
+    _id: { $in: ids },
+    month: m,
+    year: y,
+    isAdvancePayroll: true,
+    'advancePayment.advancePaidAt': { $ne: null },
+    'advancePayment.balancePaidAt': null,
+    'salaryHold.isHeld': { $ne: true }
+  }).populate({
+    path: 'employee',
+    select: 'placementCompany placementProject',
+    populate: [{ path: 'placementCompany', select: 'name' }, { path: 'placementProject', select: 'name' }]
+  });
+  return rows.filter((row) => advanceSplitOf(row).heldAmount > 0);
+};
+
 /** Project-wise payment: keep only this project's employees (null = all of the company) */
 const filterPayrollsByProject = (payrolls, projectId) => {
   if (!projectId) return payrolls;
@@ -238,6 +261,21 @@ const markApplicationPaid = async (app, userId) => {
   let paid = 0;
   let advancePaid = 0;
   const errors = [];
+  // Payrolls marked Paid whose loan installment could not be recorded: Finance / HR must correct the loan
+  const loanWarnings = [];
+  const collectLoanFailures = async (payroll) => {
+    const failures = payroll.$locals?.loanFailures || [];
+    if (!failures.length) return;
+    const emp = await mongoose.model('Employee').findById(payroll.employee?._id || payroll.employee).select('employeeId firstName lastName').lean();
+    failures.forEach((f) => loanWarnings.push({
+      payrollId: String(payroll._id),
+      employeeId: emp?.employeeId || '',
+      employeeName: [emp?.firstName, emp?.lastName].filter(Boolean).join(' '),
+      loanId: f.loanId ? String(f.loanId) : '',
+      amount: f.amount,
+      message: f.message
+    }));
+  };
   const now = new Date();
   for (const payroll of payrolls) {
     try {
@@ -249,6 +287,7 @@ const markApplicationPaid = async (app, userId) => {
         advancePaid += 1;
       } else {
         await payroll.markAsPaid(paymentMethodLabel);
+        await collectLoanFailures(payroll);
       }
       paid += 1;
     } catch (err) {
@@ -260,6 +299,7 @@ const markApplicationPaid = async (app, userId) => {
       payroll.set('advancePayment.balancePaymentApplication', app._id);
       payroll.set('advancePayment.balancePaidAt', now);
       await payroll.markAsPaid(paymentMethodLabel);
+      await collectLoanFailures(payroll);
       paid += 1;
     } catch (err) {
       errors.push({ payrollId: String(payroll._id), message: err.message });
@@ -270,7 +310,7 @@ const markApplicationPaid = async (app, userId) => {
     app.paidBy = userId;
     await app.save();
   }
-  return { app, paid, advancePaid, balancePaid: balancePayrolls.length, failed: errors.length, errors };
+  return { app, paid, advancePaid, balancePaid: balancePayrolls.length, failed: errors.length, errors, loanWarnings };
 };
 
 const rejectApplication = async (app, user, comments) => {
@@ -491,6 +531,9 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
   const takenByOthers = await payrollIdsInOtherOpenPayments(m, y, excludeApplicationId);
   const advanceBalanceRows = advance
     ? []
+    : Array.isArray(options.advanceBalanceIdsOverride)
+    // An existing payment rebuilt (salary hold): exactly its own advance balances, minus any put on hold
+    ? await getAdvanceBalancesByIds(m, y, options.advanceBalanceIdsOverride)
     : filterPayrollsByProject(filterPayrollsByCompany(await getPendingAdvanceBalancesForPeriod(m, y), normalizedCompany), projectId)
       .filter((row) => !takenByOthers.has(String(row._id)));
   let payrolls;
@@ -1283,16 +1326,25 @@ const holdSalariesInPayment = async (appId, { payrollIds = [], reason = '', deci
   if (!decidedByText) throw httpError('Who decided the hold (e.g. President) is required');
 
   const inPayment = new Set((app.payrollIds || []).map(String));
+  // A regular payment also pays advance salary balances (fuel + 5%): those can be held too
+  const inBalances = new Set((app.advanceBalancePayrollIds || []).map(String));
   const toHold = [...new Set((payrollIds || []).map(String).filter(Boolean))];
   if (!toHold.length) throw httpError('Select at least one employee to hold');
-  if (toHold.some((id) => !inPayment.has(id))) {
+  if (toHold.some((id) => !inPayment.has(id) && !inBalances.has(id))) {
     throw httpError('Some selected employees are not in this payment (or are already on hold)');
   }
+  const toHoldSalaries = toHold.filter((id) => inPayment.has(id));
+  const toHoldBalances = toHold.filter((id) => inBalances.has(id));
   const remainingIds = [...inPayment].filter((id) => !toHold.includes(id));
-  if (!remainingIds.length) {
+  const remainingBalanceIds = [...inBalances].filter((id) => !toHold.includes(id));
+  if (!remainingIds.length && !remainingBalanceIds.length) {
     throw httpError('All employees of this payment would be on hold. Return or delete the payment instead.');
   }
-  const heldIds = [...new Set([...(app.heldPayrollIds || []).map(String), ...toHold])];
+  const heldIds = [...new Set([...(app.heldPayrollIds || []).map(String), ...toHoldSalaries])];
+  // Advance balances being held: what each one was to be paid now (fuel + 5%), for the hold record
+  const heldBalanceRows = toHoldBalances.length
+    ? await Payroll.find({ _id: { $in: toHoldBalances } }).select('netSalary allowances advanceSplit isAdvancePayroll').lean()
+    : [];
 
   const stage = app.workflowStatus;
   const oldJe = await JournalEntry.findById(app.journalEntryId);
@@ -1314,6 +1366,8 @@ const holdSalariesInPayment = async (appId, { payrollIds = [], reason = '', deci
     excludeApplicationId: app._id,
     payrollIdsOverride: [...remainingIds, ...heldIds],
     heldPayrollIds: heldIds,
+    // Keep this payment's own advance balances (they are already taken by it once GM Finance signed), minus held ones
+    advanceBalanceIdsOverride: remainingBalanceIds,
     paymentMethod: app.paymentMeta?.paymentMethod || 'bank_transfer',
     reference: app.paymentMeta?.reference || '',
     narration: app.paymentMeta?.narration || '',
@@ -1327,9 +1381,10 @@ const holdSalariesInPayment = async (appId, { payrollIds = [], reason = '', deci
   });
   const payloads = buildJournalPayloadFromContext(ctx, { createdBy: by || app.createdBy, submitted: stage !== 'draft' });
   const holdNote = `Salary hold (${decidedByText}): ${reasonText}`;
+  const newlyHeldBalanceAmount = heldBalanceRows.reduce((sum, row) => sum + Math.round(advanceSplitOf(row).heldAmount || 0), 0);
   const newlyHeldAmount = ctx.heldPayrolls
     .filter((row) => toHold.includes(String(row._id)))
-    .reduce((sum, row) => sum + Math.round(Number(row.netSalary) || 0), 0);
+    .reduce((sum, row) => sum + Math.round(Number(row.netSalary) || 0), 0) + newlyHeldBalanceAmount;
 
   let newJe = null;
   let newPayingJe = null;
@@ -1395,6 +1450,11 @@ const holdSalariesInPayment = async (appId, { payrollIds = [], reason = '', deci
   app.heldPayrollIds = ctx.heldPayrolls.map((row) => row._id);
   app.heldAmount = ctx.heldAmount;
   applyAdvanceAmountsToApp(app, ctx);
+  if (toHoldBalances.length) {
+    // The balance stays owed in Salaries Payable (the advance voucher booked it there); only the bank payment is dropped
+    app.heldAdvanceBalancePayrollIds = [...new Set([...(app.heldAdvanceBalancePayrollIds || []).map(String), ...toHoldBalances])];
+    app.heldAdvanceBalanceAmount = Math.round((Number(app.heldAdvanceBalanceAmount) || 0) + newlyHeldBalanceAmount);
+  }
   app.paymentMeta = {
     ...(app.paymentMeta?.toObject ? app.paymentMeta.toObject() : app.paymentMeta || {}),
     costCenter: ctx.costCenter,
@@ -1425,6 +1485,13 @@ const holdSalariesInPayment = async (appId, { payrollIds = [], reason = '', deci
       }
     }
   });
+  if (toHoldBalances.length) {
+    // Not taken by this payment any more: the balance is paid only when the hold is released
+    await Payroll.updateMany(
+      { _id: { $in: toHoldBalances }, 'advancePayment.balancePaymentApplication': app._id },
+      { $set: { 'advancePayment.balancePaymentApplication': null } }
+    );
+  }
 
   // A bank letter printed before the hold still lists the held employees: it must not go to the bank
   const PayrollBankLetter = require('../models/finance/PayrollBankLetter');
@@ -1462,6 +1529,7 @@ const holdSalariesInPayment = async (appId, { payrollIds = [], reason = '', deci
     application: app,
     stage,
     heldCount: toHold.length,
+    heldBalanceCount: toHoldBalances.length,
     heldAmount: newlyHeldAmount,
     totalHeldAmount: ctx.heldAmount,
     newAmount: ctx.amount,

@@ -42,9 +42,15 @@ export default function SalaryHoldDialog({ open, payment, payrolls = [], scopeLa
     setError('');
   }, [open, payment?._id]);
 
+  // Salaries of this payment, plus (regular payment) the advance salary balances it pays: fuel + 5%
   const paymentRows = useMemo(() => {
     const ids = new Set((payment?.payrollIds || []).map((id) => String(id?._id || id)));
-    return payrolls.filter((row) => ids.has(String(row._id)));
+    const balanceIds = new Set((payment?.advanceBalancePayrollIds || []).map((id) => String(id?._id || id)));
+    return payrolls
+      .filter((row) => ids.has(String(row._id)) || balanceIds.has(String(row._id)))
+      .map((row) => (balanceIds.has(String(row._id)) && !ids.has(String(row._id))
+        ? { ...row, isBalanceRow: true, holdAmount: Math.round(Number(row.advanceSplit?.heldAmount) || 0) }
+        : { ...row, holdAmount: Math.round(Number(row.netSalary) || 0) }));
   }, [payment, payrolls]);
 
   const visibleRows = useMemo(() => {
@@ -56,7 +62,7 @@ export default function SalaryHoldDialog({ open, payment, payrolls = [], scopeLa
 
   const selectedTotal = useMemo(() => paymentRows
     .filter((row) => selectedIds.includes(String(row._id)))
-    .reduce((sum, row) => sum + Math.round(Number(row.netSalary) || 0), 0), [paymentRows, selectedIds]);
+    .reduce((sum, row) => sum + row.holdAmount, 0), [paymentRows, selectedIds]);
 
   const toggle = (id) => setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
@@ -100,6 +106,7 @@ export default function SalaryHoldDialog({ open, payment, payrolls = [], scopeLa
         <Alert severity="warning" sx={{ mb: 2 }}>
           Only this payment changes. {stageNote} The held salaries stay owed (Salaries Payable) until they are released;
           no loan or advance is deducted from them.
+          {paymentRows.some((row) => row.isBalanceRow) ? ' Rows marked "Advance balance" already got 95% with the advance salary: holding them stops only the remaining fuel + 5%.' : ''}
         </Alert>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 2 }}>
           <TextField
@@ -139,7 +146,7 @@ export default function SalaryHoldDialog({ open, payment, payrolls = [], scopeLa
                 <TableCell>Employee ID</TableCell>
                 <TableCell>Name</TableCell>
                 <TableCell>Project</TableCell>
-                <TableCell align="right">Net Salary</TableCell>
+                <TableCell align="right">Amount held</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -153,9 +160,16 @@ export default function SalaryHoldDialog({ open, payment, payrolls = [], scopeLa
                       <Checkbox size="small" checked={selectedIds.includes(id)} />
                     </TableCell>
                     <TableCell>{row.employee?.employeeId || '—'}</TableCell>
-                    <TableCell>{row.employee?.name || '—'}</TableCell>
+                    <TableCell>
+                      {row.employee?.name || '—'}
+                      {row.isBalanceRow ? (
+                        <Typography component="span" variant="caption" sx={{ ml: 1, color: 'warning.main', fontWeight: 600 }}>
+                          Advance balance (fuel + 5%)
+                        </Typography>
+                      ) : null}
+                    </TableCell>
                     <TableCell>{row.employee?.project || '—'}</TableCell>
-                    <TableCell align="right">{fmt(row.netSalary)}</TableCell>
+                    <TableCell align="right">{fmt(row.holdAmount)}</TableCell>
                   </TableRow>
                 );
               })}

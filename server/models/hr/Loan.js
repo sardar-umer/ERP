@@ -234,7 +234,9 @@ const loanSchema = new mongoose.Schema({
     },
     paymentMethod: {
       type: String,
-      enum: ['Salary Deduction', 'Direct Payment', 'Bank Transfer', 'Cash', 'Cheque']
+      // null = not paid yet: imported loans stored null on their pending rows, and a null the enum refused made every
+      // later save of the loan fail (payroll loan recovery was silently lost)
+      enum: ['Salary Deduction', 'Direct Payment', 'Bank Transfer', 'Cash', 'Cheque', null]
     },
     /** Amount received against this row (Partial rows). Was missing from schema, so partials were lost on save. */
     paidAmount: { type: Number, default: 0, min: 0 },
