@@ -36,7 +36,8 @@ import {
   Delete as DeleteIcon,
   PhotoCamera as CameraIcon,
   CloudUpload as UploadIcon,
-  Security as SecurityIcon
+  Security as SecurityIcon,
+  VpnKey as KeyIcon
 } from '@mui/icons-material';
 import { authService } from '../../services/authService';
 import { useAuth } from '../../contexts/AuthContext';
@@ -58,6 +59,12 @@ const UserManagement = () => {
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [roleDialogOpen, setRoleDialogOpen] = useState(false);
+  const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const canResetPasswords = ['developer', 'super_admin'].includes(user?.role);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
   const [departments, setDepartments] = useState(['HR', 'Finance', 'Procurement', 'Sales', 'CRM', 'IT', 'Operations']);
@@ -156,6 +163,38 @@ const UserManagement = () => {
       } else {
         setError('Failed to create user. Please try again.');
       }
+    }
+  };
+
+  const openPasswordDialog = (targetUser) => {
+    setSelectedUser(targetUser);
+    setNewPassword('');
+    setConfirmPassword('');
+    setPasswordError('');
+    setPasswordDialogOpen(true);
+  };
+
+  const handleResetPassword = async () => {
+    if (newPassword.length < 6) {
+      setPasswordError('Password must be at least 6 characters');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError('Passwords do not match');
+      return;
+    }
+    setPasswordSaving(true);
+    setPasswordError('');
+    try {
+      await authService.resetUserPassword(selectedUser?._id || selectedUser?.id, newPassword);
+      setPasswordDialogOpen(false);
+      setNewPassword('');
+      setConfirmPassword('');
+      setSuccess(`Password reset for ${selectedUser?.firstName || ''} ${selectedUser?.lastName || ''}`.trim());
+    } catch (err) {
+      setPasswordError(err.response?.data?.message || 'Failed to reset password');
+    } finally {
+      setPasswordSaving(false);
     }
   };
 
@@ -411,6 +450,16 @@ const UserManagement = () => {
                                   >
                                     <SecurityIcon />
                                   </IconButton>
+                                  {canResetPasswords && (
+                                    <IconButton
+                                      size="small"
+                                      color="warning"
+                                      onClick={() => openPasswordDialog(user)}
+                                      title="Reset Password"
+                                    >
+                                      <KeyIcon />
+                                    </IconButton>
+                                  )}
                                   {user.isActive ? (
                                     <IconButton
                                       size="small"
@@ -530,6 +579,48 @@ const UserManagement = () => {
             variant="contained"
           >
             Delete User
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Reset Password Dialog (developer and super_admin only) */}
+      <Dialog open={passwordDialogOpen} onClose={() => !passwordSaving && setPasswordDialogOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>Reset Password</DialogTitle>
+        <DialogContent>
+          {selectedUser && (
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              {selectedUser.firstName} {selectedUser.lastName} ({selectedUser.email})
+            </Typography>
+          )}
+          <TextField
+            fullWidth
+            label="New Password"
+            type="password"
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            margin="dense"
+            autoFocus
+          />
+          <TextField
+            fullWidth
+            label="Confirm New Password"
+            type="password"
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') handleResetPassword(); }}
+            margin="dense"
+          />
+          {passwordError && <Alert severity="error" sx={{ mt: 2 }}>{passwordError}</Alert>}
+          <Alert severity="info" sx={{ mt: 2 }}>
+            The user's current password stops working right away. Share the new one with them securely.
+          </Alert>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setPasswordDialogOpen(false)} disabled={passwordSaving}>Cancel</Button>
+          <Button onClick={handleResetPassword} variant="contained" color="warning" disabled={passwordSaving}>
+            {passwordSaving ? 'Saving...' : 'Reset Password'}
           </Button>
         </DialogActions>
       </Dialog>

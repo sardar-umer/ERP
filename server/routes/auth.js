@@ -1351,6 +1351,53 @@ router.patch('/users/:id/status', [
   });
 }));
 
+// @route   PUT /api/auth/users/:id/password
+// @desc    Set a new password for any user (no current password needed)
+// @access  Private (developer and super_admin only)
+router.put('/users/:id/password', [
+  authMiddleware,
+  body('newPassword')
+    .isLength({ min: 6 })
+    .withMessage('New password must be at least 6 characters long')
+], asyncHandler(async (req, res) => {
+  if (!['developer', 'super_admin'].includes(req.user?.role)) {
+    return res.status(403).json({
+      success: false,
+      message: 'Only a developer or super admin can reset other users\' passwords.'
+    });
+  }
+
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({
+      success: false,
+      message: errors.array()[0]?.msg || 'Validation failed',
+      errors: errors.array()
+    });
+  }
+
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    return res.status(400).json({ success: false, message: 'Invalid user id' });
+  }
+
+  const user = await User.findById(req.params.id).select('+password');
+  if (!user) {
+    return res.status(404).json({ success: false, message: 'User not found' });
+  }
+
+  // Hashed by the User model's pre-save hook, same as a normal password change
+  user.password = req.body.newPassword;
+  // Only validate the password, so older user records with gaps still save
+  await user.save({ validateModifiedOnly: true });
+
+  console.log(`🔑 Password reset for ${user.email} by ${req.user.role} ${req.user.email} (${req.user.id})`);
+
+  res.json({
+    success: true,
+    message: `Password reset for ${user.firstName || ''} ${user.lastName || ''}`.trim()
+  });
+}));
+
 // @route   DELETE /api/auth/users/:id
 // @desc    Delete user (Admin only)
 // @access  Private (Admin)

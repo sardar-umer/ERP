@@ -90,6 +90,11 @@ export const authService = {
     return api.patch(`/auth/users/${userId}/role`, { role });
   },
 
+  // Developer / super_admin only: set a new password for any user
+  resetUserPassword: async (userId, newPassword) => {
+    return api.put(`/auth/users/${userId}/password`, { newPassword });
+  },
+
   // Admin: Update user status
   updateUserStatus: async (userId, isActive) => {
     return api.patch(`/auth/users/${userId}/status`, { isActive });
