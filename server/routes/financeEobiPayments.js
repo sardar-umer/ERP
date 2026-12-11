@@ -101,6 +101,65 @@ router.post('/:month/:year/save-draft', authorize(...FINANCE_ROLES), [
   } catch (err) { fail(res, err); }
 }));
 
+// Paid together: several companies' EOBI of one month paid by one company with one cheque (one BPV / CPV)
+const batchOptions = (req) => ({
+  batchId: req.body.batchId || null,
+  members: Array.isArray(req.body.members) ? req.body.members : [],
+  payingCompanyId: req.body.payingCompanyId || null,
+  paymentMethod: req.body.paymentMethod || 'bank_transfer',
+  reference: req.body.reference || '',
+  narration: req.body.narration || '',
+  paymentDate: req.body.paymentDate,
+  bankAccountId: req.body.bankAccountId || null,
+  createdBy: req.user._id || req.user.id
+});
+const batchValidators = [
+  body('payingCompanyId').notEmpty().withMessage('Select the paying company'),
+  body('members').isArray({ min: 2 }).withMessage('Select at least two companies to pay together'),
+  body('paymentMethod').optional().isIn(['bank_transfer', 'cash', 'check']).withMessage('Invalid payment method')
+];
+
+// @route POST /api/finance/eobi-payments/:month/:year/batch/save-draft — make or update a batch draft
+router.post('/:month/:year/batch/save-draft', authorize(...FINANCE_ROLES), batchValidators, asyncHandler(async (req, res) => {
+  if (!validated(req, res)) return;
+  try {
+    const { ctx, batchId } = await Eobi.saveEobiBatchDraft(req.params.month, req.params.year, batchOptions(req));
+    res.json({
+      success: true,
+      message: `EOBI ${ctx.periodLabel} draft saved for ${ctx.members.length} companies, paid by ${ctx.payingCompanyName}: ${fmt(ctx.amount)} on one ${ctx.paymentMeta.paymentMethod === 'cash' ? 'CPV' : 'BPV'}. Review it, then submit it for GM Finance approval.`,
+      data: { batchId }
+    });
+  } catch (err) { fail(res, err); }
+}));
+
+// @route POST /api/finance/eobi-payments/:month/:year/batch/submit — save and send the batch for approval
+router.post('/:month/:year/batch/submit', authorize(...FINANCE_ROLES), [
+  ...batchValidators,
+  body('financeControllerUser').notEmpty().withMessage('Select GM Finance')
+], asyncHandler(async (req, res) => {
+  if (!validated(req, res)) return;
+  try {
+    const { applications, ctx, batchId } = await Eobi.submitEobiBatch(req.params.month, req.params.year, {
+      ...batchOptions(req),
+      financeControllerUser: req.body.financeControllerUser
+    });
+    const signedBySrManager = (applications[0]?.financeAuthorityApprovals || []).length > 0;
+    res.json({
+      success: true,
+      message: `EOBI ${ctx.periodLabel} for ${ctx.members.length} companies (${fmt(ctx.amount)}, paid by ${ctx.payingCompanyName}) is waiting for ${signedBySrManager ? 'GM Finance' : 'Sr Manager Accounts, then GM Finance'} approval.`,
+      data: { batchId }
+    });
+  } catch (err) { fail(res, err); }
+}));
+
+// @route DELETE /api/finance/eobi-payments/batch/:batchId — delete a draft batch (all its vouchers are cancelled)
+router.delete('/batch/:batchId', authorize(...FINANCE_ROLES), asyncHandler(async (req, res) => {
+  try {
+    const members = await Eobi.deleteEobiBatch(req.params.batchId);
+    res.json({ success: true, message: `Draft EOBI batch deleted (${members.map((m) => m.companyName).join(', ')}) — their EOBI is owed again.` });
+  } catch (err) { fail(res, err); }
+}));
+
 // @route POST /api/finance/eobi-payments/:id/submit — Sr Manager Accounts (auto) → GM Finance
 router.post('/:id/submit', authorize(...FINANCE_ROLES), [
   body('financeControllerUser').notEmpty().withMessage('Select GM Finance'),
@@ -154,12 +213,14 @@ router.put('/:id/finance-approve', asyncHandler(async (req, res) => {
   const app = await EobiPaymentApplication.findById(req.params.id);
   if (!app) return res.status(404).json({ success: false, message: 'EOBI payment not found' });
   try {
-    const { remaining, finalized } = await Eobi.recordEobiAuthorityApproval(app, req.user, req.body?.comments || '');
+    const { finalized, batchSize } = await Eobi.recordEobiAuthorityApproval(app, req.user, req.body?.comments || '');
+    const total = app.batchId ? app.batchSummary?.amount : app.amount;
+    const what = batchSize > 1 ? `EOBI batch (${batchSize} companies)` : 'EOBI payment';
     res.json({
       success: true,
       message: finalized
-        ? `EOBI payment approved — BPV posted (EOBI Payable cleared, ${fmt(app.amount)} from the bank).`
-        : 'Sr Manager Accounts approved — the EOBI payment now goes to GM Finance.',
+        ? `${what} approved — vouchers posted (EOBI Payable cleared, ${fmt(total)} from the bank).`
+        : `Sr Manager Accounts approved — the ${what} now goes to GM Finance.`,
       data: { _id: app._id, workflowStatus: app.workflowStatus }
     });
   } catch (err) { fail(res, err); }
@@ -171,7 +232,7 @@ router.put('/:id/finance-reject', asyncHandler(async (req, res) => {
   if (!app) return res.status(404).json({ success: false, message: 'EOBI payment not found' });
   try {
     await Eobi.recordEobiAuthorityRejection(app, req.user, req.body?.comments || '');
-    res.json({ success: true, message: 'EOBI payment returned to Sr Manager Accounts as a draft.', data: { _id: app._id, workflowStatus: app.workflowStatus } });
+    res.json({ success: true, message: app.batchId ? 'EOBI batch returned to Sr Manager Accounts as a draft (all its companies).' : 'EOBI payment returned to Sr Manager Accounts as a draft.', data: { _id: app._id, workflowStatus: app.workflowStatus } });
   } catch (err) { fail(res, err); }
 }));
 
@@ -189,10 +250,31 @@ router.put('/:id/mark-paid', authorize(...FINANCE_ROLES), withReceipt, asyncHand
     });
     res.json({
       success: true,
-      message: `EOBI ${app.periodLabel} — ${app.companyName} marked as paid (challan / PSID ${app.challanNumber}).`,
+      message: app.batchId
+        ? `EOBI ${app.periodLabel} marked as paid for ${(app.batchSummary?.companies || []).join(', ')} (challan / PSID ${app.challanNumber}).`
+        : `EOBI ${app.periodLabel} — ${app.companyName} marked as paid (challan / PSID ${app.challanNumber}).`,
       data: { _id: app._id, paidAt: app.paidAt, challanNumber: app.challanNumber, receipt: app.receipt }
     });
   } catch (err) { removeUploaded(req); fail(res, err); }
+}));
+
+// @route PUT /api/finance/eobi-payments/:id/cheque-number — add / correct the cheque no. until marked paid
+// (a batch: every company and all its vouchers)
+router.put('/:id/cheque-number', authorize(...FINANCE_ROLES), [
+  body('chequeNumber').trim().notEmpty().withMessage('Enter the cheque number')
+], asyncHandler(async (req, res) => {
+  if (!validated(req, res)) return;
+  const app = await EobiPaymentApplication.findById(req.params.id);
+  if (!app) return res.status(404).json({ success: false, message: 'EOBI payment not found' });
+  try {
+    const { members, previous } = await Eobi.setEobiChequeNumber(app, req.body.chequeNumber, req.user);
+    const who = members.length > 1 ? `${members.length} companies paid together` : `${app.companyName} — ${app.periodLabel}`;
+    res.json({
+      success: true,
+      message: `Cheque no. ${app.paymentMeta.reference}${previous ? ` (was ${previous})` : ''} saved on the EOBI payment of ${who} and its vouchers.`,
+      data: { _id: app._id, reference: app.paymentMeta.reference }
+    });
+  } catch (err) { fail(res, err); }
 }));
 
 // @route POST /api/finance/eobi-payments/:id/receipt — add / replace the bank receipt after Mark as Paid

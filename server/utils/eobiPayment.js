@@ -72,10 +72,20 @@ const nextSigner = (app) => {
   return slot ? slot.label : '';
 };
 
-/** Salary payment ids already in an EOBI payment (open or signed), optionally ignoring one EOBI payment */
+/** Reference is the automatic EOBI-… one (nothing typed; older records: recognised by the prefix) */
+const isAutoReference = (app) => {
+  const meta = app?.paymentMeta || {};
+  if (meta.referenceIsAuto != null) return Boolean(meta.referenceIsAuto);
+  return /^EOBI-/i.test(String(meta.reference || ''));
+};
+/** Paid by cheque but the cheque number is not entered yet */
+const isChequePending = (app) => app?.paymentMeta?.paymentMethod === 'check' && isAutoReference(app);
+
+/** Salary payment ids already in an EOBI payment (open or signed), optionally ignoring some EOBI payments */
 const takenSalaryPaymentIds = async (excludeId = null) => {
   const q = { workflowStatus: { $in: TAKEN_STATUSES } };
-  if (excludeId) q._id = { $ne: excludeId };
+  const exclude = (Array.isArray(excludeId) ? excludeId : [excludeId]).filter(Boolean);
+  if (exclude.length) q._id = { $nin: exclude };
   const apps = await EobiPaymentApplication.find(q).select('salaryPaymentIds').lean();
   return new Set(apps.flatMap((a) => (a.salaryPaymentIds || []).map(String)));
 };
@@ -163,6 +173,11 @@ async function listEobiPayables({ year = null } = {}) {
       challanNumber: app.challanNumber || '',
       challanDate: app.challanDate || null,
       paidRemarks: app.paidRemarks || '',
+      chequePending: isChequePending(app),
+      chequeHistory: (app.chequeHistory || []).length,
+      batchId: app.batchId ? idStr(app.batchId) : null,
+      batchSummary: app.batchId ? app.batchSummary : null,
+      costCenter: app.paymentMeta?.costCenter ? idStr(app.paymentMeta.costCenter) : null,
       receipt: app.receipt?.path ? { path: app.receipt.path, originalName: app.receipt.originalName || app.receipt.filename } : null
     });
   });
@@ -415,6 +430,7 @@ async function buildEobiPaymentContext(month, year, opts = {}) {
     paymentMeta: {
       paymentMethod,
       reference,
+      referenceIsAuto: !String(opts.reference || '').trim(),
       narration: narration || undefined,
       paymentDate,
       bankAccountId: bank._id,
@@ -513,6 +529,7 @@ async function saveEobiPaymentDraft(month, year, opts = {}) {
     const app = await EobiPaymentApplication.findById(draftId);
     if (!app) throw httpError('Draft EOBI payment not found', 404);
     if (app.workflowStatus !== 'draft') throw httpError('Only a draft EOBI payment can be changed');
+    notInBatch(app, 'open');
     if (String(app.companyId) !== ctx.companyId || app.month !== ctx.month || app.year !== ctx.year) {
       throw httpError('Company / month cannot be changed on an existing draft');
     }
@@ -547,11 +564,12 @@ async function submitEobiPaymentDraft(draftId, opts = {}) {
   const app = await EobiPaymentApplication.findById(draftId);
   if (!app) throw httpError('Draft EOBI payment not found', 404);
   if (app.workflowStatus !== 'draft') throw httpError('Only a draft EOBI payment can be submitted');
+  notInBatch(app, 'submit');
   const meta = app.paymentMeta || {};
   const ctx = await buildEobiPaymentContext(app.month, app.year, {
     companyId: app.companyId,
     paymentMethod: opts.paymentMethod || meta.paymentMethod,
-    reference: opts.reference ?? meta.reference,
+    reference: opts.reference ?? (isAutoReference(app) ? '' : meta.reference),
     narration: opts.narration ?? meta.narration,
     paymentDate: opts.paymentDate || meta.paymentDate,
     bankAccountId: opts.bankAccountId || meta.bankAccountId,
@@ -590,6 +608,7 @@ async function deleteEobiPaymentDraft(draftId) {
   const app = await EobiPaymentApplication.findById(draftId);
   if (!app) throw httpError('Draft EOBI payment not found', 404);
   if (app.workflowStatus !== 'draft') throw httpError('Only a draft EOBI payment can be deleted');
+  notInBatch(app, 'delete');
   await cancelDraft(app.journalEntryId);
   await cancelDraft(app.payingJournalEntryId);
   await EobiPaymentApplication.deleteOne({ _id: app._id });
@@ -646,7 +665,7 @@ async function recordEobiAuthorityApproval(app, user, comments = '') {
     .every((earlier) => done.has(earlier.key) || toApprove.some((t) => t.key === earlier.key)));
   if (!toApprove.length) throw httpError('Waiting for Sr Manager Accounts to approve this EOBI payment first');
   const now = new Date();
-  toApprove.forEach((slot) => approvals.push({
+  const entries = toApprove.map((slot) => ({
     authorityKey: slot.key,
     authorityLabel: slot.label,
     approver: user._id || user.id,
@@ -654,12 +673,26 @@ async function recordEobiAuthorityApproval(app, user, comments = '') {
     approvedAt: now,
     comments
   }));
-  app.financeAuthorityApprovals = approvals;
-  await app.save();
+  approvals.push(...entries);
   const approvedNow = new Set(approvals.filter((a) => a.decision !== 'rejected').map((a) => String(a.authorityKey || '')));
   const remaining = slots.filter((s) => !approvedNow.has(s.key)).length;
-  if (remaining === 0) await finalizeEobiPayment(app, user._id || user.id);
-  return { remaining, finalized: remaining === 0 };
+
+  // Paid together: one signature signs every company of the batch; the last one posts all their vouchers
+  const members = app.batchId ? await batchMembers(app.batchId) : [app];
+  if (members.some((x) => x.workflowStatus !== 'pending_authority')) {
+    throw httpError('Not every company of this EOBI batch is waiting for approval — open the batch on EOBI Payments');
+  }
+  for (const member of members) {
+    const target = String(member._id) === String(app._id) ? app : member;
+    target.financeAuthorityApprovals = target === app ? approvals : [...(target.financeAuthorityApprovals || []), ...entries];
+    await target.save();
+  }
+  if (remaining === 0) {
+    for (const member of members) {
+      await finalizeEobiPayment(String(member._id) === String(app._id) ? app : member, user._id || user.id);
+    }
+  }
+  return { remaining, finalized: remaining === 0, batchSize: members.length };
 }
 
 /** GM Finance returns it: back to draft (same voucher number) for Sr Manager Accounts to correct and resubmit */
@@ -672,11 +705,16 @@ async function recordEobiAuthorityRejection(app, user, comments = '') {
     throw httpError('You are not assigned as a finance authority for this EOBI payment', 403);
   }
   const by = user._id || user.id;
-  app.workflowStatus = 'draft';
-  app.rejectionObservation = observation;
-  app.returnHistory = [...(app.returnHistory || []), { observation, by, at: new Date() }];
-  app.financeAuthorityApprovals = [];
-  await app.save();
+  // Paid together: the whole batch goes back to draft
+  const members = app.batchId ? await batchMembers(app.batchId) : [app];
+  for (const member of members) {
+    const target = String(member._id) === String(app._id) ? app : member;
+    target.workflowStatus = 'draft';
+    target.rejectionObservation = observation;
+    target.returnHistory = [...(target.returnHistory || []), { observation, by, at: new Date() }];
+    target.financeAuthorityApprovals = [];
+    await target.save();
+  }
   return app;
 }
 
@@ -691,21 +729,33 @@ async function markEobiPaymentPaid(app, { challanNumber, challanDate, remarks = 
   if (!psid) throw httpError('Challan / PSID number is required');
   const date = challanDate ? new Date(challanDate) : null;
   if (!date || Number.isNaN(date.getTime())) throw httpError('Payment date (as on the challan) is required');
-  const dup = await EobiPaymentApplication.findOne({ _id: { $ne: app._id }, challanNumber: psid }).select('companyName periodLabel').lean();
+  // Paid together: one challan / PSID for the whole cheque, so every company of the batch is marked paid with it
+  const members = app.batchId ? await batchMembers(app.batchId) : [app];
+  if (members.some((x) => x.workflowStatus !== 'fully_approved' || x.paidAt)) {
+    throw httpError('Every company of this EOBI batch must be approved by GM Finance and not yet marked paid');
+  }
+  if (members.some(isChequePending)) throw httpError('Add the cheque number first (Add cheque no.) — it is paid by cheque');
+  const dup = await EobiPaymentApplication.findOne({ _id: { $nin: members.map((x) => x._id) }, challanNumber: psid }).select('companyName periodLabel').lean();
   if (dup) throw httpError(`Challan / PSID ${psid} is already used on the EOBI payment of ${dup.companyName} — ${dup.periodLabel}`);
   const by = user?._id || user?.id || null;
-  app.paidAt = new Date();
-  app.paidBy = by;
-  app.challanNumber = psid;
-  app.challanDate = date;
-  app.paidRemarks = String(remarks || '').trim();
-  if (receipt) await attachEobiReceipt(app, receipt, by, { save: false });
-  await app.save();
+  const paidAt = new Date();
+  for (const member of members) {
+    const target = String(member._id) === String(app._id) ? app : member;
+    target.paidAt = paidAt;
+    target.paidBy = by;
+    target.challanNumber = psid;
+    target.challanDate = date;
+    target.paidRemarks = String(remarks || '').trim();
+    await target.save();
+  }
+  if (receipt) await attachEobiReceipt(app, receipt, by);
   return app;
 }
 
 /** Add or replace the bank receipt of an EOBI payment; it is also attached to the EOBI voucher */
 async function attachEobiReceipt(app, file, by, { save = true } = {}) {
+  // Paid together: the one bank receipt belongs to every company of the batch and to each voucher once
+  const members = app.batchId ? await batchMembers(app.batchId) : [app];
   app.receipt = {
     filename: file.filename,
     originalName: file.originalname,
@@ -715,7 +765,8 @@ async function attachEobiReceipt(app, file, by, { save = true } = {}) {
     uploadedAt: new Date(),
     uploadedBy: by
   };
-  const vouchers = await JournalEntry.find({ _id: { $in: [app.journalEntryId, app.payingJournalEntryId].filter(Boolean) } });
+  const voucherIds = [...new Set(members.flatMap((x) => [x.journalEntryId, x.payingJournalEntryId]).filter(Boolean).map(String))];
+  const vouchers = await JournalEntry.find({ _id: { $in: voucherIds } });
   for (const je of vouchers) {
     je.attachments = [...(je.attachments || []), {
       filename: file.filename,
@@ -729,7 +780,346 @@ async function attachEobiReceipt(app, file, by, { save = true } = {}) {
     await je.save();
   }
   if (save) await app.save();
+  for (const member of members) {
+    if (String(member._id) === String(app._id)) continue;
+    member.receipt = app.receipt;
+    await member.save();
+  }
   return app;
+}
+
+// ─── Paid together: several companies' EOBI of one month, one paying company, one cheque ─────────────────────────
+
+const notInBatch = (app, action) => {
+  if (app.batchId) throw httpError(`This EOBI payment is part of a batch paid together — ${action} the batch instead`);
+};
+
+/** Records of a batch (lead first) */
+const batchMembers = (batchId) => EobiPaymentApplication.find({ batchId }).sort({ batchLead: -1, companyName: 1 });
+
+/**
+ * Everything a batch is made of: per company its owed salary payments and (unless it is the paying company) its JV
+ * DR EOBI Payable — Employee / Employer, CR Payable to Related Parties → paying company; and the paying company's one
+ * BPV / CPV: DR Payable to Related Parties → each company (or its own EOBI Payable), CR Bank for the cheque total.
+ */
+async function buildEobiBatchContext(month, year, opts = {}) {
+  const { month: m, year: y } = parsePeriod(month, year);
+  const seen = new Set();
+  const members = (opts.members || [])
+    .map((x) => ({ companyId: String(x?.companyId || ''), costCenterId: x?.costCenterId || null }))
+    .filter((x) => mongoose.Types.ObjectId.isValid(x.companyId) && !seen.has(x.companyId) && seen.add(x.companyId));
+  if (members.length < 2) throw httpError('Select at least two companies to pay together');
+
+  const payingCompanyId = String(opts.payingCompanyId || '');
+  if (!mongoose.Types.ObjectId.isValid(payingCompanyId)) throw httpError('Select the paying company');
+  const Company = mongoose.model('PlacementCompany');
+  const payingCo = await Company.findById(payingCompanyId).select('name').lean();
+  if (!payingCo) throw httpError('Paying company not found');
+
+  const paymentMethod = opts.paymentMethod === 'cash' ? 'cash' : (opts.paymentMethod || 'bank_transfer');
+  const bank = await resolveBankAccount(payingCompanyId, opts.bankAccountId, paymentMethod);
+  const periodLabel = `${MONTH_NAMES[m]} ${y}`;
+  const paymentDate = opts.paymentDate ? new Date(opts.paymentDate) : new Date();
+  const narration = String(opts.narration || '').trim();
+  const reference = String(opts.reference || '').trim()
+    || `EOBI-${m}-${y}-BATCH-${payingCo.name.replace(/[^A-Za-z0-9]+/g, '-').replace(/-+/g, '-').toUpperCase()}`.slice(0, 60);
+  const stage = opts.submitted ? 'pending GM Finance approval' : 'draft';
+  const paymentSeries = paymentMethod === 'cash' ? 'CPV' : 'BPV';
+  const { findExistingRelatedPartyAccount } = require('./financePosting');
+  const { mapFinanceCostCenterToCompany } = require('./costCenterLink');
+
+  const built = [];
+  const bpvLines = [];
+  for (const mem of members) {
+    const company = await Company.findById(mem.companyId).select('name').lean();
+    if (!company) throw httpError('A selected company was not found', 404);
+    const salaryPayments = await owedSalaryPayments(m, y, mem.companyId, { excludeEobiPaymentId: opts.excludeEobiPaymentIds || null });
+    if (!salaryPayments.length) {
+      throw httpError(`No EOBI owed for ${company.name} — ${periodLabel}: its salary vouchers are not signed by GM Finance yet, or their EOBI is already in another EOBI payment`);
+    }
+    const employeeShare = salaryPayments.reduce((t, a) => t + a.eobi.employeeShare, 0);
+    const employerShare = salaryPayments.reduce((t, a) => t + a.eobi.employerShare, 0);
+    const amount = employeeShare + employerShare;
+    const payrollIds = await payrollIdsWithEobi(salaryPayments.map((a) => a._id));
+    let costCenter;
+    try {
+      costCenter = await resolveCostCenter(mem.companyId, mem.costCenterId);
+    } catch (err) {
+      throw httpError(`${company.name}: ${err.message}`);
+    }
+    const { employee: empAcc, employer: erAcc } = await ensureEobiPayableAccounts(mem.companyId);
+    const label = `EOBI ${periodLabel} — ${company.name}`;
+    const isPayer = mem.companyId === payingCompanyId;
+    let journalPayload = null;
+
+    if (isPayer) {
+      // The paying company's own EOBI goes straight on its BPV
+      bpvLines.push(
+        { account: empAcc._id, description: `${label} — employee share (${payrollIds.length} employees)`, debit: round2(employeeShare), department: 'hr', costCenter },
+        { account: erAcc._id, description: `${label} — employer share`, debit: round2(employerShare), department: 'hr', costCenter }
+      );
+    } else {
+      const [targetRP, payingRP] = await Promise.all([
+        findExistingRelatedPartyAccount(mem.companyId, payingCo.name),
+        findExistingRelatedPartyAccount(payingCompanyId, company.name)
+      ]);
+      if (!targetRP) throw httpError(`${company.name} needs a Payable to Related Parties account for ${payingCo.name}. Set it up in Chart of Accounts — nothing is auto-created.`);
+      if (!payingRP) throw httpError(`${payingCo.name} needs a Payable to Related Parties account for ${company.name}. Set it up in Chart of Accounts — nothing is auto-created.`);
+      const payingCostCenter = await mapFinanceCostCenterToCompany(costCenter, payingCompanyId);
+      journalPayload = withVoucherNarration({
+        companyId: mem.companyId,
+        date: paymentDate,
+        reference,
+        description: `${label} (${payrollIds.length} employees; employee ${employeeShare.toLocaleString('en-PK')}, employer ${employerShare.toLocaleString('en-PK')}), paid by ${payingCo.name} together with other companies — ${stage}`,
+        department: 'hr',
+        module: 'payroll',
+        referenceType: 'payment',
+        journalCode: 'BANK',
+        voucherSeries: 'JV',
+        payingCompanyId,
+        costCenter,
+        createdBy: opts.createdBy,
+        lines: [
+          { account: empAcc._id, description: `${label} — employee share (${payrollIds.length} employees)`, debit: round2(employeeShare), department: 'hr' },
+          { account: erAcc._id, description: `${label} — employer share`, debit: round2(employerShare), department: 'hr' },
+          { account: targetRP._id, description: `Due to ${payingCo.name} — ${label} paid on our behalf`, credit: round2(amount), department: 'hr' }
+        ].filter((l) => (l.debit || l.credit) > 0).map((l) => ({ ...l, costCenter }))
+      }, narration);
+      bpvLines.push({
+        account: payingRP._id,
+        description: `Due from ${company.name} — ${label} paid on their behalf`,
+        debit: round2(amount),
+        department: 'hr',
+        costCenter: payingCostCenter || null
+      });
+    }
+    built.push({
+      companyId: mem.companyId,
+      companyName: company.name,
+      isPayer,
+      salaryPayments,
+      payrollIds,
+      employeeShare,
+      employerShare,
+      amount,
+      costCenter,
+      journalPayload
+    });
+  }
+
+  const total = round2(built.reduce((t, b) => t + b.amount, 0));
+  const employeeCount = built.reduce((t, b) => t + b.payrollIds.length, 0);
+  const headerCostCenter = bpvLines.find((l) => l.costCenter)?.costCenter || null;
+  const bpvPayload = withVoucherNarration({
+    companyId: payingCompanyId,
+    date: paymentDate,
+    reference,
+    description: `EOBI ${periodLabel} paid together for ${built.map((b) => b.companyName).join(', ')} (${employeeCount} employees, ${total.toLocaleString('en-PK')}) — ${stage}`,
+    department: 'hr',
+    module: 'payroll',
+    referenceType: 'payment',
+    journalCode: 'BANK',
+    voucherSeries: paymentSeries,
+    payingCompanyId: null,
+    costCenter: headerCostCenter,
+    createdBy: opts.createdBy,
+    lines: [
+      ...bpvLines.filter((l) => l.debit > 0),
+      {
+        account: bank._id,
+        description: `${paymentMethod === 'cash' ? 'Cash' : 'Bank'} payment — EOBI ${periodLabel} (${built.length} companies)`,
+        credit: total,
+        department: 'hr',
+        costCenter: headerCostCenter
+      }
+    ]
+  }, narration);
+
+  return {
+    month: m,
+    year: y,
+    periodLabel,
+    payingCompanyId,
+    payingCompanyName: payingCo.name,
+    members: built,
+    amount: total,
+    employeeCount,
+    paymentMeta: { paymentMethod, reference, referenceIsAuto: !String(opts.reference || '').trim(), narration: narration || undefined, paymentDate, bankAccountId: bank._id },
+    bpvPayload
+  };
+}
+
+/** Save (create or update) a batch draft: the paying company's BPV, each company's JV and record */
+async function saveEobiBatchDraft(month, year, opts = {}) {
+  const { month: m, year: y } = parsePeriod(month, year);
+  const batchId = opts.batchId && mongoose.Types.ObjectId.isValid(String(opts.batchId)) ? new mongoose.Types.ObjectId(String(opts.batchId)) : null;
+  const existing = batchId ? await batchMembers(batchId) : [];
+  if (batchId && !existing.length) throw httpError('This EOBI batch was not found', 404);
+  if (existing.some((a) => a.workflowStatus !== 'draft')) throw httpError('Only a draft batch can be changed');
+  if (existing.some((a) => a.month !== m || a.year !== y)) throw httpError('The month of a batch cannot be changed');
+
+  const existingIds = existing.map((a) => a._id);
+  for (const mem of opts.members || []) {
+    if (!mongoose.Types.ObjectId.isValid(String(mem?.companyId || ''))) continue;
+    const q = { month: m, year: y, companyId: mem.companyId, workflowStatus: { $in: OPEN_STATUSES } };
+    if (existingIds.length) q._id = { $nin: existingIds };
+    const open = await EobiPaymentApplication.findOne(q).select('companyName workflowStatus').lean();
+    if (open) {
+      throw httpError(`${open.companyName} already has ${open.workflowStatus === 'draft' ? 'a draft EOBI payment' : 'an EOBI payment waiting for approval'} for ${MONTH_NAMES[m]} ${y}. Delete it (or let it finish) before paying it together.`);
+    }
+  }
+
+  const ctx = await buildEobiBatchContext(m, y, { ...opts, excludeEobiPaymentIds: existingIds });
+
+  // The paying company's one voucher (kept in place while the paying company and series stay the same)
+  const oldBpvId = existing.find((a) => a.payingJournalEntryId)?.payingJournalEntryId
+    || existing.find((a) => !a.payingCompanyId)?.journalEntryId || null;
+  const bpv = await syncOne(oldBpvId, ctx.bpvPayload);
+  const keep = (id) => id && String(id) !== String(bpv._id) && String(id) !== String(oldBpvId || '');
+  const newBatchId = batchId || new mongoose.Types.ObjectId();
+  const summary = {
+    companies: ctx.members.map((x) => x.companyName),
+    amount: ctx.amount,
+    employeeShare: ctx.members.reduce((t, x) => t + x.employeeShare, 0),
+    employerShare: ctx.members.reduce((t, x) => t + x.employerShare, 0),
+    employeeCount: ctx.employeeCount
+  };
+
+  const applications = [];
+  for (const [i, mem] of ctx.members.entries()) {
+    let app = existing.find((a) => String(a.companyId) === mem.companyId);
+    const ownJv = app && keep(app.journalEntryId) ? app.journalEntryId : null;
+    let journalEntryId;
+    if (mem.isPayer) {
+      if (ownJv) await cancelDraft(ownJv);
+      journalEntryId = bpv._id;
+    } else {
+      journalEntryId = (await syncOne(ownJv, mem.journalPayload))._id;
+    }
+    if (!app) {
+      app = new EobiPaymentApplication({
+        month: ctx.month,
+        year: ctx.year,
+        companyId: mem.companyId,
+        workflowStatus: 'draft',
+        createdBy: opts.createdBy,
+        journalEntryId
+      });
+    }
+    Object.assign(app, {
+      periodLabel: ctx.periodLabel,
+      companyName: mem.companyName,
+      journalEntryId,
+      payingJournalEntryId: mem.isPayer ? null : bpv._id,
+      payingCompanyId: mem.isPayer ? null : ctx.payingCompanyId,
+      payingCompanyName: mem.isPayer ? '' : ctx.payingCompanyName,
+      salaryPaymentIds: mem.salaryPayments.map((a) => a._id),
+      payrollIds: mem.payrollIds,
+      employeeCount: mem.payrollIds.length,
+      employeeShare: mem.employeeShare,
+      employerShare: mem.employerShare,
+      amount: mem.amount,
+      paymentMeta: { ...ctx.paymentMeta, costCenter: mem.costCenter },
+      batchId: newBatchId,
+      batchLead: i === 0,
+      batchSummary: summary
+    });
+    await app.save();
+    applications.push(app);
+  }
+
+  // Companies taken out of the batch: their JV is cancelled and their record removed (their EOBI is owed again)
+  for (const old of existing) {
+    if (ctx.members.some((x) => x.companyId === String(old.companyId))) continue;
+    if (keep(old.journalEntryId)) await cancelDraft(old.journalEntryId);
+    await EobiPaymentApplication.deleteOne({ _id: old._id });
+  }
+  return { applications, ctx, batchId: newBatchId };
+}
+
+/** Submit a batch: saved again as submitted, then Sr Manager Accounts → GM Finance sign it once for all companies */
+async function submitEobiBatch(month, year, opts = {}) {
+  const fc = opts.financeControllerUser;
+  if (!fc || !mongoose.Types.ObjectId.isValid(String(fc))) throw httpError('GM Finance is required');
+  const iftikhar = await resolveIftikharAccountsManager().catch(() => null);
+  if (!iftikhar?._id) throw httpError('Sr Manager Accounts (Muhammad Iftikhar Rashid) user was not found. Add the user in User Management.');
+  if (String(iftikhar._id) === String(fc)) throw httpError('GM Finance must be a different person from Sr Manager Accounts');
+  const { applications, ctx, batchId } = await saveEobiBatchDraft(month, year, { ...opts, submitted: true });
+  const submittedBySrManager = opts.createdBy && String(opts.createdBy) === String(iftikhar._id);
+  for (const app of applications) {
+    app.financeApprovalAuthorities = { accountsManagerUser: iftikhar._id, financeControllerUser: fc };
+    app.financeAuthorityApprovals = submittedBySrManager
+      ? [{
+        authorityKey: 'accountsManagerUser',
+        authorityLabel: 'Sr Manager Accounts',
+        approver: iftikhar._id,
+        decision: 'approved',
+        approvedAt: new Date(),
+        comments: 'Sr Manager Accounts — approved on submission (prepared by him)'
+      }]
+      : [];
+    app.workflowStatus = 'pending_authority';
+    app.rejectionObservation = '';
+    await app.save();
+  }
+  return { applications, ctx, batchId };
+}
+
+/** Delete a draft batch: all its vouchers are cancelled; every company's EOBI is owed again */
+async function deleteEobiBatch(batchId) {
+  const members = mongoose.Types.ObjectId.isValid(String(batchId || '')) ? await batchMembers(batchId) : [];
+  if (!members.length) throw httpError('This EOBI batch was not found', 404);
+  if (members.some((a) => a.workflowStatus !== 'draft')) throw httpError('Only a draft batch can be deleted');
+  const ids = [...new Set(members.flatMap((a) => [a.journalEntryId, a.payingJournalEntryId]).filter(Boolean).map(String))];
+  for (const id of ids) await cancelDraft(id);
+  await EobiPaymentApplication.deleteMany({ batchId: members[0].batchId });
+  return members;
+}
+
+/**
+ * Add or correct the cheque number after saving / signing (until marked paid). One entry updates the payment — or every
+ * company of a batch — and all its vouchers (paying company's BPV / CPV and each JV), their ledger and banking lines.
+ * Amounts and accounts do not change, so no new approval is needed. Each change is logged in chequeHistory.
+ */
+async function setEobiChequeNumber(app, chequeNumber, user) {
+  const cheque = String(chequeNumber || '').trim();
+  if (!cheque) throw httpError('Enter the cheque number');
+  if (cheque.length > 60) throw httpError('Cheque number is too long');
+  const members = app.batchId ? await batchMembers(app.batchId) : [app];
+  if (members.some((x) => x.paidAt)) throw httpError('This EOBI payment is already marked paid — its cheque number is locked');
+  const previous = isAutoReference(app) ? '' : String(app.paymentMeta?.reference || '');
+  if (previous === cheque) throw httpError('That is already the cheque number');
+  const oldOf = new Map(members.map((x) => [String(x._id), isAutoReference(x) ? '' : String(x.paymentMeta?.reference || '')]));
+  const by = user?._id || user?.id || null;
+
+  const voucherIds = [...new Set(members.flatMap((x) => [x.journalEntryId, x.payingJournalEntryId]).filter(Boolean).map(String))];
+  const vouchers = await JournalEntry.find({ _id: { $in: voucherIds } });
+  for (const je of vouchers) {
+    je.reference = cheque;
+    await je.save();
+  }
+  const GeneralLedger = require('../models/finance/GeneralLedger');
+  await GeneralLedger.updateMany({ journalEntry: { $in: vouchers.map((je) => je._id) } }, { $set: { reference: cheque } });
+  try {
+    const Banking = require('../models/finance/Banking');
+    for (const je of vouchers) {
+      await Banking.updateMany(
+        { 'transactions.journalEntry': je._id },
+        { $set: { 'transactions.$[elem].reference': cheque } },
+        { arrayFilters: [{ 'elem.journalEntry': je._id }] }
+      );
+    }
+  } catch (err) {
+    console.error('EOBI cheque number: banking lines not updated:', err.message);
+  }
+
+  for (const member of members) {
+    const target = String(member._id) === String(app._id) ? app : member;
+    target.paymentMeta = { ...(target.paymentMeta?.toObject ? target.paymentMeta.toObject() : target.paymentMeta || {}), reference: cheque, referenceIsAuto: false };
+    target.chequeHistory = [...(target.chequeHistory || []), { from: oldOf.get(String(member._id)) || '', to: cheque, by, at: new Date() }];
+    await target.save();
+  }
+  return { app, members, previous };
 }
 
 module.exports = {
@@ -743,5 +1133,9 @@ module.exports = {
   populateEobiPayment,
   recordEobiAuthorityApproval,
   recordEobiAuthorityRejection,
-  finalizeEobiPayment
+  finalizeEobiPayment,
+  saveEobiBatchDraft,
+  submitEobiBatch,
+  deleteEobiBatch,
+  setEobiChequeNumber
 };

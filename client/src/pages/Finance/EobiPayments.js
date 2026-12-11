@@ -5,6 +5,7 @@ import {
   Autocomplete,
   Box,
   Button,
+  Checkbox,
   Chip,
   CircularProgress,
   Dialog,
@@ -39,6 +40,7 @@ import { useFinanceCompany } from '../../context/FinanceCompanyContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { brandPrintHtml } from '../../utils/tovusPrintBrand';
 import { printEobiEmployees, exportEobiEmployeesPdf } from '../../utils/eobiEmployeesExport';
+import EobiBatchDialog from '../../components/Finance/EobiBatchDialog';
 
 const SR_MANAGER_ACCOUNTS_NAME = 'Muhammad Iftikhar Rashid';
 const fmt = (n) => `Rs. ${Math.round(Number(n) || 0).toLocaleString('en-PK')}`;
@@ -68,6 +70,8 @@ const downloadCsv = (name, lines) => {
   a.click();
   URL.revokeObjectURL(url);
 };
+/** Reference is the automatic EOBI-… one (no cheque / reference typed yet) */
+const isAutoRef = (meta = {}) => (meta.referenceIsAuto != null ? Boolean(meta.referenceIsAuto) : /^EOBI-/i.test(String(meta.reference || '')));
 const escapeHtml = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const emptyForm = () => ({
@@ -106,6 +110,24 @@ const EobiPayments = () => {
   const [saving, setSaving] = useState(false);
   const [dialogError, setDialogError] = useState('');
   const [markPaid, setMarkPaid] = useState(null); // { row, payment, challanNumber, challanDate, remarks, file, error, saving }
+  // Pay together: rows ticked for one cheque (same month), and the batch dialog { rows, batchId }
+  const [selected, setSelected] = useState([]);
+  const [batchDialog, setBatchDialog] = useState(null);
+  // Add / correct the cheque no. after saving or signing (until marked paid): { payment, row, value, error, saving }
+  const [chequeDialog, setChequeDialog] = useState(null);
+  const saveCheque = async () => {
+    const value = String(chequeDialog?.value || '').trim();
+    if (!value) { setChequeDialog((c) => ({ ...c, error: 'Enter the cheque number' })); return; }
+    setChequeDialog((c) => ({ ...c, saving: true, error: '' }));
+    try {
+      const res = await api.put(`/finance/eobi-payments/${chequeDialog.payment._id}/cheque-number`, { chequeNumber: value });
+      setMessage(res.data?.message);
+      setChequeDialog(null);
+      await load();
+    } catch (err) {
+      setChequeDialog((c) => c && { ...c, saving: false, error: err.response?.data?.message || 'Could not save the cheque number' });
+    }
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -121,6 +143,19 @@ const EobiPayments = () => {
   }, [year]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { setSelected([]); }, [year]);
+
+  // A row can be ticked for "Pay together" while its EOBI is owed and it has no open payment
+  const openPaymentOf = (row) => (row.eobiPayments || []).find((p) => p.workflowStatus === 'draft' || p.workflowStatus === 'pending_authority') || null;
+  const selectedRows = rows.filter((r) => selected.includes(r.key));
+  const selectedMonth = selectedRows[0] ? `${selectedRows[0].year}-${selectedRows[0].month}` : null;
+  const canTick = (row) => row.owed.total > 0 && !openPaymentOf(row)
+    && (!selectedMonth || selectedMonth === `${row.year}-${row.month}`);
+  const toggleRow = (row) => setSelected((list) => (list.includes(row.key) ? list.filter((k) => k !== row.key) : [...list, row.key]));
+  const openBatch = (batchId) => setBatchDialog({
+    batchId,
+    rows: rows.filter((r) => (r.eobiPayments || []).some((p) => String(p.batchId || '') === String(batchId) && p.workflowStatus !== 'fully_approved'))
+  });
 
   const totals = useMemo(() => rows.reduce((acc, r) => {
     const payments = r.eobiPayments || [];
@@ -259,7 +294,8 @@ const EobiPayments = () => {
   };
 
   const openPayment = (row) => {
-    const open = (row.eobiPayments || []).find((p) => p.workflowStatus === 'draft' || p.workflowStatus === 'pending_authority') || null;
+    const open = openPaymentOf(row);
+    if (open?.batchId) { openBatch(open.batchId); return; }
     setPaymentRow(row);
     setDraft(open);
     setDialogError('');
@@ -271,7 +307,7 @@ const EobiPayments = () => {
       bankAccountId: meta.bankAccountId ? String(meta.bankAccountId) : '',
       costCenterId: meta.costCenter ? String(meta.costCenter) : '',
       paymentDate: meta.paymentDate ? new Date(meta.paymentDate).toISOString().split('T')[0] : today(),
-      reference: meta.reference || '',
+      reference: isAutoRef(meta) ? '' : (meta.reference || ''),
       narration: meta.narration || ''
     } : emptyForm());
   };
@@ -430,10 +466,30 @@ const EobiPayments = () => {
         ))}
       </Grid>
 
+      <Paper variant="outlined" sx={{ p: 1.5, mb: 1.5, display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+        <Typography variant="body2" sx={{ flex: 1, minWidth: 260 }}>
+          <strong>Pay together:</strong> one company paying several companies' EOBI for the same month with one cheque?
+          Tick those rows, then pay them in one go — one BPV for the cheque, one approval, one challan / PSID.
+        </Typography>
+        {selectedRows.length > 0 && (
+          <Typography variant="body2" color="text.secondary">
+            {selectedRows.length} selected · {selectedRows[0].periodLabel} · {fmt(selectedRows.reduce((t, r) => t + (r.owed?.total || 0), 0))}
+          </Typography>
+        )}
+        {selectedRows.length > 0 && <Button size="small" onClick={() => setSelected([])}>Clear</Button>}
+        <Button
+          size="small" variant="contained" disabled={selectedRows.length < 2}
+          onClick={() => setBatchDialog({ batchId: null, rows: selectedRows })}
+        >
+          Pay together{selectedRows.length ? ` (${selectedRows.length})` : ''}
+        </Button>
+      </Paper>
+
       <TableContainer component={Paper} variant="outlined">
         <Table size="small">
           <TableHead>
             <TableRow>
+              <TableCell padding="checkbox" />
               <TableCell>Month</TableCell>
               <TableCell>Company</TableCell>
               <TableCell align="right">Employees</TableCell>
@@ -447,16 +503,27 @@ const EobiPayments = () => {
           </TableHead>
           <TableBody>
             {loading && (
-              <TableRow><TableCell colSpan={9} align="center"><CircularProgress size={22} /></TableCell></TableRow>
+              <TableRow><TableCell colSpan={10} align="center"><CircularProgress size={22} /></TableCell></TableRow>
             )}
             {!loading && rows.length === 0 && (
-              <TableRow><TableCell colSpan={9} align="center">No EOBI for {year} yet — it appears once a salary BPV is signed by GM Finance.</TableCell></TableRow>
+              <TableRow><TableCell colSpan={10} align="center">No EOBI for {year} yet — it appears once a salary BPV is signed by GM Finance.</TableCell></TableRow>
             )}
             {!loading && rows.map((row) => {
               const st = STATUS[row.status] || STATUS.owed;
               const open = (row.eobiPayments || []).find((p) => p.workflowStatus !== 'fully_approved');
               return (
-                <TableRow key={row.key} hover>
+                <TableRow key={row.key} hover selected={selected.includes(row.key)}>
+                  <TableCell padding="checkbox">
+                    {row.owed.total > 0 && !open && (
+                      <Checkbox
+                        size="small"
+                        checked={selected.includes(row.key)}
+                        disabled={!selected.includes(row.key) && !canTick(row)}
+                        onChange={() => toggleRow(row)}
+                        inputProps={{ 'aria-label': `Pay ${row.companyName} ${row.periodLabel} together` }}
+                      />
+                    )}
+                  </TableCell>
                   <TableCell>{row.periodLabel}</TableCell>
                   <TableCell>{row.companyName}</TableCell>
                   <TableCell align="right">{row.owed.employeeCount || '—'}</TableCell>
@@ -485,9 +552,36 @@ const EobiPayments = () => {
                         {p.payingCompanyName && (
                           <Chip size="small" variant="outlined" label={`Paid by ${p.payingCompanyName}`} />
                         )}
+                        {p.batchId && (
+                          <Chip
+                            size="small" color="secondary" variant="outlined"
+                            label={`Paid together · ${(p.batchSummary?.companies || []).length} companies · ${fmt(p.batchSummary?.amount)}`}
+                            title={(p.batchSummary?.companies || []).join(', ')}
+                          />
+                        )}
                         <Button size="small" onClick={() => openEmployees(row, p)}>Employees</Button>
+                        {!p.paidAt && p.chequePending && (
+                          <Chip size="small" color="warning" label="Cheque no. pending" />
+                        )}
+                        {!p.paidAt && !p.chequePending && p.paymentMeta?.paymentMethod === 'check' && p.paymentMeta?.reference && (
+                          <Typography variant="caption">Cheque {p.paymentMeta.reference}</Typography>
+                        )}
+                        {!p.paidAt && (p.chequePending || p.paymentMeta?.paymentMethod === 'check') && (
+                          <Button
+                            size="small" variant={p.chequePending ? 'outlined' : 'text'} color={p.chequePending ? 'warning' : 'inherit'}
+                            onClick={() => setChequeDialog({ payment: p, row, value: p.chequePending ? '' : (p.paymentMeta?.reference || ''), error: '', saving: false })}
+                          >
+                            {p.chequePending ? 'Add cheque no.' : 'Change cheque no.'}
+                          </Button>
+                        )}
                         {p.workflowStatus === 'fully_approved' && !p.paidAt && (
-                          <Button size="small" color="success" variant="outlined" onClick={() => openMarkPaid(row, p)}>Mark as paid</Button>
+                          <Button
+                            size="small" color="success" variant="outlined" disabled={p.chequePending}
+                            title={p.chequePending ? 'Add the cheque number first' : ''}
+                            onClick={() => openMarkPaid(row, p)}
+                          >
+                            Mark as paid
+                          </Button>
                         )}
                         {p.paidAt && (
                           <Typography variant="caption" color="success.main" display="block" sx={{ width: '100%' }}>
@@ -514,7 +608,7 @@ const EobiPayments = () => {
                     )}
                     {(row.owed.total > 0 || open) && (
                       <Button size="small" variant="contained" sx={{ ml: 1 }} onClick={() => openPayment(row)}>
-                        {open ? (open.workflowStatus === 'draft' ? 'Open draft' : 'View') : 'Make EOBI payment'}
+                        {open ? (open.workflowStatus === 'draft' ? (open.batchId ? 'Open batch' : 'Open draft') : (open.batchId ? 'View batch' : 'View')) : 'Make EOBI payment'}
                       </Button>
                     )}
                   </TableCell>
@@ -710,8 +804,9 @@ const EobiPayments = () => {
             </Grid>
             <Grid item xs={12} sm={6}>
               <TextField
-                fullWidth size="small" label="Reference / cheque no." value={form.reference} disabled={isPending}
-                placeholder="Auto: EOBI-month-year-company"
+                fullWidth size="small" label="Cheque no. / reference (optional)" value={form.reference} disabled={isPending}
+                placeholder="Leave empty if the cheque is not written yet"
+                helperText={form.paymentMethod === 'check' ? 'Can be added after approval with “Add cheque no.” (needed before Mark as paid)' : ''}
                 onChange={(e) => setForm((f) => ({ ...f, reference: e.target.value }))}
               />
             </Grid>
@@ -771,6 +866,44 @@ const EobiPayments = () => {
           )}
         </DialogActions>
       </Dialog>
+      {/* Add / correct the cheque number after saving or signing */}
+      <Dialog open={Boolean(chequeDialog)} onClose={chequeDialog?.saving ? undefined : () => setChequeDialog(null)} maxWidth="xs" fullWidth>
+        <DialogTitle>{chequeDialog?.payment?.chequePending ? 'Add cheque number' : 'Change cheque number'}</DialogTitle>
+        <DialogContent dividers>
+          <Typography variant="body2" sx={{ mb: 2 }}>
+            {chequeDialog?.payment?.batchId
+              ? <>Paid together: saved on all {(chequeDialog.payment.batchSummary?.companies || []).length} companies ({(chequeDialog.payment.batchSummary?.companies || []).join(', ')}) and every voucher of the batch.</>
+              : <>EOBI {chequeDialog?.row?.periodLabel} — {chequeDialog?.row?.companyName}: saved on the payment and its voucher{chequeDialog?.payment?.payingVoucherId ? 's' : ''}.</>}
+            {' '}Amounts do not change, so no new approval is needed. It can be corrected until the EOBI is marked paid.
+          </Typography>
+          <TextField
+            fullWidth size="small" autoFocus required label="Cheque no."
+            value={chequeDialog?.value || ''}
+            onChange={(e) => setChequeDialog((c) => ({ ...c, value: e.target.value }))}
+            onKeyDown={(e) => { if (e.key === 'Enter') saveCheque(); }}
+            inputProps={{ maxLength: 60 }}
+          />
+          {chequeDialog?.error && <Alert severity="error" sx={{ mt: 2 }}>{chequeDialog.error}</Alert>}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setChequeDialog(null)} disabled={chequeDialog?.saving}>Cancel</Button>
+          <Button variant="contained" onClick={saveCheque} disabled={chequeDialog?.saving}
+            startIcon={chequeDialog?.saving ? <CircularProgress size={16} /> : null}>
+            Save cheque no.
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Pay several companies' EOBI together with one cheque */}
+      <EobiBatchDialog
+        open={Boolean(batchDialog)}
+        rows={batchDialog?.rows || []}
+        batchId={batchDialog?.batchId || null}
+        financeCompanies={financeCompanies}
+        iAmSrManager={iAmSrManager}
+        onClose={() => setBatchDialog(null)}
+        onDone={async (msg) => { setMessage(msg); setBatchDialog(null); setSelected([]); await load(); }}
+      />
       {/* Mark an approved EOBI payment as paid: challan / PSID, date, receipt */}
       <Dialog open={Boolean(markPaid)} onClose={markPaid?.saving ? undefined : () => setMarkPaid(null)} maxWidth="sm" fullWidth>
         <DialogTitle>Mark EOBI as paid — {markPaid?.row?.companyName} — {markPaid?.row?.periodLabel}</DialogTitle>
@@ -779,6 +912,12 @@ const EobiPayments = () => {
             {markPaid?.payment?.voucherNumber} · {fmt(markPaid?.payment?.amount)} · {markPaid?.payment?.employeeCount} employee{markPaid?.payment?.employeeCount === 1 ? '' : 's'}.
             Enter the details from the EOBI challan once the bank has paid it.
           </Typography>
+          {markPaid?.payment?.batchId && (
+            <Alert severity="info" sx={{ mb: 2 }}>
+              Paid together with one cheque: this challan / PSID marks all {(markPaid.payment.batchSummary?.companies || []).length} companies paid
+              ({(markPaid.payment.batchSummary?.companies || []).join(', ')} — {fmt(markPaid.payment.batchSummary?.amount)}).
+            </Alert>
+          )}
           <Grid container spacing={2}>
             <Grid item xs={12} sm={7}>
               <TextField

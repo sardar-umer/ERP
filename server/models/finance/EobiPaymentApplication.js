@@ -22,6 +22,8 @@ const eobiPaymentApplicationSchema = new mongoose.Schema({
   paymentMeta: {
     paymentMethod: { type: String, default: 'bank_transfer' },
     reference: { type: String, trim: true },
+    /** No cheque / reference was entered: reference is the automatic EOBI-… one (cheque no. can be added later) */
+    referenceIsAuto: { type: Boolean, default: false },
     narration: { type: String, trim: true, maxlength: 500 },
     paymentDate: { type: Date },
     bankAccountId: { type: mongoose.Schema.Types.ObjectId, ref: 'Account' },
@@ -59,6 +61,28 @@ const eobiPaymentApplicationSchema = new mongoose.Schema({
   payingCompanyId: { type: mongoose.Schema.Types.ObjectId, ref: 'PlacementCompany', default: null },
   payingCompanyName: { type: String, trim: true, default: '' },
   payingJournalEntryId: { type: mongoose.Schema.Types.ObjectId, ref: 'JournalEntry', default: null },
+  /**
+   * Paid together: several companies' EOBI for the month paid by one company with one cheque. Each company keeps its
+   * own record (and its JV); all records of a batch share batchId, the paying company's one BPV / CPV
+   * (payingJournalEntryId; for the paying company's own EOBI it is its journalEntryId), the cheque, the approvals and
+   * the challan / PSID. batchLead is the record shown in Finance → Approvals for the whole batch.
+   */
+  batchId: { type: mongoose.Schema.Types.ObjectId, default: null, index: true },
+  batchLead: { type: Boolean, default: false },
+  batchSummary: {
+    companies: [{ type: String, trim: true }],
+    amount: { type: Number, default: 0 },
+    employeeShare: { type: Number, default: 0 },
+    employerShare: { type: Number, default: 0 },
+    employeeCount: { type: Number, default: 0 }
+  },
+  /** Cheque number added or corrected after saving (allowed until marked paid) */
+  chequeHistory: [{
+    from: { type: String, trim: true, default: '' },
+    to: { type: String, trim: true, default: '' },
+    by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    at: { type: Date, default: Date.now }
+  }],
   /** Finance confirmed EOBI received the money (after GM Finance approval): challan / PSID and bank receipt */
   paidAt: { type: Date, default: null },
   paidBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },

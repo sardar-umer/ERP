@@ -137,11 +137,20 @@ const TYPES = [
     // Signed in order: Sr Manager Accounts, then GM Finance (GM Finance sees it once Sr Manager has approved)
     sequential: true,
     model: EobiPaymentApplication,
-    pending: { workflowStatus: 'pending_authority' },
-    populate: [{ path: 'journalEntryId', select: 'entryNumber' }],
+    // Paid together: one entry per batch (its lead record); one signature signs every company of the batch
+    pending: { workflowStatus: 'pending_authority', $nor: [{ batchId: { $ne: null }, batchLead: { $ne: true } }] },
+    populate: [{ path: 'journalEntryId', select: 'entryNumber' }, { path: 'payingJournalEntryId', select: 'entryNumber' }],
     approve: (id) => `/finance/eobi-payments/${id}/finance-approve`,
     reject: (id) => `/finance/eobi-payments/${id}/finance-reject`,
-    describe: (d) => ({
+    describe: (d) => (d.batchId ? {
+      number: `EOBI ${d.periodLabel || `${MONTHS[d.month] || d.month} ${d.year}`} — paid together`,
+      party: (d.batchSummary?.companies || []).join(', '),
+      amount: d.batchSummary?.amount || d.amount,
+      detail: `${(d.batchSummary?.companies || []).length} companies · ${d.batchSummary?.employeeCount || 0} employees · one cheque${d.paymentMeta?.reference ? ` ${d.paymentMeta.reference}` : ''} from ${d.payingCompanyName || d.companyName}`,
+      voucherId: idOf(d.payingJournalEntryId || d.journalEntryId),
+      voucherNumber: (d.payingJournalEntryId || d.journalEntryId)?.entryNumber || '',
+      openUrl: '/finance/eobi-payments'
+    } : {
       number: `EOBI ${d.periodLabel || `${MONTHS[d.month] || d.month} ${d.year}`}`,
       party: d.companyName || '',
       amount: d.amount,
