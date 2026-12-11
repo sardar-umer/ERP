@@ -52,7 +52,7 @@ import {
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { canSeePresidentDashboard } from '../../utils/presidentAccess';
-import { getModuleMenuItems, MODULES, isHigherManagementRestricted, isCeoSecretariatPsUser, hasAnyHrRead } from '../../utils/permissions';
+import { getModuleMenuItems, MODULES, isHigherManagementRestricted, isCeoSecretariatPsUser, hasAnyHrRead, canSeeLandFinanceReports, LAND_FINANCE_REPORTS_PATH } from '../../utils/permissions';
 import NotificationService from '../../services/notificationService';
 import { useNotifications } from '../../contexts/NotificationContext';
 import { getImageUrl, handleImageError } from '../../utils/imageService';
@@ -569,6 +569,47 @@ const Sidebar = () => {
     }).filter(item => item !== null);
   }, []);
 
+  /**
+   * Finance users and Directors also get Taj Residencia → Land Acquisition → Reports → Finance Reports, even when their role has no
+   * Taj Residencia access (then that is all they see of Taj Residencia).
+   */
+  const withLandFinanceReports = useCallback((items) => {
+    if (!canSeeLandFinanceReports(user?.role, user?.roleRef, user?.roles)) return items;
+    const LA_PATH = '/taj-residencia/land-acquisition';
+    const REPORTS_PATH = `${LA_PATH}/reports`;
+    const financeItem = { text: 'Finance Reports', path: LAND_FINANCE_REPORTS_PATH };
+    const hasIt = (list) => (list || []).some((i) => i.path === LAND_FINANCE_REPORTS_PATH || hasIt(i.subItems));
+    const tajIndex = items.findIndex((m) => m.path === '/taj-residencia');
+    if (tajIndex >= 0 && hasIt(items[tajIndex].subItems)) return items;
+
+    const addInto = (taj) => {
+      const subs = [...(taj.subItems || [])];
+      let laIndex = subs.findIndex((s) => s.path === LA_PATH);
+      if (laIndex < 0) {
+        subs.push({ text: 'Land Acquisition', path: LA_PATH, subItems: [] });
+        laIndex = subs.length - 1;
+      }
+      const la = { ...subs[laIndex], subItems: [...(subs[laIndex].subItems || [])] };
+      const repIndex = la.subItems.findIndex((s) => s.path === REPORTS_PATH);
+      if (repIndex < 0) la.subItems.push({ text: 'Reports', path: REPORTS_PATH, subItems: [financeItem] });
+      else la.subItems[repIndex] = { ...la.subItems[repIndex], subItems: [...(la.subItems[repIndex].subItems || []), financeItem] };
+      subs[laIndex] = la;
+      return { ...taj, subItems: subs };
+    };
+
+    if (tajIndex >= 0) return items.map((m, i) => (i === tajIndex ? addInto(m) : m));
+    // No Taj Residencia access: add the module with only this report, in its usual menu position
+    const base = getMenuItems('super_admin') || [];
+    const baseTaj = base.find((m) => m.path === '/taj-residencia');
+    const taj = addInto({ text: baseTaj?.text || 'Taj Residencia', icon: baseTaj?.icon, path: '/taj-residencia', subItems: [] });
+    const order = base.map((m) => m.path);
+    const tajOrder = order.indexOf('/taj-residencia');
+    const insertAt = items.findIndex((m) => order.indexOf(m.path) > tajOrder);
+    const out = [...items];
+    out.splice(insertAt < 0 ? out.length : insertAt, 0, taj);
+    return out;
+  }, [user]);
+
   // Filter menu items based on user's roleRef (RBAC) or sub-roles
   const getFilteredMenuItems = useCallback((userRole) => {
     const generateItems = () => {
@@ -873,7 +914,7 @@ const Sidebar = () => {
     });
     };
 
-    const items = generateItems();
+    const items = withLandFinanceReports(generateItems());
     
     // Restrict Payroll (Finance)
     const allowedForFinancePayroll = ['ceo@sgc.com', 'developer@tovus.net', 'iftikharrashid@tovus.net', 'faisalfarooq@tovus.net'];
@@ -908,7 +949,7 @@ const Sidebar = () => {
       }
       return module;
     });
-  }, [user, hasSubmodulePermission, buildMenuItemsFromModules]);
+  }, [user, hasSubmodulePermission, buildMenuItemsFromModules, withLandFinanceReports]);
 
   // Fetch candidate hired notification count for Employee submodule badge
   const fetchCandidateHiredCount = useCallback(async () => {

@@ -10,6 +10,8 @@ import {
   SwapHoriz as SwapHorizIcon
 } from '@mui/icons-material';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../contexts/AuthContext';
+import { isRouteAccessible } from '../../utils/permissions';
 
 const LathaMapViewer = lazy(() => import('./LathaMapViewer'));
 const MozaViewer = lazy(() => import('./MozaViewer'));
@@ -41,9 +43,23 @@ const LandAcquisition = () => {
   const isExchangeTab = location.pathname.startsWith(EXCHANGE_PATH);
   const isReportsTab = location.pathname.startsWith(REPORTS_PATH);
   const isFinanceReports = location.pathname.startsWith(FINANCE_REPORTS_PATH);
+  const { user } = useAuth();
+  // Finance users / Directors without Taj Residencia access see only Finance Reports (no Land Acquisition tabs)
+  const financeReportsOnly = isFinanceReports && !isRouteAccessible(user?.role, DASHBOARD_PATH, user?.subRoles, user?.roleRef, user?.roles);
 
   if (location.pathname === BASE_PATH) {
     return <Navigate to={DASHBOARD_PATH} replace />;
+  }
+
+  if (financeReportsOnly) {
+    return (
+      <Box sx={{ p: { xs: 2, md: 3 }, width: '100%', maxWidth: '100%', overflowX: 'hidden', boxSizing: 'border-box' }}>
+        <Typography variant="h4" component="h1" fontWeight={700} gutterBottom>Land Acquisition</Typography>
+        <Suspense fallback={<Box sx={{ display: 'flex', justifyContent: 'center', minHeight: 200, alignItems: 'center' }}><CircularProgress /></Box>}>
+          <LandFinanceReports />
+        </Suspense>
+      </Box>
+    );
   }
 
   const tabValue = isReportsTab ? 6 : isExchangeTab ? 5 : isPossessionTab ? 4 : isRegistryTab ? 3 : isMozaTab ? 2 : isMapsTab ? 1 : isDashboardTab ? 0 : false;

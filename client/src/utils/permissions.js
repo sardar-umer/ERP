@@ -1495,6 +1495,36 @@ export const hasAnyHrRead = (modulePermission) => {
   });
 };
 
+/** Land Acquisition → Reports → Finance Reports: also open to Finance users who have no Taj Residencia access */
+export const LAND_FINANCE_REPORTS_PATH = '/taj-residencia/land-acquisition/reports/finance';
+
+/**
+ * A Finance user: base role finance_manager (or any "…finance…" role), or an assigned role with read access to the
+ * Finance module or named like Finance (Manager Finance, GM Finance, General Finance, …).
+ */
+export const isFinanceUser = (userRole, userRoleRef = null, userRoles = null) => {
+  const role = String(userRole || '');
+  if (role === 'finance_manager' || /financ/i.test(role)) return true;
+  const canRead = (actions) => Array.isArray(actions) && actions.includes('read');
+  const assigned = [userRoleRef, ...(Array.isArray(userRoles) ? userRoles : [])]
+    .filter((r) => r && typeof r === 'object' && r.isActive !== false);
+  return assigned.some((r) => /financ/i.test(`${r.name || ''} ${r.displayName || ''}`)
+    || (r.permissions || []).some((p) => p?.module === 'finance'
+      && (canRead(p.actions) || (p.submodules || []).some((sm) => sm && typeof sm === 'object' && canRead(sm.actions)))));
+};
+
+/** The Director role (base role or an assigned role named "director"; not Audit / Sr Director titles) */
+export const isDirectorUser = (userRole, userRoleRef = null, userRoles = null) => {
+  if (String(userRole || '').trim().toLowerCase() === 'director') return true;
+  return [userRoleRef, ...(Array.isArray(userRoles) ? userRoles : [])]
+    .some((r) => r && typeof r === 'object' && r.isActive !== false
+      && [r.name, r.displayName].some((n) => String(n || '').trim().toLowerCase() === 'director'));
+};
+
+/** Who may open Land Acquisition → Reports → Finance Reports without Taj Residencia access: Finance users and Directors */
+export const canSeeLandFinanceReports = (userRole, userRoleRef = null, userRoles = null) =>
+  isFinanceUser(userRole, userRoleRef, userRoles) || isDirectorUser(userRole, userRoleRef, userRoles);
+
 export const isRouteAccessible = (userRole, path, userSubRoles = [], userRoleRef = null, userRoles = null) => {
   if (!path) return false;
 
@@ -1529,6 +1559,9 @@ export const isRouteAccessible = (userRole, path, userSubRoles = [], userRoleRef
 
   // Finance approvals — the API lists only documents where the user is a finance authority
   if (path === '/finance/approvals') return true;
+
+  // Land Acquisition Finance Reports (Land Purchase Detail) — Finance users and Directors too, even without Taj Residencia access
+  if (path === LAND_FINANCE_REPORTS_PATH && canSeeLandFinanceReports(userRole, userRoleRef, userRoles)) return true;
 
   // The one Cost Centers page (Store) — also for Finance / HR managers, who manage cost centers without Procurement access
   if (path === '/procurement/store/cost-center'
