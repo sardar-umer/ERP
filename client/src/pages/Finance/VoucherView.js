@@ -22,6 +22,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useFinanceCompany } from '../../context/FinanceCompanyContext';
 import { printTovusElement } from '../../utils/tovusPrintBrand';
 import { usePrintGate, usePrintReadiness, BlockBrowserPrint } from '../../components/Finance/PrintGate';
+import { FINANCE_AUTHORITY_SLOTS } from '../../utils/financeAuthoritySlots';
 
 const formatDateForPrint = (date) => {
   if (!date) return '—';
@@ -475,14 +476,7 @@ const VoucherView = () => {
         { key: 'financeControllerUser', label: 'GM Finance' }
       ];
     }
-    return [
-      { key: 'accountsOfficerUser', label: 'Accounts Officer / AM' },
-      { key: 'accountsManagerUser', label: 'Sr Manager Accounts' },
-      { key: 'financeControllerUser', label: 'GM Finance' },
-      { key: 'avpUser', label: 'AVP', hardcodedName: 'Fahad Farid' },
-      { key: 'ceoUser', label: 'CEO', hardcodedName: 'Sardar Umer Tanveer' },
-      { key: 'presidentUser', label: 'President', hardcodedName: 'Sardar Tanveer Ilyas' }
-    ];
+    return FINANCE_AUTHORITY_SLOTS;
   }, [payrollPeriodPaymentApp, manualSalaryPaymentApp]);
 
   const myPendingAuthorityLabels = useMemo(() => {

@@ -70,6 +70,7 @@ import LightDocument from '../../theme/LightDocument';
 import PurchaseRequestDocument from '../../components/Procurement/PurchaseRequestDocument';
 import PODocumentView from '../Procurement/Store/PODocumentView';
 import GrnCopyView from '../../components/Procurement/GrnCopyView';
+import { FINANCE_AUTHORITY_SLOTS } from '../../utils/financeAuthoritySlots';
 const formatDateForPrint = (date) => {
   if (!date) return '—';
   const d = new Date(date);
@@ -1348,14 +1349,7 @@ const Vouchers = () => {
                                         const authorityDoc = viewDialog.financeAuthorityDoc;
                                         const approvals = Array.isArray(authorityDoc?.financeAuthorityApprovals) ? authorityDoc.financeAuthorityApprovals : [];
                                         const byKey = new Map(approvals.map((a) => [String(a?.authorityKey || '').trim(), a]).filter(([k]) => Boolean(k)));
-                                        const slots = [
-                                          { key: 'accountsOfficerUser', label: 'Accounts Officer / AM' },
-                                          { key: 'accountsManagerUser', label: 'Sr Manager Accounts' },
-                                          { key: 'financeControllerUser', label: 'GM Finance' },
-                                          { key: 'avpUser', label: 'AVP', hardcodedName: 'Fahad Farid' },
-                                          { key: 'ceoUser', label: 'CEO', hardcodedName: 'Sardar Umer Tanveer' },
-                                          { key: 'presidentUser', label: 'President', hardcodedName: 'Sardar Tanveer Ilyas' }
-                                        ];
+                                        const slots = FINANCE_AUTHORITY_SLOTS;
                                         return slots.map((slot) => {
                                           const approval = byKey.get(slot.key);
                                           const assigned = authorityDoc?.financeApprovalAuthorities?.[slot.key] || null;
