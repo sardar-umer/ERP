@@ -84,6 +84,7 @@ function decorateEvents(rows, limits) {
   const limitFor = (v) => (v?.category === 'heavy' ? L.speedHeavy : v?.category === 'bike' ? L.speedBike : L.speedLite) || 80;
   const ws = toMin(L.workStart || '08:00'); const we = toMin(L.workEnd || '18:00');
   const days = (L.workDays && L.workDays.length ? L.workDays : [1, 2, 3, 4, 5, 6]).map(Number);
+  const holidays = new Map((L.holidays || []).filter((h) => h && h.date).map((h) => [h.date, h.name || 'Holiday']));
   const fence = L.fenceLat !== null && L.fenceLat !== undefined && L.fenceLng !== null && L.fenceLng !== undefined ? L : null;
   rows.forEach((e) => {
     const f = [];
@@ -93,8 +94,9 @@ function decorateEvents(rows, limits) {
     }
     if (['trip', 'ignition'].includes(e.type)) {
       const t = toMin(e.time);
-      const off = !days.includes(weekday(e.date)) || (t !== null && (t < ws || t >= we));
-      if (off) f.push({ k: 'afterhours', sev: 'warn', text: `After hours (${e.time || 'off day'})` });
+      const holiday = holidays.get(dayKey(e.date));
+      if (holiday) f.push({ k: 'afterhours', sev: 'warn', text: `Holiday — ${holiday}${e.time ? ` (${e.time})` : ''}` });
+      else if (!days.includes(weekday(e.date)) || (t !== null && (t < ws || t >= we))) f.push({ k: 'afterhours', sev: 'warn', text: `After hours (${e.time || 'off day'})` });
     }
     if (e.type === 'geofence' && /exit/i.test(e.event)) f.push({ k: 'outside', sev: 'warn', text: `Left ${e.place || L.fenceName || 'the area'}` });
     if (e.type === 'position' && fence && e.lat !== null && e.lng !== null && e.lat !== undefined && e.lng !== undefined) {
@@ -120,12 +122,11 @@ function decorateEvents(rows, limits) {
 }
 
 /** Warnings for the Workshop dashboard. */
-async function trackingAlerts(seeSquad) {
+async function trackingAlerts(vf, { fleet = true } = {}) {
   const out = [];
   const s = await getSettings();
   const T = todayKey();
   const since = new Date(Date.now() - 8 * 86400000);
-  const vf = seeSquad ? {} : { category: { $ne: 'squad' } };
   const vehIds = await WorkshopVehicle.find({ isActive: true, ...vf }).distinct('_id');
   let rows = await WorkshopTrackerEvent.find({ vehicle: { $in: vehIds }, $or: [{ date: { $gte: since } }, { type: 'tamper', status: { $not: /checked|action/i } }] })
     .populate('vehicle', 'plate name category').lean();
@@ -164,7 +165,7 @@ async function trackingAlerts(seeSquad) {
       if (age >= limit) out.push({ sev: 'warn', kind: 'tracker', group: 'Tracker', title: `No tracker data ${age} days — ${label(v)}`, detail: `Last data ${dayKey(d)} · check the device or the import`, link: '/admin/workshop/tracking?tab=register', rank: 2, category: v.category });
     });
   }
-  if (s.unmatched?.length) out.push({ sev: 'info', kind: 'tracker', group: 'Tracker', title: `${s.unmatched.length} tracker name(s) not matched to a vehicle`, detail: s.unmatched.slice(0, 4).map((u) => u.name).join(', '), link: '/admin/workshop/tracking?tab=register', rank: 3 });
+  if (fleet && s.unmatched?.length) out.push({ sev: 'info', kind: 'tracker', group: 'Tracker', title: `${s.unmatched.length} tracker name(s) not matched to a vehicle`, detail: s.unmatched.slice(0, 4).map((u) => u.name).join(', '), link: '/admin/workshop/tracking?tab=register', rank: 3 });
   return out;
 }
 
@@ -172,8 +173,8 @@ const EVENT_FIELDS = ['time', 'end', 'from', 'to', 'place', 'event', 'driver', '
 const EVENT_NUMS = ['km', 'minutes', 'speed', 'lat', 'lng', 'litres'];
 
 module.exports = function registerTrackingRoutes(router, h) {
-  const { access, ah, bad, isId, userId, toDate, toNum, canSeeSquad } = h;
-  const vfFor = async (req) => ((await canSeeSquad(req.user)) ? {} : { category: { $ne: 'squad' } });
+  const { access, ah, bad, isId, userId, toDate, toNum, canSeeSquad, squadFilter, squadVisible } = h;
+  const vfFor = squadFilter; // squad vehicles only inside Personal Squad (?squad=1), never in the fleet's lists
 
   const eventBody = (b) => {
     const o = {};
@@ -202,6 +203,13 @@ module.exports = function registerTrackingRoutes(router, h) {
       ['workStart', 'workEnd'].forEach((k) => { if (/^\d{2}:\d{2}$/.test(l[k] || '')) s.limits[k] = l[k]; });
       if (l.fenceName !== undefined) s.limits.fenceName = String(l.fenceName || '').trim();
       if (Array.isArray(l.workDays)) s.limits.workDays = l.workDays.map(Number).filter((d) => d >= 0 && d <= 6);
+      if (Array.isArray(l.holidays)) {
+        const seen = new Set();
+        s.limits.holidays = l.holidays
+          .map((h) => ({ date: String(h?.date || '').slice(0, 10), name: String(h?.name || '').trim().slice(0, 80) }))
+          .filter((h) => /^\d{4}-\d{2}-\d{2}$/.test(h.date) && !Number.isNaN(Date.parse(h.date)) && !seen.has(h.date) && seen.add(h.date))
+          .sort((a, b) => a.date.localeCompare(b.date));
+      }
     }
     s.updatedBy = userId(req);
     await s.save();
@@ -245,7 +253,7 @@ module.exports = function registerTrackingRoutes(router, h) {
   router.put('/vehicles/:id/tracker', access('update'), ah(async (req, res) => {
     if (!isId(req.params.id)) return bad(res, 'Invalid vehicle');
     const v = await WorkshopVehicle.findById(req.params.id);
-    if (!v || (v.category === 'squad' && !(await canSeeSquad(req.user)))) return bad(res, 'Vehicle not found', 404);
+    if (!v || !(await squadVisible(req, v))) return bad(res, 'Vehicle not found', 404);
     const b = req.body;
     const alias = String(b.alias ?? v.tracker?.alias ?? '').trim();
     const imei = String(b.trakkerDeviceId ?? v.trakkerDeviceId ?? '').trim();
@@ -286,9 +294,10 @@ module.exports = function registerTrackingRoutes(router, h) {
     if (TYPES.includes(req.query.type)) q.type = req.query.type;
     const from = toDate(req.query.from); const to = toDate(req.query.to);
     if (from || to) q.date = { ...(from ? { $gte: new Date(`${dayKey(from)}T00:00:00+05:00`) } : {}), ...(to ? { $lt: new Date(new Date(`${dayKey(to)}T00:00:00+05:00`).getTime() + 86400000) } : {}) };
-    const vf = await vfFor(req);
-    const allowed = await WorkshopVehicle.find(vf).distinct('_id');
-    q.vehicle = isId(req.query.vehicle) ? { $eq: req.query.vehicle, $in: allowed } : { $in: allowed };
+    if (isId(req.query.vehicle)) {
+      const one = await WorkshopVehicle.findById(req.query.vehicle).select('category').lean();
+      q.vehicle = (await squadVisible(req, one)) ? req.query.vehicle : { $in: [] };
+    } else q.vehicle = { $in: await WorkshopVehicle.find(await vfFor(req)).distinct('_id') };
     const s = await getSettings();
     let rows = await WorkshopTrackerEvent.find(q).sort({ date: -1, time: -1 }).limit(5000).populate('vehicle', 'plate name category unit').populate('enteredBy', 'firstName lastName').lean();
     rows = decorateEvents(rows, s.limits);
@@ -299,7 +308,7 @@ module.exports = function registerTrackingRoutes(router, h) {
     if (!TYPES.includes(req.body.type)) return bad(res, 'Choose the kind of record');
     if (!isId(req.body.vehicle)) return bad(res, 'Choose the vehicle');
     const v = await WorkshopVehicle.findById(req.body.vehicle).select('category plate').lean();
-    if (!v || (v.category === 'squad' && !(await canSeeSquad(req.user)))) return bad(res, 'Vehicle not found', 404);
+    if (!v || !(await squadVisible(req, v))) return bad(res, 'Vehicle not found', 404);
     const date = toDate(req.body.date);
     if (!date) return bad(res, 'Enter the date');
     const e = await WorkshopTrackerEvent.create({ ...eventBody(req.body), type: req.body.type, vehicle: v._id, date, source: 'Manual', enteredBy: userId(req), ...(req.body.type === 'tamper' && !req.body.status ? { status: 'Open' } : {}) });
@@ -308,7 +317,8 @@ module.exports = function registerTrackingRoutes(router, h) {
   router.put('/tracking/events/:id', access('update'), ah(async (req, res) => {
     if (!isId(req.params.id)) return bad(res, 'Invalid record');
     const e = await WorkshopTrackerEvent.findById(req.params.id);
-    if (!e) return bad(res, 'Record not found', 404);
+    if (!e || !(await squadVisible(req, await WorkshopVehicle.findById(e.vehicle).select('category').lean()))) return bad(res, 'Record not found', 404);
+    if (isId(req.body.vehicle) && !(await squadVisible(req, await WorkshopVehicle.findById(req.body.vehicle).select('category').lean()))) return bad(res, 'Vehicle not found', 404);
     Object.assign(e, eventBody(req.body));
     if (req.body.date !== undefined) e.date = toDate(req.body.date) || e.date;
     if (isId(req.body.vehicle)) e.vehicle = req.body.vehicle;
@@ -317,6 +327,8 @@ module.exports = function registerTrackingRoutes(router, h) {
   }));
   router.delete('/tracking/events/:id', access('delete'), ah(async (req, res) => {
     if (!isId(req.params.id)) return bad(res, 'Invalid record');
+    const e = await WorkshopTrackerEvent.findById(req.params.id).select('vehicle').lean();
+    if (!e || !(await squadVisible(req, await WorkshopVehicle.findById(e.vehicle).select('category').lean()))) return bad(res, 'Record not found', 404);
     await WorkshopTrackerEvent.deleteOne({ _id: req.params.id });
     res.json({ success: true, message: 'Record deleted' });
   }));
@@ -327,11 +339,14 @@ module.exports = function registerTrackingRoutes(router, h) {
     if (!TYPES.includes(type)) return bad(res, 'Choose what the file contains');
     const rows = Array.isArray(req.body.rows) ? req.body.rows.slice(0, 20000) : [];
     if (!rows.length) return bad(res, 'No rows to import');
-    const match = await vehicleMatcher(await vfFor(req));
+    // Squad rows: imported only when Personal Squad is open, else skipped quietly (never listed as "not matched")
+    const match = await vehicleMatcher({});
+    const seeSquad = await canSeeSquad(req);
     const unmatched = []; const docs = []; let skipped = 0;
     rows.forEach((r) => {
       const v = match(r.vehicle);
       if (!v) { if (String(r.vehicle || '').trim()) unmatched.push(String(r.vehicle).trim()); else skipped++; return; }
+      if (v.category === 'squad' && !seeSquad) { skipped++; return; }
       const date = toDate(r.date);
       if (!date) { skipped++; return; }
       docs.push({ ...eventBody(r), type, vehicle: v._id, date, source: 'Import', enteredBy: userId(req), ...(type === 'tamper' && !r.status ? { status: 'Open' } : {}) });

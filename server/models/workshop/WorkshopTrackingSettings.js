@@ -22,6 +22,7 @@ const workshopTrackingSettingsSchema = new mongoose.Schema({
     speedLite: { type: Number, default: 80 }, speedBike: { type: Number, default: 60 }, speedHeavy: { type: Number, default: 30 },
     workStart: { type: String, default: '08:00' }, workEnd: { type: String, default: '18:00' },
     workDays: { type: [Number], default: [1, 2, 3, 4, 5, 6] }, // 0 = Sunday
+    holidays: [{ _id: false, date: { type: String, trim: true }, name: { type: String, trim: true, default: '' } }], // 'YYYY-MM-DD': a non-working day
     fuelDrop: { type: Number, default: 10 }, // litres lost between two fuel-sensor readings…
     fuelWindow: { type: Number, default: 60 }, // …within this many minutes = possible fuel theft
     noDataDays: { type: Number, default: 3 },

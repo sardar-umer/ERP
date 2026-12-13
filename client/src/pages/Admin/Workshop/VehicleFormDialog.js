@@ -4,6 +4,7 @@ import {
 } from '@mui/material';
 import workshopApi, { errMsg } from './workshopApi';
 import { CATEGORIES, DEPARTMENTS, FUELS, STATUSES, inputDate } from './workshopUi';
+import { inSquadScope } from './workshopLocks';
 
 const EMPTY = {
   category: 'lite', plate: '', make: '', model: '', name: '', year: '', colour: '', department: '', group: '', status: 'Working',
@@ -34,7 +35,9 @@ export default function VehicleFormDialog({ open, vehicle, defaultCategory, meta
 
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e?.target ? e.target.value : e }));
   const setSq = (k) => (e) => setF((p) => ({ ...p, squad: { ...p.squad, [k]: e.target.value } }));
-  const cats = CATEGORIES.filter((c) => c.key !== 'squad' || meta?.canSeeSquad);
+  // Squad vehicles are added inside Personal Squad only; a squad vehicle being edited may still be moved to the fleet
+  const squadHere = inSquadScope() || vehicle?.category === 'squad';
+  const cats = CATEGORIES.filter((c) => (c.key === 'squad' ? Boolean(meta?.canSeeSquad) && squadHere : !(inSquadScope() && !vehicle)));
   const departments = [...new Set([...DEPARTMENTS, ...(meta?.departments || [])])].sort();
 
   const save = async () => {

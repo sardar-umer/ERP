@@ -4,7 +4,7 @@ import { Alert, Box, Button, Chip, LinearProgress, MenuItem, Stack, Table, Table
 import { FileDownload as ExportIcon } from '@mui/icons-material';
 import * as XLSX from 'xlsx';
 import workshopApi, { errMsg } from './workshopApi';
-import { CATEGORIES, CAT_LABEL, PageHead, Pill, Plate, Tiles, fd, nf, usePaged } from './workshopUi';
+import { FLEET_CATEGORIES, CAT_LABEL, PageHead, Pill, Plate, Tiles, fd, nf, usePaged } from './workshopUi';
 
 const GROUPS = ['all', 'Oil change', 'Filters', 'Tyres', 'Battery', 'Other service'];
 
@@ -16,9 +16,6 @@ export default function WorkshopServiceDue() {
   const [state, setState] = useState('attention');
   const [rows, setRows] = useState(null);
   const [error, setError] = useState('');
-  const [canSquad, setCanSquad] = useState(false);
-
-  useEffect(() => { workshopApi.meta().then((r) => setCanSquad(r.data.canSeeSquad)).catch(() => {}); }, []);
   useEffect(() => {
     setRows(null);
     workshopApi.serviceDue({ category, group, state }).then((r) => setRows(r.data)).catch((e) => setError(errMsg(e)));
@@ -45,7 +42,7 @@ export default function WorkshopServiceDue() {
         <Stack direction="row" gap={1}>
           <TextField select size="small" value={category} onChange={(e) => setCategory(e.target.value)} sx={{ minWidth: 170 }}>
             <MenuItem value="all">All categories</MenuItem>
-            {CATEGORIES.filter((c) => c.key !== 'squad' || canSquad).map((c) => <MenuItem key={c.key} value={c.key}>{c.label}</MenuItem>)}
+            {FLEET_CATEGORIES.map((c) => <MenuItem key={c.key} value={c.key}>{c.label}</MenuItem>)}
           </TextField>
           <TextField select size="small" value={state} onChange={(e) => setState(e.target.value)} sx={{ minWidth: 170 }}>
             {[['attention', 'Overdue + due soon'], ['over', 'Overdue'], ['due', 'Due soon'], ['none', 'Not recorded'], ['ok', 'OK'], ['all', 'Everything']].map(([v, l]) => <MenuItem key={v} value={v}>{l}</MenuItem>)}

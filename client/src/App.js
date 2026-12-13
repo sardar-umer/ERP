@@ -192,6 +192,7 @@ const WorkshopGenerators = lazyWithReload(() => import('./pages/Admin/Workshop/W
 const WorkshopScrap = lazyWithReload(() => import('./pages/Admin/Workshop/WorkshopScrap'));
 const WorkshopTracking = lazyWithReload(() => import('./pages/Admin/Workshop/WorkshopTracking'));
 const WorkshopReports = lazyWithReload(() => import('./pages/Admin/Workshop/WorkshopReports'));
+const WorkshopGate = lazyWithReload(() => import('./pages/Admin/Workshop/WorkshopGate'));
 const HouseInventoryDashboard = lazyWithReload(() => import('./pages/Admin/HouseInventory/HouseInventoryDashboard'));
 const UtilityBillForm = lazyWithReload(() => import('./pages/Admin/UtilityBillManagement/UtilityBillForm'));
 const StandardVendorBillForm = lazyWithReload(() => import('./pages/Finance/StandardVendorBillForm'));
@@ -2021,75 +2022,75 @@ function App() {
                     {/* Workshop (Transport Department) — replaces Vehicle Management */}
                     <Route
                       path="/admin/workshop"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopDashboard /></ProtectedRoute>}
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopGate><WorkshopDashboard /></WorkshopGate></ProtectedRoute>}
                     />
                     <Route
                       path="/admin/workshop/vehicles"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopVehicles /></ProtectedRoute>}
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopGate><WorkshopVehicles /></WorkshopGate></ProtectedRoute>}
                     />
                     <Route
                       path="/admin/workshop/vehicles/:id"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopVehicleDetail /></ProtectedRoute>}
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopGate><WorkshopVehicleDetail /></WorkshopGate></ProtectedRoute>}
                     />
                     <Route
                       path="/admin/workshop/personal-squad"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopPersonalSquad /></ProtectedRoute>}
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopGate><WorkshopPersonalSquad /></WorkshopGate></ProtectedRoute>}
                     />
                     <Route
                       path="/admin/workshop/service-due"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopServiceDue /></ProtectedRoute>}
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopGate><WorkshopServiceDue /></WorkshopGate></ProtectedRoute>}
                     />
                     <Route
                       path="/admin/workshop/mileage"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopMileage /></ProtectedRoute>}
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopGate><WorkshopMileage /></WorkshopGate></ProtectedRoute>}
                     />
                     <Route
                       path="/admin/workshop/staff"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopStaff /></ProtectedRoute>}
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopGate><WorkshopStaff /></WorkshopGate></ProtectedRoute>}
                     />
                     <Route
                       path="/admin/workshop/drivers"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopDrivers /></ProtectedRoute>}
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopGate><WorkshopDrivers /></WorkshopGate></ProtectedRoute>}
                     />
                     <Route
                       path="/admin/workshop/live-location"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopLiveLocation /></ProtectedRoute>}
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopGate><WorkshopLiveLocation /></WorkshopGate></ProtectedRoute>}
                     />
                     <Route
                       path="/admin/workshop/work-orders"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopWorkOrders /></ProtectedRoute>}
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopGate><WorkshopWorkOrders /></WorkshopGate></ProtectedRoute>}
                     />
                     <Route
                       path="/admin/workshop/work-orders/:id"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopWorkOrderDetail /></ProtectedRoute>}
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopGate><WorkshopWorkOrderDetail /></WorkshopGate></ProtectedRoute>}
                     />
                     <Route
                       path="/admin/workshop/daily-report"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopDailyReport /></ProtectedRoute>}
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopGate><WorkshopDailyReport /></WorkshopGate></ProtectedRoute>}
                     />
                     <Route
                       path="/admin/workshop/store"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopStore /></ProtectedRoute>}
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopGate><WorkshopStore /></WorkshopGate></ProtectedRoute>}
                     />
                     <Route
                       path="/admin/workshop/fuel"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopFuel /></ProtectedRoute>}
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopGate><WorkshopFuel /></WorkshopGate></ProtectedRoute>}
                     />
                     <Route
                       path="/admin/workshop/generators"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopGenerators /></ProtectedRoute>}
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopGate><WorkshopGenerators /></WorkshopGate></ProtectedRoute>}
                     />
                     <Route
                       path="/admin/workshop/scrap"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopScrap /></ProtectedRoute>}
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopGate><WorkshopScrap /></WorkshopGate></ProtectedRoute>}
                     />
                     <Route
                       path="/admin/workshop/tracking"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopTracking /></ProtectedRoute>}
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopGate><WorkshopTracking /></WorkshopGate></ProtectedRoute>}
                     />
                     <Route
                       path="/admin/workshop/reports"
-                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopReports /></ProtectedRoute>}
+                      element={<ProtectedRoute requiredRole={["super_admin", "admin", "hr_manager"]}><WorkshopGate><WorkshopReports /></WorkshopGate></ProtectedRoute>}
                     />
                     {/* Old Vehicle Management links → Workshop */}
                     <Route path="/admin/vehicle-management/*" element={<Navigate to="/admin/workshop/vehicles" replace />} />

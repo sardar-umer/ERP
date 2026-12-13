@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import {
   Alert,
+  Autocomplete,
   Box,
   Button,
   Card,
@@ -11,25 +12,67 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  FormControl,
   Grid,
   IconButton,
-  List,
-  ListItem,
-  ListItemText,
+  InputLabel,
+  MenuItem,
+  Select,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
   TextField,
   Tooltip,
   Typography
 } from '@mui/material';
 import {
-  AccountBalance as BankIcon,
   Add as AddIcon,
   Delete as DeleteIcon,
-  Close as CloseIcon
+  Close as CloseIcon,
+  Edit as EditIcon,
+  WarningAmber as WarningIcon,
+  Sync as SyncIcon
 } from '@mui/icons-material';
-import { fetchTajBanks, createTajBank, deleteTajBank, fetchAllDeposits } from '../../../services/tajResidentsService';
+import {
+  createTajBank,
+  deleteTajBank,
+  fetchTajBankFinanceMapping,
+  saveTajBankFinanceMapping,
+  fetchTajFinancePostingOpen,
+  postTajFinancePending,
+  fetchTajFinanceCheck
+} from '../../../services/tajResidentsService';
 
-const BANK_REQUIRED_METHODS = new Set(['Bank Transfer', 'Cheque', 'Online']);
-const normalizeBank = (value) => String(value || '').trim();
+// How money through a Taj bank is booked in Taj Residencia's books
+const POSTING_TYPE_INFO = {
+  bank: { label: 'Bank', color: 'primary', help: 'Real bank money. Pick the Taj Residencia bank account it lands in.' },
+  cash: { label: 'Cash', color: 'success', help: 'Cash in hand. Pick the Taj Residencia cash account.' },
+  adjustment: {
+    label: 'Adjustment',
+    color: 'warning',
+    help: 'No money moves — the bill is reduced (waiver / correction). Pick the expense or revenue account the reduction is charged to. The receivable still goes down.'
+  },
+  refund: { label: 'Refund', color: 'secondary', help: 'Money given back to residents. Pick the account Finance books it to.' },
+  none: { label: 'Not booked', color: 'default', help: 'Never booked in Finance (test or duplicate entries).' }
+};
+
+const formatCurrency = (value) =>
+  new Intl.NumberFormat('en-PK', { style: 'currency', currency: 'PKR', minimumFractionDigits: 0 }).format(value || 0);
+
+const POSTING_STATUS = {
+  posted: { label: 'Booked', color: 'success' },
+  pending: { label: 'Waiting for bank mapping', color: 'warning' },
+  failed: { label: 'Failed', color: 'error' },
+  skipped: { label: 'Not booked', color: 'default' },
+  reversed: { label: 'Reversed', color: 'default' }
+};
+const KIND_LABEL = { deposit: 'Deposit', bill_payment: 'Bill payment', transfer: 'Transfer', receipt: 'Receipt' };
+
+const accountLabel = (a) => (a ? `${a.accountNumber} — ${a.name}` : '');
+const userName = (u) => (u ? `${u.firstName || ''} ${u.lastName || ''}`.trim() : '');
 
 const Banks = () => {
   const [loading, setLoading] = useState(false);
@@ -37,25 +80,29 @@ const Banks = () => {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [search, setSearch] = useState('');
-  const [banks, setBanks] = useState([]);
-  const [deposits, setDeposits] = useState([]);
+  const [data, setData] = useState({ banks: [], unlisted: [], accounts: [], accountTypesFor: {}, canEdit: false, tajCompanyFound: true });
 
-  // Add bank dialog
   const [addDialog, setAddDialog] = useState(false);
   const [newBankName, setNewBankName] = useState('');
+
+  const [mapBank, setMapBank] = useState(null);
+  const [mapForm, setMapForm] = useState({ postingType: '', financeAccount: null, mappingNote: '' });
+  const [mapError, setMapError] = useState('');
+  const [openRows, setOpenRows] = useState([]);
+  const [showOpen, setShowOpen] = useState(false);
+  const [posting, setPosting] = useState(false);
+  const [check, setCheck] = useState(null);
+  const [checking, setChecking] = useState(false);
 
   const loadData = useCallback(async () => {
     try {
       setLoading(true);
       setError('');
-      const [banksRes, depositsRes] = await Promise.all([
-        fetchTajBanks(),
-        fetchAllDeposits({ page: 1, limit: 10000 })
-      ]);
-      setBanks(banksRes?.data?.data || []);
-      setDeposits(depositsRes?.data?.data?.deposits || []);
+      const [res, open] = await Promise.all([fetchTajBankFinanceMapping(), fetchTajFinancePostingOpen()]);
+      setData(res?.data?.data || {});
+      setOpenRows(open?.data?.data || []);
     } catch (err) {
-      setError(err?.response?.data?.message || 'Failed to load data');
+      setError(err?.response?.data?.message || 'Failed to load banks');
     } finally {
       setLoading(false);
     }
@@ -65,38 +112,19 @@ const Banks = () => {
     loadData();
   }, [loadData]);
 
-  // Enrich each bank with usage stats from deposits
-  const bankRows = useMemo(() => {
-    const statsMap = new Map();
-    deposits.forEach((deposit) => {
-      const method = normalizeBank(deposit.paymentMethod);
-      const bankName = normalizeBank(deposit.bank);
-      if (!bankName || !BANK_REQUIRED_METHODS.has(method)) return;
-      const key = bankName.toLowerCase();
-      const cur = statsMap.get(key) || { usedInDeposits: 0, totalAmount: 0 };
-      cur.usedInDeposits += 1;
-      cur.totalAmount += Number(deposit.amount) || 0;
-      statsMap.set(key, cur);
-    });
-
-    return banks.map((bank) => {
-      const stats = statsMap.get(bank.name.toLowerCase()) || { usedInDeposits: 0, totalAmount: 0 };
-      return { ...bank, ...stats };
-    });
-  }, [banks, deposits]);
-
+  const banks = useMemo(() => data.banks || [], [data.banks]);
   const filteredRows = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    if (!query) return bankRows;
-    return bankRows.filter((row) => row.name.toLowerCase().includes(query));
-  }, [search, bankRows]);
+    const q = search.trim().toLowerCase();
+    return q ? banks.filter((b) => b.name.toLowerCase().includes(q)) : banks;
+  }, [search, banks]);
 
-  const formatCurrency = (value) =>
-    new Intl.NumberFormat('en-PK', {
-      style: 'currency',
-      currency: 'PKR',
-      minimumFractionDigits: 0
-    }).format(value || 0);
+  const unmappedWithMoney = banks.filter((b) => !b.mapped && b.deposits > 0);
+  const unmappedAmount = unmappedWithMoney.reduce((s, b) => s + (b.depositAmount || 0), 0);
+
+  const flash = (msg) => {
+    setSuccess(msg);
+    setTimeout(() => setSuccess(''), 3000);
+  };
 
   const handleAddBank = useCallback(async () => {
     const trimmed = newBankName.trim();
@@ -105,11 +133,10 @@ const Banks = () => {
       setSaving(true);
       setError('');
       await createTajBank(trimmed);
-      setSuccess(`Bank "${trimmed}" added`);
+      flash(`Bank "${trimmed}" added — set its Finance account so deposits through it can be booked`);
       setNewBankName('');
       setAddDialog(false);
       loadData();
-      setTimeout(() => setSuccess(''), 3000);
     } catch (err) {
       setError(err?.response?.data?.message || 'Failed to add bank');
     } finally {
@@ -118,71 +145,252 @@ const Banks = () => {
   }, [newBankName, loadData]);
 
   const handleDeleteBank = useCallback(async (bank) => {
-    if (bank.usedInDeposits > 0) {
-      if (!window.confirm(`"${bank.name}" is used in ${bank.usedInDeposits} deposit(s). Deleting it will only remove it from this list — existing deposit records are not affected. Continue?`)) return;
-    } else {
-      if (!window.confirm(`Delete bank "${bank.name}"?`)) return;
-    }
+    const msg = bank.deposits > 0
+      ? `"${bank.name}" is used in ${bank.deposits} deposit(s). Deleting it only removes it from this list — its deposits stay, but they can no longer be booked in Finance until a bank with this name is mapped again. Continue?`
+      : `Delete bank "${bank.name}"?`;
+    if (!window.confirm(msg)) return;
     try {
       setError('');
       await deleteTajBank(bank._id);
-      setSuccess(`Bank "${bank.name}" deleted`);
+      flash(`Bank "${bank.name}" deleted`);
       loadData();
-      setTimeout(() => setSuccess(''), 3000);
     } catch (err) {
       setError(err?.response?.data?.message || 'Failed to delete bank');
     }
   }, [loadData]);
 
+  const runCheck = async () => {
+    try {
+      setChecking(true);
+      const res = await fetchTajFinanceCheck();
+      setCheck(res?.data?.data || null);
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Failed to compare Finance with Taj');
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const handlePostPending = async () => {
+    try {
+      setPosting(true);
+      setError('');
+      const res = await postTajFinancePending();
+      flash(res?.data?.message || 'Done');
+      loadData();
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Failed to post pending items');
+    } finally {
+      setPosting(false);
+    }
+  };
+
+  const openMapping = (bank) => {
+    setMapBank(bank);
+    setMapError('');
+    setMapForm({
+      postingType: bank.postingType || '',
+      financeAccount: bank.financeAccount ? (data.accounts || []).find((a) => a._id === bank.financeAccount._id) || bank.financeAccount : null,
+      mappingNote: bank.mappingNote || ''
+    });
+  };
+
+  const allowedAccounts = useMemo(() => {
+    const types = (data.accountTypesFor || {})[mapForm.postingType] || [];
+    return (data.accounts || []).filter((a) => types.includes(a.type));
+  }, [data.accounts, data.accountTypesFor, mapForm.postingType]);
+
+  const saveMapping = async () => {
+    if (!mapBank) return;
+    if (mapForm.postingType && mapForm.postingType !== 'none' && !mapForm.financeAccount) {
+      setMapError('Pick the Taj Residencia account');
+      return;
+    }
+    try {
+      setSaving(true);
+      setMapError('');
+      await saveTajBankFinanceMapping(mapBank._id, {
+        postingType: mapForm.postingType || null,
+        financeAccount: mapForm.postingType && mapForm.postingType !== 'none' ? mapForm.financeAccount?._id : null,
+        mappingNote: mapForm.mappingNote
+      });
+      flash(`Finance mapping saved for "${mapBank.name}"`);
+      setMapBank(null);
+      loadData();
+    } catch (err) {
+      setMapError(err?.response?.data?.message || 'Failed to save mapping');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const renderMapping = (row) => {
+    if (!row.postingType) {
+      return <Chip size="small" color="error" variant="outlined" icon={<WarningIcon />} label="Not mapped" />;
+    }
+    const info = POSTING_TYPE_INFO[row.postingType] || {};
+    return (
+      <Box>
+        <Chip size="small" color={info.color} label={info.label} sx={{ mb: row.financeAccount ? 0.5 : 0 }} />
+        {row.financeAccount && (
+          <Typography variant="body2">{accountLabel(row.financeAccount)}</Typography>
+        )}
+        {row.postingType !== 'none' && !row.financeAccount && (
+          <Typography variant="caption" color="error">Account missing</Typography>
+        )}
+        {row.mappingNote && (
+          <Typography variant="caption" color="text.secondary" display="block">{row.mappingNote}</Typography>
+        )}
+      </Box>
+    );
+  };
+
   return (
     <Box sx={{ p: 3 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
-        <Typography variant="h4" fontWeight={600}>
-          Banks
-        </Typography>
-        <Button
-          variant="contained"
-          startIcon={<AddIcon />}
-          onClick={() => { setNewBankName(''); setAddDialog(true); }}
-        >
+        <Typography variant="h4" fontWeight={600}>Banks</Typography>
+        <Button variant="contained" startIcon={<AddIcon />} onClick={() => { setNewBankName(''); setAddDialog(true); }}>
           Add Bank
         </Button>
       </Box>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        Manage bank accounts used in Taj Utilities deposits. Banks added here will appear in all deposit forms.
+        Banks used in Taj Utilities deposits, and how money through each one is booked in Taj Residencia's books.
+        Adjustments still lower the receivable — they just don't touch a bank.
       </Typography>
 
-      {error && (
-        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>
-          {error}
+      {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>{error}</Alert>}
+      {success && <Alert severity="success" sx={{ mb: 2 }} onClose={() => setSuccess('')}>{success}</Alert>}
+      {!loading && data.tajCompanyFound === false && (
+        <Alert severity="error" sx={{ mb: 2 }}>Taj Residencia company not found in Finance — accounts can't be picked.</Alert>
+      )}
+      {!loading && unmappedWithMoney.length > 0 && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          {unmappedWithMoney.length} bank(s) with {formatCurrency(unmappedAmount)} of deposits are not mapped to a Finance account yet:
+          {' '}{unmappedWithMoney.map((b) => b.name).join(', ')}.
+          {!data.canEdit && ' Ask Finance to map them.'}
         </Alert>
       )}
-      {success && (
-        <Alert severity="success" sx={{ mb: 2 }} onClose={() => setSuccess('')}>
-          {success}
+      {!loading && (data.unlisted || []).length > 0 && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          Deposits with a bank that is not in this list:{' '}
+          {data.unlisted.map((u) => `${u.name || '(no bank)'} — ${u.deposits} / ${formatCurrency(u.depositAmount)}`).join('; ')}.
+          {' '}Deposits with no bank are booked as cash once a "Cash" bank is mapped.
         </Alert>
       )}
 
       <Card sx={{ mb: 2 }}>
         <CardContent>
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
+            <Box>
+              <Typography variant="subtitle1" fontWeight={600}>Booked in Finance (since this went live)</Typography>
+              <Typography variant="caption" color="text.secondary">
+                Deposits, bill payments, transfers and receipts are booked in Taj Residencia as they are saved.
+                Older records are booked separately.
+              </Typography>
+            </Box>
+            {data.canEdit && (
+              <Button
+                variant="outlined"
+                startIcon={posting ? <CircularProgress size={16} /> : <SyncIcon />}
+                disabled={posting || openRows.length === 0}
+                onClick={handlePostPending}
+              >
+                Post pending ({openRows.length})
+              </Button>
+            )}
+          </Box>
+          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 1.5 }}>
+            {Object.entries(POSTING_STATUS).map(([key, info]) => {
+              const g = (data.posting || {})[key];
+              if (!g) return null;
+              return <Chip key={key} size="small" color={info.color} variant="outlined" label={`${info.label}: ${g.count} · ${formatCurrency(g.amount)}`} />;
+            })}
+            {!Object.keys(data.posting || {}).length && (
+              <Typography variant="body2" color="text.secondary">Nothing booked yet.</Typography>
+            )}
+            {openRows.length > 0 && (
+              <Button size="small" onClick={() => setShowOpen((v) => !v)}>{showOpen ? 'Hide' : 'Show'} waiting items</Button>
+            )}
+          </Box>
+          <Box sx={{ mt: 2 }}>
+            <Button size="small" variant="text" onClick={runCheck} disabled={checking} startIcon={checking ? <CircularProgress size={14} /> : null}>
+              {check ? 'Compare again' : 'Compare Finance with Taj'}
+            </Button>
+            {check && (
+              <TableContainer sx={{ mt: 1 }}>
+                <Table size="small">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell />
+                      <TableCell align="right">Finance (Taj Residencia)</TableCell>
+                      <TableCell align="right">Taj Utilities</TableCell>
+                      <TableCell align="right">Difference</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {check.rows.map((r) => (
+                      <TableRow key={r.label}>
+                        <TableCell>{r.label}</TableCell>
+                        <TableCell align="right">{formatCurrency(r.finance)}</TableCell>
+                        <TableCell align="right">{formatCurrency(r.taj)}</TableCell>
+                        <TableCell align="right" sx={{ color: Math.abs(r.difference) < 1 ? 'success.main' : 'error.main', fontWeight: 600 }}>
+                          {Math.abs(r.difference) < 1 ? 'Matches' : formatCurrency(r.difference)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+                {check.notes.map((n) => (
+                  <Typography key={n} variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>• {n}</Typography>
+                ))}
+              </TableContainer>
+            )}
+          </Box>
+          {showOpen && openRows.length > 0 && (
+            <TableContainer sx={{ mt: 1.5, maxHeight: 320 }}>
+              <Table size="small" stickyHeader>
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Date</TableCell>
+                    <TableCell>Type</TableCell>
+                    <TableCell>Resident / receipt</TableCell>
+                    <TableCell>Bank</TableCell>
+                    <TableCell align="right">Amount</TableCell>
+                    <TableCell>Why it is waiting</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {openRows.map((r) => (
+                    <TableRow key={r._id}>
+                      <TableCell>{r.date ? new Date(r.date).toLocaleDateString('en-GB') : '—'}</TableCell>
+                      <TableCell>{KIND_LABEL[r.kind] || r.kind}</TableCell>
+                      <TableCell>{r.who || r.reference || '—'}</TableCell>
+                      <TableCell>{r.bank || '—'}</TableCell>
+                      <TableCell align="right">{formatCurrency(r.amount)}</TableCell>
+                      <TableCell>
+                        <Chip size="small" color={POSTING_STATUS[r.status]?.color} label={POSTING_STATUS[r.status]?.label || r.status} sx={{ mr: 1 }} />
+                        <Typography variant="caption">{r.reason}</Typography>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card sx={{ mb: 2 }}>
+        <CardContent>
           <Grid container spacing={2} alignItems="center">
             <Grid item xs={12} md={6}>
-              <TextField
-                fullWidth
-                label="Search Bank"
-                placeholder="e.g. ABL 129, CAM CHARGES ADJUSTMENT"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
+              <TextField fullWidth label="Search Bank" placeholder="e.g. ABL 129, CAM CHARGES ADJUSTMENT" value={search} onChange={(e) => setSearch(e.target.value)} />
             </Grid>
             <Grid item xs={12} md={6}>
               <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                <Chip label={`Total Banks: ${bankRows.length}`} color="primary" variant="outlined" />
-                <Chip
-                  label={`Active in Deposits: ${bankRows.filter((b) => b.usedInDeposits > 0).length}`}
-                  color="success"
-                  variant="outlined"
-                />
+                <Chip label={`Total Banks: ${banks.length}`} color="primary" variant="outlined" />
+                <Chip label={`Mapped: ${banks.filter((b) => b.mapped).length}`} color="success" variant="outlined" />
+                <Chip label={`Not mapped: ${banks.filter((b) => !b.mapped).length}`} color={banks.some((b) => !b.mapped) ? 'error' : 'default'} variant="outlined" />
               </Box>
             </Grid>
           </Grid>
@@ -192,51 +400,65 @@ const Banks = () => {
       <Card>
         <CardContent>
           {loading ? (
-            <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
-              <CircularProgress />
-            </Box>
+            <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress /></Box>
           ) : filteredRows.length === 0 ? (
             <Box sx={{ textAlign: 'center', py: 4 }}>
               <Typography color="text.secondary">
-                {bankRows.length === 0
-                  ? 'No banks yet. Click "Add Bank" to create one.'
-                  : 'No banks match your search.'}
+                {banks.length === 0 ? 'No banks yet. Click "Add Bank" to create one.' : 'No banks match your search.'}
               </Typography>
             </Box>
           ) : (
-            <List disablePadding>
-              {filteredRows.map((row) => (
-                <ListItem
-                  key={row._id}
-                  divider
-                  secondaryAction={
-                    <Tooltip title="Delete bank">
-                      <IconButton
-                        edge="end"
-                        color="error"
-                        size="small"
-                        onClick={() => handleDeleteBank(row)}
-                      >
-                        <DeleteIcon fontSize="small" />
-                      </IconButton>
-                    </Tooltip>
-                  }
-                >
-                  <BankIcon sx={{ mr: 2, color: 'primary.main', flexShrink: 0 }} />
-                  <ListItemText
-                    primary={<Typography fontWeight={500}>{row.name}</Typography>}
-                    secondary={
-                      row.usedInDeposits > 0
-                        ? `Used in ${row.usedInDeposits} deposit(s) · ${formatCurrency(row.totalAmount)}`
-                        : 'Not used in any deposit yet'
-                    }
-                  />
-                  {row.usedInDeposits > 0 && (
-                    <Chip label="Active" size="small" color="success" sx={{ mr: 5 }} />
-                  )}
-                </ListItem>
-              ))}
-            </List>
+            <TableContainer>
+              <Table size="small">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Bank</TableCell>
+                    <TableCell align="right">Deposits</TableCell>
+                    <TableCell align="right">Amount</TableCell>
+                    <TableCell>Booked in Finance as</TableCell>
+                    <TableCell>Last changed</TableCell>
+                    <TableCell align="right">Actions</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {filteredRows.map((row) => (
+                    <TableRow key={row._id} hover>
+                      <TableCell>
+                        <Typography fontWeight={500}>{row.name}</Typography>
+                        {row.methods?.length > 0 && (
+                          <Typography variant="caption" color="text.secondary">{row.methods.join(', ')}</Typography>
+                        )}
+                      </TableCell>
+                      <TableCell align="right">{row.deposits || 0}</TableCell>
+                      <TableCell align="right">{formatCurrency(row.depositAmount)}</TableCell>
+                      <TableCell>{renderMapping(row)}</TableCell>
+                      <TableCell>
+                        {row.mappingUpdatedAt ? (
+                          <Typography variant="caption" color="text.secondary">
+                            {new Date(row.mappingUpdatedAt).toLocaleDateString('en-GB')}
+                            {userName(row.mappingUpdatedBy) ? ` · ${userName(row.mappingUpdatedBy)}` : ''}
+                          </Typography>
+                        ) : '—'}
+                      </TableCell>
+                      <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                        <Tooltip title={data.canEdit ? 'Set Finance account' : 'Only Finance can set the Finance account'}>
+                          <span>
+                            <IconButton size="small" color="primary" disabled={!data.canEdit} onClick={() => openMapping(row)}>
+                              <EditIcon fontSize="small" />
+                            </IconButton>
+                          </span>
+                        </Tooltip>
+                        <Tooltip title="Delete bank">
+                          <IconButton size="small" color="error" onClick={() => handleDeleteBank(row)}>
+                            <DeleteIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
           )}
         </CardContent>
       </Card>
@@ -245,9 +467,7 @@ const Banks = () => {
       <Dialog open={addDialog} onClose={() => setAddDialog(false)} maxWidth="xs" fullWidth>
         <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span>Add New Bank</span>
-          <IconButton onClick={() => setAddDialog(false)} size="small">
-            <CloseIcon />
-          </IconButton>
+          <IconButton onClick={() => setAddDialog(false)} size="small"><CloseIcon /></IconButton>
         </DialogTitle>
         <DialogContent>
           <TextField
@@ -263,12 +483,76 @@ const Banks = () => {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setAddDialog(false)}>Cancel</Button>
-          <Button
-            variant="contained"
-            onClick={handleAddBank}
-            disabled={!newBankName.trim() || saving}
-          >
+          <Button variant="contained" onClick={handleAddBank} disabled={!newBankName.trim() || saving}>
             {saving ? 'Saving…' : 'Add Bank'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Finance mapping dialog */}
+      <Dialog open={Boolean(mapBank)} onClose={() => setMapBank(null)} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span>Finance account — {mapBank?.name}</span>
+          <IconButton onClick={() => setMapBank(null)} size="small"><CloseIcon /></IconButton>
+        </DialogTitle>
+        <DialogContent>
+          {mapBank && (
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              {mapBank.deposits || 0} deposit(s) · {formatCurrency(mapBank.depositAmount)}
+            </Typography>
+          )}
+          {mapError && <Alert severity="error" sx={{ mb: 2 }}>{mapError}</Alert>}
+          <FormControl fullWidth sx={{ mb: 2 }}>
+            <InputLabel>Booked as</InputLabel>
+            <Select
+              label="Booked as"
+              value={mapForm.postingType}
+              onChange={(e) => {
+                const postingType = e.target.value;
+                const types = (data.accountTypesFor || {})[postingType] || [];
+                setMapForm((f) => ({
+                  ...f,
+                  postingType,
+                  financeAccount: f.financeAccount && types.includes(f.financeAccount.type) ? f.financeAccount : null
+                }));
+              }}
+            >
+              <MenuItem value=""><em>Not mapped</em></MenuItem>
+              {Object.entries(POSTING_TYPE_INFO).map(([key, info]) => (
+                <MenuItem key={key} value={key}>{info.label}</MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+          {mapForm.postingType && (
+            <Alert severity="info" sx={{ mb: 2 }}>{POSTING_TYPE_INFO[mapForm.postingType]?.help}</Alert>
+          )}
+          {mapForm.postingType && mapForm.postingType !== 'none' && (
+            <Autocomplete
+              options={allowedAccounts}
+              value={mapForm.financeAccount}
+              onChange={(e, v) => setMapForm((f) => ({ ...f, financeAccount: v }))}
+              getOptionLabel={(a) => accountLabel(a)}
+              isOptionEqualToValue={(a, b) => a._id === b._id}
+              groupBy={(a) => a.type}
+              renderInput={(params) => (
+                <TextField {...params} label="Taj Residencia account" helperText={`${allowedAccounts.length} account(s) allowed`} />
+              )}
+              sx={{ mb: 2 }}
+            />
+          )}
+          <TextField
+            fullWidth
+            label="Note (optional)"
+            placeholder="e.g. Waivers approved by GM Finance"
+            value={mapForm.mappingNote}
+            onChange={(e) => setMapForm((f) => ({ ...f, mappingNote: e.target.value }))}
+            inputProps={{ maxLength: 300 }}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setMapBank(null)}>Cancel</Button>
+          <Button variant="contained" onClick={saveMapping} disabled={saving}>
+            {saving ? 'Saving…' : 'Save'}
           </Button>
         </DialogActions>
       </Dialog>

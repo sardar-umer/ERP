@@ -73,3 +73,8 @@ const banksBase = '/taj-utilities/banks';
 export const fetchTajBanks = () => api.get(banksBase);
 export const createTajBank = (name) => api.post(banksBase, { name });
 export const deleteTajBank = (id) => api.delete(`${banksBase}/${id}`);
+export const fetchTajBankFinanceMapping = () => api.get(`${banksBase}/finance-mapping`);
+export const saveTajBankFinanceMapping = (id, payload) => api.put(`${banksBase}/${id}/finance-mapping`, payload);
+export const fetchTajFinancePostingOpen = () => api.get(`${banksBase}/finance-posting/open`);
+export const postTajFinancePending = () => api.post(`${banksBase}/finance-posting/post-pending`);
+export const fetchTajFinanceCheck = () => api.get(`${banksBase}/finance-posting/check`);

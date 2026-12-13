@@ -104,7 +104,9 @@ const tajTransactionSchema = new mongoose.Schema(
     updatedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User'
-    }
+    },
+    // Booking in Taj Residencia's books (deposits, bill payments, transfers)
+    financePosting: { type: require('./tajFinancePostingSchema'), default: undefined }
   },
   { timestamps: true }
 );

@@ -958,13 +958,14 @@ export const MODULES = {
         path: '/admin/workshop',
         subItems: [
           { name: 'Dashboard', path: '/admin/workshop', exact: true },
-          { name: 'Vehicles', path: '/admin/workshop/vehicles', match: ['/admin/workshop/personal-squad', '/admin/workshop/service-due', '/admin/workshop/mileage'] },
+          { name: 'Vehicles', path: '/admin/workshop/vehicles', match: ['/admin/workshop/service-due', '/admin/workshop/mileage'] },
           { name: 'Work Orders', path: '/admin/workshop/work-orders', match: ['/admin/workshop/daily-report'] },
           { name: 'Store & Scrap', path: '/admin/workshop/store', match: ['/admin/workshop/scrap'] },
           { name: 'Fuel & Generators', path: '/admin/workshop/fuel', match: ['/admin/workshop/generators'] },
           { name: 'Staff & Drivers', path: '/admin/workshop/staff', match: ['/admin/workshop/drivers'] },
           { name: 'Tracking', path: '/admin/workshop/tracking', match: ['/admin/workshop/live-location'] },
-          { name: 'Reports', path: '/admin/workshop/reports' }
+          { name: 'Reports', path: '/admin/workshop/reports' },
+          { name: 'Personal Squad', path: '/admin/workshop/personal-squad' }
         ]
       },
       { name: 'Houses Inventory', path: '/admin/houses-inventory' },

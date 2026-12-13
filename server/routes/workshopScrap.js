@@ -61,16 +61,13 @@ async function scrapAlerts() {
 }
 
 module.exports = function registerScrapRoutes(router, h) {
-  const { access, ah, bad, isId, userId, toDate, toNum, canSeeSquad } = h;
+  const { access, ah, bad, isId, userId, toDate, toNum, scopeVehicleField } = h;
 
   router.get('/scrap', access('read'), ah(async (req, res) => {
     const q = {};
     if (STATUSES.includes(req.query.status)) q.status = req.query.status;
     if (isId(req.query.vehicle)) q.vehicle = req.query.vehicle;
-    if (!(await canSeeSquad(req.user))) {
-      const squad = await WorkshopVehicle.find({ category: 'squad' }).distinct('_id');
-      if (squad.length) q.vehicle = q.vehicle ? { $eq: q.vehicle, $nin: squad } : { $nin: squad };
-    }
+    await scopeVehicleField(req, q);
     const rows = await WorkshopScrap.find(q).sort({ date: -1, lotNo: -1 }).limit(3000)
       .populate('vehicle', 'plate name').populate('workOrder', 'woNumber').populate('enteredBy', 'firstName lastName').lean();
     const inYard = rows.filter((r) => r.status === 'In yard');

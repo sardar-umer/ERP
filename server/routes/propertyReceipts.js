@@ -255,12 +255,16 @@ router.post('/', authMiddleware, asyncHandler(async (req, res) => {
       }
     }
 
+    // Book in Taj Residencia: Dr bank (Taj bank mapping), Cr Accounts Receivable. Never fails the receipt.
+    const financePosting = await require('../utils/tajFinancePosting').postReceipt(receipt._id, { userId: req.user.id });
+
     await receipt.populate('property', 'propertyName plotNumber address ownerName');
 
     res.status(201).json({
       success: true,
       message: 'Receipt created successfully',
-      data: receipt
+      data: receipt,
+      financePosting
     });
   } catch (error) {
     console.error('Error creating receipt:', error);
@@ -344,6 +348,8 @@ router.delete('/:id', authMiddleware, asyncHandler(async (req, res) => {
       }
     }
 
+    // Undo its Finance booking (reversing entry, receivable applications taken back)
+    await require('../utils/tajFinancePosting').reversePosting(PropertyReceipt, receipt.toObject(), { reason: 'receipt deleted', userId: req.user.id });
     await PropertyReceipt.findByIdAndDelete(req.params.id);
 
     res.json({ success: true, message: 'Receipt deleted successfully' });

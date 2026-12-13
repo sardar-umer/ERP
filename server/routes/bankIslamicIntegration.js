@@ -254,6 +254,10 @@ router.post('/payment', async (req, res) => {
     });
     await invoice.save();
 
+    // Book in Taj Residencia: Dr BankIslami account (Taj bank "BankIslami" mapping), Cr Accounts Receivable.
+    // Never fails the bank's callback: an unmapped bank leaves it pending for "Post pending".
+    await require('../utils/tajFinancePosting').postReceipt(receipt._id, { userId: systemUserId });
+
     return res.status(200).json({
       code: 0,
       message: 'Voucher Successfully Post'

@@ -11,6 +11,7 @@ import {
 import { getImageUrl } from '../../../utils/imageService';
 import workshopApi, { errMsg } from './workshopApi';
 import VehicleFormDialog from './VehicleFormDialog';
+import { WorkshopThemeButton } from './workshopThemes';
 import { NewWorkOrderDialog } from './workOrderUi';
 import { CAT_LABEL, DOC_NAMES, Pill, Plate, Section, StatusPill, conditionPill, fd, inputDate, nf, pkr, todayInput, usePaged } from './workshopUi';
 
@@ -62,7 +63,7 @@ export default function WorkshopVehicleDetail() {
             {v.code} · {CAT_LABEL[v.category]}{v.year ? ` · ${v.year}` : ''}{v.department ? ` · ${v.department}` : ''} · {v.reading ? `${nf(v.reading)} ${v.unit}` : `no ${v.unit === 'HRS' ? 'hours' : 'KM'} reading yet`}{v.readingDate ? ` (${fd(v.readingDate)})` : ''}
           </Typography>
         </Box>
-        <Stack direction="row" gap={1}>
+        <Stack direction="row" gap={1} alignItems="center">
           {meta?.canCreate && v.isActive && v.status !== 'Condemned' && <Button variant="outlined" onClick={() => setDlg({ type: 'workorder' })}>New work order</Button>}
           {canEdit && <Button variant="outlined" onClick={() => setDlg({ type: 'reading' })}>Enter reading</Button>}
           {canEdit && <Button variant="contained" startIcon={<EditIcon />} onClick={() => setDlg({ type: 'edit' })}>Edit</Button>}
@@ -72,6 +73,7 @@ export default function WorkshopVehicleDetail() {
             </Tooltip>
           )}
           {meta?.canDelete && !v.isActive && <Button onClick={() => run(() => workshopApi.restoreVehicle(v._id))}>Restore</Button>}
+          <WorkshopThemeButton />
         </Stack>
       </Stack>
 

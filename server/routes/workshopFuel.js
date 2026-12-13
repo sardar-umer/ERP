@@ -112,7 +112,7 @@ async function fuelAlerts() {
 }
 
 module.exports = function registerFuelRoutes(router, h) {
-  const { access, ah, bad, isId, userId, toDate, toNum, nextCode, refreshVehicleReading, canSeeSquad } = h;
+  const { access, ah, bad, isId, userId, toDate, toNum, nextCode, refreshVehicleReading, squadFilter, squadVisible, scopeVehicleField } = h;
 
   // ---------------- tanks ----------------
   router.get('/fuel/summary', access('read'), ah(async (req, res) => {
@@ -223,10 +223,7 @@ module.exports = function registerFuelRoutes(router, h) {
     if (isId(req.query.vehicle)) q.vehicle = req.query.vehicle;
     if (isId(req.query.generator)) q.generator = req.query.generator;
     if (req.query.month) { const r = monthRange(req.query.month); q.date = { $gte: r.from, $lt: r.to }; }
-    if (!(await canSeeSquad(req.user))) {
-      const squad = await WorkshopVehicle.find({ category: 'squad' }).distinct('_id');
-      q.vehicle = q.vehicle ? { $eq: q.vehicle, $nin: squad } : { $nin: squad };
-    }
+    await scopeVehicleField(req, q);
     const rows = await WorkshopFuelIssue.find(q).sort({ date: -1, slipNo: -1 }).limit(2000)
       .populate('tank', 'name fuel').populate('vehicle', 'plate name unit').populate('generator', 'code name').populate('driver', 'name').lean();
     res.json({ success: true, data: rows });
@@ -260,7 +257,7 @@ module.exports = function registerFuelRoutes(router, h) {
     const vehicle = isId(b.vehicle) ? await WorkshopVehicle.findById(b.vehicle).select('plate name category unit fuel driver').lean() : null;
     const generator = !vehicle && isId(b.generator) ? await WorkshopGenerator.findById(b.generator).select('name').lean() : null;
     if (!vehicle && !generator) { bad(res, 'Choose the vehicle or generator'); return null; }
-    if (vehicle?.category === 'squad' && !(await canSeeSquad(req.user))) { bad(res, 'Vehicle not found', 404); return null; }
+    if (vehicle && !(await squadVisible(req, vehicle))) { bad(res, 'Vehicle not found', 404); return null; }
     let avail = (await tankStock([t._id]))[String(t._id)] ?? t.opening;
     if (existing && String(existing.tank) === String(t._id)) avail += existing.litres;
     if (litres > avail + 0.05) { bad(res, `Only ${nf(avail)} L in ${t.name}`); return null; }
@@ -324,7 +321,10 @@ module.exports = function registerFuelRoutes(router, h) {
     const byVeh = {};
     slips.forEach((s) => { (byVeh[s.vehicle] = byVeh[s.vehicle] || []).push(s); });
     const vf = { _id: { $in: Object.keys(byVeh) } };
-    if (!(await canSeeSquad(req.user))) vf.category = { $ne: 'squad' };
+    if (isId(req.query.vehicle)) {
+      const one = await WorkshopVehicle.findById(req.query.vehicle).select('category').lean();
+      if (!(await squadVisible(req, one))) vf._id = { $in: [] };
+    } else Object.assign(vf, await squadFilter(req));
     const vehs = await WorkshopVehicle.find(vf).select('plate name unit expectedAverage category department fuel').lean();
     const data = vehs.map((v) => {
       const list = byVeh[v._id];

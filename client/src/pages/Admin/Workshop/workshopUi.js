@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Box, Chip, Paper, Stack, Tab, TablePagination, Tabs, Typography, alpha, lighten } from '@mui/material';
 import workshopApi from './workshopApi';
+import { inSquadScope } from './workshopLocks';
+import { WorkshopThemeButton } from './workshopThemes';
 
 export const CATEGORIES = [
   { key: 'lite', label: 'Lite vehicles', one: 'Lite vehicle', prefix: 'L' },
@@ -10,6 +12,8 @@ export const CATEGORIES = [
   { key: 'squad', label: 'Personal Squad', one: 'Personal Squad vehicle', prefix: 'Q' }
 ];
 export const CAT_LABEL = Object.fromEntries(CATEGORIES.map((c) => [c.key, c.one]));
+/** The fleet's categories: Personal Squad is kept apart, in its own section */
+export const FLEET_CATEGORIES = CATEGORIES.filter((c) => c.key !== 'squad');
 export const STATUSES = ['Working', 'In Workshop', 'Out of Order', 'Not recorded', 'Condemned'];
 export const FUELS = ['Petrol', 'Diesel', 'Electric', 'Hybrid', 'Not recorded'];
 export const DEPARTMENTS = ['Admin Taj Residencia', 'Security Department', 'Vigilance Taj', 'Taj Villas Project', 'Infra Structure', 'Electric', 'Survey', 'Laboratory', 'M&P', 'Building Control', 'Complaint Cell (TCM)', 'Horticulture (TCM)', 'Procurement', 'Taj Store', 'Taj Marketing Office', 'Head Office (SGC)', 'Taj Machinery Workshop'];
@@ -36,13 +40,28 @@ const PILL = {
   none: { bg: '#f1f5f9', fg: '#475569' },
   info: { bg: '#e0f2fe', fg: '#075985' }
 };
+/** Inside the Workshop theme: the design's colour for a state (ok green, due amber, over red, info cyan, none grey) */
+const WS_STATE = { ok: 'ok', due: 'warn', over: 'bad', info: 'cyan' };
+const wsColour = (t, state) => (t.palette.ws ? (WS_STATE[state] ? t.palette.ws[WS_STATE[state]] : t.palette.ws.muted) : null);
 /** Dark mode: lighter text on a soft tint of the same colour instead of a pale block. */
-const pillFg = (t, c) => (t.palette.mode === 'dark' ? lighten(c.fg, 0.55) : c.fg);
-const pillBg = (t, c) => (t.palette.mode === 'dark' ? alpha(lighten(c.fg, 0.3), 0.2) : c.bg);
+const pillFg = (t, c, state) => wsColour(t, state) || (t.palette.mode === 'dark' ? lighten(c.fg, 0.55) : c.fg);
+const pillBg = (t, c, state) => {
+  const ws = wsColour(t, state);
+  if (ws) return state === 'none' ? t.palette.ws.surface2 : alpha(ws, 0.13);
+  return t.palette.mode === 'dark' ? alpha(lighten(c.fg, 0.3), 0.2) : c.bg;
+};
 export function Pill({ state = 'none', children, sx }) {
   const c = PILL[state] || PILL.none;
-  return <Chip size="small" label={children} sx={{ bgcolor: (t) => pillBg(t, c), color: (t) => pillFg(t, c), fontWeight: 700, height: 22, ...sx }} />;
+  return (
+    <Chip size="small" label={children} sx={{
+      bgcolor: (t) => pillBg(t, c, state), color: (t) => pillFg(t, c, state), fontWeight: state === 'over' ? 700 : 600, height: 22, fontSize: 11.5,
+      border: (t) => (t.palette.ws ? `1px solid ${state === 'none' ? t.palette.ws.line : alpha(wsColour(t, state), 0.55)}` : 'none'),
+      ...sx
+    }}
+    />
+  );
 }
+export const stateColour = (t, state) => pillFg(t, PILL[state] || PILL.none, state);
 const STATUS_STATE = { Working: 'ok', 'In Workshop': 'due', 'Out of Order': 'over', 'Not recorded': 'none', Condemned: 'over' };
 export const StatusPill = ({ status }) => <Pill state={STATUS_STATE[status] || 'none'}>{status || '—'}</Pill>;
 export const SEV_STATE = { bad: 'over', warn: 'due', info: 'info' };
@@ -55,7 +74,13 @@ export function conditionPill(c) {
 
 export function Plate({ children }) {
   return (
-    <Box component="span" sx={{ fontFamily: 'monospace', fontWeight: 800, px: 0.75, py: 0.1, border: (t) => `1px solid ${t.palette.divider}`, borderRadius: 0.75, bgcolor: 'action.hover', whiteSpace: 'nowrap', fontSize: 13 }}>
+    <Box component="span" sx={(t) => {
+      const p = t.palette.ws?.plate;
+      return p
+        ? { fontFamily: t.palette.ws.mono, fontSize: 12.5, px: 0.75, whiteSpace: 'nowrap', color: p.color, bgcolor: p.bg, border: `1px solid ${p.border}`, borderRadius: t.palette.ws.radius ? 0.75 : 0 }
+        : { fontFamily: 'monospace', fontWeight: 800, px: 0.75, py: 0.1, border: `1px solid ${t.palette.divider}`, borderRadius: 0.75, bgcolor: 'action.hover', whiteSpace: 'nowrap', fontSize: 13 };
+    }}
+    >
       {children}
     </Box>
   );
@@ -68,10 +93,20 @@ export function Tiles({ items }) {
       {items.map(([label, value, sub, state, onClick], i) => {
         const c = PILL[state];
         return (
-          <Paper key={i} variant="outlined" onClick={onClick} sx={{ p: 1.5, borderLeft: (t) => `4px solid ${c ? pillFg(t, c) : '#94a3b8'}`, cursor: onClick ? 'pointer' : 'default', '&:hover': onClick ? { bgcolor: 'action.hover' } : {} }}>
-            <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: 0.4 }}>{label}</Typography>
-            <Typography variant="h5" fontWeight={800} sx={{ color: c ? (t) => pillFg(t, c) : 'text.primary', lineHeight: 1.3 }}>{value}</Typography>
-            {sub && <Typography variant="caption" color="text.secondary">{sub}</Typography>}
+          <Paper key={i} variant="outlined" onClick={onClick} sx={(t) => {
+            const ws = t.palette.ws;
+            const tone = c ? pillFg(t, c, state) : null;
+            if (!ws) return { p: 1.5, borderLeft: `4px solid ${tone || '#94a3b8'}`, cursor: onClick ? 'pointer' : 'default', '&:hover': onClick ? { bgcolor: 'action.hover' } : {} };
+            // The design's tile: mono label, big display figure in the state colour, corner brackets in that colour
+            return {
+              p: '12px 14px', cursor: onClick ? 'pointer' : 'default', transition: 'border-color .15s', '&:hover': { borderColor: ws.line2 },
+              ...(ws.brackets && tone && state !== 'none' ? { '&::before, &::after': { borderColor: tone } } : {})
+            };
+          }}
+          >
+            <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: '0.06em', fontFamily: (t) => t.palette.ws?.mono, fontSize: (t) => (t.palette.ws ? 10.5 : undefined), fontWeight: (t) => (t.palette.ws ? 400 : 700) }}>{label}</Typography>
+            <Typography variant="h5" fontWeight={800} sx={{ color: c ? (t) => pillFg(t, c, state) : 'text.primary', lineHeight: 1.2, fontSize: (t) => (t.palette.ws ? 30 : undefined), mt: (t) => (t.palette.ws ? 0.5 : 0), backgroundImage: c ? 'none' : undefined, WebkitTextFillColor: c ? 'currentColor' : undefined }}>{value}</Typography>
+            {sub && <Typography variant="caption" sx={{ color: (t) => (t.palette.ws ? t.palette.ws.text : t.palette.text.secondary), fontFamily: (t) => t.palette.ws?.mono, fontSize: (t) => (t.palette.ws ? 11.5 : undefined), display: 'block', mt: 0.25 }}>{sub}</Typography>}
           </Paper>
         );
       })}
@@ -81,7 +116,7 @@ export function Tiles({ items }) {
 
 /** Sidebar shows one entry per group; the other pages of a group open as tabs at the top of the page. */
 export const WORKSHOP_GROUPS = [
-  [['Vehicles', '/admin/workshop/vehicles'], ['Personal Squad', '/admin/workshop/personal-squad', 'squad'], ['Service Due', '/admin/workshop/service-due'], ['Mileage Log', '/admin/workshop/mileage']],
+  [['Vehicles', '/admin/workshop/vehicles'], ['Service Due', '/admin/workshop/service-due'], ['Mileage Log', '/admin/workshop/mileage']],
   [['Work Orders', '/admin/workshop/work-orders'], ['Daily Report', '/admin/workshop/daily-report']],
   [['Workshop Store', '/admin/workshop/store'], ['Scrap Dump', '/admin/workshop/scrap']],
   [['Fuel', '/admin/workshop/fuel'], ['Generators', '/admin/workshop/generators']],
@@ -101,7 +136,7 @@ export function WorkshopTabs() {
   const group = WORKSHOP_GROUPS.find((g) => g.some(([, p]) => p === pathname));
   const needsMeta = Boolean(group?.some(([, , f]) => f === 'squad'));
   useEffect(() => { if (needsMeta) loadMeta().then((m) => setCanSquad(Boolean(m?.canSeeSquad))); }, [needsMeta]);
-  if (!group) return null;
+  if (!group || inSquadScope()) return null; // inside Personal Squad its own bar is the menu
   const tabs = group.filter(([, p, f]) => f !== 'squad' || canSquad || p === pathname);
   return (
     <Tabs value={pathname} onChange={(e, v) => navigate(v)} variant="scrollable" scrollButtons="auto" sx={{ mb: 2, minHeight: 40, borderBottom: 1, borderColor: 'divider', '& .MuiTab-root': { minHeight: 40, textTransform: 'none', fontWeight: 700, fontSize: 14 } }}>
@@ -139,11 +174,16 @@ export function PageHead({ title, sub, actions }) {
     <WorkshopTabs />
     <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'center' }} gap={1.5} sx={{ mb: 2 }}>
       <Box>
-        <Typography variant="overline" color="text.secondary" sx={{ lineHeight: 1 }}>Workshop</Typography>
-        <Typography variant="h5" fontWeight={800}>{title}</Typography>
-        {sub && <Typography variant="body2" color="text.secondary">{sub}</Typography>}
+        <Box component="span" sx={(t) => (t.palette.ws
+          ? { display: 'inline-block', fontFamily: t.palette.ws.mono, fontSize: 10, px: 1, py: '1px', bgcolor: alpha(t.palette.ws.accent, 0.12), color: t.palette.ws.accent, border: `1px solid ${t.palette.ws.accent}`, textTransform: 'uppercase', borderRadius: t.palette.ws.radius ? 0.75 : 0 }
+          : { fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'text.secondary' })}
+        >
+          Transport Department // Workshop
+        </Box>
+        <Typography variant="h4" sx={{ fontSize: 26, mt: 0.5, lineHeight: 1.15 }}>{title}</Typography>
+        {sub && <Typography variant="body2" sx={(t) => (t.palette.ws?.upper ? { color: t.palette.ws.muted, fontFamily: t.palette.ws.mono, fontSize: 12, textTransform: 'uppercase', mt: 0.25 } : { color: 'text.secondary' })}>{sub}</Typography>}
       </Box>
-      {actions && <Stack direction="row" gap={1} flexWrap="wrap">{actions}</Stack>}
+      <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center">{actions}<WorkshopThemeButton /></Stack>
     </Stack>
     </>
   );
@@ -155,8 +195,8 @@ export function Section({ title, sub, actions, children, sx }) {
       {(title || actions) && (
         <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1} flexWrap="wrap" sx={{ px: 2, py: 1.25, borderBottom: '1px solid', borderColor: 'divider' }}>
           <Box>
-            <Typography fontWeight={800}>{title}</Typography>
-            {sub && <Typography variant="caption" color="text.secondary">{sub}</Typography>}
+            <Typography variant="h6" sx={{ fontSize: 17, lineHeight: 1.2 }}>{title}</Typography>
+            {sub && <Typography variant="caption" sx={(t) => (t.palette.ws?.upper ? { color: t.palette.ws.muted, fontFamily: t.palette.ws.mono, fontSize: 11, textTransform: 'uppercase' } : { color: 'text.secondary' })}>{sub}</Typography>}
           </Box>
           {actions && <Stack direction="row" gap={1} flexWrap="wrap">{actions}</Stack>}
         </Stack>

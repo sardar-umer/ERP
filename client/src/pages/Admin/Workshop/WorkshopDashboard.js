@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { inSquadScope, scopedPath } from './workshopLocks';
 import {
-  Alert, Badge, Box, Button, Chip, LinearProgress, List, ListItemButton, ListItemText, MenuItem, Paper, Stack, Tab, Table,
+  Alert, Badge, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, List, ListItemButton, ListItemText, MenuItem, Paper, Stack, Tab, Table,
   TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Tooltip as MuiTooltip, Typography, useTheme
 } from '@mui/material';
 import {
@@ -11,21 +12,30 @@ import {
 import { readableAccent } from '../../../theme/readable';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import workshopApi, { errMsg } from './workshopApi';
+import { brackets } from './workshopThemes';
 import { CATEGORIES, PageHead, Pill, Plate, SEV_STATE, Section, Tiles, fd, nf, usePaged } from './workshopUi';
-import { NewWorkOrderDialog, STAGES, StagePill } from './workOrderUi';
+import { NewWorkOrderDialog, STAGES, STAGE_LABEL, StagePill, WoStepper } from './workOrderUi';
 
 const STATUS_COLS = ['Working', 'In Workshop', 'Out of Order', 'Not recorded'];
-const STATUS_COLOUR = { Working: '#16a34a', 'In Workshop': '#d97706', 'Out of Order': '#dc2626', 'Not recorded': '#94a3b8' };
+/** Colours come from the Workshop theme (theme.palette.ws: accent, ok, warn, bad, cyan, muted), with plain fallbacks */
+const FALLBACK = { accent: '#2563eb', cyan: '#0ea5e9', ok: '#16a34a', warn: '#d97706', bad: '#dc2626', muted: '#94a3b8', violet: '#7c3aed' };
+const wsc = (theme, k) => theme.palette.ws?.[k === 'violet' ? 'cyan' : k] || FALLBACK[k];
+const STATUS_KEY = { Working: 'ok', 'In Workshop': 'warn', 'Out of Order': 'bad', 'Not recorded': 'muted' };
+const statusColour = (theme, s) => wsc(theme, STATUS_KEY[s]);
 
 export default function WorkshopDashboard() {
   const theme = useTheme();
-  const navigate = useNavigate();
+  const navigateTo = useNavigate();
+  const navigate = (to, o) => navigateTo(scopedPath(to), o); // links stay inside Personal Squad when opened from there
+  const [params] = useSearchParams();
+  const squadView = inSquadScope();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState('overview');
+  const [tab, setTab] = useState(['overview', 'warnings', 'ops'].includes(params.get('tab')) ? params.get('tab') : 'overview');
   const [group, setGroup] = useState('all');
   const [range, setRange] = useState('60');
   const [newWo, setNewWo] = useState(false);
+  const [job, setJob] = useState(null); // work order whose process is open
 
   const load = useCallback(() => {
     setError('');
@@ -40,7 +50,7 @@ export default function WorkshopDashboard() {
   const [pageShown, shownPager] = usePaged(shown);
   const [pageExpiries, expiriesPager] = usePaged(expiries);
   const [pageOps, opsPager] = usePaged(data?.operations);
-  const cats = CATEGORIES.filter((c) => data?.totals?.[c.key] !== undefined && (c.key !== 'squad' || data?.totals?.squad > 0));
+  const cats = CATEGORIES.filter((c) => data?.totals?.[c.key] !== undefined && (squadView ? c.key === 'squad' : c.key !== 'squad'));
 
   if (error) return <Box sx={{ p: 3 }}><Alert severity="error">{error}</Alert></Box>;
   if (!data) return <Box sx={{ p: 3 }}><LinearProgress /></Box>;
@@ -73,9 +83,11 @@ export default function WorkshopDashboard() {
         </>}
       />
 
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) 250px' }, gap: 2.25, alignItems: 'start' }}>
+      <Box sx={{ minWidth: 0 }}>
       <Tabs value={tab} onChange={(e, v) => setTab(v)} sx={{ mb: 2, borderBottom: 1, borderColor: 'divider' }}>
         <Tab value="overview" label="Overview" />
-        <Tab value="warnings" label={<Badge color="error" badgeContent={alerts.length} max={999} sx={{ pr: 1.5 }}><Stack direction="row" alignItems="center" gap={0.5}><WarnIcon fontSize="small" /> Warnings</Stack></Badge>} />
+        <Tab value="warnings" sx={alerts.length ? BLINK : undefined} label={<Badge color="error" badgeContent={alerts.length} max={999} sx={{ pr: 1.5 }}><Stack direction="row" alignItems="center" gap={0.5}><WarnIcon fontSize="small" /> Warnings</Stack></Badge>} />
         <Tab value="ops" label={<Badge color="primary" badgeContent={data.operations?.length || 0} max={999} sx={{ pr: 1.5 }}><Stack direction="row" alignItems="center" gap={0.5}><BuildIcon fontSize="small" /> Current Operations</Stack></Badge>} />
       </Tabs>
 
@@ -83,24 +95,24 @@ export default function WorkshopDashboard() {
         <>
           {/* Headline figures */}
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: '1.5fr 1fr 1fr 1fr' }, gap: 2, mb: 2 }}>
-            <Card onClick={() => navigate('/admin/workshop/vehicles')} icon={<CarIcon />} tone="#2563eb" label="Total fleet" value={t.vehicles}
+            <Card onClick={() => navigate('/admin/workshop/vehicles')} icon={<CarIcon />} tone="accent" label="Total fleet" value={t.vehicles}
               sub={`${t.lite} lite · ${t.bike} bikes · ${t.heavy} heavy${t.squad ? ` · ${t.squad} squad` : ''}`}>
               <StatusBar status={st} />
             </Card>
-            <Card onClick={() => setTab('ops')} icon={<BuildIcon />} tone="#7c3aed" label="Open work orders" value={data.workOrders?.open ?? 0}
+            <Card onClick={() => setTab('ops')} icon={<BuildIcon />} tone="cyan" label="Open work orders" value={data.workOrders?.open ?? 0}
               sub={`${stageCount('approval')} at cash approval · ${stageCount('repair')} under repair`} />
-            <Card onClick={() => setTab('warnings')} icon={<ErrorIcon />} tone={crit ? '#dc2626' : '#16a34a'} label="Overdue / expired" value={crit}
+            <Card onClick={() => setTab('warnings')} icon={<ErrorIcon />} tone={crit ? 'bad' : 'ok'} label="Overdue / expired" value={crit}
               sub="service, documents, licences" />
-            <Card onClick={() => setTab('warnings')} icon={<ScheduleIcon />} tone={dueSoon ? '#d97706' : '#16a34a'} label="Due soon" value={dueSoon}
+            <Card onClick={() => setTab('warnings')} icon={<ScheduleIcon />} tone={dueSoon ? 'warn' : 'ok'} label="Due soon" value={dueSoon}
               sub="needs action this month" />
           </Box>
 
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1.5fr) minmax(0, 1fr)' }, gap: 2, mb: 2 }}>
             <Section title="Fleet condition" sub="click a row to open that list" sx={{ mb: 0 }}>
               <Box sx={{ overflowX: 'auto' }}>
-                <Table size="small" sx={{ '& td, & th': { py: 1.1 } }}>
+                <Table size="small">
                   <TableHead>
-                    <TableRow sx={{ '& th': { color: 'text.secondary', fontWeight: 700, fontSize: 12, textTransform: 'uppercase', bgcolor: 'grey.100', whiteSpace: 'nowrap' } }}>
+                    <TableRow>
                       <TableCell>Category</TableCell>{STATUS_COLS.map((s) => <TableCell key={s} align="right">{s}</TableCell>)}<TableCell align="right">Total</TableCell>
                     </TableRow>
                   </TableHead>
@@ -109,13 +121,13 @@ export default function WorkshopDashboard() {
                       const row = data.statusByCategory[c.key] || {};
                       return (
                         <TableRow key={c.key} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(c.key === 'squad' ? '/admin/workshop/personal-squad' : `/admin/workshop/vehicles?category=${c.key}`)}>
-                          <TableCell><Typography variant="body2" fontWeight={700}>{c.label}</Typography></TableCell>
+                          <TableCell sx={{ color: 'text.primary' }}>{c.label}</TableCell>
                           {STATUS_COLS.map((s) => (
                             <TableCell key={s} align="right">
-                              {row[s] ? <Typography variant="body2" fontWeight={700} sx={{ color: STATUS_COLOUR[s] }}>{row[s]}</Typography> : <Typography variant="body2" color="text.disabled">0</Typography>}
+                              {row[s] ? <Box component="span" sx={{ color: statusColour(theme, s), fontWeight: 700 }}>{row[s]}</Box> : <Box component="span" sx={{ color: 'text.secondary', opacity: 0.6 }}>0</Box>}
                             </TableCell>
                           ))}
-                          <TableCell align="right"><Typography variant="body2" fontWeight={800}>{t[c.key]}</Typography></TableCell>
+                          <TableCell align="right" sx={{ color: 'text.primary', fontWeight: 700 }}>{t[c.key]}</TableCell>
                         </TableRow>
                       );
                     })}
@@ -130,12 +142,12 @@ export default function WorkshopDashboard() {
                   const n = k === 'rejected' ? (data.workOrders?.rejected ?? 0) : stageCount(k);
                   const max = Math.max(1, ...STAGES.slice(0, 5).map(([x]) => stageCount(x)), data.workOrders?.rejected ?? 0);
                   return (
-                    <Box key={k} onClick={() => navigate(`/admin/workshop/work-orders?stage=${k}`)} sx={{ display: 'grid', gridTemplateColumns: '130px minmax(0, 1fr) 32px', alignItems: 'center', gap: 1.5, py: 0.6, cursor: 'pointer', borderRadius: 1, '&:hover': { bgcolor: 'grey.100' } }}>
-                      <Typography variant="body2" color="text.secondary" noWrap>{l}</Typography>
-                      <Box sx={{ height: 10, borderRadius: 5, bgcolor: 'grey.100', overflow: 'hidden' }}>
-                        <Box sx={{ height: '100%', width: `${(n / max) * 100}%`, bgcolor: k === 'rejected' ? '#dc2626' : '#7c3aed', borderRadius: 5, transition: 'width .4s' }} />
+                    <Box key={k} onClick={() => navigate(`/admin/workshop/work-orders?stage=${k}`)} sx={{ display: 'grid', gridTemplateColumns: '130px minmax(0, 1fr) 32px', alignItems: 'center', gap: 1.5, py: 0.6, cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' } }}>
+                      <Typography variant="body2" color="text.secondary" noWrap sx={{ fontFamily: (x) => x.palette.ws?.mono, textTransform: (x) => (x.palette.ws?.upper ? 'uppercase' : 'none'), fontSize: 12 }}>{l}</Typography>
+                      <Box sx={{ height: 8, bgcolor: (x) => x.palette.ws?.bg || 'grey.100', border: 1, borderColor: 'divider', borderRadius: (x) => (x.palette.ws?.radius ? 1 : 0), overflow: 'hidden' }}>
+                        <Box sx={{ height: '100%', width: `${(n / max) * 100}%`, bgcolor: wsc(theme, k === 'rejected' ? 'bad' : 'accent'), boxShadow: theme.palette.ws?.glow ? `0 0 8px ${wsc(theme, k === 'rejected' ? 'bad' : 'accent')}88` : 'none', transition: 'width .4s' }} />
                       </Box>
-                      <Typography variant="body2" fontWeight={800} textAlign="right">{n}</Typography>
+                      <Typography variant="body2" fontWeight={800} textAlign="right" sx={{ fontFamily: (x) => x.palette.ws?.mono, color: 'text.primary' }}>{n}</Typography>
                     </Box>
                   );
                 })}
@@ -152,22 +164,18 @@ export default function WorkshopDashboard() {
                 <ResponsiveContainer>
                   <BarChart data={chart} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={theme.palette.divider} />
-                    <XAxis dataKey="day" fontSize={12} tickLine={false} axisLine={false} />
-                    <YAxis fontSize={12} tickLine={false} axisLine={false} />
+                    <XAxis dataKey="day" fontSize={12} tickLine={false} axisLine={false} tick={{ fill: theme.palette.text.secondary, fontFamily: theme.palette.ws?.mono }} />
+                    <YAxis fontSize={12} tickLine={false} axisLine={false} tick={{ fill: theme.palette.text.secondary, fontFamily: theme.palette.ws?.mono }} />
                     <Tooltip cursor={{ fill: theme.palette.action.hover }} contentStyle={{ background: theme.palette.background.paper, borderColor: theme.palette.divider, color: theme.palette.text.primary }} />
                     <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
-                    <Bar dataKey="KM" name="Kilometres" fill="#2563eb" radius={[4, 4, 0, 0]} maxBarSize={28} />
-                    <Bar dataKey="HRS" name="Engine hours" fill="#f59e0b" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                    <Bar dataKey="KM" name="Kilometres" fill={wsc(theme, 'accent')} radius={theme.palette.ws?.radius ? [4, 4, 0, 0] : 0} maxBarSize={28} />
+                    <Bar dataKey="HRS" name="Engine hours" fill={wsc(theme, 'warn')} radius={theme.palette.ws?.radius ? [4, 4, 0, 0] : 0} maxBarSize={28} />
                   </BarChart>
                 </ResponsiveContainer>
               </Box>
             </Section>
           </Box>
 
-          {/* Other areas of the workshop */}
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))', lg: 'repeat(6, minmax(0, 1fr))' }, gap: 2 }}>
-            {areas.map((x) => <MiniCard key={x.label} {...x} />)}
-          </Box>
         </>
       )}
 
@@ -175,37 +183,32 @@ export default function WorkshopDashboard() {
         <>
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(3, 1fr)', md: 'repeat(5, 1fr)' }, gap: 1, mb: 2 }}>
             {STAGES.slice(0, 5).map(([k, l]) => (
-              <Box key={k} onClick={() => navigate(`/admin/workshop/work-orders?stage=${k}`)} sx={{ p: 1.25, border: '1px solid', borderColor: 'divider', borderRadius: 1, cursor: 'pointer', bgcolor: 'background.paper', '&:hover': { bgcolor: 'grey.100' } }}>
-                <Typography variant="caption" color="text.secondary" fontWeight={700}>{l}</Typography>
-                <Typography variant="h6" fontWeight={800}>{(data.operations || []).filter((o) => o.stage === k).length}</Typography>
+              <Box key={k} onClick={() => navigate(`/admin/workshop/work-orders?stage=${k}`)} sx={(x) => ({
+                p: '10px 12px', border: '1px solid', borderColor: 'divider', borderRadius: x.palette.ws?.radius ? 1 : 0, cursor: 'pointer', bgcolor: 'grey.50', transition: 'border-color .15s',
+                '&:hover': { borderColor: x.palette.ws?.line2 || 'text.secondary' },
+                ...(x.palette.ws?.brackets ? brackets(x.palette.ws.line2, 7) : {}),
+                ...(x.palette.ws?.brackets ? { '&:hover::before, &:hover::after': { borderColor: x.palette.ws.accent } } : {})
+              })}
+              >
+                <Typography variant="caption" color="text.secondary" sx={{ fontFamily: (x) => x.palette.ws?.mono, fontSize: 10.5, textTransform: 'uppercase' }}>{l}</Typography>
+                <Typography variant="h6" sx={{ fontSize: 26, lineHeight: 1.15 }}>{(data.operations || []).filter((o) => o.stage === k).length}</Typography>
               </Box>
             ))}
           </Box>
-          <Section title="Current operations" sub="every open work order, oldest first" actions={<Button size="small" onClick={() => navigate('/admin/workshop/work-orders')}>All work orders</Button>}>
-            <Box sx={{ overflowX: 'auto' }}>
-              <Table size="small">
-                <TableHead><TableRow><TableCell>WO no.</TableCell><TableCell>Vehicle</TableCell><TableCell>Department</TableCell><TableCell>Complaint</TableCell><TableCell>Mechanic</TableCell><TableCell>Stage</TableCell><TableCell align="right">Days open</TableCell></TableRow></TableHead>
-                <TableBody>
-                  {pageOps.map((o) => (
-                    <TableRow key={o._id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/admin/workshop/work-orders/${o._id}`)}>
-                      <TableCell><b>{o.woNumber}</b>{o.priority === 'High' && <Pill state="over" sx={{ ml: 1 }}>High</Pill>}</TableCell>
-                      <TableCell><Plate>{o.vehicle?.plate}</Plate> {o.vehicle?.name}</TableCell>
-                      <TableCell>{o.department}</TableCell>
-                      <TableCell sx={{ maxWidth: 280 }}>{o.complaint}</TableCell>
-                      <TableCell>{o.mechanic?.name || '—'}</TableCell>
-                      <TableCell><StagePill stage={o.stage} />{o.caNumber && o.stage === 'approval' && <Typography variant="caption" color="text.secondary" display="block">{o.caNumber} · {o.caStage}</Typography>}</TableCell>
-                      <TableCell align="right"><Typography fontWeight={700} color={o.ageDays > 7 ? 'error.main' : 'inherit'}>{o.ageDays}</Typography></TableCell>
-                    </TableRow>
-                  ))}
-                  {!(data.operations || []).length && <TableRow><TableCell colSpan={7}><Typography color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>No open work orders. Raise one with “New work order”.</Typography></TableCell></TableRow>}
-                </TableBody>
-              </Table>
-              {opsPager}
-            </Box>
+          <Section title="Current operations" sub="one box per open work order, oldest first · click a box to see the job's progress" actions={<Button size="small" onClick={() => navigate('/admin/workshop/work-orders')}>All work orders</Button>}>
+            {(data.operations || []).length ? (
+              <>
+                <Box sx={{ p: 2, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: 1.75 }}>
+                  {pageOps.map((o) => <OpCard key={o._id} o={o} onClick={() => setJob(o)} />)}
+                </Box>
+                {opsPager}
+              </>
+            ) : <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>No open work orders. Raise one with “New work order”.</Typography>}
           </Section>
         </>
       )}
 
+      {job && <JobProcessDialog op={job} onClose={() => setJob(null)} onOpen={() => navigate(`/admin/workshop/work-orders/${job._id}`)} />}
       <NewWorkOrderDialog open={newWo} onClose={() => setNewWo(false)} onSaved={(r) => { setNewWo(false); navigate(`/admin/workshop/work-orders/${r.data._id}`); }} />
 
       {tab === 'warnings' && (
@@ -252,6 +255,19 @@ export default function WorkshopDashboard() {
           </Section>
         </>
       )}
+      </Box>
+      <QuickPanel
+        squad={squadView}
+        items={[
+          { label: 'Warnings', n: alerts.length, hot: alerts.length > 0, blink: alerts.length > 0, onClick: () => setTab('warnings') },
+          { label: 'Current operations', n: data.operations?.length || 0, onClick: () => setTab('ops') },
+          { label: 'Vehicles', n: t.vehicles, to: squadView ? '/admin/workshop/personal-squad' : '/admin/workshop/vehicles' },
+          { label: 'Work orders', n: data.workOrders?.open ?? 0, to: '/admin/workshop/work-orders' },
+          ...areas.map((x) => ({ label: x.label, n: x.value, hot: x.warn || x.bad, to: x.to, title: x.sub }))
+        ]}
+        onGo={(to) => navigate(to)}
+      />
+      </Box>
     </Box>
   );
 }
@@ -262,8 +278,12 @@ function AlertList({ items, onOpen }) {
     <List dense disablePadding>
       {items.map((a, i) => (
         <ListItemButton key={i} divider onClick={() => onOpen(a)}>
-          <Box sx={{ width: 8, alignSelf: 'stretch', mr: 1.5, borderRadius: 1, bgcolor: a.sev === 'bad' ? '#dc2626' : a.sev === 'warn' ? '#f59e0b' : '#0ea5e9' }} />
-          <ListItemText primary={<Typography fontWeight={700} variant="body2">{a.title}</Typography>} secondary={a.detail} />
+          <Box sx={(x) => ({ width: 3, height: 30, mr: 1.5, flexShrink: 0, borderRadius: x.palette.ws?.radius ? 1 : 0, bgcolor: wsc(x, a.sev === 'bad' ? 'bad' : a.sev === 'warn' ? 'warn' : 'cyan') })} />
+          <ListItemText
+            primary={<Typography fontWeight={500} variant="body2" sx={{ color: 'text.primary', fontSize: 13 }}>{a.title}</Typography>}
+            secondary={a.detail}
+            secondaryTypographyProps={{ sx: { fontFamily: (x) => x.palette.ws?.mono, fontSize: 11.5 } }}
+          />
           <Pill state={SEV_STATE[a.sev]}>{a.group}</Pill>
         </ListItemButton>
       ))}
@@ -271,19 +291,26 @@ function AlertList({ items, onOpen }) {
   );
 }
 
-function Card({ icon, tone: baseTone, label, value, sub, onClick, children }) {
+/** The design's tile: mono label, large display figure in the tile's colour, HUD brackets in that colour */
+function Card({ icon, tone: key, label, value, sub, onClick, children }) {
   const theme = useTheme();
-  const tone = readableAccent(theme, baseTone, 0.35);
+  const ws = theme.palette.ws;
+  const tone = ws ? wsc(theme, key) : readableAccent(theme, FALLBACK[key] || key, 0.35);
+  const ink = ws && key === 'accent' ? ws.ink : tone; // the fleet total reads in plain ink, as in the design
   return (
-    <Paper variant="outlined" onClick={onClick} sx={{ p: 2, borderRadius: 2, cursor: onClick ? 'pointer' : 'default', transition: 'box-shadow .15s, border-color .15s', '&:hover': onClick ? { boxShadow: '0 4px 14px rgba(15,23,42,.08)', borderColor: tone } : {} }}>
+    <Paper variant="outlined" onClick={onClick} sx={{
+      p: '12px 14px', cursor: onClick ? 'pointer' : 'default', transition: 'border-color .15s', '&:hover': onClick ? { borderColor: ws?.line2 || tone } : {},
+      ...(ws?.brackets && key !== 'accent' ? { '&::before, &::after': { borderColor: tone } } : {})
+    }}
+    >
       <Stack direction="row" alignItems="flex-start" justifyContent="space-between" gap={1}>
         <Box sx={{ minWidth: 0 }}>
-          <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>{label}</Typography>
-          <Typography sx={{ fontSize: 34, fontWeight: 800, lineHeight: 1.15, color: tone }}>{value}</Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: '0.06em', fontFamily: ws?.mono, fontSize: 10.5 }}>{label}</Typography>
+          <Typography sx={{ fontFamily: ws?.display, fontSize: 30, fontWeight: 700, lineHeight: 1.1, mt: 0.5, letterSpacing: '0.03em', color: ink }}>{value}</Typography>
         </Box>
-        <Box sx={{ width: 42, height: 42, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: `${tone}14`, color: tone, flexShrink: 0 }}>{icon}</Box>
+        <Box sx={{ width: 38, height: 38, borderRadius: ws?.radius ? '50%' : 0, border: ws?.radius ? 0 : `1px solid ${tone}55`, display: 'grid', placeItems: 'center', bgcolor: `${tone}14`, color: tone, flexShrink: 0 }}>{icon}</Box>
       </Stack>
-      {sub && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>{sub}</Typography>}
+      {sub && <Typography variant="body2" sx={{ mt: 0.25, color: ws?.text || 'text.secondary', fontFamily: ws?.mono, fontSize: 11.5 }}>{sub}</Typography>}
       {children}
     </Paper>
   );
@@ -293,16 +320,16 @@ function StatusBar({ status }) {
   const total = STATUS_COLS.reduce((n, k) => n + (status[k] || 0), 0) || 1;
   return (
     <Box sx={{ mt: 1.5 }}>
-      <Box sx={{ display: 'flex', height: 8, borderRadius: 4, overflow: 'hidden', bgcolor: 'grey.100' }}>
+      <Box sx={{ display: 'flex', height: 8, borderRadius: (x) => (x.palette.ws?.radius ? 1 : 0), overflow: 'hidden', bgcolor: (x) => x.palette.ws?.bg || 'grey.100', border: 1, borderColor: 'divider' }}>
         {STATUS_COLS.map((k) => (status[k] ? (
-          <MuiTooltip key={k} title={`${k}: ${status[k]}`}><Box sx={{ width: `${(status[k] / total) * 100}%`, bgcolor: STATUS_COLOUR[k] }} /></MuiTooltip>
+          <MuiTooltip key={k} title={`${k}: ${status[k]}`}><Box sx={{ width: `${(status[k] / total) * 100}%`, bgcolor: (x) => statusColour(x, k) }} /></MuiTooltip>
         ) : null))}
       </Box>
       <Stack direction="row" gap={1.5} flexWrap="wrap" sx={{ mt: 1 }}>
         {STATUS_COLS.map((k) => (
           <Stack key={k} direction="row" alignItems="center" gap={0.5}>
-            <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: STATUS_COLOUR[k] }} />
-            <Typography variant="caption" color="text.secondary">{k} <Box component="b" sx={{ color: 'text.primary' }}>{status[k] || 0}</Box></Typography>
+            <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: (x) => statusColour(x, k) }} />
+            <Typography variant="caption" color="text.secondary" sx={{ fontFamily: (x) => x.palette.ws?.mono, textTransform: (x) => (x.palette.ws?.upper ? 'uppercase' : 'none') }}>{k} <Box component="b" sx={{ color: 'text.primary' }}>{status[k] || 0}</Box></Typography>
           </Stack>
         ))}
       </Stack>
@@ -310,19 +337,162 @@ function StatusBar({ status }) {
   );
 }
 
-function MiniCard({ label, icon, value, sub, warn, bad, to }) {
-  const navigate = useNavigate();
+/** Direct access panel on the right of the dashboard, as in the design: numbered links with counts; Warnings blinks */
+function QuickPanel({ items, onGo, squad }) {
   const theme = useTheme();
-  const dark = theme.palette.mode === 'dark';
-  const tone = bad ? (dark ? '#f87171' : '#dc2626') : warn ? (dark ? '#fbbf24' : '#d97706') : (dark ? '#94a3b8' : '#475569');
+  const ws = theme.palette.ws;
+  const q = ws?.q || { bg: '#18263a', ink: '#c9d3df', head: '#ffffff' };
+  const upper = ws?.upper;
   return (
-    <Paper variant="outlined" onClick={() => navigate(to)} sx={{ p: 1.75, borderRadius: 2, cursor: 'pointer', '&:hover': { borderColor: tone, bgcolor: 'action.hover' } }}>
-      <Stack direction="row" alignItems="center" gap={1} sx={{ color: tone, mb: 0.5 }}>
-        {React.cloneElement(icon, { fontSize: 'small' })}
-        <Typography variant="body2" fontWeight={700} color="text.primary" noWrap>{label}</Typography>
+    <Box component="aside" sx={{ bgcolor: q.bg, color: q.ink, border: 1, borderColor: 'divider', borderRadius: ws?.radius ? '6px' : 0, p: '16px 12px', display: 'flex', flexDirection: 'column', gap: 1.5, position: { lg: 'sticky' }, top: { lg: 16 } }}>
+      <Box sx={{ px: 1, pt: 0.5, pb: 1.5, borderBottom: '1px solid rgba(255,255,255,.08)' }}>
+        <Typography sx={{ fontFamily: ws?.display, fontWeight: 700, fontSize: 20, color: q.head, letterSpacing: '.05em', textTransform: 'uppercase', lineHeight: 1.1 }}>{squad ? 'Personal Squad' : 'Taj Residencia'}</Typography>
+        <Typography sx={{ fontSize: 12, opacity: 0.75 }}>Direct access</Typography>
+      </Box>
+      <Box component="nav" sx={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+        {items.map((it, i) => (
+          <Box
+            key={it.label}
+            component="button"
+            type="button"
+            title={it.title}
+            onClick={() => (it.onClick ? it.onClick() : onGo(it.to))}
+            sx={{
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, p: '9px 10px', border: '1px solid transparent', background: 'transparent', color: q.ink,
+              fontFamily: ws?.display, fontWeight: 700, fontSize: 14.5, textAlign: 'left', cursor: 'pointer', textTransform: upper ? 'uppercase' : 'none', letterSpacing: upper ? '.05em' : 0,
+              borderRadius: ws?.radius ? '4px' : 0,
+              '&:hover': { background: 'rgba(255,255,255,.06)', color: '#fff' },
+              ...(it.blink ? BLINK_ITEM : {})
+            }}
+          >
+            <span>
+              <Box component="span" sx={{ fontFamily: ws?.mono, fontSize: 11, fontWeight: 400, opacity: 0.55, mr: 1.1 }}>{String(i + 1).padStart(2, '0')}</Box>
+              {it.label}
+            </span>
+            <Box component="span" sx={{ fontFamily: ws?.body, fontSize: 11, fontWeight: 600, px: '7px', py: '1px', borderRadius: '10px', bgcolor: it.hot ? '#c0392b' : 'rgba(255,255,255,.1)', color: it.hot ? '#fff' : 'inherit' }}>{nf(it.n || 0)}</Box>
+          </Box>
+        ))}
+      </Box>
+    </Box>
+  );
+}
+
+/** The design's warning pulse: dark red to bright red and back, slowly (2.8 s) */
+const WARN_BLINK_FRAMES = {
+  '@keyframes wsWarnBlink': {
+    '0%, 100%': { color: '#8b0d0d', backgroundColor: 'rgba(122,13,13,.10)', borderColor: '#5a0a0a' },
+    '50%': { color: '#ff3b3b', backgroundColor: 'rgba(170,16,16,.30)', borderColor: '#b31414' }
+  }
+};
+const BLINK_ITEM = { ...WARN_BLINK_FRAMES, animation: 'wsWarnBlink 2.8s ease-in-out infinite' };
+
+/** Warnings tab while there are warnings: the design's slow dark-red pulse, with a red underline */
+const BLINK = {
+  ...WARN_BLINK_FRAMES,
+  fontWeight: 800,
+  border: '1px solid',
+  animation: 'wsWarnBlink 2.8s ease-in-out infinite',
+  '&.Mui-selected': { boxShadow: 'inset 0 -2px 0 #b31414' }
+};
+
+const STAGE_KEY = { requested: 'cyan', inspection: 'warn', approval: 'warn', approved: 'cyan', repair: 'accent', completed: 'ok', rejected: 'bad' };
+const stageStep = (stage) => Math.max(0, STAGES.findIndex(([k]) => k === stage));
+
+/** One open work order as a box: vehicle, job, mechanic and a progress bar over the six stages */
+function OpCard({ o, onClick }) {
+  const theme = useTheme();
+  const ws = theme.palette.ws;
+  const step = stageStep(o.stage);
+  const tone = wsc(theme, STAGE_KEY[o.stage] || 'muted');
+  const late = o.ageDays > 7;
+  const high = o.priority === 'High';
+  return (
+    <Paper variant="outlined" onClick={onClick} sx={{
+      p: 1.75, cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 1, transition: 'border-color .15s',
+      borderLeft: high ? `3px solid ${wsc(theme, 'bad')}` : undefined,
+      '&:hover': { borderColor: wsc(theme, 'accent') }
+    }}
+    >
+      <Stack direction="row" justifyContent="space-between" alignItems="flex-start" gap={1}>
+        <Box sx={{ minWidth: 0 }}>
+          <Typography sx={{ fontFamily: ws?.display, fontWeight: 700, fontSize: 18, color: 'text.primary', letterSpacing: '.05em', lineHeight: 1.2 }}>{o.woNumber}</Typography>
+          <Stack direction="row" alignItems="center" gap={0.75} sx={{ mt: 0.5 }} flexWrap="wrap">
+            <Plate>{o.vehicle?.plate}</Plate>
+            <Typography variant="body2" fontWeight={600} noWrap sx={{ color: 'text.primary' }}>{o.vehicle?.name}</Typography>
+          </Stack>
+        </Box>
+        <Stack alignItems="flex-end" gap={0.5}>
+          {high && <Pill state="over">High</Pill>}
+          <Typography variant="caption" fontWeight={700} sx={{ fontFamily: ws?.mono, color: late ? wsc(theme, 'bad') : 'text.secondary' }}>{o.ageDays} day{o.ageDays === 1 ? '' : 's'}</Typography>
+        </Stack>
       </Stack>
-      <Typography sx={{ fontSize: 24, fontWeight: 800, color: warn || bad ? tone : 'text.primary', lineHeight: 1.2 }}>{value}</Typography>
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }} noWrap title={sub}>{sub}</Typography>
+      <Typography variant="body2" sx={{ fontSize: 12.5, color: ws?.text, minHeight: 38, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{o.complaint || '—'}</Typography>
+      {/* six stages as segments: done green, current cyan */}
+      <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${STAGES.length}, 1fr)`, gap: '3px' }}>
+        {STAGES.map(([k], i) => (
+          <MuiTooltip key={k} title={STAGE_LABEL[k] || k}>
+            <Box component="i" sx={{ height: 6, borderRadius: ws?.radius ? '2px' : 0, bgcolor: i < step ? wsc(theme, 'ok') : i === step ? wsc(theme, o.stage === 'completed' ? 'ok' : 'cyan') : (ws?.line2 || 'divider') }} />
+          </MuiTooltip>
+        ))}
+      </Box>
+      <Stack direction="row" justifyContent="space-between" gap={1} sx={{ fontFamily: ws?.mono, fontSize: 11.5, color: 'text.secondary' }}>
+        <Box component="span" sx={{ color: tone, fontWeight: 700, textTransform: ws?.upper ? 'uppercase' : 'none' }}>{STAGE_LABEL[o.stage] || o.stage} · {step + 1}/{STAGES.length}</Box>
+        <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{o.mechanic?.name || o.department || '—'}</Box>
+      </Stack>
+      {o.caNumber && o.stage === 'approval' && <Typography variant="caption" color="text.secondary" display="block" noWrap sx={{ fontFamily: ws?.mono }}>{o.caNumber} · {o.caStage}</Typography>}
     </Paper>
+  );
+}
+
+/** The job's process, as the requester follows it: the six steps and every step taken so far */
+function JobProcessDialog({ op, onClose, onOpen }) {
+  const [w, setW] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    workshopApi.workOrder(op._id).then((r) => setW(r.data)).catch((e) => setError(errMsg(e, 'Could not load the job')));
+  }, [op._id]);
+  const history = [...(w?.history || [])].reverse();
+  return (
+    <Dialog open onClose={onClose} maxWidth="md" fullWidth>
+      <DialogTitle sx={{ pb: 0.5 }}>
+        <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
+          <span>{op.woNumber}</span><Plate>{op.vehicle?.plate}</Plate>
+          <Typography component="span" fontWeight={700}>{op.vehicle?.name}</Typography>
+          <StagePill stage={w?.stage || op.stage} />
+        </Stack>
+        <Typography variant="body2" color="text.secondary">{op.department}{w?.requestedBy ? ` · requested by ${w.requestedBy}` : ''} · open {op.ageDays} day(s)</Typography>
+      </DialogTitle>
+      <DialogContent dividers>
+        {error && <Alert severity="error">{error}</Alert>}
+        {!w && !error && <LinearProgress />}
+        {w && (
+          <>
+            <WoStepper stage={w.stage} />
+            <Paper variant="outlined" sx={{ p: 1.5, mb: 2 }}>
+              <Typography variant="caption" color="text.secondary" fontWeight={700}>COMPLAINT</Typography>
+              <Typography variant="body2">{w.complaint || '—'}</Typography>
+              {w.mechanic?.name && <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>Mechanic: {w.mechanic.name}</Typography>}
+              {w.cashApproval?.caNumber && <Typography variant="caption" color="text.secondary" display="block">Cash approval {w.cashApproval.caNumber}{op.caStage ? ` · ${op.caStage}` : ''}</Typography>}
+            </Paper>
+            <Typography fontWeight={800} sx={{ mb: 1 }}>Progress so far</Typography>
+            <Box sx={{ position: 'relative', pl: 3 }}>
+              <Box sx={{ position: 'absolute', left: 9, top: 6, bottom: 6, width: 2, bgcolor: 'divider' }} />
+              {history.map((h, i) => (
+                <Box key={i} sx={{ position: 'relative', mb: 1.5 }}>
+                  <Box sx={{ position: 'absolute', left: -21, top: 4, width: 12, height: 12, borderRadius: '50%', bgcolor: i === 0 ? 'primary.main' : 'background.paper', border: 2, borderColor: i === 0 ? 'primary.main' : 'divider' }} />
+                  <Typography variant="body2" fontWeight={i === 0 ? 800 : 600}>{STAGE_LABEL[h.stage] || h.stage || 'Update'}{h.note ? ` — ${h.note}` : ''}</Typography>
+                  <Typography variant="caption" color="text.secondary">{fd(h.date)}{h.by ? ` · ${h.by}` : ''}</Typography>
+                </Box>
+              ))}
+              {!history.length && <Typography variant="body2" color="text.secondary">No steps recorded yet.</Typography>}
+            </Box>
+          </>
+        )}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Close</Button>
+        <Button variant="contained" onClick={onOpen}>Open work order</Button>
+      </DialogActions>
+    </Dialog>
   );
 }

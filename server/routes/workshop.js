@@ -3,7 +3,9 @@
  * staff, drivers and the warnings dashboard. Replaces Admin → Vehicle Management.
  *
  * Access: Role permission admin › workshop (roles that had vehicle_management keep access).
- * Personal Squad vehicles are visible only with admin › workshop_personal_squad.
+ * Personal Squad vehicles are visible only with admin › workshop_personal_squad, and only inside the Personal
+ * Squad section (requests with ?squad=1, or ?category=squad): every shared list, count and warning leaves them out.
+ * Tracking and Personal Squad can each carry a second password (utils/workshopLocks.js).
  */
 const express = require('express');
 const fs = require('fs');
@@ -28,6 +30,7 @@ const registerTrackingRoutes = require('./workshopTracking');
 const WorkshopScrap = require('../models/workshop/WorkshopScrap');
 const WorkshopFuelTankCount = async () => ({ tanks: await WorkshopFuelTank.countDocuments({ isActive: true }), generators: await WorkshopGenerator.countDocuments({ isActive: true }) });
 const { caOutcome, caStageText, syncWorkOrders } = require('../utils/workshopWorkOrder');
+const { isUnlocked, LockedError, registerLockRoutes, requireUnlocked, lockErrorHandler } = require('../utils/workshopLocks');
 const {
   dayKey, todayKey, daysBetween, serviceStatus, serviceGroup, decorateVehicle,
   collectAlerts, expiryRecords, serviceTemplate, documentTemplate
@@ -49,10 +52,54 @@ const access = (action) => ah(async (req, res, next) => {
   if (await hasWorkshop(req.user, action)) return next();
   return bad(res, 'You do not have access to Workshop', 403);
 });
-async function canSeeSquad(user) {
+// ---------- Personal Squad: kept apart from the fleet ----------
+async function hasSquadPermission(user) {
   return checkSubRoleAccess(user.id || user._id, 'admin', 'workshop_personal_squad', 'read');
 }
-const squadFilter = async (req) => ((await canSeeSquad(req.user)) ? {} : { category: { $ne: 'squad' } });
+/** May this request open Personal Squad records (role permission + the squad password, when one is set) */
+async function canSeeSquad(req) {
+  return (await hasSquadPermission(req.user)) && isUnlocked(req, 'squad');
+}
+/** The request is made from inside the Personal Squad section */
+const inSquad = (req) => req.query.squad === '1' || req.query.category === 'squad';
+async function enterSquad(req) {
+  if (!(await hasSquadPermission(req.user))) throw Object.assign(new Error('You do not have access to Personal Squad'), { code: 'WORKSHOP_FORBIDDEN' });
+  if (!(await isUnlocked(req, 'squad'))) throw new LockedError('squad');
+}
+/** Vehicle filter for lists: only squad inside Personal Squad, never squad outside it */
+async function squadFilter(req) {
+  if (!inSquad(req)) return { category: { $ne: 'squad' } };
+  await enterSquad(req);
+  return { category: 'squad' };
+}
+/** One record of a squad vehicle, opened by id (its own page): permission needed, and the password asked for */
+async function squadVisible(req, v) {
+  if (!v || v.category !== 'squad') return true;
+  if (!(await hasSquadPermission(req.user))) return false;
+  if (!(await isUnlocked(req, 'squad'))) throw new LockedError('squad');
+  return true;
+}
+/** Narrow q[field] (a vehicle id) the same way: one vehicle by id, else squad only inside, never outside */
+async function scopeVehicleField(req, q, field = 'vehicle') {
+  const one = q[field];
+  if (one && isId(String(one))) {
+    const v = await WorkshopVehicle.findById(one).select('category').lean();
+    if (!(await squadVisible(req, v))) q[field] = { $in: [] };
+    return q;
+  }
+  const squadIds = await WorkshopVehicle.find({ category: 'squad' }).distinct('_id');
+  if (inSquad(req)) { await enterSquad(req); q[field] = { $in: squadIds }; } else if (squadIds.length) q[field] = { $nin: squadIds };
+  return q;
+}
+/** Drivers: squad drivers (category or a squad vehicle) only inside Personal Squad */
+async function driverScope(req) {
+  const squadIds = await WorkshopVehicle.find({ category: 'squad' }).distinct('_id');
+  const squadQ = [{ category: 'Squad driver' }, { vehicle: { $in: squadIds } }];
+  if (inSquad(req)) { await enterSquad(req); return { $or: squadQ }; }
+  return { $nor: squadQ };
+}
+/** Shared screens that must keep a squad line (store ledger, market buys): show it as "Personal Squad" only */
+const maskSquadVehicle = (req, rows, field = 'vehicle') => (inSquad(req) ? rows : rows.map((r) => (r[field]?.category === 'squad' ? { ...r, [field]: { _id: null, plate: 'Personal Squad', name: '', category: 'squad' } } : r)));
 const userId = (req) => req.user.id || req.user._id;
 const userName = (req) => `${req.user.firstName || ''} ${req.user.lastName || ''}`.trim() || req.user.email || 'Workshop';
 
@@ -94,7 +141,7 @@ function applyVehicleBody(v, body) {
 async function loadVehicle(req, res) {
   if (!isId(req.params.id)) { bad(res, 'Invalid vehicle'); return null; }
   const v = await WorkshopVehicle.findById(req.params.id);
-  if (!v || (v.category === 'squad' && !(await canSeeSquad(req.user)))) { bad(res, 'Vehicle not found', 404); return null; }
+  if (!v || !(await squadVisible(req, v))) { bad(res, 'Vehicle not found', 404); return null; }
   return v;
 }
 
@@ -129,25 +176,32 @@ const uploadPhoto = multer({
 });
 
 // =====================================================================
+// SECTION PASSWORDS — Tracking (and the vehicle tracker / live location screens) needs its own password when set
+// =====================================================================
+router.use(['/tracking', '/vehicles/:id/tracker', '/vehicles/:id/location'], requireUnlocked('tracking', ah));
+registerLockRoutes(router, { access, ah, bad, userId, extra: async (req) => ({ squadPermission: await hasSquadPermission(req.user) }) });
+
+// =====================================================================
 // META + DASHBOARD
 // =====================================================================
 router.get('/meta', access('read'), ah(async (req, res) => {
   const [squad, mechanics, drivers, canCreate, canUpdate, canDelete] = await Promise.all([
-    canSeeSquad(req.user),
+    hasSquadPermission(req.user),
     WorkshopStaff.find({ isActive: true }).select('code name role isMechanic mechanicFor').sort({ code: 1 }).lean(),
     WorkshopDriver.find({ isActive: true, status: { $ne: 'Left' } }).select('code name category vehicle').sort({ code: 1 }).lean(),
     hasWorkshop(req.user, 'create'), hasWorkshop(req.user, 'update'), hasWorkshop(req.user, 'delete')
   ]);
   const departments = await WorkshopVehicle.distinct('department', { isActive: true, department: { $ne: '' } });
-  res.json({ success: true, data: { canSeeSquad: squad, canCreate, canUpdate, canDelete, staff: mechanics, drivers, departments: departments.sort() } });
+  res.json({ success: true, data: { canSeeSquad: squad, inSquad: inSquad(req), canCreate, canUpdate, canDelete, staff: mechanics, drivers, departments: departments.sort() } });
 }));
 
 router.get('/dashboard', access('read'), ah(async (req, res) => {
+  const squadView = inSquad(req);
   const vf = { isActive: true, ...(await squadFilter(req)) };
   const [vehicles, drivers, staff] = await Promise.all([
     WorkshopVehicle.find(vf).select('-history -photos').lean(),
-    WorkshopDriver.find({ isActive: true, status: { $ne: 'Left' } }).lean(),
-    WorkshopStaff.find({ isActive: true }).lean()
+    WorkshopDriver.find({ isActive: true, status: { $ne: 'Left' }, ...(await driverScope(req)) }).lean(),
+    squadView ? [] : WorkshopStaff.find({ isActive: true }).lean()
   ]);
   const idle = await idleVehicles(vehicles);
   const alerts = collectAlerts({ vehicles, drivers, staff, idle });
@@ -167,16 +221,17 @@ router.get('/dashboard', access('read'), ah(async (req, res) => {
     else if (w.stage === 'approved') alerts.push({ sev: 'info', kind: 'workorder', group: 'Work orders', title: `Approved, repair not started — ${who}`, detail: `Approved ${w.approval?.date ? dayKey(w.approval.date) : ''}`, link: `/admin/workshop/work-orders/${w._id}`, rank: 2 });
     else if (OPEN_STAGES.includes(w.stage) && age > 7) alerts.push({ sev: 'warn', kind: 'workorder', group: 'Work orders', title: `Open ${age} days — ${who}`, detail: caStageText(w.cashApproval) || w.stage, link: `/admin/workshop/work-orders/${w._id}`, rank: 2 });
   });
-  const storeItems = await WorkshopStoreItem.find({ isActive: true }).lean();
+  const storeItems = squadView ? [] : await WorkshopStoreItem.find({ isActive: true }).lean();
   const stk = await stockMap(storeItems.map((i) => i._id));
   const lowStock = storeItems.map((i) => ({ ...i, stock: stk[String(i._id)] ?? i.opening ?? 0 })).filter((i) => i.stock <= (i.min || 0));
   lowStock.forEach((i) => alerts.push({ sev: i.stock <= 0 ? 'bad' : 'warn', kind: 'store', group: 'Workshop Store', title: `${i.stock <= 0 ? 'Out of stock' : 'Reorder'} — ${i.name} (${i.sku})`, detail: `${i.stock} ${i.unit} left · minimum ${i.min}`, link: '/admin/workshop/store', rank: 1 }));
-  const seeSquad = await canSeeSquad(req.user);
-  (await registerFuelRoutes.fuelAlerts()).forEach((a) => { if (seeSquad || a.category !== 'squad') alerts.push(a); });
-  alerts.push(...(await registerScrapRoutes.scrapAlerts()));
-  alerts.push(...(await registerTrackingRoutes.trackingAlerts(seeSquad)));
-  const scrapLots = await WorkshopScrap.find({ status: 'In yard' }).select('estValue').lean();
-  const fuelTanks = await WorkshopFuelTankCount();
+  // Fuel: tank / generator warnings belong to the fleet; vehicle fuel-use warnings follow the vehicle
+  (await registerFuelRoutes.fuelAlerts()).forEach((a) => { if (squadView ? a.category === 'squad' : a.category !== 'squad') alerts.push(a); });
+  if (!squadView) alerts.push(...(await registerScrapRoutes.scrapAlerts()));
+  if (await isUnlocked(req, 'tracking')) alerts.push(...(await registerTrackingRoutes.trackingAlerts(vf, { fleet: !squadView })));
+  else alerts.push({ sev: 'info', kind: 'tracker', group: 'Tracker', title: 'Tracker warnings are hidden while Tracking is locked', detail: 'Open Tracking and enter its password to see them here', link: '/admin/workshop/tracking', rank: 3 });
+  const scrapLots = squadView ? [] : await WorkshopScrap.find({ status: 'In yard' }).select('estValue').lean();
+  const fuelTanks = squadView ? { tanks: 0, generators: 0 } : await WorkshopFuelTankCount();
   const sevOrder = { bad: 0, info: 1, warn: 2 };
   alerts.sort((a, b) => sevOrder[a.sev] - sevOrder[b.sev] || a.rank - b.rank);
   const operations = wos.filter((w) => OPEN_STAGES.includes(w.stage)).map((w) => ({
@@ -234,10 +289,7 @@ router.get('/dashboard', access('read'), ah(async (req, res) => {
 router.get('/vehicles', access('read'), ah(async (req, res) => {
   const { category, status, search, attention, department } = req.query;
   const q = { isActive: req.query.inactive === '1' ? false : true, ...(await squadFilter(req)) };
-  if (category && category !== 'all') {
-    if (category === 'squad' && q.category) return res.json({ success: true, data: [] });
-    q.category = category;
-  }
+  if (!inSquad(req) && category && category !== 'all') q.category = category;
   if (status && status !== 'all') q.status = status;
   if (department) q.department = department;
   if (search) {
@@ -261,7 +313,7 @@ router.get('/vehicles/:id', access('read'), ah(async (req, res) => {
 router.post('/vehicles', access('create'), ah(async (req, res) => {
   const b = req.body || {};
   if (!CODE_PREFIX[b.category]) return bad(res, 'Choose a category');
-  if (b.category === 'squad' && !(await canSeeSquad(req.user))) return bad(res, 'No access to Personal Squad', 403);
+  if (b.category === 'squad') await enterSquad(req);
   if (!String(b.plate || '').trim()) return bad(res, 'Vehicle number / machine code is required');
   if (!String(b.name || '').trim()) b.name = [b.make, b.model].filter(Boolean).join(' ').trim();
   if (!b.name) return bad(res, 'Vehicle name (make / model) is required');
@@ -281,7 +333,7 @@ router.post('/vehicles', access('create'), ah(async (req, res) => {
 
 router.put('/vehicles/:id', access('update'), ah(async (req, res) => {
   const v = await loadVehicle(req, res); if (!v) return;
-  if (req.body.category === 'squad' && v.category !== 'squad' && !(await canSeeSquad(req.user))) return bad(res, 'No access to Personal Squad', 403);
+  if (req.body.category === 'squad' && v.category !== 'squad') await enterSquad(req);
   const oldDriver = v.driver ? String(v.driver) : '';
   applyVehicleBody(v, req.body || {});
   v.updatedBy = userId(req);
@@ -342,13 +394,17 @@ router.delete('/readings/:rid', access('update'), ah(async (req, res) => {
 router.post('/readings/import', access('update'), ah(async (req, res) => {
   const rows = Array.isArray(req.body.rows) ? req.body.rows : [];
   if (!rows.length) return bad(res, 'No rows to import');
-  const matchVehicle = await registerTrackingRoutes.vehicleMatcher(await squadFilter(req));
+  // Tracker files list every vehicle: squad rows are imported only when Personal Squad is open, else skipped
+  // quietly (never reported as "not found", which would show squad numbers on a shared screen)
+  const matchVehicle = await registerTrackingRoutes.vehicleMatcher({});
+  const seeSquad = await canSeeSquad(req);
   const byPlate = { get: (n) => matchVehicle(n) };
   const unmatched = []; let saved = 0; let skipped = 0; const touched = new Set();
   for (const row of rows) {
     const v = byPlate.get(normPlate(row.plate));
     const date = toDate(row.date); const reading = toNum(row.reading);
     if (!v) { unmatched.push(String(row.plate || '').trim()); continue; }
+    if (v.category === 'squad' && !seeSquad) { skipped++; continue; }
     if (!date || reading === null) { skipped++; continue; }
     const start = new Date(dayKey(date)); const end = new Date(start.getTime() + 86400000);
     const exists = await WorkshopReading.findOne({ vehicle: v._id, date: { $gte: start, $lt: end }, reading }).lean();
@@ -435,7 +491,7 @@ router.get('/vehicles/:id/location', access('read'), ah(async (req, res) => {
 router.get('/service-due', access('read'), ah(async (req, res) => {
   const { category, group, state } = req.query;
   const q = { isActive: true, ...(await squadFilter(req)) };
-  if (category && category !== 'all' && !(category === 'squad' && q.category)) q.category = category;
+  if (!inSquad(req) && category && category !== 'all') q.category = category;
   const vehicles = await WorkshopVehicle.find(q).select('code plate name category unit reading department serviceItems').lean();
   const rows = [];
   vehicles.forEach((v) => (v.serviceItems || []).forEach((s) => {
@@ -500,10 +556,8 @@ async function assignDriverVehicle(driver, vehicleId) {
 }
 
 router.get('/drivers', access('read'), ah(async (req, res) => {
-  const hideSquad = !(await canSeeSquad(req.user));
-  let list = await WorkshopDriver.find({ isActive: req.query.inactive === '1' ? false : true })
+  const list = await WorkshopDriver.find({ isActive: req.query.inactive === '1' ? false : true, ...(await driverScope(req)) })
     .populate('vehicle', 'code plate name category').populate('employee', 'employeeId firstName lastName').sort({ code: 1 }).lean();
-  if (hideSquad) list = list.map((d) => (d.vehicle?.category === 'squad' ? { ...d, vehicle: null } : d));
   res.json({ success: true, data: list });
 }));
 router.post('/drivers', access('create'), ah(async (req, res) => {
@@ -566,10 +620,8 @@ async function loadWo(req, res) {
   if (!isId(req.params.id)) { bad(res, 'Invalid work order'); return null; }
   const w = await WorkshopWorkOrder.findOne({ _id: req.params.id, isActive: true });
   if (!w) { bad(res, 'Work order not found', 404); return null; }
-  if (!(await canSeeSquad(req.user))) {
-    const v = await WorkshopVehicle.findById(w.vehicle).select('category').lean();
-    if (v?.category === 'squad') { bad(res, 'Work order not found', 404); return null; }
-  }
+  const v = await WorkshopVehicle.findById(w.vehicle).select('category').lean();
+  if (!(await squadVisible(req, v))) { bad(res, 'Work order not found', 404); return null; }
   return w;
 }
 const pushWoHistory = (w, req, stage, note, by) => w.history.push({ date: new Date(), stage, note, by: by || userName(req), user: userId(req) });
@@ -581,7 +633,7 @@ router.get('/work-orders', access('read'), ah(async (req, res) => {
   const q = { isActive: true };
   const { stage, search, vehicle } = req.query;
   if (vehicle && isId(vehicle)) q.vehicle = vehicle;
-  if (!(await canSeeSquad(req.user))) q.vehicle = { ...(q.vehicle ? { $eq: q.vehicle } : {}), $nin: await WorkshopVehicle.find({ category: 'squad' }).distinct('_id') };
+  await scopeVehicleField(req, q);
   let list = await WorkshopWorkOrder.find(q).sort({ date: -1, woNumber: -1 }).lean();
   if (await syncWorkOrders(list)) list = await WorkshopWorkOrder.find(q).sort({ date: -1, woNumber: -1 }).lean();
   const counts = { open: 0, all: list.length };
@@ -617,7 +669,7 @@ router.post('/work-orders', access('create'), ah(async (req, res) => {
   if (!String(complaint || '').trim()) return bad(res, 'Describe the complaint / problem');
   const v = await WorkshopVehicle.findById(vehicle).select('plate name category reading isActive').lean();
   if (!v || !v.isActive) return bad(res, 'Vehicle not found', 404);
-  if (v.category === 'squad' && !(await canSeeSquad(req.user))) return bad(res, 'Vehicle not found', 404);
+  if (!(await squadVisible(req, v))) return bad(res, 'Vehicle not found', 404);
   const date = toDate(req.body.date) || new Date();
   const w = new WorkshopWorkOrder({
     woNumber: await nextWoNumber(date), date, vehicle, department: String(department).trim(),
@@ -980,8 +1032,8 @@ router.get('/store/txns', access('read'), ah(async (req, res) => {
   if (['IN', 'OUT'].includes(req.query.type)) q.type = req.query.type;
   if (req.query.from || req.query.to) q.date = { ...(req.query.from ? { $gte: new Date(req.query.from) } : {}), ...(req.query.to ? { $lt: new Date(new Date(req.query.to).getTime() + 86400000) } : {}) };
   const rows = await WorkshopStockTxn.find(q).sort({ date: -1, createdAt: -1 }).limit(1000)
-    .populate('item', 'sku name unit').populate('vehicle', 'plate name').populate('workOrder', 'woNumber').populate('enteredBy', 'firstName lastName').lean();
-  res.json({ success: true, data: rows });
+    .populate('item', 'sku name unit').populate('vehicle', 'plate name category').populate('workOrder', 'woNumber').populate('enteredBy', 'firstName lastName').lean();
+  res.json({ success: true, data: maskSquadVehicle(req, rows) });
 }));
 
 async function txnBody(req, res, existing) {
@@ -1043,8 +1095,8 @@ router.delete('/store/txns/:id', access('delete'), ah(async (req, res) => {
 
 /** Market purchases: Market parts bought against work orders (from their repair records). */
 router.get('/store/market', access('read'), ah(async (req, res) => {
-  const wos = await WorkshopWorkOrder.find({ isActive: true, 'repair.parts.source': 'Market' }).select('woNumber vehicle repair cashApproval stage')
-    .populate('vehicle', 'plate name').populate('cashApproval', 'caNumber status').lean();
+  const wos = maskSquadVehicle(req, await WorkshopWorkOrder.find({ isActive: true, 'repair.parts.source': 'Market' }).select('woNumber vehicle repair cashApproval stage')
+    .populate('vehicle', 'plate name category').populate('cashApproval', 'caNumber status').lean());
   const rows = [];
   wos.forEach((w) => (w.repair?.parts || []).filter((p) => p.source === 'Market').forEach((p) => rows.push({
     date: w.repair.start, workOrder: { _id: w._id, woNumber: w.woNumber, stage: w.stage }, vehicle: w.vehicle, cashApproval: w.cashApproval,
@@ -1061,9 +1113,11 @@ const DAY_RX = /^\d{4}-\d{2}-\d{2}$/;
 const dayStart = (key) => new Date(`${key}T00:00:00+05:00`);
 
 /** Work-order events on given days, from the work orders' history. */
-async function woEvents(fromKey, toKey) {
+async function woEvents(fromKey, toKey, req) {
   const from = dayStart(fromKey); const to = new Date(dayStart(toKey).getTime() + 86400000);
-  const wos = await WorkshopWorkOrder.find({ isActive: true, 'history.date': { $gte: from, $lt: to } })
+  const wq = { isActive: true, 'history.date': { $gte: from, $lt: to } };
+  if (req) await scopeVehicleField(req, wq);
+  const wos = await WorkshopWorkOrder.find(wq)
     .select('woNumber vehicle mechanic history stage').populate('vehicle', 'plate name').populate('mechanic', 'name').lean();
   const out = [];
   wos.forEach((w) => (w.history || []).forEach((h) => {
@@ -1079,7 +1133,7 @@ router.get('/daily-reports', access('read'), ah(async (req, res) => {
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const [reports, events, recent, total] = await Promise.all([
     WorkshopDailyReport.find({ day: new RegExp(`^${month}`) }).populate('supervisor', 'name').lean(),
-    woEvents(`${month}-01`, `${month}-${String(last).padStart(2, '0')}`),
+    woEvents(`${month}-01`, `${month}-${String(last).padStart(2, '0')}`, req),
     WorkshopDailyReport.find({}).sort({ day: -1 }).limit(12).populate('supervisor', 'name').lean(),
     WorkshopDailyReport.countDocuments({})
   ]);
@@ -1099,7 +1153,7 @@ router.get('/daily-reports/day/:day', access('read'), ah(async (req, res) => {
   const [report, activity] = await Promise.all([
     WorkshopDailyReport.findOne({ day: req.params.day }).populate('supervisor', 'name').populate('items.vehicle', 'plate name').populate('items.mechanic', 'name')
       .populate('items.workOrder', 'woNumber').populate('createdBy updatedBy', 'firstName lastName').lean(),
-    woEvents(req.params.day, req.params.day)
+    woEvents(req.params.day, req.params.day, req)
   ]);
   // Suggested lines for a new report: jobs worked on in work orders that day
   const seen = new Set();
@@ -1154,9 +1208,14 @@ router.delete('/daily-reports/:id', access('delete'), ah(async (req, res) => {
 }));
 
 // ===================================================================== Fuel + Generators (Phase 3)
-registerFuelRoutes(router, { access, ah, bad, isId, userId, toDate, toNum, nextCode, refreshVehicleReading, canSeeSquad });
-registerScrapRoutes(router, { access, ah, bad, isId, userId, toDate, toNum, canSeeSquad });
-registerTrackingRoutes(router, { access, ah, bad, isId, userId, toDate, toNum, canSeeSquad });
-require('./workshopReports')(router, { access, ah, bad, toDate, canSeeSquad, stockMap, woTotals });
+const squadHelpers = { canSeeSquad, squadFilter, squadVisible, scopeVehicleField, inSquad, driverScope };
+registerFuelRoutes(router, { access, ah, bad, isId, userId, toDate, toNum, nextCode, refreshVehicleReading, ...squadHelpers });
+registerScrapRoutes(router, { access, ah, bad, isId, userId, toDate, toNum, ...squadHelpers });
+registerTrackingRoutes(router, { access, ah, bad, isId, userId, toDate, toNum, ...squadHelpers });
+require('./workshopReports')(router, { access, ah, bad, toDate, stockMap, woTotals, isUnlocked, LockedError, ...squadHelpers });
+
+// Locked section → 423 (the page asks for the password); no squad permission → 403
+router.use(lockErrorHandler);
+router.use((err, req, res, next) => (err && err.code === 'WORKSHOP_FORBIDDEN' ? bad(res, err.message, 403) : next(err)));
 
 module.exports = router;

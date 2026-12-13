@@ -1,4 +1,5 @@
 const express = require('express');
+const TajFinance = require('../utils/tajFinancePosting');
 const mongoose = require('mongoose');
 const router = express.Router();
 const { body, validationResult } = require('express-validator');
@@ -918,12 +919,16 @@ router.post(
     const transaction = new TajTransaction(transactionData);
     await transaction.save();
 
+    // Book in Taj Residencia: Dr bank/cash (Taj bank mapping), Cr Resident Advances. Never fails the deposit.
+    const financePosting = await TajFinance.postDeposit(transaction._id, { userId: req.user.id });
+
     await transaction.populate('resident', 'name accountType');
     await transaction.populate('createdBy', 'firstName lastName');
 
     res.status(201).json({
       success: true,
       message: 'Deposit successful',
+      financePosting,
       data: {
         transaction,
         newBalance: balanceAfter
@@ -970,6 +975,7 @@ router.put(
 
     const { amount, description, paymentMethod, bank, referenceNumberExternal, depositDate, chargeType } = req.body;
     const oldAmount = transaction.amount;
+    const beforeEdit = { amount: transaction.amount, bank: transaction.bank, paymentMethod: transaction.paymentMethod, createdAt: transaction.createdAt };
     const amountChanged = amount !== undefined && parseFloat(amount) !== oldAmount;
 
     // If amount is being changed, check if deposit has been used
@@ -1065,6 +1071,10 @@ router.put(
       // Use findById to get fresh data from database
       finalTransaction = await TajTransaction.findById(transaction._id);
     }
+
+    // Re-book in Finance when amount, bank, method or date changed (reversal + new entry)
+    await TajFinance.repostDepositAfterEdit(transaction._id, beforeEdit, { userId: req.user.id });
+    finalTransaction = await TajTransaction.findById(transaction._id);
 
     await finalTransaction.populate('resident', 'name accountType');
     await finalTransaction.populate('createdBy', 'firstName lastName');
@@ -1175,6 +1185,16 @@ router.post(
       : `Transferred from suspense account to ${targetResident.name}`;
     deposit.updatedBy = req.user.id;
     await deposit.save();
+
+    // Finance: the advance moves from the suspense resident to the known one (same account, party changes)
+    await TajFinance.postTransfer({
+      fromResident: sourceResident._id,
+      toResident: targetResident._id,
+      amount: depositAmount,
+      date: new Date(),
+      userId: req.user.id,
+      note: `suspense deposit ${deposit.referenceNumberExternal || deposit._id}`
+    });
 
     await deposit.populate('resident', 'name residentId accountType');
     await deposit.populate('createdBy', 'firstName lastName');
@@ -1304,6 +1324,7 @@ router.delete(
         }
 
         // Delete the payment transaction
+        await TajFinance.reversePosting(TajTransaction, payment, { reason: 'deposit deleted — bill payment undone', userId: req.user.id });
         await TajTransaction.findByIdAndDelete(payment._id);
         deletedPaymentsCount++;
       }
@@ -1319,6 +1340,7 @@ router.delete(
     });
 
     // Delete the deposit transaction
+    await TajFinance.reversePosting(TajTransaction, transaction, { reason: 'deposit deleted', userId: req.user.id });
     await TajTransaction.findByIdAndDelete(transaction._id);
 
     const message = deletedPaymentsCount > 0
@@ -1419,6 +1441,17 @@ router.post(
       createdBy: req.user.id
     });
     await targetTransaction.save();
+
+    // Finance: Dr Resident Advances (from), Cr Resident Advances (to)
+    await TajFinance.postTransfer({
+      fromResident: sourceResident._id,
+      toResident: targetResident._id,
+      amount: sourceTransaction.amount,
+      date: sourceTransaction.createdAt,
+      txId: sourceTransaction._id,
+      userId: req.user.id,
+      note: sourceTransaction.description
+    });
 
     await sourceTransaction.populate('resident', 'name accountType');
     await sourceTransaction.populate('targetResident', 'name accountType');
@@ -1804,6 +1837,9 @@ router.post(
     // Create transaction record
     const transaction = new TajTransaction(transactionData);
     await transaction.save();
+    let paidInvoice = null;
+    let paidSurcharge = 0;
+    const paidOn = paymentDate ? new Date(paymentDate) : new Date();
 
     // If referenceId is provided and it's a valid ObjectId, try to add payment to PropertyInvoice
     if (refIdStr && require('mongoose').Types.ObjectId.isValid(refIdStr)) {
@@ -1876,6 +1912,8 @@ router.post(
           invoice.payments.push(paymentEntry);
           invoice.markModified('payments'); // Ensure Mongoose detects the array change (fixes TCM open invoice balance not updating)
           await invoice.save(); // This will trigger pre-save hook to update totalPaid, balance, and status
+          paidInvoice = invoice.toObject();
+          paidSurcharge = latePaymentSurcharge > 0 ? latePaymentSurcharge : 0;
 
           // When an invoice is paid, refresh carry-forward arrears on future invoices of the same
           // charge type(s) so their grandTotal/balance stays accurate (covers ELC, RENT, CAM, etc.).
@@ -1908,6 +1946,14 @@ router.post(
       }
     }
 
+    // Book in Taj Residencia: Dr Resident Advances, Cr Accounts Receivable (+ late payment surcharge)
+    const financePosting = await TajFinance.postBillPayment(transaction._id, {
+      userId: req.user.id,
+      invoice: paidInvoice,
+      surcharge: paidSurcharge,
+      paymentDate: paidOn
+    });
+
     await transaction.populate('resident', 'name accountType');
     await transaction.populate('createdBy', 'firstName lastName');
 
@@ -1917,6 +1963,7 @@ router.post(
     res.json({
       success: true,
       message: 'Payment successful',
+      financePosting,
       data: {
         transaction,
         newBalance: balanceAfter

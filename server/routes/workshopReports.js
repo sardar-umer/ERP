@@ -47,7 +47,7 @@ const REPORTS = [
 ];
 
 module.exports = function registerReportRoutes(router, h) {
-  const { access, ah, bad, toDate, canSeeSquad, stockMap, woTotals } = h;
+  const { access, ah, bad, toDate, stockMap, woTotals, squadFilter, driverScope, isUnlocked, LockedError } = h;
 
   const range = (req) => {
     const T = todayKey();
@@ -89,8 +89,8 @@ module.exports = function registerReportRoutes(router, h) {
       const rows = expiryRecords({ vehicles, drivers, staff }).map((x) => ({ _link: x.link, _state: x.left < 0 ? 'over' : x.left <= 30 ? 'due' : 'ok', kind: x.kind, what: x.what, who: x.who, date: x.date, left: x.left < 0 ? `Expired ${-x.left} days ago` : `${x.left} days left` }));
       return { columns: [col('kind', 'Type'), col('what', 'Document'), col('who', 'Vehicle / person'), col('date', 'Expiry', 'date'), col('left', 'Status', 'state')], rows, totals: { kind: `${rows.filter((r) => r._state === 'over').length} expired · ${rows.filter((r) => r._state === 'due').length} within 30 days` } };
     },
-    async drivers() {
-      const ds = await WorkshopDriver.find({ isActive: true }).populate('vehicle', 'plate name').sort({ code: 1 }).lean();
+    async drivers({ req }) {
+      const ds = await WorkshopDriver.find({ isActive: true, ...(await driverScope(req)) }).populate('vehicle', 'plate name').sort({ code: 1 }).lean();
       const T = todayKey();
       return {
         columns: [col('code', 'Code'), col('name', 'Driver'), col('category', 'Category'), col('phone', 'Phone'), col('licenseNo', 'Licence no.'), col('licenseType', 'Type'), col('licenseExpiry', 'Licence expiry', 'date'), col('vehicle', 'Vehicle'), col('status', 'Status')],
@@ -161,9 +161,11 @@ module.exports = function registerReportRoutes(router, h) {
       });
       return { columns: [col('sku', 'Code'), col('name', 'Item'), col('category', 'Category'), col('location', 'Rack / bin'), col('unit', 'Unit'), col('stock', 'In stock', 'num'), col('min', 'Minimum', 'num'), col('unitCost', 'Unit cost', 'money'), col('value', 'Value', 'money'), col('status', 'Status', 'state')], rows, totals: { sku: `${rows.length} items`, value: sum(rows, 'value') } };
     },
-    async storemoves({ rg }) {
-      const tx = await WorkshopStockTxn.find({ date: { $gte: rg.gte, $lt: rg.lt } }).populate('item', 'sku name unit').populate('vehicle', 'plate name').populate('workOrder', 'woNumber').sort({ date: 1 }).lean();
-      const rows = tx.map((x) => ({ date: x.date, type: x.type, sku: x.item?.sku, item: x.item?.name, qty: x.qty, unit: x.item?.unit, unitCost: x.unitCost, value: r2(x.qty * (x.unitCost || 0)), to: x.vehicle ? vName(x.vehicle) : x.supplier || '', ref: x.workOrder?.woNumber || x.ref || '' }));
+    async storemoves({ rg, vf }) {
+      const tx = await WorkshopStockTxn.find({ date: { $gte: rg.gte, $lt: rg.lt } }).populate('item', 'sku name unit').populate('vehicle', 'plate name category').populate('workOrder', 'woNumber').sort({ date: 1 }).lean();
+      // The store is shared: a part issued to a squad vehicle stays in the ledger, shown only as "Personal Squad"
+      const to = (x) => (x.vehicle ? (x.vehicle.category === 'squad' && vf.category !== 'squad' ? 'Personal Squad' : vName(x.vehicle)) : x.supplier || '');
+      const rows = tx.map((x) => ({ date: x.date, type: x.type, sku: x.item?.sku, item: x.item?.name, qty: x.qty, unit: x.item?.unit, unitCost: x.unitCost, value: r2(x.qty * (x.unitCost || 0)), to: to(x), ref: x.workOrder?.woNumber || x.ref || '' }));
       return {
         columns: [col('date', 'Date', 'date'), col('type', 'In / out'), col('sku', 'Code'), col('item', 'Item'), col('qty', 'Qty', 'num'), col('unit', 'Unit'), col('unitCost', 'Rate', 'money'), col('value', 'Value', 'money'), col('to', 'Vehicle / supplier'), col('ref', 'Reference')],
         rows, totals: { date: `${rows.filter((r) => r.type === 'IN').length} in · ${rows.filter((r) => r.type === 'OUT').length} out`, value: sum(rows, 'value') }
@@ -185,7 +187,7 @@ module.exports = function registerReportRoutes(router, h) {
     },
     async fuelslips({ vids, rg, vf }) {
       const q = { date: { $gte: rg.gte, $lt: rg.lt } };
-      if (vf.category) q.$or = [{ vehicle: { $in: vids } }, { vehicle: null }];
+      if (vf.category === 'squad') q.vehicle = { $in: vids }; else q.$or = [{ vehicle: { $in: vids } }, { vehicle: null }];
       const slips = await WorkshopFuelIssue.find(q).populate('tank', 'name fuel').populate('vehicle', 'plate name unit').populate('generator', 'code name').populate('driver', 'name').sort({ date: 1, slipNo: 1 }).lean();
       const rows = slips.map((s) => ({ slipNo: s.slipNo, date: s.date, tank: s.tank?.name, fuel: s.tank?.fuel, to: s.vehicle ? vName(s.vehicle) : s.generator ? `${s.generator.code} — ${s.generator.name}` : '', driver: s.driver?.name || s.driverName, reading: s.reading ?? '', litres: s.litres, rate: s.rate, amount: s.amount, issuedBy: s.issuedBy }));
       return {
@@ -220,7 +222,7 @@ module.exports = function registerReportRoutes(router, h) {
     },
     async scrap({ vids, rg, vf }) {
       const q = { date: { $gte: rg.gte, $lt: rg.lt } };
-      if (vf.category) q.$or = [{ vehicle: { $in: vids } }, { vehicle: null }];
+      if (vf.category === 'squad') q.vehicle = { $in: vids }; else q.$or = [{ vehicle: { $in: vids } }, { vehicle: null }];
       const lots = await WorkshopScrap.find(q).populate('vehicle', 'plate name').sort({ date: 1 }).lean();
       const rows = lots.map((l) => ({ _state: l.status === 'In yard' ? 'due' : 'ok', lotNo: l.lotNo, date: l.date, description: l.description, category: l.category, from: l.vehicle ? vName(l.vehicle) : l.source, woNumber: l.woNumber, qty: `${l.qty} ${l.unit}`, weight: l.weight, estValue: l.estValue, status: l.status, buyer: l.buyer, soldAmount: l.soldAmount, soldDate: l.soldDate }));
       return {
@@ -254,7 +256,8 @@ module.exports = function registerReportRoutes(router, h) {
   router.get('/reports/:key', access('read'), ah(async (req, res) => {
     const def = REPORTS.find((r) => r.key === req.params.key);
     if (!def) return bad(res, 'Unknown report', 404);
-    const vf = (await canSeeSquad(req.user)) ? {} : { category: { $ne: 'squad' } };
+    if (def.key === 'tracking' && !(await isUnlocked(req, 'tracking'))) throw new LockedError('tracking');
+    const vf = await squadFilter(req);
     const vids = await WorkshopVehicle.find(vf).distinct('_id');
     const rg = range(req);
     if (rg.from > rg.to) return bad(res, 'The from date is after the to date');

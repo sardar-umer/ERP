@@ -1,0 +1,711 @@
+/**
+ * Taj Utilities money → Taj Residencia's books (Dec 2026, Phase 2).
+ *
+ *   Bill issued            Dr Accounts Receivable 1100      Cr revenue per charge (own charges only)
+ *                          (+ first bill of a property/section/meter: arrears brought forward, Cr Retained Earnings)
+ *   Deposit received       Dr bank / cash (Taj bank mapping) Cr Resident Advances
+ *     adjustment "bank"    Dr waiver/discount account        Cr Resident Advances   (no money; bill still goes down)
+ *   Bill paid from deposit Dr Resident Advances              Cr Accounts Receivable (Cr Late Payment Surcharge for the surcharge part)
+ *   Receipt (BankIslami / Receipts screen)  Dr bank          Cr Accounts Receivable
+ *   Transfer between residents              Dr Resident Advances (from)  Cr Resident Advances (to)
+ *   Edit / delete          reversing entry, then the new posting
+ *
+ * Posting never blocks Taj work: a problem leaves the record 'pending' (bank not mapped) or 'failed' (reason)
+ * and "Post pending" on the Banks screen retries it. Records from before this have no financePosting (Phase 3).
+ */
+const mongoose = require('mongoose');
+const FinanceHelper = require('./financeHelper');
+const { getTajResidenciaCompanyId } = require('./tajCompany');
+
+const MODULE = 'taj_utilities';
+const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const M = (name) => mongoose.model(name);
+const bankKey = (name) => String(name || '').trim().toLowerCase();
+const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// ── Accounts ────────────────────────────────────────────────────────────────
+
+const accountCache = new Map();
+
+/** Find a Taj Residencia account by name (or number), creating it when missing */
+const ensureTajAccount = async ({ key, name, match, type, numbers, likeNumber, fallbackCategory }) => {
+  const companyId = await getTajResidenciaCompanyId();
+  if (!companyId) throw new Error('Taj Residencia company not found');
+  const ck = `${companyId}:${key}`;
+  if (accountCache.has(ck)) return accountCache.get(ck);
+  const Account = M('Account');
+  let acc = await Account.findOne({ companyId, type, name: match, isActive: { $ne: false } }).lean();
+  if (!acc) {
+    const like = likeNumber ? await Account.findOne({ companyId, accountNumber: likeNumber }).lean() : null;
+    const taken = new Set((await Account.find({ companyId }).select('accountNumber').lean()).map((a) => a.accountNumber));
+    const number = numbers.find((n) => !taken.has(n));
+    if (!number) throw new Error(`No free account number for ${name}`);
+    acc = (await Account.create({
+      companyId,
+      accountNumber: number,
+      name,
+      type,
+      category: like?.category || fallbackCategory,
+      parentAccount: like?.parentAccount || undefined,
+      description: 'Created by Taj Utilities posting',
+      isActive: true
+    })).toObject();
+  }
+  accountCache.set(ck, acc);
+  return acc;
+};
+
+const residentAdvancesAccount = () => ensureTajAccount({
+  key: 'advances',
+  name: 'Resident Advances (Taj Utilities)',
+  match: /^resident advances/i,
+  type: 'Liability',
+  numbers: ['2010', '2011', '2012', '2013', '2014', '2015', '2020', '2021'],
+  likeNumber: '2005',
+  fallbackCategory: 'Current Liabilities'
+});
+
+const surchargeAccount = () => ensureTajAccount({
+  key: 'surcharge',
+  name: 'Late Payment Surcharge',
+  match: /^late payment surcharge/i,
+  type: 'Revenue',
+  numbers: ['4040', '4041', '4042', '4050', '4060'],
+  likeNumber: '4010',
+  fallbackCategory: 'Revenue'
+});
+
+const receivableAccount = async () => {
+  const companyId = await getTajResidenciaCompanyId();
+  const acc = await M('Account').findOne({ companyId, accountNumber: '1100' }).lean();
+  if (!acc) throw new Error('Taj Residencia has no Accounts Receivable 1100');
+  return acc;
+};
+
+const openingBalanceAccount = async () => {
+  const companyId = await getTajResidenciaCompanyId();
+  const Account = M('Account');
+  return (await Account.findOne({ companyId, accountNumber: '3002' }).lean())
+    || (await Account.findOne({ companyId, type: 'Equity', name: /retained earnings/i }).lean());
+};
+
+// ── Bank mapping ────────────────────────────────────────────────────────────
+
+/**
+ * The Finance side of a Taj bank name. Returns { ok, postingType, account, reason }.
+ * No bank on a cash payment → the bank mapped as "cash".
+ */
+const resolveBankMapping = async (bankName, paymentMethod) => {
+  const TajBank = M('TajBank');
+  let bank = null;
+  if (bankKey(bankName)) {
+    bank = await TajBank.findOne({ name: { $regex: `^\\s*${escapeRegex(String(bankName).trim())}\\s*$`, $options: 'i' } })
+      .populate('financeAccount', 'accountNumber name type companyId isActive')
+      .lean();
+    if (!bank) return { ok: false, reason: `Bank "${bankName}" is not in the Taj bank list — add it on the Banks screen and set its Finance account` };
+  } else if (!paymentMethod || String(paymentMethod).toLowerCase() === 'cash') {
+    bank = await TajBank.findOne({ postingType: 'cash' })
+      .populate('financeAccount', 'accountNumber name type companyId isActive')
+      .lean();
+    if (!bank) return { ok: false, reason: 'No bank on this cash deposit and no Taj bank is set as "Cash" — set one on the Banks screen' };
+  } else {
+    return { ok: false, reason: `No bank on this ${paymentMethod} deposit` };
+  }
+  if (!bank.postingType) return { ok: false, reason: `Bank "${bank.name}" has no Finance account yet — set it on the Banks screen` };
+  if (bank.postingType === 'none') return { ok: true, skip: true, reason: `Bank "${bank.name}" is set to "Not booked"`, bank };
+  const tajCompanyId = await getTajResidenciaCompanyId();
+  const acc = bank.financeAccount;
+  if (!acc || String(acc.companyId) !== String(tajCompanyId) || acc.isActive === false) {
+    return { ok: false, reason: `Bank "${bank.name}" points to a missing or inactive account — fix it on the Banks screen` };
+  }
+  return { ok: true, postingType: bank.postingType, account: acc, bank };
+};
+
+// ── Journal helpers ─────────────────────────────────────────────────────────
+
+const post = async ({ date, reference, description, referenceId, referenceType, lines, userId }) => {
+  const companyId = await getTajResidenciaCompanyId();
+  return FinanceHelper.createAndPostJournalEntry({
+    companyId,
+    date: date || new Date(),
+    reference,
+    description,
+    department: 'general',
+    module: MODULE,
+    referenceId,
+    referenceType,
+    createdBy: userId,
+    lines: lines.filter((l) => r2(l.debit) > 0 || r2(l.credit) > 0).map((l) => ({ ...l, debit: r2(l.debit), credit: r2(l.credit) }))
+  });
+};
+
+const party = (residentId) => (residentId ? { partyType: 'Customer', party: residentId } : {});
+
+/** Reverse a posted entry (swap every line). Returns the reversal entry. */
+const reverseEntry = async (journalEntryId, { reason, userId, date }) => {
+  const je = await M('JournalEntry').findById(journalEntryId).lean();
+  if (!je || je.status !== 'posted') return null;
+  return post({
+    date: date || new Date(),
+    reference: `REV-${je.entryNumber || je.reference || ''}`.slice(0, 80),
+    description: `Reversal of ${je.entryNumber || ''}: ${reason}`.slice(0, 500),
+    referenceId: je.referenceId,
+    referenceType: je.referenceType || 'adjustment',
+    userId,
+    lines: (je.lines || []).map((l) => ({
+      account: l.account,
+      description: `Reversal — ${l.description || ''}`.slice(0, 300),
+      debit: l.credit,
+      credit: l.debit,
+      ...(l.partyType ? { partyType: l.partyType, party: l.party } : {})
+    }))
+  });
+};
+
+// ── Receivable sub-ledger (AccountsReceivable records) ──────────────────────
+
+const AR_METHOD = { cash: 'cash', 'bank transfer': 'bank_transfer', cheque: 'cheque', online: 'bank_transfer', other: 'other' };
+
+/**
+ * Apply a received amount to the property's open Taj receivables of the same charge section, oldest first
+ * (a bill's arrears are earlier bills' charges, so a payment on the latest bill pays the oldest first).
+ * Anything left goes on the paid invoice's own receivable. Returns [{ receivable, amount }].
+ */
+const applyToReceivables = async ({ invoice, amount, date, method, reference, journalEntry, userId }) => {
+  const AR = M('AccountsReceivable');
+  const PropertyInvoice = M('PropertyInvoice');
+  let left = r2(amount);
+  if (left <= 0 || !invoice) return [];
+  const types = invoice.chargeTypes || [];
+  const siblings = invoice.property
+    ? await PropertyInvoice.find({
+      property: invoice.property,
+      ...(types.length === 1 ? { chargeTypes: [types[0]] } : { chargeTypes: { $all: types, $size: types.length } }),
+      invoiceDate: { $lte: invoice.invoiceDate || new Date() }
+    }).select('_id invoiceDate').sort({ invoiceDate: 1, _id: 1 }).lean()
+    : [];
+  const ids = siblings.length ? siblings.map((s) => s._id) : [invoice._id];
+  if (!ids.some((id) => String(id) === String(invoice._id))) ids.push(invoice._id);
+  const ars = await AR.find({ referenceId: { $in: ids }, module: MODULE, status: { $ne: 'cancelled' } });
+  const order = new Map(ids.map((id, i) => [String(id), i]));
+  ars.sort((a, b) => (order.get(String(a.referenceId)) ?? 0) - (order.get(String(b.referenceId)) ?? 0));
+  const applied = [];
+  const add = async (ar, amt) => {
+    ar.payments = ar.payments || [];
+    ar.payments.push({
+      paymentDate: date || new Date(),
+      amount: r2(amt),
+      paymentMethod: AR_METHOD[String(method || '').toLowerCase()] || 'other',
+      reference: reference || '',
+      notes: 'Taj Utilities payment',
+      journalEntry,
+      createdBy: userId
+    });
+    ar.amountPaid = r2((ar.amountPaid || 0) + amt);
+    await ar.save();
+    applied.push({ receivable: ar._id, amount: r2(amt) });
+  };
+  for (const ar of ars) {
+    if (left <= 0) break;
+    const due = r2((ar.totalAmount || 0) - (ar.amountPaid || 0));
+    if (due <= 0) continue;
+    const take = Math.min(due, left);
+    await add(ar, take);
+    left = r2(left - take);
+  }
+  if (left > 0) {
+    const own = ars.find((a) => String(a.referenceId) === String(invoice._id));
+    if (own) await add(own, left);
+  }
+  return applied;
+};
+
+/** Sub-ledger update after the entry is posted: a problem here is noted, never fails the booking */
+const applySafely = async (args) => {
+  try {
+    return { applied: await applyToReceivables(args), note: '' };
+  } catch (err) {
+    console.error('Taj receivable sub-ledger update failed:', err.message);
+    return { applied: [], note: `receivable records not updated: ${err.message}`.slice(0, 300) };
+  }
+};
+
+/** Take back what a reversed payment applied to receivables */
+const unapplyReceivables = async (applied, journalEntry) => {
+  const AR = M('AccountsReceivable');
+  for (const a of applied || []) {
+    const ar = await AR.findById(a.receivable);
+    if (!ar) continue;
+    const before = (ar.payments || []).length;
+    ar.payments = (ar.payments || []).filter((p) => !(journalEntry && String(p.journalEntry) === String(journalEntry) && r2(p.amount) === r2(a.amount)));
+    if (ar.payments.length === before) continue;
+    ar.amountPaid = r2(Math.max(0, (ar.amountPaid || 0) - a.amount));
+    if (ar.amountPaid <= 0 && ['paid', 'partial'].includes(ar.status)) ar.status = 'sent';
+    await ar.save();
+  }
+};
+
+// ── Status helpers ──────────────────────────────────────────────────────────
+
+const setPosting = async (Model, id, fp) => {
+  await Model.updateOne({ _id: id }, { $set: { financePosting: fp } });
+  return fp;
+};
+
+const failure = (status, reason, prev) => ({
+  status,
+  reason: String(reason || '').slice(0, 500),
+  journalEntry: null,
+  reversalEntry: prev?.reversalEntry || null,
+  amount: 0,
+  applied: [],
+  attempts: (prev?.attempts || 0) + 1,
+  postedAt: null
+});
+
+const residentName = async (residentId) => {
+  if (!residentId) return 'resident';
+  const r = await M('TajResident').findById(residentId).select('name residentId').lean();
+  return r ? `${r.name || 'resident'}${r.residentId ? ` (${r.residentId})` : ''}` : 'resident';
+};
+
+// ── Deposits ────────────────────────────────────────────────────────────────
+
+/** Dr bank/cash/adjustment account, Cr Resident Advances */
+const postDeposit = async (txOrId, { userId } = {}) => {
+  const TajTransaction = M('TajTransaction');
+  const tx = txOrId?._id ? await TajTransaction.findById(txOrId._id).lean() : await TajTransaction.findById(txOrId).lean();
+  if (!tx || tx.transactionType !== 'deposit') return null;
+  if (tx.financePosting?.status === 'posted') return tx.financePosting;
+  const prev = tx.financePosting;
+  try {
+    const map = await resolveBankMapping(tx.bank, tx.paymentMethod);
+    if (!map.ok) return setPosting(TajTransaction, tx._id, failure('pending', map.reason, prev));
+    if (map.skip) return setPosting(TajTransaction, tx._id, { ...failure('skipped', map.reason, prev) });
+    const adv = await residentAdvancesAccount();
+    const who = await residentName(tx.resident);
+    const ref = tx.referenceNumberExternal || String(tx._id).slice(-8);
+    const kind = map.postingType === 'adjustment' ? 'Adjustment' : map.postingType === 'refund' ? 'Refund' : 'Deposit';
+    const je = await post({
+      date: tx.createdAt,
+      reference: `TAJ-DEP-${ref}`.slice(0, 80),
+      description: `Taj ${kind.toLowerCase()} — ${who} — ${map.bank.name}${tx.referenceNumberExternal ? ` #${tx.referenceNumberExternal}` : ''}${tx.description && tx.description !== 'Deposit' ? ` — ${tx.description}` : ''}`.slice(0, 500),
+      referenceId: tx._id,
+      referenceType: 'receipt',
+      userId: userId || tx.createdBy,
+      lines: [
+        { account: map.account._id, description: `${kind} from ${who} (${map.bank.name})`, debit: tx.amount, credit: 0 },
+        { account: adv._id, description: `Advance held for ${who}`, debit: 0, credit: tx.amount, ...party(tx.resident) }
+      ]
+    });
+    return setPosting(TajTransaction, tx._id, {
+      status: 'posted', journalEntry: je._id, reversalEntry: null, amount: r2(tx.amount), account: map.account._id,
+      reason: '', applied: [], postedAt: new Date(), attempts: (prev?.attempts || 0) + 1
+    });
+  } catch (err) {
+    console.error('Taj deposit posting failed:', tx._id, err.message);
+    return setPosting(TajTransaction, tx._id, failure('failed', err.message, prev));
+  }
+};
+
+/**
+ * Undo a record's booking (deposit, bill payment, transfer leg or receipt). Takes back receivable
+ * applications. Safe to call on records that were never booked.
+ */
+const reversePosting = async (Model, doc, { reason, userId }) => {
+  const fp = doc?.financePosting;
+  if (!fp || fp.status !== 'posted' || !fp.journalEntry) {
+    if (fp && ['pending', 'failed'].includes(fp.status)) {
+      await setPosting(Model, doc._id, { ...fp, status: 'skipped', reason: `Cancelled before booking: ${reason}` });
+    }
+    return null;
+  }
+  const rev = await reverseEntry(fp.journalEntry, { reason, userId });
+  try {
+    await unapplyReceivables(fp.applied, fp.journalEntry);
+  } catch (err) {
+    console.error('Taj receivable sub-ledger undo failed:', err.message);
+  }
+  await setPosting(Model, doc._id, { ...fp, status: 'reversed', reversalEntry: rev?._id || null, reason });
+  return rev;
+};
+
+/** After a deposit is edited: re-book it when amount, bank, method or date changed */
+const repostDepositAfterEdit = async (txId, before, { userId }) => {
+  const TajTransaction = M('TajTransaction');
+  const tx = await TajTransaction.findById(txId).lean();
+  if (!tx) return null;
+  const changed = r2(before.amount) !== r2(tx.amount)
+    || bankKey(before.bank) !== bankKey(tx.bank)
+    || String(before.paymentMethod || '') !== String(tx.paymentMethod || '')
+    || new Date(before.createdAt).getTime() !== new Date(tx.createdAt).getTime();
+  const fp = tx.financePosting;
+  if (!fp) return null; // booked by Phase 3 back-posting, if at all
+  if (fp.status === 'posted' && !changed) return fp;
+  if (fp.status === 'posted') {
+    await reversePosting(TajTransaction, tx, { reason: 'deposit edited', userId });
+    await TajTransaction.updateOne({ _id: tx._id }, { $unset: { financePosting: 1 } });
+  }
+  return postDeposit(tx._id, { userId });
+};
+
+// ── Bill payments (paid from the resident's deposits) ───────────────────────
+
+/** Dr Resident Advances, Cr Accounts Receivable (+ Cr Late Payment Surcharge) */
+const postBillPayment = async (txOrId, { userId, invoice: invoiceDoc, surcharge = 0, paymentDate } = {}) => {
+  const TajTransaction = M('TajTransaction');
+  const tx = await TajTransaction.findById(txOrId?._id || txOrId).lean();
+  if (!tx || tx.transactionType !== 'bill_payment') return null;
+  if (tx.financePosting?.status === 'posted') return tx.financePosting;
+  const prev = tx.financePosting;
+  try {
+    const invoice = invoiceDoc || (tx.referenceId ? await M('PropertyInvoice').findById(tx.referenceId).lean() : null);
+    const amount = r2(tx.amount);
+    const sur = r2(Math.min(Math.max(Number(surcharge) || 0, 0), amount));
+    const [adv, ar] = await Promise.all([residentAdvancesAccount(), receivableAccount()]);
+    const surAcc = sur > 0 ? await surchargeAccount() : null;
+    const who = await residentName(tx.resident);
+    const invNo = invoice?.invoiceNumber || tx.referenceNumber || '';
+    const date = paymentDate || tx.createdAt;
+    const je = await post({
+      date,
+      reference: `TAJ-PAY-${invNo || String(tx._id).slice(-8)}`.slice(0, 80),
+      description: `Taj bill paid from deposit — ${who}${invNo ? ` — ${invNo}` : ''}${sur > 0 ? ` (incl. late payment surcharge ${sur})` : ''}`.slice(0, 500),
+      referenceId: tx._id,
+      referenceType: 'payment',
+      userId: userId || tx.createdBy,
+      lines: [
+        { account: adv._id, description: `Advance used for ${invNo || 'bill'}`, debit: amount, credit: 0, ...party(tx.resident) },
+        { account: ar._id, description: `Received from ${who}${invNo ? ` — ${invNo}` : ''}`, debit: 0, credit: r2(amount - sur), ...party(tx.resident) },
+        ...(sur > 0 ? [{ account: surAcc._id, description: `Late payment surcharge${invNo ? ` — ${invNo}` : ''}`, debit: 0, credit: sur }] : [])
+      ]
+    });
+    const { applied, note } = invoice
+      ? await applySafely({ invoice, amount: amount - sur, date, method: tx.paymentMethod, reference: tx.referenceNumberExternal || invNo, journalEntry: je._id, userId: userId || tx.createdBy })
+      : { applied: [], note: '' };
+    return setPosting(TajTransaction, tx._id, {
+      status: 'posted', journalEntry: je._id, reversalEntry: null, amount, account: ar._id,
+      reason: [sur > 0 ? `incl. surcharge ${sur}` : '', note].filter(Boolean).join('; '), applied, postedAt: new Date(), attempts: (prev?.attempts || 0) + 1
+    });
+  } catch (err) {
+    console.error('Taj bill payment posting failed:', tx._id, err.message);
+    return setPosting(TajTransaction, tx._id, failure('failed', err.message, prev));
+  }
+};
+
+// ── Receipts (BankIslami online, Receipts screen): money straight to bills ──
+
+/** Dr bank, Cr Accounts Receivable, applied to the receipt's invoices */
+const postReceipt = async (receiptOrId, { userId } = {}) => {
+  const PropertyReceipt = M('PropertyReceipt');
+  const rc = await PropertyReceipt.findById(receiptOrId?._id || receiptOrId).lean();
+  if (!rc) return null;
+  if (rc.financePosting?.status === 'posted') return rc.financePosting;
+  const prev = rc.financePosting;
+  try {
+    const map = await resolveBankMapping(rc.bankName, rc.paymentMethod);
+    if (!map.ok) return setPosting(PropertyReceipt, rc._id, failure('pending', map.reason, prev));
+    if (map.skip) return setPosting(PropertyReceipt, rc._id, failure('skipped', map.reason, prev));
+    const ar = await receivableAccount();
+    const property = rc.property ? await M('TajProperty').findById(rc.property).select('resident plotNumber address').lean() : null;
+    const residentId = property?.resident || null;
+    const who = residentId ? await residentName(residentId) : (property?.plotNumber || property?.address || 'property');
+    const amount = r2(rc.amount);
+    const je = await post({
+      date: rc.receiptDate,
+      reference: `TAJ-RCPT-${rc.receiptNumber}`.slice(0, 80),
+      description: `Taj receipt ${rc.receiptNumber} — ${who} — ${map.bank.name}${rc.bankReference ? ` #${rc.bankReference}` : ''}`.slice(0, 500),
+      referenceId: rc._id,
+      referenceType: 'receipt',
+      userId: userId || rc.createdBy,
+      lines: [
+        { account: map.account._id, description: `Receipt ${rc.receiptNumber} (${map.bank.name})`, debit: amount, credit: 0 },
+        { account: ar._id, description: `Received from ${who} — ${rc.receiptNumber}`, debit: 0, credit: amount, ...party(residentId) }
+      ]
+    });
+    const applied = [];
+    const notes = [];
+    for (const al of rc.allocations || []) {
+      const amt = r2(al.allocatedAmount);
+      if (amt <= 0 || !al.invoice) continue;
+      const inv = await M('PropertyInvoice').findById(al.invoice).lean();
+      if (!inv) continue;
+      const res = await applySafely({ invoice: inv, amount: amt, date: rc.receiptDate, method: rc.paymentMethod, reference: rc.bankReference || rc.receiptNumber, journalEntry: je._id, userId: userId || rc.createdBy });
+      applied.push(...res.applied);
+      if (res.note) notes.push(res.note);
+    }
+    return setPosting(PropertyReceipt, rc._id, {
+      status: 'posted', journalEntry: je._id, reversalEntry: null, amount, account: map.account._id,
+      reason: notes.join('; '), applied, postedAt: new Date(), attempts: (prev?.attempts || 0) + 1
+    });
+  } catch (err) {
+    console.error('Taj receipt posting failed:', rc._id, err.message);
+    return setPosting(PropertyReceipt, rc._id, failure('failed', err.message, prev));
+  }
+};
+
+// ── Transfers between residents (same Resident Advances account, party changes) ──
+
+const postTransfer = async ({ fromResident, toResident, amount, date, txId, userId, note }) => {
+  const TajTransaction = M('TajTransaction');
+  const tx = txId ? await TajTransaction.findById(txId).lean() : null;
+  if (tx?.financePosting?.status === 'posted') return tx.financePosting;
+  try {
+    const adv = await residentAdvancesAccount();
+    const [from, to] = await Promise.all([residentName(fromResident), residentName(toResident)]);
+    const je = await post({
+      date: date || new Date(),
+      reference: `TAJ-TRF-${String(txId || '').slice(-8)}`,
+      description: `Taj advance transfer — ${from} → ${to}${note ? ` — ${note}` : ''}`.slice(0, 500),
+      referenceId: txId || undefined,
+      referenceType: 'adjustment',
+      userId,
+      lines: [
+        { account: adv._id, description: `Advance moved to ${to}`, debit: amount, credit: 0, ...party(fromResident) },
+        { account: adv._id, description: `Advance received from ${from}`, debit: 0, credit: amount, ...party(toResident) }
+      ]
+    });
+    const fp = { status: 'posted', journalEntry: je._id, reversalEntry: null, amount: r2(amount), account: adv._id, reason: '', applied: [], postedAt: new Date(), attempts: 1 };
+    if (txId) await setPosting(TajTransaction, txId, fp);
+    return fp;
+  } catch (err) {
+    console.error('Taj transfer posting failed:', txId, err.message);
+    if (txId) await setPosting(TajTransaction, txId, failure('failed', err.message, tx?.financePosting));
+    return null;
+  }
+};
+
+// ── Bills at own charges ────────────────────────────────────────────────────
+
+const meterOf = (inv) => {
+  const m = String(inv.invoiceNumber || '').match(/-M\d+$/);
+  return m ? m[0] : '';
+};
+const sectionOf = (inv) => {
+  const t = inv.chargeTypes || [];
+  return t.length === 1 && ['CAM', 'ELECTRICITY', 'RENT', 'WATER'].includes(String(t[0]).toUpperCase()) ? String(t[0]).toUpperCase() : 'OTHER';
+};
+const sortKeyOf = (inv) => new Date(inv.periodFrom || inv.invoiceDate || inv.createdAt || 0).getTime();
+const monthOf = (inv) => new Date(inv.periodFrom || inv.invoiceDate || inv.createdAt || 0).toISOString().slice(0, 7);
+const cmpInv = (a, b) => (sortKeyOf(a) - sortKeyOf(b))
+  || (new Date(a.invoiceDate || 0) - new Date(b.invoiceDate || 0))
+  || String(a._id).localeCompare(String(b._id));
+
+/**
+ * Ids of the bills whose arrears are balances brought forward from before the system — the same rule as the
+ * Taj receivable report: per property + section, each meter series' first bill, when that series starts in the
+ * property-section's first billing month. Open invoices (no property) each stand alone.
+ */
+const broughtForwardIds = (invoices) => {
+  const ids = new Set();
+  const groups = new Map();
+  for (const inv of invoices) {
+    if (!inv.property) { ids.add(String(inv._id)); continue; }
+    const k = `${inv.property}|${sectionOf(inv)}`;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(inv);
+  }
+  for (const list of groups.values()) {
+    const series = new Map();
+    for (const inv of list) {
+      const m = meterOf(inv);
+      const cur = series.get(m);
+      if (!cur || cmpInv(inv, cur) < 0) series.set(m, inv);
+    }
+    const firsts = [...series.values()];
+    const firstMonth = firsts.map(monthOf).sort()[0];
+    firsts.filter((f) => monthOf(f) === firstMonth).forEach((f) => ids.add(String(f._id)));
+  }
+  return ids;
+};
+
+/** Own charges of a bill, split by charge type */
+const ownCharges = (invoice) => {
+  const charges = (invoice.charges || [])
+    .map((c) => ({ type: c.type, description: c.description, amount: r2(c.amount) }))
+    .filter((c) => c.amount > 0);
+  if (!charges.length && r2(invoice.subtotal) > 0) {
+    charges.push({ type: (invoice.chargeTypes || [])[0] || 'OTHER', description: 'Charges', amount: r2(invoice.subtotal) });
+  }
+  return charges;
+};
+
+/**
+ * What a bill adds to the receivable: its own charges, plus its arrears only when it brings balances forward
+ * from before the system (see broughtForwardIds).
+ */
+const billReceivableParts = async (invoice, { isBroughtForward } = {}) => {
+  const charges = ownCharges(invoice);
+  const own = r2(charges.reduce((s, c) => s + c.amount, 0));
+  let broughtForward = 0;
+  const arrears = r2(invoice.totalArrears);
+  if (arrears > 0) {
+    let bf = isBroughtForward;
+    if (bf === undefined) {
+      const group = invoice.property
+        ? await M('PropertyInvoice').find({ property: invoice.property })
+          .select('property chargeTypes invoiceNumber invoiceDate periodFrom createdAt').lean()
+        : [];
+      const all = group.some((g) => String(g._id) === String(invoice._id)) ? group : [...group, invoice];
+      bf = broughtForwardIds(all.filter((g) => !invoice.property || sectionOf(g) === sectionOf(invoice))).has(String(invoice._id));
+    }
+    if (bf) broughtForward = arrears;
+  }
+  return { charges, own, broughtForward, total: r2(own + broughtForward) };
+};
+
+/** Book a new Taj bill in Taj Residencia's receivable at its own charges */
+const postBill = async (invoice, { userId } = {}) => {
+  const companyId = await getTajResidenciaCompanyId();
+  // Open invoices (no property, e.g. TCM) are receivables too: booked against the invoice's customer
+  const property = invoice.property
+    ? await M('TajProperty').findById(invoice.property)
+      .populate('resident', 'name email')
+      .populate('rentalAgreement', 'tenantName tenantContact')
+      .lean()
+    : null;
+  const parts = await billReceivableParts(invoice);
+  if (parts.total <= 0) return null;
+  const extra = [];
+  if (parts.broughtForward > 0) {
+    const ob = await openingBalanceAccount();
+    if (ob) extra.push({ type: 'OPENING', description: 'Balance brought forward (before the system)', amount: parts.broughtForward, account: ob._id });
+  }
+  const customerName = property?.resident?.name || property?.tenantName || property?.rentalAgreement?.tenantName || property?.address || property?.plotNumber || invoice.customerName || 'Property Tenant';
+  return FinanceHelper.createARFromInvoice({
+    companyId,
+    customerName,
+    customerEmail: property?.resident?.email || property?.tenantEmail || property?.rentalAgreement?.tenantContact || invoice.customerEmail || '',
+    customerId: property?.resident?._id || property?._id || null,
+    invoiceNumber: invoice.invoiceNumber,
+    invoiceDate: invoice.invoiceDate,
+    dueDate: invoice.dueDate,
+    amount: r2(parts.own + (extra.length ? parts.broughtForward : 0)),
+    department: 'general',
+    module: MODULE,
+    referenceId: invoice._id,
+    charges: [...parts.charges, ...extra],
+    createdBy: userId
+  });
+};
+
+// ── Retry ───────────────────────────────────────────────────────────────────
+
+/** Book everything left pending / failed since Phase 2 went live */
+const postPending = async ({ userId } = {}) => {
+  const TajTransaction = M('TajTransaction');
+  const PropertyReceipt = M('PropertyReceipt');
+  const out = { posted: 0, stillPending: 0, failed: 0, skipped: 0, reasons: {} };
+  const count = (fp) => {
+    if (!fp) return;
+    if (fp.status === 'posted') out.posted += 1;
+    else if (fp.status === 'pending') out.stillPending += 1;
+    else if (fp.status === 'failed') out.failed += 1;
+    else out.skipped += 1;
+    if (fp.status !== 'posted' && fp.reason) out.reasons[fp.reason] = (out.reasons[fp.reason] || 0) + 1;
+  };
+  const open = { 'financePosting.status': { $in: ['pending', 'failed'] } };
+  // Deposits first: payments draw on them
+  for (const tx of await TajTransaction.find({ ...open, transactionType: 'deposit' }).sort({ createdAt: 1 }).select('_id').lean()) {
+    count(await postDeposit(tx._id, { userId }));
+  }
+  for (const tx of await TajTransaction.find({ ...open, transactionType: 'bill_payment' }).sort({ createdAt: 1 }).lean()) {
+    const inv = tx.referenceId ? await M('PropertyInvoice').findById(tx.referenceId).lean() : null;
+    const pay = inv ? (inv.payments || []).find((p) => String(p.notes || '').includes(String(tx._id)) || (r2(p.amount) === r2(tx.amount) && p.latePaymentSurcharge)) : null;
+    count(await postBillPayment(tx._id, { userId, invoice: inv, surcharge: pay?.latePaymentSurcharge || 0 }));
+  }
+  for (const tx of await TajTransaction.find({ ...open, transactionType: 'transfer', targetResident: { $ne: null } }).lean()) {
+    if (r2(tx.balanceAfter) > r2(tx.balanceBefore)) continue; // book the outgoing leg only
+    count(await postTransfer({ fromResident: tx.resident, toResident: tx.targetResident, amount: tx.amount, date: tx.createdAt, txId: tx._id, userId }));
+  }
+  for (const rc of await PropertyReceipt.find(open).sort({ receiptDate: 1 }).select('_id').lean()) {
+    count(await postReceipt(rc._id, { userId }));
+  }
+  return out;
+};
+
+/**
+ * Finance vs Taj, for the Banks screen and the back-posting script.
+ *   Receivable: Taj Residencia 1100 vs Taj bills at own charges (+ brought forward) − amounts received on them
+ *   Resident advances: Resident Advances account vs the residents' deposit balances in Taj
+ */
+const financeCheck = async () => {
+  const companyId = await getTajResidenciaCompanyId();
+  const Account = M('Account');
+  const ar = await Account.findOne({ companyId, accountNumber: '1100' }).select('balance').lean();
+  const adv = await Account.findOne({ companyId, name: /^resident advances/i }).select('balance').lean();
+  const invoices = await M('PropertyInvoice').find({})
+    .select('property invoiceNumber invoiceDate periodFrom createdAt chargeTypes charges subtotal totalArrears payments.amount payments.latePaymentSurcharge')
+    .lean();
+  const bf = broughtForwardIds(invoices);
+  let billed = 0;
+  let received = 0;
+  for (const inv of invoices) {
+    billed += ownCharges(inv).reduce((s, c) => s + c.amount, 0) + (bf.has(String(inv._id)) ? r2(inv.totalArrears) : 0);
+    for (const p of inv.payments || []) received += r2(p.amount) - r2(p.latePaymentSurcharge);
+  }
+  const residents = await M('TajResident').aggregate([{ $group: { _id: null, s: { $sum: '$balance' } } }]);
+  const TajTransaction = M('TajTransaction');
+  const [unlinked, waiting, never] = await Promise.all([
+    TajTransaction.aggregate([{ $match: { transactionType: 'bill_payment', referenceId: null } }, { $group: { _id: null, n: { $sum: 1 }, s: { $sum: '$amount' } } }]),
+    TajTransaction.aggregate([{ $match: { 'financePosting.status': { $in: ['pending', 'failed'] } } }, { $group: { _id: null, n: { $sum: 1 }, s: { $sum: '$amount' } } }]),
+    TajTransaction.aggregate([{ $match: { financePosting: { $exists: false }, transactionType: { $in: ['deposit', 'bill_payment'] } } }, { $group: { _id: null, n: { $sum: 1 }, s: { $sum: '$amount' } } }])
+  ]);
+  const row = (label, finance, taj) => ({ label, finance: r2(finance), taj: r2(taj), difference: r2(finance - taj) });
+  const notes = [];
+  if (never[0]?.n) notes.push(`${never[0].n} older deposits / bill payments (${r2(never[0].s).toLocaleString('en-PK')}) are not booked yet — run the back-posting`);
+  if (waiting[0]?.n) notes.push(`${waiting[0].n} items (${r2(waiting[0].s).toLocaleString('en-PK')}) are waiting — map their bank and press Post pending`);
+  if (unlinked[0]?.n) notes.push(`${unlinked[0].n} bill payments (${r2(unlinked[0].s).toLocaleString('en-PK')}) are not linked to a bill: they lower Finance's receivable but no Taj bill`);
+  return {
+    rows: [
+      row('Receivable', ar?.balance || 0, billed - received),
+      row('Resident advances (deposits not yet used)', -(adv?.balance || 0), residents[0]?.s || 0)
+    ],
+    notes,
+    checkedAt: new Date()
+  };
+};
+
+/** Counts for the Banks screen */
+const postingSummary = async () => {
+  const TajTransaction = M('TajTransaction');
+  const PropertyReceipt = M('PropertyReceipt');
+  const agg = async (Model) => Model.aggregate([
+    { $match: { 'financePosting.status': { $exists: true } } },
+    { $group: { _id: '$financePosting.status', n: { $sum: 1 }, amount: { $sum: '$amount' } } }
+  ]);
+  const [tx, rc] = await Promise.all([agg(TajTransaction), agg(PropertyReceipt)]);
+  const out = {};
+  [...tx, ...rc].forEach((g) => {
+    out[g._id] = out[g._id] || { count: 0, amount: 0 };
+    out[g._id].count += g.n;
+    out[g._id].amount = r2(out[g._id].amount + g.amount);
+  });
+  return out;
+};
+
+/** Fire-and-forget wrapper for routes: posting must never fail the Taj action */
+const safely = (fn) => (...args) => Promise.resolve()
+  .then(() => fn(...args))
+  .catch((err) => { console.error('Taj Finance posting error:', err.message); return null; });
+
+module.exports = {
+  postDeposit: safely(postDeposit),
+  repostDepositAfterEdit: safely(repostDepositAfterEdit),
+  postBillPayment: safely(postBillPayment),
+  postReceipt: safely(postReceipt),
+  postTransfer: safely(postTransfer),
+  reversePosting: safely(reversePosting),
+  postBill,
+  billReceivableParts,
+  broughtForwardIds,
+  ownCharges,
+  sectionOf,
+  reverseEntry,
+  postPending,
+  postingSummary,
+  financeCheck,
+  resolveBankMapping,
+  residentAdvancesAccount,
+  surchargeAccount
+};

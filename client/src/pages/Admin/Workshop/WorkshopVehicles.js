@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Alert, Box, Button, Chip, FormControlLabel, LinearProgress, MenuItem, Snackbar, Stack, Switch, Table, TableBody, TableCell,
@@ -8,7 +8,7 @@ import { Add as AddIcon, FileDownload as ExportIcon } from '@mui/icons-material'
 import * as XLSX from 'xlsx';
 import workshopApi, { errMsg } from './workshopApi';
 import VehicleFormDialog from './VehicleFormDialog';
-import { CATEGORIES, CAT_LABEL, PageHead, Pill, Plate, STATUSES, StatusPill, nf, usePaged } from './workshopUi';
+import { FLEET_CATEGORIES, CAT_LABEL, PageHead, Pill, Plate, STATUSES, StatusPill, nf, usePaged } from './workshopUi';
 
 export function attentionPill(v) {
   if (v.overdueCount) return <Pill state="over">{v.overdueCount} overdue</Pill>;
@@ -38,7 +38,7 @@ export default function WorkshopVehicles() {
   useEffect(() => { const t = setTimeout(load, search ? 300 : 0); return () => clearTimeout(t); }, [load, search]);
 
   const [pageRows, pageRowsPager] = usePaged(rows);
-  const cats = useMemo(() => CATEGORIES.filter((c) => c.key !== 'squad' || meta?.canSeeSquad), [meta]);
+  const cats = FLEET_CATEGORIES; // Personal Squad vehicles are listed only in Personal Squad
 
   const exportXlsx = () => {
     const data = (rows || []).map((v) => ({

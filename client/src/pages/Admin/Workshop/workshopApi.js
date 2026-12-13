@@ -1,4 +1,5 @@
 import api from '../../../services/api';
+import './workshopLocks'; // unlock passes + Personal Squad scope on every /workshop request
 
 const d = (p) => p.then((r) => r.data);
 

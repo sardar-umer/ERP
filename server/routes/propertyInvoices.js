@@ -11,7 +11,6 @@ const TajTransaction = require('../models/tajResidencia/TajTransaction');
 const TajResident = require('../models/tajResidencia/TajResident');
 const { authMiddleware } = require('../middleware/auth');
 const { numberToWords, getCAMChargeForProperty, getWaterChargeForProperty } = require('../utils/camChargesHelper');
-const FinanceHelper = require('../utils/financeHelper');
 const { getPreviousReading, getElectricitySlabForUnits, calculateElectricityCharges, getEffectiveArrearsForInvoice } = require('../utils/electricityBillHelper');
 const dayjs = require('dayjs');
 const path = require('path');
@@ -308,35 +307,12 @@ const createOrUpdateInvoice = async (invoiceData, invoiceNumber, propertyId, use
       invoice = new PropertyInvoice(invoiceData);
       await invoice.save();
 
-      // Create Accounts Receivable entry and post to GL
+      // Book the bill in Taj Residencia's receivable at its OWN charges (arrears are earlier bills'
+      // charges, already booked; only a property's first bill brings its arrears forward)
       try {
-        const property = await TajProperty.findById(invoice.property)
-          .populate('resident', 'name email')
-          .populate('rentalAgreement', 'tenantName tenantContact');
-        if (property) {
-          const customerName = property.resident?.name || property.tenantName || property.rentalAgreement?.tenantName || property.address || property.plotNumber || 'Property Tenant';
-          const customerEmail = property.resident?.email || property.tenantEmail || property.rentalAgreement?.tenantContact || '';
-          const customerId = property.resident?._id || property._id;
-          // Taj Utilities & charges receivables are booked in Taj Residencia's books
-          const { getTajResidenciaCompanyId } = require('../utils/tajCompany');
-          await FinanceHelper.createARFromInvoice({
-            companyId: await getTajResidenciaCompanyId(),
-            customerName,
-            customerEmail,
-            customerId,
-            invoiceNumber: invoice.invoiceNumber,
-            invoiceDate: invoice.invoiceDate,
-            dueDate: invoice.dueDate,
-            amount: invoice.grandTotal,
-            department: 'general',
-            module: 'taj_utilities',
-            referenceId: invoice._id,
-            charges: invoice.charges,
-            createdBy: userId
-          });
-        }
+        await require('../utils/tajFinancePosting').postBill(invoice, { userId });
       } catch (arError) {
-        console.error('❌ Error creating AR for property invoice:', arError);
+        console.error('❌ Error booking property invoice in Finance:', arError);
         // We don't fail the invoice creation if AR fails, but we log it
       }
 
@@ -2451,7 +2427,12 @@ router.post('/', authMiddleware, asyncHandler(async (req, res) => {
     const invoice = new PropertyInvoice(invoiceData);
     await invoice.save();
 
-    // Don't create AR entry for open invoices (no property/resident)
+    // Open invoices are receivables too: book them in Taj Residencia at their own charges
+    try {
+      await require('../utils/tajFinancePosting').postBill(invoice, { userId: req.user.id });
+    } catch (arError) {
+      console.error('❌ Error booking open invoice in Finance:', arError);
+    }
 
     res.status(201).json({
       success: true,

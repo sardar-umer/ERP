@@ -2,9 +2,9 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Alert, Autocomplete, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, LinearProgress, MenuItem,
-  Paper, Stack, Switch, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Typography
+  IconButton, Paper, Stack, Switch, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Typography
 } from '@mui/material';
-import { Add as AddIcon, Download as DownloadIcon, MyLocation as LocationIcon, Print as PrintIcon, UploadFile as UploadIcon } from '@mui/icons-material';
+import { Add as AddIcon, Delete as DeleteIcon, Download as DownloadIcon, MyLocation as LocationIcon, Print as PrintIcon, UploadFile as UploadIcon } from '@mui/icons-material';
 import * as XLSX from 'xlsx';
 import workshopApi, { errMsg } from './workshopApi';
 import { CAT_LABEL, PageHead, Pill, Plate, Section, Tiles, fd, inputDate, nf, todayInput, usePaged } from './workshopUi';
@@ -335,7 +335,7 @@ function Events({ meta, cfg, setMsg, params, setParams }) {
       </Section>
       {dlg && <EventDialog ev={dlg} vehicles={vehicles} onClose={() => setDlg(null)} onSaved={done} />}
       {imp && <ImportDialog initialType={imp.type} onClose={() => setImp(null)} onDone={done} />}
-      {cfg && <Typography variant="caption" color="text.secondary">Speed limits: lite {cfg.settings.limits.speedLite}, bikes {cfg.settings.limits.speedBike}, heavy {cfg.settings.limits.speedHeavy} km/h · working hours {cfg.settings.limits.workStart}–{cfg.settings.limits.workEnd}, {(cfg.settings.limits.workDays || []).map((d) => DAYS[d]).join(' ')}</Typography>}
+      {cfg && <Typography variant="caption" color="text.secondary">Speed limits: lite {cfg.settings.limits.speedLite}, bikes {cfg.settings.limits.speedBike}, heavy {cfg.settings.limits.speedHeavy} km/h · working hours {cfg.settings.limits.workStart}–{cfg.settings.limits.workEnd}, {(cfg.settings.limits.workDays || []).map((d) => DAYS[d]).join(' ')}{(cfg.settings.limits.holidays || []).length ? ` · ${(cfg.settings.limits.holidays || []).length} holiday(s)` : ''}</Typography>}
     </>
   );
 }
@@ -595,6 +595,15 @@ function Settings({ cfg, meta, onSaved, setMsg }) {
   const set = (k) => (e) => setL({ ...l, [k]: e.target.value });
   const ro = !meta?.canUpdate;
   const days = (l.workDays || []).map(Number);
+  const holidays = l.holidays || [];
+  const [hol, setHol] = useState({ date: '', name: '' });
+  const addHoliday = () => {
+    if (!hol.date) return;
+    const rest = holidays.filter((h) => h.date !== hol.date);
+    setL({ ...l, holidays: [...rest, { date: hol.date, name: hol.name.trim() }].sort((a, b) => a.date.localeCompare(b.date)) });
+    setHol({ date: '', name: '' });
+  };
+  const today = todayInput();
   return (
     <Paper variant="outlined" sx={{ p: 2 }}>
       <Typography fontWeight={800} sx={{ mb: 1 }}>Speed limits (km/h)</Typography>
@@ -610,6 +619,31 @@ function Settings({ cfg, meta, onSaved, setMsg }) {
         <Stack direction="row" gap={0.5}>{DAYS.map((d, i) => <Chip key={d} label={d} color={days.includes(i) ? 'primary' : 'default'} onClick={ro ? undefined : () => setL({ ...l, workDays: days.includes(i) ? days.filter((x) => x !== i) : [...days, i].sort() })} />)}</Stack>
       </Stack>
       <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 3 }}>Working days are highlighted. Trips and ignition records on other days count as after hours.</Typography>
+      <Typography fontWeight={800} sx={{ mb: 1 }}>Holidays (any movement on these days is flagged)</Typography>
+      {!ro && (
+        <Stack direction="row" gap={1.5} sx={{ mb: 1.5 }} flexWrap="wrap" alignItems="center">
+          <TextField type="date" size="small" label="Date" InputLabelProps={{ shrink: true }} value={hol.date} onChange={(e) => setHol({ ...hol, date: e.target.value })} />
+          <TextField size="small" label="Holiday name" placeholder="e.g. Eid ul Fitr" value={hol.name} onChange={(e) => setHol({ ...hol, name: e.target.value })}
+            onKeyDown={(e) => { if (e.key === 'Enter') addHoliday(); }} sx={{ minWidth: 240 }} />
+          <Button startIcon={<AddIcon />} onClick={addHoliday} disabled={!hol.date}>Add holiday</Button>
+        </Stack>
+      )}
+      {holidays.length ? (
+        <Table size="small" sx={{ mb: 1, maxWidth: 560 }}>
+          <TableHead><TableRow><TableCell>Date</TableCell><TableCell>Day</TableCell><TableCell>Holiday</TableCell>{!ro && <TableCell />}</TableRow></TableHead>
+          <TableBody>
+            {holidays.map((h) => (
+              <TableRow key={h.date} sx={{ opacity: h.date < today ? 0.55 : 1 }}>
+                <TableCell>{fd(h.date)}</TableCell>
+                <TableCell>{DAYS[new Date(`${h.date}T00:00:00`).getDay()]}</TableCell>
+                <TableCell>{h.name || 'Holiday'}</TableCell>
+                {!ro && <TableCell align="right" sx={{ width: 48 }}><IconButton size="small" onClick={() => setL({ ...l, holidays: holidays.filter((x) => x.date !== h.date) })}><DeleteIcon fontSize="small" /></IconButton></TableCell>}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      ) : <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>No holidays added yet.</Typography>}
+      <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 3 }}>Trips and ignition records on a holiday are flagged "Holiday" at any time of day. Press Save settings after adding or removing holidays.</Typography>
       <Typography fontWeight={800} sx={{ mb: 1 }}>Area (geofence)</Typography>
       <Stack direction="row" gap={2} sx={{ mb: 1 }} flexWrap="wrap">
         <TextField label="Area name" value={l.fenceName} onChange={set('fenceName')} disabled={ro} />

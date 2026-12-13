@@ -76,7 +76,9 @@ const propertyReceiptSchema = new mongoose.Schema({
   updatedBy: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User'
-  }
+  },
+  // Booking in Taj Residencia's books (Dr bank, Cr receivable)
+  financePosting: { type: require('./tajFinancePostingSchema'), default: undefined }
 }, {
   timestamps: true
 });
