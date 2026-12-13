@@ -49,6 +49,7 @@ const fmtDate = (v) => {
 const amountOf = (row, key) => {
   if (key === 'eobiEmployee') return Number(row.eobiEmployee ?? row.eobiDeduction ?? row.eobi ?? 0);
   if (key === 'advanceDeduction') return Number(row.advanceSalary ?? row.advanceDeduction ?? 0);
+  if (key === 'oneTimeAllowance') return Number(row.oneTimeAllowance?.amount ?? row.oneTimeAllowance ?? 0);
   return Number(row[key] ?? 0);
 };
 const statusChip = (status) => (

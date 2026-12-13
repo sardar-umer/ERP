@@ -80,6 +80,7 @@ const getPayrollColumnAmount = (row, key) => {
   if (key === 'eobiEmployee') {
     return Number(row.eobiEmployee ?? row.eobiDeduction ?? row.eobi ?? 0);
   }
+  if (key === 'oneTimeAllowance') return Number(row.oneTimeAllowance?.amount ?? row.oneTimeAllowance ?? 0);
   return Number(row[key] ?? 0);
 };
 
@@ -1387,13 +1388,25 @@ export default function FinancePayroll() {
                                   : row.balancePaidAt
                                     ? 'Advance · balance paid'
                                     : row.advanceSplit
-                                      ? `Advance ${fmt(row.advanceSplit.advanceAmount)} (95%) · held ${fmt(row.advanceSplit.heldAmount)}`
+                                      ? `Advance ${fmt(row.advanceSplit.advanceAmount)} (95%${row.advanceSplit.oneTimeAllowance > 0 ? ' + special' : ''}) · held ${fmt(row.advanceSplit.heldAmount)}`
                                       : 'Advance'}
                                 title={row.advanceSplit
-                                  ? `Net ${fmt(row.advanceSplit.netSalary)} − fuel ${fmt(row.advanceSplit.fuelHeld)} = ${fmt(row.advanceSplit.baseAmount)}; advance 95% = ${fmt(row.advanceSplit.advanceAmount)}; held (fuel + 5%) = ${fmt(row.advanceSplit.heldAmount)}, paid with the monthly payroll`
+                                  ? (row.advanceSplit.oneTimeAllowance > 0
+                                    ? `Net ${fmt(row.advanceSplit.netSalary)} − fuel ${fmt(row.advanceSplit.fuelHeld)} − special ${fmt(row.advanceSplit.oneTimeAllowance)} = ${fmt(row.advanceSplit.baseAmount)}; advance = 95% of that + special ${fmt(row.advanceSplit.oneTimeAllowance)} in full = ${fmt(row.advanceSplit.advanceAmount)}; held (fuel + 5%) = ${fmt(row.advanceSplit.heldAmount)}, paid with the monthly payroll`
+                                    : `Net ${fmt(row.advanceSplit.netSalary)} − fuel ${fmt(row.advanceSplit.fuelHeld)} = ${fmt(row.advanceSplit.baseAmount)}; advance 95% = ${fmt(row.advanceSplit.advanceAmount)}; held (fuel + 5%) = ${fmt(row.advanceSplit.heldAmount)}, paid with the monthly payroll`)
                                   : undefined}
                                 size="small"
                                 color={row.advanceBalancePending ? 'warning' : 'success'}
+                                sx={{ height: 18, fontSize: '0.65rem' }}
+                              />
+                            )}
+                            {getPayrollColumnAmount(row, 'oneTimeAllowance') > 0 && (
+                              <Chip
+                                label={`Special ${fmt(getPayrollColumnAmount(row, 'oneTimeAllowance'))}`}
+                                title={`One-time special allowance${row.oneTimeAllowanceReason ? ` — ${row.oneTimeAllowanceReason}` : ''}: tax free, this month only${row.isAdvancePayroll ? ', paid in full with the advance' : ''}`}
+                                size="small"
+                                color="secondary"
+                                variant="outlined"
                                 sx={{ height: 18, fontSize: '0.65rem' }}
                               />
                             )}

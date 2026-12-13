@@ -158,3 +158,4 @@ land-lp025-before-payments-backup.json
 
 # Undo files written by server/scripts/move-old-sardar-company-records.js
 server/scripts/output/
+prod-backups/

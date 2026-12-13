@@ -25,6 +25,8 @@ export const PROJECT_SUMMARY_AMOUNT_COLUMNS = [
   { key: 'vehicleAllowance', label: 'Vehicle Allowance' },
   { key: 'medicalAllowance', label: 'Medical Allowance' },
   { key: 'fuelAllowance', label: 'Fuel Allowance' },
+  // One-time special allowance (tax free, this month only, e.g. Christmas) — inside Gross Salary
+  { key: 'oneTimeAllowance', label: 'Special Allowance (one-time)' },
   { key: 'grossSalary', label: 'Gross Salary' },
   { key: 'incomeTax', label: 'Income Tax' },
   { key: 'companyLoan', label: 'Employee Loan' },
@@ -48,7 +50,8 @@ export const PAYROLL_ALLOWANCE_SUMMARY_ROWS = [
   { key: 'mobileAllowance', label: 'Mobile Allowance' },
   { key: 'vehicleAllowance', label: 'Vehicle Allowance' },
   { key: 'medicalAllowance', label: 'Medical Allowance' },
-  { key: 'fuelAllowance', label: 'Fuel Allowance' }
+  { key: 'fuelAllowance', label: 'Fuel Allowance' },
+  { key: 'oneTimeAllowance', label: 'Special Allowance (one-time, tax free)' }
 ];
 
 /** Itemized deductions for payroll BPV summary (gross → deductions → net). */
@@ -110,6 +113,8 @@ export const aggregatePayrollBreakdownFromRows = (payrollRows = []) => {
         val = row.eobiEmployee ?? row.eobiDeduction ?? row.eobi ?? 0;
       } else if (col.key === 'advanceDeduction') {
         val = row.advanceSalary ?? row.advanceDeduction ?? row.leaveDeductions?.advanceDeduction ?? 0;
+      } else if (col.key === 'oneTimeAllowance') {
+        val = row.oneTimeAllowance?.amount ?? row.oneTimeAllowance ?? 0;
       } else {
         val = row[col.key] ?? 0;
       }
@@ -119,7 +124,6 @@ export const aggregatePayrollBreakdownFromRows = (payrollRows = []) => {
     // One-time special allowance (tax free) — inside grossSalary, shown as its own voucher line
     const oneTime = roundAmount(row.oneTimeAllowance?.amount ?? row.oneTimeAllowance);
     if (oneTime > 0) {
-      totals.oneTimeAllowance = (totals.oneTimeAllowance || 0) + oneTime;
       totals.oneTimeAllowanceCount = (totals.oneTimeAllowanceCount || 0) + 1;
       const reason = String(row.oneTimeAllowanceReason ?? row.oneTimeAllowance?.reason ?? '').trim();
       if (reason) totals.oneTimeAllowanceReasons = [...new Set([...(totals.oneTimeAllowanceReasons || []), reason])];
@@ -205,8 +209,7 @@ const createCompanySummaryRow = (company) => ({
   advanceAmount: 0,
   advancePaid: 0,
   advanceHeld: 0,
-  oneTimeCount: 0,
-  oneTimeAmount: 0
+  oneTimeCount: 0
 });
 
 const addPayrollToCompanySummary = (entry, payroll) => {
@@ -215,10 +218,11 @@ const addPayrollToCompanySummary = (entry, payroll) => {
   const oneTime = roundAmount(payroll.oneTimeAllowance?.amount ?? payroll.oneTimeAllowance);
   if (oneTime > 0) {
     entry.oneTimeCount += 1;
-    entry.oneTimeAmount += oneTime;
   }
   PROJECT_SUMMARY_AMOUNT_COLUMNS.forEach((col) => {
-    entry[col.key] += roundAmount(payroll[col.key]);
+    entry[col.key] += roundAmount(col.key === 'oneTimeAllowance'
+      ? (payroll.oneTimeAllowance?.amount ?? payroll.oneTimeAllowance)
+      : payroll[col.key]);
   });
   const net = roundAmount(payroll.netPayable ?? payroll.netSalary);
   entry.netPayable += net;
@@ -251,7 +255,6 @@ const roundCompanySummaryRow = (row) => {
   rounded.advanceAmount = Math.round(rounded.advanceAmount || 0);
   rounded.advancePaid = Math.round(rounded.advancePaid || 0);
   rounded.advanceHeld = Math.round(rounded.advanceHeld || 0);
-  rounded.oneTimeAmount = Math.round(rounded.oneTimeAmount || 0);
   return rounded;
 };
 
@@ -291,7 +294,6 @@ const buildSummaryHtml = ({ periodLabel, company = {}, summary }) => {
     <th class="num">${esc(netPayableLabel)}</th>
     ${summary.hasHeld ? '<th class="num">On Hold (not paid)</th><th class="num">Net to Pay</th>' : ''}
     ${summary.hasAdvance ? '<th class="num">Advance Salary (net)</th><th class="num">Advance Paid (95%)</th><th class="num">Balance Held (fuel + 5%)</th>' : ''}
-    ${summary.hasOneTime ? '<th class="num">One-time Special Allowance (tax free)</th>' : ''}
   `;
 
   const rowsHtml = summary.rows.map((row, index) => {
@@ -309,7 +311,6 @@ const buildSummaryHtml = ({ periodLabel, company = {}, summary }) => {
         ${summary.hasAdvance ? (row.advanceCount
           ? `<td class="num">${fmtMoney(row.advanceAmount)} (${row.advanceCount})</td><td class="num">${fmtMoney(row.advancePaid)}</td><td class="num">${fmtMoney(row.advanceHeld)}</td>`
           : '<td class="num">—</td><td class="num">—</td><td class="num">—</td>') : ''}
-        ${summary.hasOneTime ? `<td class="num">${row.oneTimeCount ? `${fmtMoney(row.oneTimeAmount)} (${row.oneTimeCount})` : '—'}</td>` : ''}
       </tr>
     `;
   }).join('');
@@ -375,7 +376,6 @@ const buildSummaryHtml = ({ periodLabel, company = {}, summary }) => {
         <td class="num"><strong>${fmtMoney(summary.totals.netPayable)}</strong></td>
         ${summary.hasHeld ? `<td class="num"><strong>${fmtMoney(summary.totals.heldAmount)} (${summary.totals.heldCount})</strong></td><td class="num"><strong>${fmtMoney(summary.totals.netToPay)}</strong></td>` : ''}
         ${summary.hasAdvance ? `<td class="num"><strong>${fmtMoney(summary.totals.advanceAmount)} (${summary.totals.advanceCount})</strong></td><td class="num"><strong>${fmtMoney(summary.totals.advancePaid)}</strong></td><td class="num"><strong>${fmtMoney(summary.totals.advanceHeld)}</strong></td>` : ''}
-        ${summary.hasOneTime ? `<td class="num"><strong>${fmtMoney(summary.totals.oneTimeAmount)} (${summary.totals.oneTimeCount})</strong></td>` : ''}
       </tr>
     </tfoot>
   </table>
@@ -506,7 +506,7 @@ export const downloadPayrollCompanySummaryExcel = async ({ periodLabel, summary 
     netPayableLabel,
     ...(summary.hasHeld ? ['On Hold (not paid)', 'Held Employees', 'Net to Pay'] : []),
     ...(summary.hasAdvance ? ['Advance Salary (net)', 'Advance Employees', 'Advance Paid (95%)', 'Balance Held (fuel + 5%)'] : []),
-    ...(summary.hasOneTime ? ['One-time Special Allowance (tax free)', 'Special Employees'] : [])
+    ...(summary.hasOneTime ? ['Special Allowance Employees'] : [])
   ];
   const colCount = headers.length;
 
@@ -523,7 +523,7 @@ export const downloadPayrollCompanySummaryExcel = async ({ periodLabel, summary 
     { width: 20 },
     ...(summary.hasHeld ? [{ width: 18 }, { width: 12 }, { width: 18 }] : []),
     ...(summary.hasAdvance ? [{ width: 20 }, { width: 12 }, { width: 18 }, { width: 20 }] : []),
-    ...(summary.hasOneTime ? [{ width: 22 }, { width: 12 }] : [])
+    ...(summary.hasOneTime ? [{ width: 14 }] : [])
   ];
 
   styleTitleRow(worksheet, 1, colCount, 'SARDAR GROUP OF COMPANIES');
@@ -553,7 +553,7 @@ export const downloadPayrollCompanySummaryExcel = async ({ periodLabel, summary 
       row.netPayable ?? 0,
       ...(summary.hasHeld ? [row.heldAmount ?? 0, row.heldCount ?? 0, row.netToPay ?? 0] : []),
       ...(summary.hasAdvance ? [row.advanceAmount ?? 0, row.advanceCount ?? 0, row.advancePaid ?? 0, row.advanceHeld ?? 0] : []),
-      ...(summary.hasOneTime ? [row.oneTimeAmount ?? 0, row.oneTimeCount ?? 0] : [])
+      ...(summary.hasOneTime ? [row.oneTimeCount ?? 0] : [])
     ]);
     dataRow.height = 20;
     styleDataRow(dataRow, colCount);
@@ -567,7 +567,7 @@ export const downloadPayrollCompanySummaryExcel = async ({ periodLabel, summary 
     summary.totals.netPayable ?? 0,
     ...(summary.hasHeld ? [summary.totals.heldAmount ?? 0, summary.totals.heldCount ?? 0, summary.totals.netToPay ?? 0] : []),
     ...(summary.hasAdvance ? [summary.totals.advanceAmount ?? 0, summary.totals.advanceCount ?? 0, summary.totals.advancePaid ?? 0, summary.totals.advanceHeld ?? 0] : []),
-    ...(summary.hasOneTime ? [summary.totals.oneTimeAmount ?? 0, summary.totals.oneTimeCount ?? 0] : [])
+    ...(summary.hasOneTime ? [summary.totals.oneTimeCount ?? 0] : [])
   ]);
   footerRow.height = 22;
   styleDataRow(footerRow, colCount, {
