@@ -680,6 +680,10 @@ export const MODULES = {
           { name: 'Banking',              path: '/finance/banking'              },
           { name: 'Bank Statement Import',path: '/finance/bank-statement-import'},
           { name: 'Bank Reconciliation',  path: '/finance/bank-reconciliation'  },
+          { name: 'Ledger Reconciliations', path: '/finance/ledger-reconciliations' },
+          { name: 'Cheque Register',      path: '/finance/cheque-register'      },
+          { name: 'Tax Registers',        path: '/finance/tax-registers'        },
+          { name: 'Petty Cash',           path: '/finance/petty-cash'           },
           { name: 'Opening Balances',     path: '/finance/opening-balances'     },
           { name: 'Year-End Closing',     path: '/finance/year-end-closing'     }
         ]
@@ -1727,6 +1731,10 @@ export const isRouteAccessible = (userRole, path, userSubRoles = [], userRoleRef
       '/finance/taxes': 'tax_management',
       '/finance/fixed-assets': 'fixed_assets',
       '/finance/bank-reconciliation': 'bank_reconciliation',
+      '/finance/ledger-reconciliations': 'bank_reconciliation',
+      '/finance/cheque-register': 'banking',
+      '/finance/tax-registers': 'tax_management',
+      '/finance/petty-cash': 'banking',
       '/finance/vendor-statement': 'vendor_statement',
       '/finance/budget-vs-actual': 'budget_vs_actual',
       '/finance/aged-payables': 'aged_payables',

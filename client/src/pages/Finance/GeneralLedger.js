@@ -78,7 +78,8 @@ const GeneralLedger = () => {
   const [closingBalance, setClosingBalance] = useState(null);
   // Applied filters (drive API fetch) — same pattern as Accounts Payable
   const [filters, setFilters] = useState({
-    accountId: '',
+    // ?accountId= opens one account (e.g. from Ledger Reconciliations)
+    accountId: new URLSearchParams(window.location.search).get('accountId') || '',
     department: '',
     module: '',
     startDate: initialFyStart,

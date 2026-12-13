@@ -3,15 +3,21 @@ const PlacementCompany = require('../models/hr/Company');
 const Employee = require('../models/hr/Employee');
 const User = require('../models/User');
 
-const HISTORICAL_COMPANY_NAME = 'SARDAR GROUP OF COMPANIES';
+/**
+ * The historical company owns every finance record saved without a companyId (legacy data) and is the fallback company.
+ * Finance decided 2026-12-12: only "Sardar Group of Companies (Private) Limited" — not the inactive "Sardar Group" /
+ * "Sardar Group of Companies" records, nor any other company whose name contains "Sardar Group".
+ * FINANCE_HISTORICAL_COMPANY_ID (env) pins it by id if the name ever changes.
+ */
+const HISTORICAL_COMPANY_NAME = 'SARDAR GROUP OF COMPANIES (PRIVATE) LIMITED';
+const HISTORICAL_NAME_RE = /^\s*sardar\s+group\s+of\s+companies\s*\(\s*(private|pvt\.?)\s*\)\s*(limited|ltd\.?)\s*$/i;
+const historicalIdFromEnv = () => String(process.env.FINANCE_HISTORICAL_COMPANY_ID || '').trim();
 
 const isHistoricalCompany = (company) => {
   if (!company) return false;
-  const name = String(company.name || '').trim().toUpperCase();
-  if (name === HISTORICAL_COMPANY_NAME.toUpperCase()) return true;
-  if (/SARDAR GROUP/i.test(name)) return true;
-  if (String(company.companyCode || '').trim().toUpperCase() === 'SGC') return true;
-  return false;
+  const pinned = historicalIdFromEnv();
+  if (pinned) return String(company._id || '') === pinned;
+  return HISTORICAL_NAME_RE.test(String(company.name || ''));
 };
 
 const STOP_WORDS = new Set(['PVT', 'LTD', 'PRIVATE', 'LIMITED', 'THE', 'OF', 'AND', 'CO', 'INC']);
@@ -102,17 +108,14 @@ const resolveCompanyFromRequest = async (req, { required = true } = {}) => {
 };
 
 const findHistoricalCompany = async () => {
-  let company = await PlacementCompany.findOne({
-    name: { $regex: /^SARDAR GROUP OF COMPANIES$/i }
-  }).lean();
-
-  if (!company) {
-    company = await PlacementCompany.findOne({
-      name: { $regex: /sardar group/i }
-    }).lean();
+  const pinned = historicalIdFromEnv();
+  if (pinned && mongoose.Types.ObjectId.isValid(pinned)) {
+    const byId = await PlacementCompany.findById(pinned).lean();
+    if (byId) return byId;
   }
-
-  return company;
+  const candidates = await PlacementCompany.find({ name: { $regex: /^\s*sardar\s+group\s+of\s+companies/i } }).lean();
+  const matching = candidates.filter((c) => HISTORICAL_NAME_RE.test(String(c.name || '')));
+  return matching.find((c) => c.isActive !== false) || matching[0] || null;
 };
 
 /** Resolve company for /finance routes (header/query/body, fallback to historical). */

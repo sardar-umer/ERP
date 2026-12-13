@@ -17,6 +17,7 @@ const ApPaymentApplication = require('../models/finance/ApPaymentApplication');
 const PayrollPeriodPaymentApplication = require('../models/finance/PayrollPeriodPaymentApplication');
 const ManualSalaryPaymentApplication = require('../models/finance/ManualSalaryPaymentApplication');
 const EobiPaymentApplication = require('../models/finance/EobiPaymentApplication');
+const BankReconciliationStatement = require('../models/finance/BankReconciliationStatement');
 // Registered for the populates below
 require('../models/User');
 require('../models/hr/Supplier');
@@ -158,6 +159,23 @@ const TYPES = [
       voucherId: idOf(d.journalEntryId),
       voucherNumber: d.journalEntryId?.entryNumber || '',
       openUrl: '/finance/eobi-payments'
+    })
+  },
+  {
+    type: 'bank_reconciliation',
+    label: 'Bank reconciliation',
+    model: BankReconciliationStatement,
+    pending: { workflowStatus: 'pending_authority' },
+    populate: [],
+    sequential: true,
+    approve: (id) => `/finance/bank-reconciliations/${id}/finance-approve`,
+    reject: (id) => `/finance/bank-reconciliations/${id}/finance-reject`,
+    describe: (d) => ({
+      number: d.number,
+      party: [d.accountNumber, d.accountName].filter(Boolean).join(' '),
+      amount: d.statementBalance,
+      detail: `As of ${new Date(d.asOfDate).toISOString().slice(0, 10)}${Math.abs(d.difference || 0) >= 0.01 ? ` · difference ${Number(d.difference).toLocaleString('en-PK')} (explained)` : ' · reconciled'}`,
+      openUrl: `/finance/bank-reconciliation?statement=${d._id}`
     })
   },
   {

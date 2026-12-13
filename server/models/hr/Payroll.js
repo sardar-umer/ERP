@@ -113,7 +113,15 @@ const payrollSchema = new mongoose.Schema({
     fuelHeld: { type: Number, default: 0 },
     baseAmount: { type: Number, default: 0 },
     advanceAmount: { type: Number, default: 0 },
-    heldAmount: { type: Number, default: 0 }
+    heldAmount: { type: Number, default: 0 },
+    // One-time special allowance: paid 100% with the advance (outside the 95% / fuel hold)
+    oneTimeAllowance: { type: Number, default: 0 }
+  },
+  // One-time special allowance for this month only (e.g. Christmas 10,000), from PayrollOneTimeAllowance.
+  // Tax free: part of total earnings and net salary, never of taxable income. Never copied to later months.
+  oneTimeAllowance: {
+    amount: { type: Number, default: 0, min: [0, 'One-time allowance cannot be negative'] },
+    reason: { type: String, trim: true, default: '' }
   },
   // Advance payroll paid in two parts: the advance (95%) by the advance salary payment, then the held balance
   // (fuel + 5%) by the month's regular payment. Status turns Paid only when the balance is paid.

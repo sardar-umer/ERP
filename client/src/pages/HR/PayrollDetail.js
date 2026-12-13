@@ -625,6 +625,17 @@ const PayrollDetail = () => {
                         {formatPKR(payroll.arrears || 0)}
                       </TableCell>
                     </TableRow>
+                    {payroll.oneTimeAllowance?.amount > 0 && (
+                      <TableRow>
+                        <TableCell>
+                          One-time Special Allowance{payroll.oneTimeAllowance.reason ? ` — ${payroll.oneTimeAllowance.reason}` : ''}
+                          <Typography variant="caption" display="block" color="text.secondary">Tax free, this month only</Typography>
+                        </TableCell>
+                        <TableCell align="right" sx={{ color: 'success.main', fontWeight: 600 }}>
+                          {formatPKR(payroll.oneTimeAllowance.amount)}
+                        </TableCell>
+                      </TableRow>
+                    )}
                     <TableRow>
                       <TableCell>Total Earnings</TableCell>
                       <TableCell align="right">{formatPKR(payroll.totalEarnings || 0)}</TableCell>
@@ -977,16 +988,20 @@ const PayrollDetail = () => {
           {payroll.isAdvancePayroll && (() => {
             // Advance split: 95% of (net − fuel) paid early; fuel + 5% held for the regular monthly payroll
             const net = Math.max(0, Math.round(payroll.netSalary || 0));
-            const fuelHeld = Math.min(net, Math.max(0, Math.round(fuelAllowanceAmount(payroll.allowances))));
+            // A one-time special allowance (tax free) is paid in full with the advance
+            const oneTime = Math.min(net, Math.max(0, Math.round(payroll.oneTimeAllowance?.amount || 0)));
+            const fuelHeld = Math.min(net - oneTime, Math.max(0, Math.round(fuelAllowanceAmount(payroll.allowances))));
             const sp = payroll.advanceSplit?.advanceAmount != null && payroll.advanceSplit?.netSalary === net
               ? payroll.advanceSplit
-              : { fuelHeld, baseAmount: net - fuelHeld, advanceAmount: Math.floor(((net - fuelHeld) * 95) / 100) };
+              : { fuelHeld, baseAmount: net - fuelHeld - oneTime, advanceAmount: Math.floor(((net - fuelHeld - oneTime) * 95) / 100) + oneTime };
             const held = net - (sp.advanceAmount || 0);
             const rows = [
               ['Net salary', net],
+              ...(oneTime > 0 ? [['Less: one-time special allowance (paid in full)', -oneTime]] : []),
               ['Less: fuel allowance (held)', -(sp.fuelHeld || 0)],
               ['Base for advance', sp.baseAmount || 0],
-              [`Advance (95%)${payroll.advancePayment?.advancePaidAt ? ` — paid ${new Date(payroll.advancePayment.advancePaidAt).toLocaleDateString('en-GB')}` : ' — not paid yet'}`, sp.advanceAmount || 0, true],
+              ...(oneTime > 0 ? [['95% of base', Math.floor(((sp.baseAmount || 0) * 95) / 100)], ['Add: one-time special allowance', oneTime]] : []),
+              [`Advance (${oneTime > 0 ? '95% + special' : '95%'})${payroll.advancePayment?.advancePaidAt ? ` — paid ${new Date(payroll.advancePayment.advancePaidAt).toLocaleDateString('en-GB')}` : ' — not paid yet'}`, sp.advanceAmount || 0, true],
               [`Balance held (fuel + 5%) — ${payroll.advancePayment?.balancePaidAt
                 ? `paid ${new Date(payroll.advancePayment.balancePaidAt).toLocaleDateString('en-GB')}`
                 : payroll.advancePayment?.advancePaidAt ? 'pending, paid with the regular monthly payroll' : 'paid with the regular monthly payroll'}`, held, true]

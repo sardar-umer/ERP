@@ -104,6 +104,9 @@ const applySalaryCutPresentation = (row, salaryPercentageCut) => {
   for (const field of SALARY_CUT_EARNING_FIELDS) {
     next[field] = Math.round((Number(row[field]) || 0) / factor);
   }
+  // The one-time special allowance (tax free) was never cut: not grossed up
+  const oneTime = Math.max(0, Number(row.oneTimeAllowance) || 0);
+  if (oneTime) next.totalEarnings = Math.round(((Number(row.totalEarnings) || 0) - oneTime) / factor) + oneTime;
   const salaryDeduction = Math.max(0, next.totalEarnings - Math.round(Number(row.totalEarnings) || 0));
   next.salaryDeduction = salaryDeduction;
   next.deductions = roundMoney((Number(row.deductions) || 0) + salaryDeduction);
@@ -479,6 +482,7 @@ router.get('/monthly',
             advancePayrollDate: 1,
             advanceSplit: 1,
             advancePayment: 1,
+            oneTimeAllowance: 1,
             netSalary: 1,
             status: 1,
             paymentDate: 1
@@ -542,6 +546,9 @@ router.get('/monthly',
           medicalAllowance: employee.allowances?.medical?.amount || 0,
           mobileAllowance: employee.allowances?.mobile?.amount || 0,
           totalEarnings: employee.totalEarnings || 0,
+          // One-time special allowance (tax free, this month only) — inside total earnings
+          oneTimeAllowance: employee.oneTimeAllowance?.amount || 0,
+          oneTimeAllowanceReason: employee.oneTimeAllowance?.reason || '',
           incomeTax: employee.incomeTax || 0,
           companyLoan: employee.loanDeductions || employee.companyLoanDeduction || 0,
           vehicleLoan: employee.vehicleLoanDeduction || 0,
@@ -595,6 +602,9 @@ router.get('/monthly',
       summary.payrollNetPay = summary.netPay - summary.advanceNetPay;
       summary.advancePaidAmount = advanceRows.reduce((sum, emp) => sum + (emp.advanceAmount || 0), 0);
       summary.advanceBalanceAmount = advanceRows.reduce((sum, emp) => sum + (emp.advanceBalance || 0), 0);
+      const oneTimeRows = transformedData.filter((emp) => emp.oneTimeAllowance > 0);
+      summary.oneTimeAllowanceEmployees = oneTimeRows.length;
+      summary.oneTimeAllowanceAmount = oneTimeRows.reduce((sum, emp) => sum + (emp.oneTimeAllowance || 0), 0);
 
       const reportData = {
         summary,
@@ -975,6 +985,7 @@ function convertToCSV(reportData, options = {}) {
     'Fuel Allowance',
     'Medical Allowance',
     'Mobile Allowance',
+    'One-time Special Allowance (tax free)',
     'Total Earnings',
     'Total Deductions',
     'Salary Deduction',
@@ -1033,6 +1044,7 @@ function convertToCSV(reportData, options = {}) {
       Math.round(row.fuelAllowance || 0), // Fuel Allowance
       Math.round(row.medicalAllowance || 0), // Medical Allowance
       Math.round(row.mobileAllowance || 0), // Mobile Allowance
+      Math.round(row.oneTimeAllowance || 0), // One-time special allowance (tax free)
       Math.round(row.totalEarnings || 0), // Total Earnings (full, before salary cut)
       Math.round(row.deductions || 0), // Total Deductions (includes salary cut)
       Math.round(row.salaryDeduction || 0), // Salary Deduction (one-month % cut)

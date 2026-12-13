@@ -4,6 +4,8 @@
  * tax stays on the normal salary, as Sidat calculates it). Loan / advance repayments are left unchanged.
  */
 
+const { oneTimeAllowanceAmount } = require('./payrollOneTimeAllowance');
+
 const roundPKR = (n) => Math.round(Number(n) || 0);
 
 const scale = (value, factor) => roundPKR((Number(value) || 0) * factor);
@@ -91,12 +93,16 @@ const removeSalaryPercentageCutFromPayrollData = (payrollData) => {
 
   const reverse = 1 / oldFactor;
   const eobiKeep = roundPKR(payrollData.eobi);
+  // The one-time special allowance was never cut
+  const oneTime = oneTimeAllowanceAmount(payrollData);
+  if (oneTime && payrollData.totalEarnings != null) payrollData.totalEarnings -= oneTime;
 
   for (const field of SCALE_FIELDS) {
     if (payrollData[field] != null) {
       payrollData[field] = scale(payrollData[field], reverse);
     }
   }
+  if (oneTime && payrollData.totalEarnings != null) payrollData.totalEarnings += oneTime;
 
   if (payrollData.allowances) {
     payrollData.allowances = scaleAllowances(payrollData.allowances, reverse);
@@ -137,12 +143,16 @@ const applySalaryPercentageCutToPayrollData = (payrollData, percentage) => {
 
   const factor = (100 - pct) / 100;
   const eobiKeep = roundPKR(payrollData.eobi);
+  // A salary cut does not cut the one-time special allowance
+  const oneTime = oneTimeAllowanceAmount(payrollData);
+  if (oneTime && payrollData.totalEarnings != null) payrollData.totalEarnings -= oneTime;
 
   for (const field of SCALE_FIELDS) {
     if (payrollData[field] != null) {
       payrollData[field] = scale(payrollData[field], factor);
     }
   }
+  if (oneTime && payrollData.totalEarnings != null) payrollData.totalEarnings += oneTime;
 
   if (payrollData.allowances) {
     payrollData.allowances = scaleAllowances(payrollData.allowances, factor);

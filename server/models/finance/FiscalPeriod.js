@@ -62,6 +62,9 @@ const fiscalPeriodSchema = new mongoose.Schema(
       type: String,
       trim: true
     },
+    /** Financial year (July → June) this month belongs to, by its start year: 2026 = FY 2026-27. Set on save. */
+    fiscalYear: { type: Number, index: true },
+    fiscalYearLabel: { type: String, trim: true },
     // Closing entries reference (year-end P&L → Retained Earnings transfer)
     closingJournalEntry: {
       type: mongoose.Schema.Types.ObjectId,
@@ -109,8 +112,54 @@ fiscalPeriodSchema.statics.validatePostingDate = async function (date, companyId
   return period;
 };
 
+fiscalPeriodSchema.pre('validate', function setFiscalYear(next) {
+  if (this.year && this.month) {
+    const { fyStartYearOf, fyLabel } = require('../../utils/fiscalYear');
+    this.fiscalYear = fyStartYearOf(new Date(this.year, this.month - 1, 1));
+    this.fiscalYearLabel = fyLabel(this.fiscalYear);
+  }
+  next();
+});
+
 /**
- * Auto-generate fiscal periods for a full year.
+ * Generate the 12 monthly periods of a financial year (July → June), e.g. startYear 2026 = FY 2026-27.
+ * Months that already exist for the company (e.g. made earlier by calendar year) are kept as they are.
+ */
+fiscalPeriodSchema.statics.generateFiscalYear = async function (startYear, createdBy, companyId = null) {
+  const { fyMonths } = require('../../utils/fiscalYear');
+  const created = [];
+  for (const { year, month, name } of fyMonths(startYear)) {
+    const existsQuery = { year, month };
+    if (companyId) existsQuery.companyId = companyId;
+    const exists = await this.findOne(existsQuery);
+    if (exists) {
+      if (exists.fiscalYear !== startYear) await exists.save(); // fills fiscalYear on older periods
+      continue;
+    }
+    const doc = await this.create({
+      name,
+      year,
+      month,
+      startDate: new Date(year, month - 1, 1),
+      endDate: new Date(year, month, 0, 23, 59, 59),
+      status: 'open',
+      companyId: companyId || undefined,
+      createdBy
+    }).catch((e) => {
+      if (e?.code === 11000) {
+        const err = new Error(`${name} could not be created: the database still allows only one company per month (old unique index). Run server/scripts/fix-fiscal-period-index.js --apply`);
+        err.statusCode = 400;
+        throw err;
+      }
+      throw e;
+    });
+    created.push(doc);
+  }
+  return created;
+};
+
+/**
+ * Auto-generate fiscal periods for a calendar year (older behaviour; Finance now uses generateFiscalYear).
  */
 fiscalPeriodSchema.statics.generateYear = async function (year, createdBy, companyId = null) {
   const months = [

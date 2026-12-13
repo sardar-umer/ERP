@@ -33,6 +33,7 @@ const emptyForm = () => ({
   fuelAllowance: 0,
   foodAllowance: 0,
   specialAllowance: 0,
+  specialAllowanceReason: '',
   otherAllowance: 0,
   grossSalary: 0,
   incomeTax: 0,
@@ -283,6 +284,15 @@ const ManualSalaryForm = ({ open, onClose, onRefresh, editData }) => {
                 <TextField type="number" fullWidth label={label} name={name} value={formData[name]} onChange={handleChange} />
               </Grid>
             ))}
+            {Number(formData.specialAllowance) > 0 && (
+              <Grid item xs={12}>
+                <TextField
+                  fullWidth size="small" label="Special allowance reason" name="specialAllowanceReason"
+                  placeholder="e.g. Christmas 2026" value={formData.specialAllowanceReason || ''}
+                  onChange={handleChange} inputProps={{ maxLength: 300 }}
+                />
+              </Grid>
+            )}
             <Grid item xs={12} sm={3}>
               <TextField type="number" fullWidth label="Gross Salary (Auto)" name="grossSalary" value={formData.grossSalary} disabled />
             </Grid>

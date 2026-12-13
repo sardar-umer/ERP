@@ -4,23 +4,29 @@ const { authorize } = require('../middleware/auth');
 const FiscalPeriod = require('../models/finance/FiscalPeriod');
 const JournalEntry = require('../models/finance/JournalEntry');
 const { resolveCompanyForFinanceRoute, companyQuery } = require('../utils/financeCompanyContext');
+const { fyRange, fyLabel, fyStartYearOf } = require('../utils/fiscalYear');
 
 const router = express.Router();
 
 // ─── GET all fiscal periods ──────────────────────────────────────────────────
 router.get('/', asyncHandler(async (req, res) => {
-  const { year, status } = req.query;
+  const { year, status, fiscalYear } = req.query;
   const company = await resolveCompanyForFinanceRoute(req);
   const query = companyQuery({}, company);
-  if (year) query.year = parseInt(year);
+  // fiscalYear (July → June, by start year) is matched on dates, so periods made before the field existed count too
+  const fy = parseInt(fiscalYear, 10);
+  if (fy) {
+    const { from, to } = fyRange(fy);
+    query.startDate = { $gte: from, $lte: to };
+  } else if (year) query.year = parseInt(year, 10);
   if (status) query.status = status;
 
   const periods = await FiscalPeriod.find(query)
     .populate('closedBy', 'firstName lastName')
     .populate('lockedBy', 'firstName lastName')
-    .sort({ year: -1, month: -1 });
+    .sort(fy ? { startDate: 1 } : { year: -1, month: -1 });
 
-  res.json({ success: true, data: periods });
+  res.json({ success: true, data: periods, ...(fy ? { fiscalYear: fy, fiscalYearLabel: fyLabel(fy) } : {}), currentFiscalYear: fyStartYearOf() });
 }));
 
 // ─── GET single period ───────────────────────────────────────────────────────
@@ -36,15 +42,21 @@ router.get('/:id', asyncHandler(async (req, res) => {
 router.post('/generate',
   authorize('super_admin', 'admin', 'finance_manager'),
   asyncHandler(async (req, res) => {
-    const { year } = req.body;
-    if (!year || isNaN(year)) {
-      return res.status(400).json({ success: false, message: 'Valid year is required' });
+    // fiscalYear = start year of a July → June financial year (2026 = FY 2026-27)
+    const fy = parseInt(req.body.fiscalYear ?? req.body.year, 10);
+    if (!fy || fy < 2000 || fy > 2100) {
+      return res.status(400).json({ success: false, message: 'Choose the financial year' });
     }
     const company = await resolveCompanyForFinanceRoute(req);
-    const created = await FiscalPeriod.generateYear(parseInt(year), req.user._id, company._id);
+    if (!company || company.isAll) {
+      return res.status(400).json({ success: false, message: 'Select one finance company to generate its periods' });
+    }
+    const created = await FiscalPeriod.generateFiscalYear(fy, req.user._id, company._id);
     res.status(201).json({
       success: true,
-      message: `Generated ${created.length} new fiscal periods for ${year}`,
+      message: created.length
+        ? `Generated ${created.length} monthly period(s) for ${fyLabel(fy)} (July ${fy} – June ${fy + 1})`
+        : `All 12 months of ${fyLabel(fy)} already exist`,
       data: created
     });
   })

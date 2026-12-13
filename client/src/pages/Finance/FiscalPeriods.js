@@ -7,9 +7,11 @@ import {
 } from '@mui/material';
 import {
   CalendarMonth as PeriodIcon, Lock as LockIcon, LockOpen as UnlockIcon,
-  Close as CloseIcon, Add as AddIcon
+  Add as AddIcon, FactCheck as ChecklistIcon
 } from '@mui/icons-material';
 import api from '../../services/api';
+import { fyOptions, fyLabel, fyStartYearOf } from '../../utils/fiscalYear';
+import MonthEndChecklistDialog from './MonthEndChecklistDialog';
 import useClientPagination from '../../hooks/useClientPagination';
 
 const statusColor = (s) => ({ open: 'success', closed: 'warning', locked: 'error' }[s] || 'default');
@@ -24,17 +26,19 @@ export default function FiscalPeriods() {
   const [loading, setLoading]     = useState(true);
   const [error, setError]         = useState('');
   const [success, setSuccess]     = useState('');
-  const [filterYear, setFilterYear] = useState(new Date().getFullYear());
-  const [generateYear, setGenerateYear] = useState(new Date().getFullYear());
+  // Financial year July → June, by start year (2026 = FY 2026-27)
+  const [filterYear, setFilterYear] = useState(fyStartYearOf());
+  const [generateYear, setGenerateYear] = useState(fyStartYearOf());
+  const [checklistId, setChecklistId] = useState(null);
   const [genDialog, setGenDialog] = useState(false);
   const [generating, setGenerating] = useState(false);
 
-  const years = Array.from({ length: 10 }, (_, i) => new Date().getFullYear() - 3 + i);
+  const years = fyOptions(6, 2);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.get(`/finance/fiscal-periods?year=${filterYear}`);
+      const res = await api.get(`/finance/fiscal-periods?fiscalYear=${filterYear}`);
       setPeriods(res.data.data || []);
     } catch {
       setError('Failed to load fiscal periods');
@@ -48,7 +52,7 @@ export default function FiscalPeriods() {
   const handleGenerate = async () => {
     setGenerating(true);
     try {
-      const res = await api.post('/finance/fiscal-periods/generate', { year: generateYear });
+      const res = await api.post('/finance/fiscal-periods/generate', { fiscalYear: generateYear });
       setSuccess(res.data.message);
       setGenDialog(false);
       if (generateYear === filterYear) load();
@@ -57,15 +61,6 @@ export default function FiscalPeriods() {
     } finally {
       setGenerating(false);
     }
-  };
-
-  const handleClose = async (p) => {
-    if (!window.confirm(`Close period "${p.name}"? Posting will be blocked after this.`)) return;
-    try {
-      await api.put(`/finance/fiscal-periods/${p._id}/close`);
-      setSuccess(`Period "${p.name}" closed`);
-      load();
-    } catch (e) { setError(e.response?.data?.message || 'Failed'); }
   };
 
   const handleReopen = async (p) => {
@@ -101,13 +96,13 @@ export default function FiscalPeriods() {
         </Box>
         <Stack direction="row" gap={1} alignItems="center">
           <FormControl size="small" sx={{ minWidth: 120 }}>
-            <InputLabel>Year</InputLabel>
-            <Select value={filterYear} label="Year" onChange={e => setFilterYear(e.target.value)}>
-              {years.map(y => <MenuItem key={y} value={y}>{y}</MenuItem>)}
+            <InputLabel>Financial year</InputLabel>
+            <Select value={filterYear} label="Financial year" onChange={e => setFilterYear(e.target.value)}>
+              {years.map(y => <MenuItem key={y.value} value={y.value}>{y.label}</MenuItem>)}
             </Select>
           </FormControl>
           <Button variant="contained" startIcon={<AddIcon />} onClick={() => setGenDialog(true)}>
-            Generate Year
+            Generate Financial Year
           </Button>
         </Stack>
       </Stack>
@@ -130,7 +125,7 @@ export default function FiscalPeriods() {
                 <TableRow><TableCell colSpan={6} align="center"><CircularProgress size={32} sx={{ my: 3 }} /></TableCell></TableRow>
               ) : periods.length === 0 ? (
                 <TableRow><TableCell colSpan={6} align="center" sx={{ py: 4, color: 'text.secondary' }}>
-                  No periods for {filterYear}. Click "Generate Year" to create them.
+                  No periods for {fyLabel(filterYear)} (July – June). Click "Generate Financial Year" to create them.
                 </TableCell></TableRow>
               ) : pg.rows.map(p => (
                 <TableRow key={p._id} hover>
@@ -145,8 +140,13 @@ export default function FiscalPeriods() {
                   </TableCell>
                   <TableCell>
                     {p.status === 'open' && (
-                      <Tooltip title="Close Period">
-                        <IconButton size="small" color="warning" onClick={() => handleClose(p)}><CloseIcon fontSize="small" /></IconButton>
+                      <Button size="small" variant="outlined" color="warning" startIcon={<ChecklistIcon />} onClick={() => setChecklistId(p._id)}>
+                        Month-end checklist
+                      </Button>
+                    )}
+                    {p.status !== 'open' && (
+                      <Tooltip title="Month-end checklist (as closed)">
+                        <IconButton size="small" onClick={() => setChecklistId(p._id)}><ChecklistIcon fontSize="small" /></IconButton>
                       </Tooltip>
                     )}
                     {p.status === 'closed' && (
@@ -170,19 +170,25 @@ export default function FiscalPeriods() {
         </TableContainer>
       </Paper>
 
+      <MonthEndChecklistDialog
+        periodId={checklistId}
+        onClose={() => setChecklistId(null)}
+        onClosed={(message) => { setSuccess(message || 'Period closed'); load(); }}
+      />
+
       {/* Generate Year Dialog */}
       <Dialog open={genDialog} onClose={() => setGenDialog(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>Generate Fiscal Periods</DialogTitle>
+        <DialogTitle>Generate Financial Year Periods</DialogTitle>
         <DialogContent sx={{ pt: 2 }}>
           <Typography variant="body2" color="text.secondary" gutterBottom>
-            This will create 12 monthly periods (Jan–Dec) for the selected year. Existing periods are not overwritten.
+            Creates the 12 monthly periods of the financial year, July to June, for the selected company. Months that already exist are kept as they are.
           </Typography>
           <TextField
-            select label="Year" value={generateYear}
+            select label="Financial year" value={generateYear}
             onChange={e => setGenerateYear(e.target.value)}
             fullWidth sx={{ mt: 2 }}
           >
-            {years.map(y => <MenuItem key={y} value={y}>{y}</MenuItem>)}
+            {years.map(y => <MenuItem key={y.value} value={y.value}>{y.label}</MenuItem>)}
           </TextField>
         </DialogContent>
         <DialogActions>

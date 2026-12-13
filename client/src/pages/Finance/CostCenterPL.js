@@ -16,6 +16,7 @@ import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { useFinanceCompany } from '../../context/FinanceCompanyContext';
 import FinanceCompanySelector from '../../components/Finance/FinanceCompanySelector';
+import { currentFyStartYmd } from '../../utils/fiscalYear';
 
 const UNTAGGED_OPTION = [{ value: 'untagged', label: 'Not tagged only' }];
 
@@ -115,7 +116,7 @@ function DeptSection({ dept, data }) {
 function DepartmentPLView() {
   const [departments, setDepts]   = useState([]);
   const [selDept, setSelDept]     = useState('');
-  const [fromDate, setFromDate]   = useState(`${new Date().getFullYear()}-01-01`);
+  const [fromDate, setFromDate]   = useState(currentFyStartYmd());
   const [toDate, setToDate]       = useState(new Date().toISOString().split('T')[0]);
   const [data, setData]           = useState(null);
   const [loading, setLoading]     = useState(false);
@@ -332,7 +333,7 @@ function CostCenterView() {
   const { selectedCompanyId, selectedCompany } = useFinanceCompany();
   const [costCenterOptions, setCostCenterOptions] = useState([]);
   const [selCostCenter, setSelCostCenter] = useState('');
-  const [fromDate, setFromDate] = useState(`${new Date().getFullYear()}-01-01`);
+  const [fromDate, setFromDate] = useState(currentFyStartYmd());
   const [toDate, setToDate] = useState(new Date().toISOString().split('T')[0]);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);

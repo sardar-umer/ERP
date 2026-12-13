@@ -14,6 +14,7 @@ import FinanceCompanyPageHeader from '../../components/Finance/FinanceCompanyPag
 import { useFinanceCompanyReload } from '../../hooks/useFinanceCompanyReload';
 import { exportCashFlowPDF, exportCashFlowExcel } from '../../utils/reportExport';
 import { printTovusElement } from '../../utils/tovusPrintBrand';
+import { currentFyStartYmd } from '../../utils/fiscalYear';
 
 const fmt = (n) => Number(n || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -60,12 +61,11 @@ const FlowSection = ({ title, subtitle, rows, total, color, icon }) => (
 );
 
 export default function CashFlow() {
-  const curYear = new Date().getFullYear();
   const [data, setData]       = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState('');
   const [filters, setFilters] = useState({
-    fromDate: `${curYear}-01-01`,
+    fromDate: currentFyStartYmd(),
     toDate:   new Date().toISOString().split('T')[0]
   });
 

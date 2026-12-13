@@ -79,6 +79,13 @@ const manualSalarySchema = new mongoose.Schema({
     type: Number,
     default: 0
   },
+  // Why the special allowance is paid (e.g. Christmas 2026) — shown next to it on the record and print
+  specialAllowanceReason: {
+    type: String,
+    trim: true,
+    maxlength: 300,
+    default: ''
+  },
   otherAllowance: {
     type: Number,
     default: 0

@@ -610,6 +610,13 @@ app.use('/api/finance/loan-receipts', authMiddleware, activityLogger, require('.
 app.use('/api/finance/approved-loans', authMiddleware, activityLogger, require('./routes/financeApprovedLoans'));
 app.use('/api/finance/death-assistance', authMiddleware, activityLogger, require('./routes/financeDeathAssistance'));
 app.use('/api/finance/eobi-payments', authMiddleware, activityLogger, require('./routes/financeEobiPayments'));
+app.use('/api/finance/bank-statements', authMiddleware, activityLogger, require('./routes/bankStatements'));
+app.use('/api/finance/bank-reconciliations', authMiddleware, activityLogger, require('./routes/bankReconciliations'));
+app.use('/api/finance/month-end', authMiddleware, activityLogger, require('./routes/monthEndClose'));
+app.use('/api/finance/ledger-reconciliations', authMiddleware, activityLogger, require('./routes/ledgerReconciliations'));
+app.use('/api/finance/cheques', authMiddleware, activityLogger, require('./routes/cheques'));
+app.use('/api/finance/tax-registers', authMiddleware, activityLogger, require('./routes/taxRegisters'));
+app.use('/api/finance/petty-cash', authMiddleware, activityLogger, require('./routes/pettyCash'));
 app.use('/api/finance', authMiddleware, activityLogger, financeAdvancedRoutes);
 app.use('/api/finance/cost-centers', authMiddleware, activityLogger, financeCostCentersRoutes);
 app.use('/api/finance/journals', authMiddleware, activityLogger, financeJournalsRoutes);

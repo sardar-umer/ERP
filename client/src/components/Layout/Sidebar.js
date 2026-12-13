@@ -54,6 +54,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { canSeePresidentDashboard } from '../../utils/presidentAccess';
 import { getModuleMenuItems, MODULES, isHigherManagementRestricted, isCeoSecretariatPsUser, hasAnyHrRead, canSeeLandFinanceReports, LAND_FINANCE_REPORTS_PATH } from '../../utils/permissions';
 import NotificationService from '../../services/notificationService';
+import api from '../../services/api';
 import { useNotifications } from '../../contexts/NotificationContext';
 import { getImageUrl, handleImageError } from '../../utils/imageService';
 import { fetchTeamKpiWorksheets } from '../../services/kpiWorksheetService';
@@ -195,6 +196,16 @@ const Sidebar = () => {
   const [lastClearedCount, setLastClearedCount] = useState(0);
   const [chatUnread, setChatUnread] = useState(0);
   const [pendingKpiReviews, setPendingKpiReviews] = useState(0);
+  // Petty cash custodians see Petty Cash even without Finance access (the page shows them only their own fund)
+  const [isPettyCashCustodian, setIsPettyCashCustodian] = useState(false);
+  useEffect(() => {
+    if (!user) return undefined;
+    let alive = true;
+    api.get('/finance/petty-cash/mine')
+      .then((res) => { if (alive) setIsPettyCashCustodian((res.data?.data?.count || 0) > 0); })
+      .catch(() => { if (alive) setIsPettyCashCustodian(false); });
+    return () => { alive = false; };
+  }, [user]);
 
   // Helper function to get allowed submodules from sub-role
   const getAllowedSubmodules = (subRole) => {
@@ -331,6 +342,10 @@ const Sidebar = () => {
       '/finance/taxes': 'tax_management',
       '/finance/fixed-assets': 'fixed_assets',
       '/finance/bank-reconciliation': 'bank_reconciliation',
+      '/finance/ledger-reconciliations': 'bank_reconciliation',
+      '/finance/cheque-register': 'banking',
+      '/finance/tax-registers': 'tax_management',
+      '/finance/petty-cash': 'banking',
       '/finance/vendor-statement': 'vendor_statement',
       '/finance/budget-vs-actual': 'budget_vs_actual',
       '/finance/aged-payables': 'aged_payables',
@@ -1306,6 +1321,11 @@ const Sidebar = () => {
             const at = menuItems.findIndex((item) => item.path === '/dashboard');
             const presidentItem = { text: 'President Dashboard', icon: at >= 0 ? menuItems[at].icon : null, path: '/general/president-dashboard' };
             menuItems = at >= 0 ? [...menuItems.slice(0, at), presidentItem, ...menuItems.slice(at)] : [presidentItem, ...menuItems];
+          }
+          // Petty cash custodian without Finance access: a Petty Cash item of its own
+          const hasPath = (items, p) => (items || []).some((it) => it.path === p || hasPath(it.subItems || it.children, p));
+          if (isPettyCashCustodian && !hasPath(menuItems, '/finance/petty-cash')) {
+            menuItems = [...menuItems, { text: 'Petty Cash', icon: getIconComponent('AccountBalance'), path: '/finance/petty-cash' }];
           }
           menuItems = filterMenuBySearch(menuItems, menuSearch);
           if (!menuItems || menuItems.length === 0) {

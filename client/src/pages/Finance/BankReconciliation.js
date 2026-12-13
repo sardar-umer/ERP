@@ -4,7 +4,7 @@ import {
   Box, Typography, Paper, Table, TableBody, TableCell, TableContainer,
   TableHead, TableRow, Button, Chip, CircularProgress, Alert, Skeleton,
   Tooltip, Stack, Card, CardContent, Grid, TextField, FormControl, InputLabel, Select, MenuItem,
-  Dialog, DialogTitle, DialogContent, DialogActions, Divider, IconButton, Checkbox
+  Dialog, DialogTitle, DialogContent, DialogActions, Divider, IconButton, Checkbox, FormHelperText
 } from '@mui/material';
 import {
   AccountBalance as BankIcon,
@@ -29,12 +29,13 @@ import ListItem from '@mui/material/ListItem';
 import ListItemText from '@mui/material/ListItemText';
 import ListItemSecondaryAction from '@mui/material/ListItemSecondaryAction';
 import api from '../../services/api';
-import FinanceCompanySelector from '../../components/Finance/FinanceCompanySelector';
 import { useFinanceCompany } from '../../context/FinanceCompanyContext';
 import { useFinanceCompanyReload } from '../../hooks/useFinanceCompanyReload';
 import { fetchPayFromAccounts } from '../../utils/payFromAccounts';
 import { formatDate } from '../../utils/dateUtils';
 import { exportBankReconciliationPDF, exportBankStatementPeriodExcel } from '../../utils/reportExport';
+import BankStatementMatching from './BankStatementMatching';
+import BankRecStatements from './BankRecStatements';
 
 const fmt = (n) => Number(Math.abs(n || 0)).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -425,7 +426,9 @@ const UnpresentedVirtualRow = memo(({ index, style, data: itemData }) => {
 });
 
 export default function BankReconciliation() {
-  const { selectedCompanyId, companies } = useFinanceCompany();
+  const { selectedCompanyId, companies, setSelectedCompanyId } = useFinanceCompany();
+  // Reconciliation is per company: "All companies" shows no bank accounts until one company is picked
+  const oneCompanyId = selectedCompanyId && selectedCompanyId !== 'all' ? selectedCompanyId : '';
   const [data, setData]       = useState(null);
   const [loading, setLoading] = useState(false);
   /** True while phase-1 As-of runs — Unpresented skeleton only */
@@ -445,13 +448,15 @@ export default function BankReconciliation() {
   const unpresentedListRef = useRef(null);
   const [selectedUnpresented, setSelectedUnpresented] = useState(() => new Set());
   const [bulkClearing, setBulkClearing] = useState(false);
+  const [statementGen, setStatementGen] = useState(0);
 
   const [filters, setFilters] = useState({
     asOfDate: new Date().toISOString().split('T')[0],
     // Period Activity default From — aligns with hard-coded ledger start
     fromDate: '2000-01-01',
     toDate: new Date().toISOString().split('T')[0],
-    bankAccountId: ''
+    // ?accountId= (e.g. from Bank Statement Import) opens that bank account
+    bankAccountId: new URLSearchParams(window.location.search).get('accountId') || ''
   });
 
   const [clearanceDialog, setClearanceDialog] = useState({
@@ -578,6 +583,11 @@ export default function BankReconciliation() {
   };
 
   const loadBankAccounts = useCallback(async () => {
+    if (!selectedCompanyId || selectedCompanyId === 'all') {
+      setBankAccounts([]);
+      setFilters((prev) => ({ ...prev, bankAccountId: '' }));
+      return;
+    }
     try {
       // 1. Fetch COA accounts (Asset bank/cash accounts & sub-accounts) for selected company
       const coaList = await fetchPayFromAccounts(api, { companyId: selectedCompanyId });
@@ -1092,7 +1102,6 @@ export default function BankReconciliation() {
           >
             Import Data
           </Button>
-          <FinanceCompanySelector size="small" />
         </Stack>
       </Stack>
 
@@ -1102,8 +1111,24 @@ export default function BankReconciliation() {
       {/* Main Filter & Parameters Bar */}
       <Paper variant="outlined" sx={{ p: 2.5, mb: 3 }}>
         <Grid container spacing={2} alignItems="center">
-          <Grid item xs={12} md={5}>
-            <FormControl fullWidth size="small">
+          <Grid item xs={12} md={3}>
+            <FormControl fullWidth size="small" error={!oneCompanyId}>
+              <InputLabel>Company</InputLabel>
+              <Select
+                label="Company"
+                value={oneCompanyId}
+                displayEmpty={false}
+                onChange={(e) => setSelectedCompanyId(e.target.value)}
+              >
+                {(companies || []).filter((c) => c && c._id && c._id !== 'all').map((c) => (
+                  <MenuItem key={c._id} value={String(c._id)}>{c.name}</MenuItem>
+                ))}
+              </Select>
+              {!oneCompanyId && <FormHelperText>Select the company first</FormHelperText>}
+            </FormControl>
+          </Grid>
+          <Grid item xs={12} md={4}>
+            <FormControl fullWidth size="small" disabled={!oneCompanyId}>
               <InputLabel>Account Code / Bank Account</InputLabel>
               <Select
                 label="Account Code / Bank Account"
@@ -1122,7 +1147,7 @@ export default function BankReconciliation() {
               </Select>
             </FormControl>
           </Grid>
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid item xs={12} sm={6} md={2}>
             <TextField
               fullWidth
               label="As of Date"
@@ -1144,12 +1169,12 @@ export default function BankReconciliation() {
               InputLabelProps={{ shrink: true }}
             />
           </Grid>
-          <Grid item xs={12} sm={6} md={4}>
+          <Grid item xs={12} sm={6} md={3}>
             <Button
               fullWidth
               variant="contained"
               startIcon={loading ? <CircularProgress size={18} color="inherit" /> : <SearchIcon />}
-              onClick={() => load('unpresented')}
+              onClick={() => { load('unpresented'); setStatementGen((g) => g + 1); }}
               disabled={loading || !filters.bankAccountId}
               sx={{ height: 40 }}
             >
@@ -1158,6 +1183,30 @@ export default function BankReconciliation() {
           </Grid>
         </Grid>
       </Paper>
+
+      {filters.bankAccountId && (
+        <BankStatementMatching
+          accountId={filters.bankAccountId}
+          accountLabel={(() => {
+            const acc = bankAccounts.find((a) => String(a._id) === String(filters.bankAccountId));
+            return acc ? `${acc.accountNumber || ''} ${acc.accountName || ''}`.trim() : '';
+          })()}
+          asOfDate={filters.asOfDate}
+          generation={statementGen}
+          onLedgerChanged={() => { if (data) load('unpresented'); }}
+        />
+      )}
+      {filters.bankAccountId && (
+        <BankRecStatements
+          accountId={filters.bankAccountId}
+          accountLabel={(() => {
+            const acc = bankAccounts.find((a) => String(a._id) === String(filters.bankAccountId));
+            return acc ? `${acc.accountNumber || ''} ${acc.accountName || ''}`.trim() : '';
+          })()}
+          asOfDate={filters.asOfDate}
+          generation={statementGen}
+        />
+      )}
 
       {blockingLoad && (
         <>

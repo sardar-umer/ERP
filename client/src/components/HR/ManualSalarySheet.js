@@ -276,7 +276,7 @@ const ManualSalarySheet = ({ manualSalaries, loading, onRefresh }) => {
         formatCurrency(r.vehicleAllowance),
         formatCurrency(r.fuelAllowance),
         formatCurrency(r.foodAllowance),
-        formatCurrency(r.specialAllowance),
+        `${formatCurrency(r.specialAllowance)}${r.specialAllowance > 0 && r.specialAllowanceReason ? `\n(${r.specialAllowanceReason})` : ''}`,
         formatCurrency(r.otherAllowance),
         formatCurrency(r.grossSalary),
         formatCurrency(r.incomeTax),
@@ -488,7 +488,9 @@ const ManualSalarySheet = ({ manualSalaries, loading, onRefresh }) => {
                 {AMOUNT_FIELDS.filter(([, k]) => Number(detailRecord[k]) > 0 || ['grossSalary', 'netPayable'].includes(k)).map(([label, k]) => (
                   <Grid item xs={6} sm={4} md={3} key={k}>
                     <Paper variant="outlined" sx={{ p: 1.25, bgcolor: k === 'netPayable' ? 'tint.yellow' : undefined }}>
-                      <Typography variant="caption" color="text.secondary">{label}</Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {k === 'specialAllowance' && detailRecord.specialAllowanceReason ? `${label} — ${detailRecord.specialAllowanceReason}` : label}
+                      </Typography>
                       <Typography variant="body2" fontWeight={k === 'netPayable' || k === 'grossSalary' ? 700 : 500}>
                         {formatCurrency(detailRecord[k])}
                       </Typography>

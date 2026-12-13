@@ -2,7 +2,8 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import api from '../services/api';
 
 const STORAGE_KEY = 'financeSelectedCompanyId';
-const HISTORICAL_COMPANY_NAME = 'SARDAR GROUP OF COMPANIES';
+// Default company: the historical one that owns legacy records (same rule as the server's isHistoricalCompany)
+const HISTORICAL_NAME_RE = /^\s*sardar\s+group\s+of\s+companies\s*\(\s*(private|pvt\.?)\s*\)\s*(limited|ltd\.?)\s*$/i;
 
 const FinanceCompanyContext = createContext({
   companies: [],
@@ -28,7 +29,7 @@ export const FinanceCompanyProvider = ({ children }) => {
       const storedId = localStorage.getItem(STORAGE_KEY) || '';
       const storedExists = list.some((row) => String(row._id) === storedId);
       const historical = list.find(
-        (row) => String(row.name || '').trim().toUpperCase() === HISTORICAL_COMPANY_NAME.toUpperCase()
+        (row) => HISTORICAL_NAME_RE.test(String(row.name || ''))
       );
       // Prefer a real company id; do not keep a stale "all" unless explicitly still desired
       let fallbackId;

@@ -5,6 +5,7 @@ const {
   PAYROLL_PAYMENT_CREDIT_SLOTS,
   PAYROLL_ACCRUAL_DEBIT_SLOTS,
   buildPayrollVoucherLineDescription,
+  payrollDebitSlotAmounts,
   resolvePayrollCreditSlotAmount,
   validatePayrollAccrualTotals
 } = require('./payrollBreakdown');
@@ -89,14 +90,13 @@ const buildPayrollAccrualJournalLines = async ({
     : `${periodLabel} — ${companyName}`;
   const lines = [];
 
-  for (const slot of PAYROLL_ACCRUAL_DEBIT_SLOTS) {
-    const amount = round2(totals[slot.key]);
-    if (amount <= 0) continue;
-    const account = await resolveAccount(companyId, slot.accountNumber, slot.label);
+  // Gross salary, then any one-time special allowance on its own line (same expense account), then EOBI
+  for (const row of payrollDebitSlotAmounts(totals)) {
+    const account = await resolveAccount(companyId, row.slot.accountNumber, row.slot.label);
     lines.push({
       account: account._id,
-      description: buildPayrollVoucherLineDescription(slot, periodLabel, labelContext),
-      debit: amount,
+      description: buildPayrollVoucherLineDescription(row, periodLabel, labelContext),
+      debit: row.amount,
       department: 'hr'
     });
   }
@@ -155,14 +155,13 @@ const buildPayrollBpvPaymentJournalLines = async ({
   const labelContext = `${periodLabel} — ${companyName}`;
   const lines = [];
 
-  for (const slot of PAYROLL_ACCRUAL_DEBIT_SLOTS) {
-    const amount = round2(totals[slot.key]);
-    if (amount <= 0) continue;
-    const account = await resolveAccount(companyId, slot.accountNumber, slot.label);
+  // Gross salary, then any one-time special allowance on its own line (same expense account), then EOBI
+  for (const row of payrollDebitSlotAmounts(totals)) {
+    const account = await resolveAccount(companyId, row.slot.accountNumber, row.slot.label);
     lines.push({
       account: account._id,
-      description: buildPayrollVoucherLineDescription(slot, periodLabel, labelContext),
-      debit: amount,
+      description: buildPayrollVoucherLineDescription(row, periodLabel, labelContext),
+      debit: row.amount,
       department: 'hr'
     });
   }

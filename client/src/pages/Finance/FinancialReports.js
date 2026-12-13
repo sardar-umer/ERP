@@ -47,6 +47,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
 import { formatPKR } from '../../utils/currency';
 import { formatDate } from '../../utils/dateUtils';
+import { currentFyStartYmd } from '../../utils/fiscalYear';
 
 const FinancialReports = () => {
   const navigate = useNavigate();
@@ -56,7 +57,7 @@ const FinancialReports = () => {
   const [error, setError] = useState('');
   const [selectedReport, setSelectedReport] = useState('overview');
   const [dateRange, setDateRange] = useState({
-    startDate: new Date(new Date().getFullYear(), 0, 1).toISOString().split('T')[0],
+    startDate: currentFyStartYmd(),
     endDate: new Date().toISOString().split('T')[0]
   });
   const [reportData, setReportData] = useState({});

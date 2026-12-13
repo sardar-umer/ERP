@@ -63,6 +63,12 @@ const {
   buildPayrollProrationRemarksSuffix,
   adjustAttendanceForJoiningProration
 } = require('../utils/payrollPartialSalaryPay');
+const {
+  oneTimeAllowanceAmount,
+  setOneTimeAllowanceOnPayrollData,
+  loadOneTimeAllowanceMap,
+  saveOneTimeAllowances
+} = require('../utils/payrollOneTimeAllowance');
 
 const router = express.Router();
 
@@ -532,6 +538,11 @@ async function generatePayslipPDF(payslip, res) {
     if (payslip.earnings.otherEarnings > 0) {
       earnings.push(['Other Earnings', payslip.earnings.otherEarnings]);
     }
+    // One-time special allowance (tax free, this month only)
+    if (payslip.earnings.oneTimeAllowance > 0) {
+      const why = String(payslip.earnings.oneTimeAllowanceReason || '').trim();
+      earnings.push([`Special Allowance${why ? ` - ${why}` : ''} (one-time, tax free)`.slice(0, 60), payslip.earnings.oneTimeAllowance]);
+    }
 
     // Dynamic deductions array - only include items with values > 0
     const deductions = [];
@@ -602,8 +613,8 @@ async function generatePayslipPDF(payslip, res) {
       doc.fontSize(9).font('Helvetica-Bold').fillColor('#495057')
         .text('Advance salary — payment split', 310, currentY + 6);
       const rows = [
-        [sp.fuelHeld > 0 ? `Net − fuel ${formatCurrency(sp.fuelHeld)}` : 'Base (net)', formatCurrency(sp.baseAmount), ''],
-        ['Advance (95%)', formatCurrency(sp.advanceAmount), sp.advanceStatus],
+        [sp.oneTimeAllowance > 0 ? 'Net − fuel − special' : sp.fuelHeld > 0 ? `Net − fuel ${formatCurrency(sp.fuelHeld)}` : 'Base (net)', formatCurrency(sp.baseAmount), ''],
+        [sp.oneTimeAllowance > 0 ? '95% + special' : 'Advance (95%)', formatCurrency(sp.advanceAmount), sp.advanceStatus],
         [sp.fuelHeld > 0 ? 'Balance (fuel + 5%)' : 'Balance (5%)', formatCurrency(sp.heldAmount), sp.balanceStatus]
       ];
       rows.forEach(([label, amount, status], i) => {
@@ -845,7 +856,7 @@ router.get('/monthly',
 
     // Select only essential fields for list view to improve performance
     const query = Payroll.find(matchStage)
-      .select('month year basicSalary grossSalary totalEarnings salaryPercentageCut netSalary status employee createdAt remarks isCashSalary proration salaryHold isAdvancePayroll advancePayrollReason advancePayrollDate advanceSplit advancePayment')
+      .select('month year basicSalary grossSalary totalEarnings salaryPercentageCut netSalary status employee createdAt remarks isCashSalary proration salaryHold isAdvancePayroll advancePayrollReason advancePayrollDate advanceSplit advancePayment oneTimeAllowance')
       .populate({
         path: 'employee',
         select: 'firstName lastName employeeId placementProject placementDepartment cashSalary',
@@ -1725,6 +1736,74 @@ router.get(
   })
 );
 
+// @route   GET /api/payroll/one-time-allowances?month=&year=
+// @desc    One-time special allowances (tax free, this month only) set for the month
+// @access  Private (HR and Admin)
+router.get(
+  '/one-time-allowances',
+  authorize('super_admin', 'admin', 'hr_manager'),
+  asyncHandler(async (req, res) => {
+    const month = Number(req.query.month);
+    const year = Number(req.query.year);
+    if (!Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(year)) {
+      return res.status(400).json({ success: false, message: 'Valid month and year are required.' });
+    }
+    const PayrollOneTimeAllowance = require('../models/hr/PayrollOneTimeAllowance');
+    const rows = await PayrollOneTimeAllowance.find({ month, year })
+      .populate('employee', 'employeeId firstName lastName religion')
+      .sort({ updatedAt: -1 })
+      .lean();
+    res.json({
+      success: true,
+      data: rows.map((r) => ({
+        _id: r._id,
+        employee: r.employee?._id,
+        employeeId: r.employee?.employeeId || '',
+        name: `${r.employee?.firstName || ''} ${r.employee?.lastName || ''}`.trim(),
+        religion: r.employee?.religion || '',
+        amount: r.amount,
+        reason: r.reason || '',
+        updatedAt: r.updatedAt
+      }))
+    });
+  })
+);
+
+// @route   PUT /api/payroll/one-time-allowances
+// @desc    Save one-time special allowances for a month (bulk; amount 0 removes). Draft payrolls of the
+//          month are updated at once; payrolls past Draft are left as they are and listed.
+// @access  Private (HR and Admin)
+router.put(
+  '/one-time-allowances',
+  [
+    authorize('super_admin', 'admin', 'hr_manager'),
+    body('month').isInt({ min: 1, max: 12 }).withMessage('Month must be between 1 and 12'),
+    body('year').isInt({ min: 2020 }).withMessage('Year must be 2020 or later'),
+    body('reason').optional().isString().isLength({ max: 300 }).withMessage('Reason is too long'),
+    body('entries').isArray({ min: 1 }).withMessage('Add at least one employee'),
+    body('entries.*.employeeId').isMongoId().withMessage('Invalid employee'),
+    body('entries.*.amount').isFloat({ min: 0 }).withMessage('Amount cannot be negative')
+  ],
+  asyncHandler(async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ success: false, message: errors.array()[0].msg, errors: errors.array() });
+    }
+    const result = await saveOneTimeAllowances({
+      month: Number(req.body.month),
+      year: Number(req.body.year),
+      reason: req.body.reason,
+      entries: req.body.entries,
+      userId: req.user.id
+    });
+    const parts = [`${result.saved} saved`];
+    if (result.removed) parts.push(`${result.removed} removed`);
+    if (result.payrollsUpdated) parts.push(`${result.payrollsUpdated} draft payroll(s) updated`);
+    if (result.lockedPayrolls.length) parts.push(`${result.lockedPayrolls.length} payroll(s) past Draft not changed`);
+    res.json({ success: true, message: `One-time allowance: ${parts.join(', ')}`, data: result });
+  })
+);
+
 // @route   GET /api/payroll/:id
 // @desc    Get payroll by ID
 // @access  Private (HR and Admin)
@@ -1784,7 +1863,11 @@ router.post('/', [
   body('advance').optional().isBoolean().withMessage('Advance must be true or false'),
   body('employeeIds').optional().isArray().withMessage('employeeIds must be a list'),
   body('employeeIds.*').optional().isMongoId().withMessage('Invalid employee'),
-  body('advanceReason').optional().isString().isLength({ max: 300 }).withMessage('Reason is too long')
+  body('advanceReason').optional().isString().isLength({ max: 300 }).withMessage('Reason is too long'),
+  body('oneTimeAllowances').optional().isArray().withMessage('oneTimeAllowances must be a list'),
+  body('oneTimeAllowances.*.employeeId').optional().isMongoId().withMessage('Invalid employee'),
+  body('oneTimeAllowances.*.amount').optional().isFloat({ min: 0 }).withMessage('One-time allowance cannot be negative'),
+  body('oneTimeAllowanceReason').optional().isString().isLength({ max: 300 }).withMessage('Reason is too long')
 ], asyncHandler(async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
@@ -1808,6 +1891,18 @@ router.post('/', [
 
   try {
     console.log(`🚀 Starting payroll generation for ${month}/${year}...`);
+
+    // One-time special allowance (tax free, this month only) entered with this run: saved first so the
+    // payrolls made below pick it up (and a regenerate keeps it)
+    if (Array.isArray(req.body.oneTimeAllowances) && req.body.oneTimeAllowances.length) {
+      await saveOneTimeAllowances({
+        month,
+        year,
+        reason: req.body.oneTimeAllowanceReason,
+        entries: req.body.oneTimeAllowances,
+        userId: req.user.id
+      });
+    }
 
     // Regenerating replaces this month's Draft payrolls: the first run marked their arrears Paid, so put
     // those back first (before employees are loaded) or the new payrolls would skip them
@@ -1934,6 +2029,8 @@ router.post('/', [
     if (salaryCutByEmployee.size > 0) {
       console.log(`📉 Applying one-month salary % cut for ${salaryCutByEmployee.size} employee(s) in ${month}/${year} (EOBI full)`);
     }
+    // One-time special allowances for the month (tax free, not cut by a salary cut)
+    const oneTimeByEmployee = await loadOneTimeAllowanceMap(month, year);
 
     // Process each batch in parallel
     for (let batchIndex = 0; batchIndex < batches.length; batchIndex++) {
@@ -2174,6 +2271,10 @@ router.post('/', [
           const cutPct = salaryCutByEmployee.get(String(employee._id));
           if (cutPct > 0) {
             applySalaryPercentageCutToPayrollData(payrollData, cutPct);
+          }
+          const oneTime = oneTimeByEmployee.get(String(employee._id));
+          if (oneTime) {
+            setOneTimeAllowanceOnPayrollData(payrollData, oneTime);
           }
           if (isAdvance) {
             // insertMany skips save hooks: set the 95% / held split here (after any salary cut)
@@ -2681,7 +2782,8 @@ router.put('/:id', [
     (updateData.overtimeAmount || payroll.overtimeAmount) +
     (updateData.performanceBonus || payroll.performanceBonus) +
     (updateData.otherBonus || payroll.otherBonus) +
-    currentArrears;
+    currentArrears +
+    oneTimeAllowanceAmount(payroll); // tax-free one-time allowance (not in the tax figure)
 
   // Store total earnings for reference
   updateData.totalEarnings = totalEarnings;
@@ -3999,7 +4101,9 @@ router.post('/:id/generate-payslip',
           bonus: payroll.performanceBonus || 0,
           incentives: payroll.otherBonus || 0,
           arrears: payroll.arrears || 0,
-          otherEarnings: 0
+          otherEarnings: 0,
+          oneTimeAllowance: payroll.oneTimeAllowance?.amount || 0,
+          oneTimeAllowanceReason: payroll.oneTimeAllowance?.reason || ''
         },
 
         // Deductions from payroll

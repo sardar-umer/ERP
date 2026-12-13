@@ -368,6 +368,8 @@ const Payroll = () => {
             advanceNetSalary: 0,
             advancePaidAmount: 0,
             advanceHeldAmount: 0,
+            oneTimeCount: 0,
+            oneTimeAmount: 0,
             statuses: new Set()
           };
         }
@@ -384,6 +386,10 @@ const Payroll = () => {
         if (isPayrollHeld(payroll)) {
           acc[key].heldCount += 1;
           acc[key].heldNetSalary += Math.round(payroll.netSalary || 0);
+        }
+        if (Number(payroll.oneTimeAllowance?.amount) > 0) {
+          acc[key].oneTimeCount += 1;
+          acc[key].oneTimeAmount += Math.round(payroll.oneTimeAllowance.amount);
         }
         if (payroll.isAdvancePayroll) {
           acc[key].advanceCount += 1;
@@ -735,7 +741,7 @@ const Payroll = () => {
 
       const headers = [
         'Sr No', 'ID', 'Name', 'CNIC', 'Bank', 'Account No', 'Project', 'Company', 'Department', 'Designation',
-        'Gross Salary', 'Arrears', 'Total Earn', 'Salary Ded', 'Total Ded', 'Net Payable', 'Type',
+        'Gross Salary', 'Arrears', 'Special (one-time)', 'Total Earn', 'Salary Ded', 'Total Ded', 'Net Payable', 'Type',
         'Advance (95%)', 'Balance Held'
       ];
 
@@ -752,6 +758,7 @@ const Payroll = () => {
         r.designation || 'N/A',
         Math.round(r.grossSalary || 0).toLocaleString('en-PK'),
         Math.round(r.arrears || 0).toLocaleString('en-PK'),
+        r.oneTimeAllowance ? Math.round(r.oneTimeAllowance).toLocaleString('en-PK') : '',
         Math.round(r.totalEarnings || 0).toLocaleString('en-PK'),
         Math.round(r.salaryDeduction || 0).toLocaleString('en-PK'),
         Math.round(r.deductions || 0).toLocaleString('en-PK'),
@@ -772,6 +779,17 @@ const Payroll = () => {
           `Includes ${advanceCount} Advance Salary employee(s) — net ${advanceNet.toLocaleString('en-PK')}: advance (95%) ${Math.round(reportData.summary?.advancePaidAmount || 0).toLocaleString('en-PK')} paid early, balance (fuel + 5%) ${Math.round(reportData.summary?.advanceBalanceAmount || 0).toLocaleString('en-PK')} with the monthly payroll`,
           120,
           33
+        );
+        doc.setTextColor(80, 80, 80);
+      }
+
+      // One-time special allowance (tax free) of the month, named in the header
+      if (reportData.summary?.oneTimeAllowanceEmployees) {
+        doc.setTextColor(46, 125, 50);
+        doc.text(
+          `One-time special allowance (tax free): ${Math.round(reportData.summary.oneTimeAllowanceAmount || 0).toLocaleString('en-PK')} for ${reportData.summary.oneTimeAllowanceEmployees} employee(s)`,
+          120,
+          advanceCount ? 28 : 33
         );
         doc.setTextColor(80, 80, 80);
       }
@@ -1052,11 +1070,12 @@ const Payroll = () => {
           : 'Payroll',
         advancePaid: monthly.advanceCount ? Math.round(monthly.advancePaidAmount || 0) : '',
         advanceHeld: monthly.advanceCount ? Math.round(monthly.advanceHeldAmount || 0) : '',
+        oneTime: monthly.oneTimeCount ? Math.round(monthly.oneTimeAmount || 0) : '',
         status: getMonthStatusLabel(monthly.statuses || new Set())
           + (monthly.heldCount ? ` (${monthly.heldCount} on hold, ${Math.round(monthly.heldNetSalary || 0)} not paid)` : '')
       }));
 
-      const csvHeader = ['Pay Period', 'Type', 'Employees', 'Total Basic Salary', 'Total Gross Pay', 'Total Net Pay', 'Advance Paid (95%)', 'Balance Held (fuel + 5%)', 'Status'];
+      const csvHeader = ['Pay Period', 'Type', 'Employees', 'Total Basic Salary', 'Total Gross Pay', 'Total Net Pay', 'Advance Paid (95%)', 'Balance Held (fuel + 5%)', 'One-time Special Allowance (tax free)', 'Status'];
       const csvRows = rows.map((row) => ([
         row.period,
         row.type,
@@ -1066,6 +1085,7 @@ const Payroll = () => {
         row.totalNetSalary,
         row.advancePaid,
         row.advanceHeld,
+        row.oneTime,
         row.status
       ]));
 
@@ -2600,6 +2620,17 @@ Do you want to:
                                       variant="outlined"
                                       sx={{ height: 20, fontSize: '0.7rem' }}
                                     />
+                                  )}
+                                  {monthly.oneTimeCount > 0 && (
+                                    <Tooltip title={`One-time special allowance (tax free): ${formatCurrency(monthly.oneTimeAmount)} for ${monthly.oneTimeCount} employee(s), this month only`}>
+                                      <Chip
+                                        label={`Special · ${monthly.oneTimeCount}`}
+                                        size="small"
+                                        color="secondary"
+                                        variant="outlined"
+                                        sx={{ height: 20, fontSize: '0.7rem' }}
+                                      />
+                                    </Tooltip>
                                   )}
                                   {monthly.advanceCount > 0 && (
                                     <Tooltip title={`Advance salary: ${monthly.advanceCount} employee(s), net ${formatCurrency(monthly.advanceNetSalary)} — advance (95%) ${formatCurrency(monthly.advancePaidAmount)} paid early; balance (fuel + 5%) ${formatCurrency(monthly.advanceHeldAmount)} paid with the monthly payroll`}>

@@ -79,6 +79,10 @@ const ScanAssetPage = lazyWithReload(() => import('./pages/AssetTagging/ScanAsse
 const LabelPrintPage = lazyWithReload(() => import('./pages/AssetTagging/LabelPrintPage'));
 const BulkLabelPrintPage = lazyWithReload(() => import('./pages/AssetTagging/BulkLabelPrintPage'));
 const BankReconciliation = lazyWithReload(() => import('./pages/Finance/BankReconciliation'));
+const LedgerReconciliations = lazyWithReload(() => import('./pages/Finance/LedgerReconciliations'));
+const ChequeRegister = lazyWithReload(() => import('./pages/Finance/ChequeRegister'));
+const TaxRegisters = lazyWithReload(() => import('./pages/Finance/TaxRegisters'));
+const PettyCash = lazyWithReload(() => import('./pages/Finance/PettyCash'));
 const VendorStatement = lazyWithReload(() => import('./pages/Finance/VendorStatement'));
 const FinanceVendorsList = lazyWithReload(() => import('./pages/Finance/FinanceVendorsList'));
 const FinanceCustomersList = lazyWithReload(() => import('./pages/Finance/FinanceCustomersList'));
@@ -1382,6 +1386,11 @@ function App() {
                     <Route path="/asset-tagging/label/:assetId" element={<ProtectedRoute requiredRole={["super_admin", "admin", "higher_management", "finance_manager", "procurement_manager", "audit_manager"]}><LabelPrintPage /></ProtectedRoute>} />
                     <Route path="/asset-tagging/labels/print" element={<ProtectedRoute requiredRole={["super_admin", "admin", "higher_management", "finance_manager", "procurement_manager", "audit_manager"]}><BulkLabelPrintPage /></ProtectedRoute>} />
                     <Route path="/finance/bank-reconciliation" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager"]}><BankReconciliation /></ProtectedRoute>} />
+                    <Route path="/finance/ledger-reconciliations" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager"]}><LedgerReconciliations /></ProtectedRoute>} />
+                    <Route path="/finance/cheque-register" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager"]}><ChequeRegister /></ProtectedRoute>} />
+                    <Route path="/finance/tax-registers" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager"]}><TaxRegisters /></ProtectedRoute>} />
+                    {/* Petty cash: custodians use it without Finance access — the API decides what each user sees */}
+                    <Route path="/finance/petty-cash" element={<ProtectedRoute><PettyCash /></ProtectedRoute>} />
                     <Route path="/finance/payroll-queue" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager"]}><FinancePayroll /></ProtectedRoute>} />
                     <Route path="/finance/eobi-payments" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager", "general finance"]}><EobiPayments /></ProtectedRoute>} />
                     <Route path="/finance/vendors" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager", "procurement_manager"]}><FinanceVendorsList /></ProtectedRoute>} />

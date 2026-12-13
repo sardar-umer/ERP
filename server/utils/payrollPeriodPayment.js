@@ -695,6 +695,10 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
       companyName: label
     })
     : [];
+  // The one-time special allowance line keeps saying what it is when Finance types a narration
+  journalLines = journalLines.map((line) => (String(line.description || '').startsWith('One-time Special Allowance')
+    ? { ...line, keepDescription: true }
+    : line));
 
   // Salary hold: cut the held net from the bank / cash credit and owe it to the employees in Salaries Payable
   let holdLineAccountId = null;
@@ -894,6 +898,9 @@ const buildJournalPayloadFromContext = (ctx, { createdBy, submitted = false }) =
       : '')
     + (ctx.advanceBalanceAmount > 0
       ? `; incl. advance salary balance ${Number(ctx.advanceBalanceAmount).toLocaleString('en-PK')} for ${ctx.advanceBalanceRows.length} employee(s)`
+      : '')
+    + (ctx.paymentBreakdown?.oneTimeAllowance > 0
+      ? `; incl. one-time special allowance ${Number(ctx.paymentBreakdown.oneTimeAllowance).toLocaleString('en-PK')} (tax free${ctx.paymentBreakdown.oneTimeAllowanceReason ? `, ${ctx.paymentBreakdown.oneTimeAllowanceReason}` : ''}) for ${ctx.paymentBreakdown.oneTimeAllowanceCount} employee(s)${ctx.advanceHeldAmount > 0 ? ', paid in full' : ''}`
       : '');
   const counts = `${ctx.payrolls.length} employees, gross ${ctx.paymentBreakdown.grossSalary.toLocaleString('en-PK')}, net ${ctx.amount.toLocaleString('en-PK')}${heldNote}`;
   const defaultDescription = isIntercompany

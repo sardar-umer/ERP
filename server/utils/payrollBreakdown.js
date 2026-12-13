@@ -119,6 +119,9 @@ const PAYROLL_BREAKDOWN_TOTAL_KEYS = [
   'medicalAllowance',
   'fuelAllowance',
   'grossSalary',
+  // Tax-free one-time special allowance (part of grossSalary / total earnings), shown as its own voucher line
+  'oneTimeAllowance',
+  'oneTimeAllowanceCount',
   'incomeTax',
   'companyLoan',
   'advanceDeduction',
@@ -200,6 +203,9 @@ const extractPayrollBreakdown = (payroll = {}) => {
     medicalAllowance: Math.round(medicalCore + medicalFlexible),
     fuelAllowance: Math.round(fuelAllowanceAmount(allowances)),
     grossSalary,
+    oneTimeAllowance: Math.min(grossSalary, Math.max(0, Math.round(Number(payroll.oneTimeAllowance?.amount) || 0))),
+    oneTimeAllowanceCount: Number(payroll.oneTimeAllowance?.amount) > 0 ? 1 : 0,
+    oneTimeAllowanceReason: Number(payroll.oneTimeAllowance?.amount) > 0 ? String(payroll.oneTimeAllowance?.reason || '').trim() : '',
     incomeTax,
     companyLoan,
     advanceDeduction,
@@ -223,12 +229,15 @@ const aggregatePayrollBreakdown = (payrolls = []) => {
   const totals = emptyPayrollBreakdownTotals();
   const keysWithoutOther = PAYROLL_BREAKDOWN_TOTAL_KEYS.filter((key) => key !== 'otherDeductions');
 
+  const oneTimeReasons = new Set();
   payrolls.forEach((row) => {
     const breakdown = extractPayrollBreakdown(row);
     keysWithoutOther.forEach((key) => {
       totals[key] += breakdown[key] || 0;
     });
+    if (breakdown.oneTimeAllowanceReason) oneTimeReasons.add(breakdown.oneTimeAllowanceReason);
   });
+  totals.oneTimeAllowanceReason = [...oneTimeReasons].join(', ');
 
   keysWithoutOther.forEach((key) => {
     totals[key] = roundRupee(totals[key] || 0);
@@ -289,6 +298,35 @@ const buildPayrollVoucherLineDescription = (slot, periodLabel, companyName) => {
   return `${base} — ${periodLabel} — ${companyName}`;
 };
 
+/**
+ * Debit lines of a payroll voucher (accrual JV or payment BPV): the gross salary line without the one-time
+ * special allowance, then that allowance on its own line (same expense account), then EOBI employer.
+ * @returns {Array<{ slot: object, amount: number, label: string, voucherNarration: string }>}
+ */
+const payrollDebitSlotAmounts = (totals) => {
+  const rows = [];
+  const oneTime = round2(totals.oneTimeAllowance || 0);
+  for (const slot of PAYROLL_ACCRUAL_DEBIT_SLOTS) {
+    const full = round2(totals[slot.key]);
+    if (slot.key === 'grossSalary' && oneTime > 0) {
+      const rest = round2(full - oneTime);
+      if (rest > 0) rows.push({ slot, amount: rest, label: slot.label, voucherNarration: slot.voucherNarration });
+      const count = Number(totals.oneTimeAllowanceCount) || 0;
+      const reason = String(totals.oneTimeAllowanceReason || '').trim();
+      rows.push({
+        slot,
+        amount: oneTime,
+        label: 'One-time Special Allowance (tax free)',
+        voucherNarration: `One-time Special Allowance${reason ? ` (${reason})` : ''} — tax free${count ? `, ${count} employee(s)` : ''}`
+      });
+      continue;
+    }
+    if (full <= 0) continue;
+    rows.push({ slot, amount: full, label: slot.label, voucherNarration: slot.voucherNarration });
+  }
+  return rows;
+};
+
 /** Credit amount for payroll accrual credit line. */
 const resolvePayrollCreditSlotAmount = (totals, slot) => round2(totals[slot.key]);
 
@@ -296,13 +334,11 @@ const buildPayrollBpvPreviewLines = (totals, { periodLabel = '', companyName = '
   validatePayrollAccrualTotals(totals);
   const lines = [];
 
-  for (const slot of PAYROLL_ACCRUAL_DEBIT_SLOTS) {
-    const amount = round2(totals[slot.key]);
-    if (amount <= 0) continue;
+  for (const row of payrollDebitSlotAmounts(totals)) {
     lines.push({
       side: 'Debit',
-      label: slot.label,
-      amount
+      label: row.label,
+      amount: row.amount
     });
   }
 
@@ -364,6 +400,7 @@ module.exports = {
   aggregatePayrollBreakdown,
   validatePayrollAccrualTotals,
   buildPayrollVoucherLineDescription,
+  payrollDebitSlotAmounts,
   resolvePayrollCreditSlotAmount,
   buildPayrollBpvPreviewLines
 };

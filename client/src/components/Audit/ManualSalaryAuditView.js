@@ -53,7 +53,7 @@ export default function ManualSalaryAuditView({ record: r }) {
           <TableBody>
             {EARNINGS.filter(([k]) => Number(r[k]) > 0).map(([k, label]) => (
               <TableRow key={k}>
-                <TableCell>{label}</TableCell>
+                <TableCell>{k === 'specialAllowance' && r.specialAllowanceReason ? `${label} — ${r.specialAllowanceReason}` : label}</TableCell>
                 <TableCell align="right">{formatPKR(r[k])}</TableCell>
               </TableRow>
             ))}

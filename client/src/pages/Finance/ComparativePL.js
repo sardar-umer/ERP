@@ -9,6 +9,7 @@ import api from '../../services/api';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
+import { currentFyStartYmd, fyStartYmd, fyEndYmd, fyStartYearOf } from '../../utils/fiscalYear';
 
 const fmt = (n) => Number(n || 0).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
 const fmtFull = (n) => Number(n || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -78,9 +79,10 @@ function AccountRows({ rows1, rows2, type }) {
 
 export default function ComparativePL() {
   const [filters, setFilters] = useState({
-    p1From: `${new Date().getFullYear() - 1}-01-01`,
-    p1To:   `${new Date().getFullYear() - 1}-12-31`,
-    p2From: `${new Date().getFullYear()}-01-01`,
+    // Previous financial year (July → June) vs the current one to date
+    p1From: fyStartYmd(fyStartYearOf() - 1),
+    p1To:   fyEndYmd(fyStartYearOf() - 1),
+    p2From: currentFyStartYmd(),
     p2To:   new Date().toISOString().split('T')[0]
   });
   const [data, setData]     = useState(null);

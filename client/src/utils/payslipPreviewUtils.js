@@ -74,7 +74,10 @@ export const buildPayslipPreviewData = ({
     overtime: payroll?.overtimeAmount || 0,
     bonus: payroll?.performanceBonus || 0,
     otherBonus: payroll?.otherBonus || 0,
-    arrears: payroll?.arrears || 0
+    arrears: payroll?.arrears || 0,
+    // One-time special allowance (tax free, this month only)
+    oneTimeAllowance: payroll?.oneTimeAllowance?.amount || 0,
+    oneTimeAllowanceReason: payroll?.oneTimeAllowance?.reason || ''
   };
 
   const deductions = {
@@ -221,7 +224,9 @@ export const previewToPayslipPdfPayload = (preview = {}) => {
       bonus: earnings?.bonus || 0,
       incentives: earnings?.otherBonus || 0,
       arrears: earnings?.arrears || 0,
-      otherEarnings: 0
+      otherEarnings: 0,
+      oneTimeAllowance: earnings?.oneTimeAllowance || 0,
+      oneTimeAllowanceReason: earnings?.oneTimeAllowanceReason || ''
     },
     deductions: {
       providentFund: deductions?.providentFund || 0,

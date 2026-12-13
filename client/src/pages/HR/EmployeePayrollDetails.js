@@ -439,6 +439,16 @@ const EmployeePayrollDetails = () => {
                         {formatPKR(currentPayroll.arrears || 0)}
                       </TableCell>
                     </TableRow>
+                    {currentPayroll.oneTimeAllowance?.amount > 0 && (
+                      <TableRow>
+                        <TableCell>
+                          One-time Special Allowance{currentPayroll.oneTimeAllowance.reason ? ` — ${currentPayroll.oneTimeAllowance.reason}` : ''} (tax free)
+                        </TableCell>
+                        <TableCell align="right" sx={{ color: 'success.main', fontWeight: 600 }}>
+                          {formatPKR(currentPayroll.oneTimeAllowance.amount)}
+                        </TableCell>
+                      </TableRow>
+                    )}
                     <TableRow>
                       <TableCell>Total Earnings</TableCell>
                       <TableCell align="right">{formatPKR(currentPayroll.totalEarnings || 0)}</TableCell>

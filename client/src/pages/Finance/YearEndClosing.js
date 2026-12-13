@@ -5,14 +5,16 @@ import {
 } from '@mui/material';
 import { LockClock as CloseIcon, Warning as WarnIcon, CheckCircle as OkIcon } from '@mui/icons-material';
 import api from '../../services/api';
+import { fyOptions, fyLabel, fyStartYearOf, fyStartYmd, fyEndYmd } from '../../utils/fiscalYear';
 
 const fmt = (n) => Number(n || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default function YearEndClosing() {
-  const curYear = new Date().getFullYear();
-  const years   = Array.from({ length: 10 }, (_, i) => curYear - i);
+  // Financial year July → June, by start year (2026 = FY 2026-27); default: the last completed one
+  const years   = fyOptions(8, 0);
 
-  const [year, setYear]       = useState(curYear - 1);
+  const [fy, setFy]           = useState(fyStartYearOf() - 1);
+  const year = fyLabel(fy);
   const [accounts, setAccounts] = useState([]);
   const [reAccount, setReAccount] = useState(null);
   const [result, setResult]   = useState(null);
@@ -41,7 +43,7 @@ export default function YearEndClosing() {
     setLoading(true); setError('');
     try {
       const res = await api.post('/finance/year-end-closing', {
-        year,
+        fiscalYear: fy,
         retainedEarningsAccountId: reAccount?._id || undefined
       });
       setResult(res.data);
@@ -76,10 +78,11 @@ export default function YearEndClosing() {
 
             <Stack gap={2}>
               <TextField
-                select label="Fiscal Year to Close" value={year}
-                onChange={e => setYear(Number(e.target.value))} fullWidth
+                select label="Financial Year to Close (July – June)" value={fy}
+                onChange={e => setFy(Number(e.target.value))} fullWidth
+                helperText={`${fyStartYmd(fy)} to ${fyEndYmd(fy)} — the closing journal is dated 30 June ${fy + 1}`}
               >
-                {years.map(y => <MenuItem key={y} value={y}>{y}</MenuItem>)}
+                {years.map(y => <MenuItem key={y.value} value={y.value}>{y.label}</MenuItem>)}
               </TextField>
 
               <Autocomplete
@@ -100,7 +103,7 @@ export default function YearEndClosing() {
               <Typography variant="body2" component="ul" sx={{ pl: 2, mt: 0.5 }}>
                 <li>This will post a closing journal entry transferring the year's net income/loss to Retained Earnings</li>
                 <li>This is an <b>irreversible</b> accounting action (you can manually reverse the JE if needed)</li>
-                <li>Ensure all transactions for {year} have been entered and the fiscal period is locked</li>
+                <li>Ensure all transactions for {year} have been entered. Close July – May first (month-end checklist), keep June open until this entry is posted, then close June</li>
                 <li>Run Balance Sheet and P&L reports first to verify correctness</li>
               </Typography>
             </Alert>

@@ -416,6 +416,7 @@ const paidMonthForTax = (payroll, settings) => {
   const { grossSalary, allowances, arrears, uncut } = payBeforeSalaryCut(payroll);
   const earnedSalary = uncut(
     (Number(payroll.totalEarnings) || 0) - additionalAllowancesTotal(payroll.allowances) - (Number(payroll.arrears) || 0)
+    - (Number(payroll.oneTimeAllowance?.amount) || 0) // tax-free one-time allowance is not salary
   );
   const salaryPaid = earnedSalary > 0 && earnedSalary < grossSalary ? earnedSalary : grossSalary;
   const partial = Number(payroll.proration?.factor) < 1 || salaryPaid < grossSalary - 1;
@@ -446,7 +447,7 @@ const loadTaxYearContextByEmployee = async ({ payrollMonth, payrollYear, employe
   const match = { ...monthsFilter, status: { $ne: 'Cancelled' } };
   if (employeeIds) match.employee = { $in: employeeIds };
   const payrolls = await Payroll.find(match)
-    .select('employee month year grossSalary basicSalary houseRentAllowance medicalAllowance totalEarnings allowances arrears incomeTax earlierSalaryMonth salaryPercentageCut proration updatedAt')
+    .select('employee month year grossSalary basicSalary houseRentAllowance medicalAllowance totalEarnings oneTimeAllowance allowances arrears incomeTax earlierSalaryMonth salaryPercentageCut proration updatedAt')
     .sort({ updatedAt: 1 })
     .lean();
   const settings = await loadPayrollTaxSettings();

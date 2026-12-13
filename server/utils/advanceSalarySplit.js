@@ -4,6 +4,9 @@
  *   advance = 95% of base, rounded down to the rupee (paid early)
  *   held    = net salary − advance  (= fuel allowance + 5%), paid with the regular monthly payroll
  * No fuel allowance → advance is 95% of net. The 95% is fixed.
+ * A one-time special allowance (tax free, e.g. Christmas) is paid 100% with the advance:
+ *   base    = net − fuel − one-time allowance
+ *   advance = 95% of base + one-time allowance
  */
 const { fuelAllowanceAmount } = require('./allowanceHelpers');
 
@@ -12,16 +15,18 @@ const ADVANCE_SALARY_PERCENT = 95;
 const computeAdvanceSalarySplit = (payrollLike) => {
   const net = Math.max(0, Math.round(Number(payrollLike?.netSalary) || 0));
   const fuel = Math.max(0, Math.round(fuelAllowanceAmount(payrollLike?.allowances)));
-  const fuelHeld = Math.min(fuel, net);
-  const baseAmount = net - fuelHeld;
-  const advanceAmount = Math.floor((baseAmount * ADVANCE_SALARY_PERCENT) / 100);
+  const oneTime = Math.min(net, Math.max(0, Math.round(Number(payrollLike?.oneTimeAllowance?.amount) || 0)));
+  const fuelHeld = Math.min(fuel, net - oneTime);
+  const baseAmount = net - fuelHeld - oneTime;
+  const advanceAmount = Math.floor((baseAmount * ADVANCE_SALARY_PERCENT) / 100) + oneTime;
   return {
     percent: ADVANCE_SALARY_PERCENT,
     netSalary: net,
     fuelHeld,
     baseAmount,
     advanceAmount,
-    heldAmount: net - advanceAmount
+    heldAmount: net - advanceAmount,
+    oneTimeAllowance: oneTime
   };
 };
 
@@ -70,10 +75,16 @@ const advanceSplitStatus = (payroll) => {
 
 const advanceSplitNote = (payroll) => {
   const sp = advanceSplitStatus(payroll);
-  const base = sp.fuelHeld > 0
-    ? `Net ${fmtRs(sp.netSalary)} − fuel allowance ${fmtRs(sp.fuelHeld)} = ${fmtRs(sp.baseAmount)}. `
+  const special = Number(sp.oneTimeAllowance) || 0;
+  const minus = [
+    sp.fuelHeld > 0 ? ` − fuel allowance ${fmtRs(sp.fuelHeld)}` : '',
+    special > 0 ? ` − one-time special allowance ${fmtRs(special)}` : ''
+  ].join('');
+  const base = minus
+    ? `Net ${fmtRs(sp.netSalary)}${minus} = ${fmtRs(sp.baseAmount)}. `
     : `Net ${fmtRs(sp.netSalary)}. `;
-  return `Payment split: ${base}Advance (95%) ${fmtRs(sp.advanceAmount)} — ${sp.advanceStatus}. `
+  const advLabel = special > 0 ? `Advance (95% + special ${fmtRs(special)} in full)` : 'Advance (95%)';
+  return `Payment split: ${base}${advLabel} ${fmtRs(sp.advanceAmount)} — ${sp.advanceStatus}. `
     + `Balance (${sp.fuelHeld > 0 ? 'fuel + 5%' : '5%'}) ${fmtRs(sp.heldAmount)} — ${sp.balanceStatus}.`;
 };
 

@@ -6513,7 +6513,7 @@ router.get('/reports',
       
       if (reportType === 'overview') {
         // Calculate date range
-        const start = startDate ? new Date(startDate) : new Date(new Date().getFullYear(), 0, 1);
+        const start = startDate ? new Date(startDate) : require('../utils/fiscalYear').currentFyStart();
         const end = endDate ? new Date(endDate) : new Date();
         
         // Get all accounts
@@ -6587,7 +6587,7 @@ router.get('/reports',
         };
       } 
       else if (reportType === 'profit-loss') {
-        const start = startDate ? new Date(startDate) : new Date(new Date().getFullYear(), 0, 1);
+        const start = startDate ? new Date(startDate) : require('../utils/fiscalYear').currentFyStart();
         const end = endDate ? new Date(endDate) : new Date();
         
         const [revenueAccounts, expenseAccounts] = await Promise.all([
@@ -6842,7 +6842,7 @@ router.get('/reports/trial-balance-v2',
     // (with non-midnight timestamps) are not accidentally excluded.
     if (asOfDate) asOf.setHours(23, 59, 59, 999);
 
-    const from = fromDate ? new Date(fromDate) : new Date(asOf.getFullYear(), 0, 1);
+    const from = fromDate ? new Date(fromDate) : require('../utils/fiscalYear').currentFyStart(asOf);
     from.setHours(0, 0, 0, 0);
 
     let company = null;
@@ -7212,7 +7212,7 @@ router.get('/vendors/:supplierId/trial-balance',
 
     const asOf = asOfDate ? new Date(asOfDate) : new Date();
     if (asOfDate) asOf.setHours(23, 59, 59, 999);
-    const from = fromDate ? new Date(fromDate) : new Date(asOf.getFullYear(), 0, 1);
+    const from = fromDate ? new Date(fromDate) : require('../utils/fiscalYear').currentFyStart(asOf);
     from.setHours(0, 0, 0, 0);
 
     const vendorObjectId = new mongoose.Types.ObjectId(supplierId);
@@ -7247,7 +7247,7 @@ router.get('/vendors/:supplierId/trial-balance/ledger/:accountId',
 
     const asOf = asOfDate ? new Date(asOfDate) : new Date();
     if (asOfDate) asOf.setHours(23, 59, 59, 999);
-    const from = fromDate ? new Date(fromDate) : new Date(asOf.getFullYear(), 0, 1);
+    const from = fromDate ? new Date(fromDate) : require('../utils/fiscalYear').currentFyStart(asOf);
     from.setHours(0, 0, 0, 0);
 
     const vendorObjectId = new mongoose.Types.ObjectId(supplierId);
@@ -7627,7 +7627,7 @@ router.get('/employees/:employeeId/trial-balance',
 
     const asOf = asOfDate ? new Date(asOfDate) : new Date();
     if (asOfDate) asOf.setHours(23, 59, 59, 999);
-    const from = fromDate ? new Date(fromDate) : new Date(asOf.getFullYear(), 0, 1);
+    const from = fromDate ? new Date(fromDate) : require('../utils/fiscalYear').currentFyStart(asOf);
     from.setHours(0, 0, 0, 0);
 
     const employeeObjectId = new mongoose.Types.ObjectId(employeeId);
@@ -7671,7 +7671,7 @@ router.get('/employees/:employeeId/trial-balance/ledger/:accountId',
 
     const asOf = asOfDate ? new Date(asOfDate) : new Date();
     if (asOfDate) asOf.setHours(23, 59, 59, 999);
-    const from = fromDate ? new Date(fromDate) : new Date(asOf.getFullYear(), 0, 1);
+    const from = fromDate ? new Date(fromDate) : require('../utils/fiscalYear').currentFyStart(asOf);
     from.setHours(0, 0, 0, 0);
 
     const employeeObjectId = new mongoose.Types.ObjectId(employeeId);
@@ -8671,9 +8671,8 @@ router.get('/reports/customer-statement/:customerName',
 // ─────────────────────────────────────────────────────────────────────────────
 // BANK RECONCILIATION REPORT
 // ─────────────────────────────────────────────────────────────────────────────
-router.get('/reports/bank-reconciliation',
-  authorize('super_admin', 'admin', 'finance_manager'),
-  asyncHandler(async (req, res) => {
+// Named so bank statement matching (routes/bankStatements.js) reuses the same ledger + clearance logic.
+const bankReconciliationReportHandler = async (req, res) => {
     /**
      * Unpresented = Trial Balance account ledger for the selected bank (same engine as
      * GET /general-ledger/account/:id) minus rows cleared as-of the As of Date.
@@ -9148,13 +9147,14 @@ router.get('/reports/bank-reconciliation',
         }))
       }
     });
-  })
+};
+router.get('/reports/bank-reconciliation',
+  authorize('super_admin', 'admin', 'finance_manager'),
+  asyncHandler(bankReconciliationReportHandler)
 );
 
 // Mark transaction as reconciled — per GL row only (never whole voucher).
-router.post('/reports/bank-reconciliation/reconcile',
-  authorize('super_admin', 'admin', 'finance_manager'),
-  asyncHandler(async (req, res) => {
+const bankReconciliationReconcileHandler = async (req, res) => {
     const {
       transactionIds,
       clearanceStatus,
@@ -9178,6 +9178,14 @@ router.post('/reports/bank-reconciliation/reconcile',
 
     if (!Array.isArray(transactionIds) || transactionIds.length === 0) {
       return res.status(400).json({ success: false, message: 'transactionIds required' });
+    }
+
+    // A signed Bank Reconciliation Statement locks clearance changes that would alter it (utils/bankRecLock)
+    try {
+      await require('../utils/bankRecLock').assertClearanceChangeAllowed(req.body, isCleared ? clearDate : null);
+    } catch (lockErr) {
+      if (lockErr.statusCode === 400) return res.status(400).json({ success: false, message: lockErr.message });
+      throw lockErr;
     }
 
     const GeneralLedger = require('../models/finance/GeneralLedger');
@@ -9584,7 +9592,10 @@ router.post('/reports/bank-reconciliation/reconcile',
       message: `${updatedGlIds.length} transaction(s) updated`,
       data: { updatedGlIds }
     });
-  })
+};
+router.post('/reports/bank-reconciliation/reconcile',
+  authorize('super_admin', 'admin', 'finance_manager'),
+  asyncHandler(bankReconciliationReconcileHandler)
 );
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -10059,19 +10070,29 @@ const EXPENSE_TYPES = ['Expense', 'expense', 'cost_of_goods_sold', 'operating_ex
 router.post('/year-end-closing',
   authorize('super_admin', 'admin', 'finance_manager'),
   asyncHandler(async (req, res) => {
-    const { year, retainedEarningsAccountId } = req.body;
-    if (!year || !/^\d{4}$/.test(String(year))) return res.status(400).json({ success: false, message: 'Year is required' });
+    // Financial year July → June, by its start year (2026 = FY 2026-27). `year` is accepted from older clients.
+    const { retainedEarningsAccountId } = req.body;
+    const fyStart = parseInt(req.body.fiscalYear ?? req.body.year, 10);
+    if (!fyStart || fyStart < 2000 || fyStart > 2100) return res.status(400).json({ success: false, message: 'Choose the financial year to close' });
+    const { fyRange, fyLabel } = require('../utils/fiscalYear');
+    const year = fyLabel(fyStart);
 
     const { companyId, jeMatch, withCo, q } = await financeScope(req);
     const A = acct(companyId);
-    const reference = `CLOSE-${year}`;
-    const from = new Date(`${year}-01-01T00:00:00.000Z`);
-    const to = new Date(`${year}-12-31T23:59:59.999Z`);
+    const reference = `CLOSE-${year.replace(/\s+/g, '')}`;
+    const { from, to } = fyRange(fyStart);
     const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+    if (to > new Date()) {
+      return res.status(400).json({ success: false, message: `${year} has not ended yet (it runs to 30 June ${fyStart + 1}). Close it after the year is over.` });
+    }
 
-    const already = await JournalEntry.findOne(jeMatch({ reference, status: { $in: ['posted', 'draft'] } })).select('entryNumber').lean();
+    // Already closed: this year's closing journal, or any closing journal dated inside the year
+    const already = await JournalEntry.findOne(jeMatch({
+      status: { $in: ['posted', 'draft'] },
+      $or: [{ reference }, { reference: CLOSING_REF, date: { $gte: from, $lte: to } }]
+    })).select('entryNumber reference').lean();
     if (already) {
-      return res.status(400).json({ success: false, message: `${year} is already closed (journal ${already.entryNumber || reference})` });
+      return res.status(400).json({ success: false, message: `${year} is already closed (journal ${already.entryNumber || already.reference})` });
     }
 
     const rows = await JournalEntry.aggregate([
@@ -10123,7 +10144,8 @@ router.post('/year-end-closing',
     }
 
     const entry = await FinanceHelper.createAndPostJournalEntry(withCo({
-      date: new Date(`${year}-12-31T12:00:00.000Z`),
+      // Last day of the financial year (30 June), midday so the date is the same in every time zone
+      date: new Date(to.getFullYear(), to.getMonth(), to.getDate(), 12, 0, 0),
       reference,
       description: `Year-end closing ${year} — revenue and expenses closed to ${reAccount.name}`,
       department: 'finance',
@@ -10174,7 +10196,7 @@ router.get('/reports/cash-flow',
   authorize('super_admin', 'admin', 'finance_manager'),
   asyncHandler(async (req, res) => {
     const { fromDate, toDate } = req.query;
-    const from = fromDate ? new Date(`${fromDate}T00:00:00.000Z`) : new Date(Date.UTC(new Date().getUTCFullYear(), 0, 1));
+    const from = fromDate ? new Date(`${fromDate}T00:00:00.000Z`) : (() => { const f = require('../utils/fiscalYear').currentFyStart(); return new Date(Date.UTC(f.getFullYear(), f.getMonth(), 1)); })();
     const to = toDate ? new Date(`${toDate}T23:59:59.999Z`) : new Date();
     const { jeMatch, q } = await financeScope(req);
     const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -10800,7 +10822,7 @@ router.get('/reports/tax-summary',
   authorize('super_admin', 'admin', 'finance_manager'),
   asyncHandler(async (req, res) => {
     const { fromDate, toDate } = req.query;
-    const from = fromDate ? new Date(fromDate) : new Date(new Date().getFullYear(), 0, 1);
+    const from = fromDate ? new Date(fromDate) : require('../utils/fiscalYear').currentFyStart();
     const to = toDate ? new Date(toDate) : new Date();
     const { q } = await financeScope(req);
 
@@ -13304,3 +13326,7 @@ router.post('/posting-exceptions/store-issue/:id/retry',
 );
 
 module.exports = router;
+module.exports.bankReconciliationHandlers = {
+  report: bankReconciliationReportHandler,
+  reconcile: bankReconciliationReconcileHandler
+};
