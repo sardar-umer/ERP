@@ -726,7 +726,19 @@ const FinanceHelper = {
         amount, department, costCenter, module, referenceId,
         charges, createdBy
       } = options;
-      const companyId = co(options);
+      let companyId = co(options);
+      // Taj Utilities & charges receivables are Taj Residencia's, never Sardar Group of Companies'
+      if (!companyId && module) {
+        const { getTajResidenciaCompanyId, TAJ_RECEIVABLE_MODULES } = require('./tajCompany');
+        if (TAJ_RECEIVABLE_MODULES.has(String(module))) {
+          companyId = await getTajResidenciaCompanyId();
+          if (!companyId) {
+            const err = new Error('Taj Residencia company not found — Taj receivable not posted');
+            err.statusCode = 400;
+            throw err;
+          }
+        }
+      }
       const A = acct(companyId);
 
       // Check if AR already exists (e.g. orphaned from deleted invoice - avoid E11000 duplicate key)

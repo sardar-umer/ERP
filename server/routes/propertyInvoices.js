@@ -317,7 +317,10 @@ const createOrUpdateInvoice = async (invoiceData, invoiceNumber, propertyId, use
           const customerName = property.resident?.name || property.tenantName || property.rentalAgreement?.tenantName || property.address || property.plotNumber || 'Property Tenant';
           const customerEmail = property.resident?.email || property.tenantEmail || property.rentalAgreement?.tenantContact || '';
           const customerId = property.resident?._id || property._id;
+          // Taj Utilities & charges receivables are booked in Taj Residencia's books
+          const { getTajResidenciaCompanyId } = require('../utils/tajCompany');
           await FinanceHelper.createARFromInvoice({
+            companyId: await getTajResidenciaCompanyId(),
             customerName,
             customerEmail,
             customerId,
