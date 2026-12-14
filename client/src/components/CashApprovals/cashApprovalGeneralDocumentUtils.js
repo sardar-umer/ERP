@@ -2,6 +2,7 @@ import { normalizeUploadPath, resolveUploadFileHref } from '../../utils/uploadPa
 import { getImageUrl } from '../../utils/imageService';
 import { numberToWords } from '../../utils/numberToWords';
 import { brandPrintHtml, tovusWatermarkHtml } from '../../utils/tovusPrintBrand';
+import { departmentStep } from '../../utils/departmentApprovalSteps';
 
 export { normalizeUploadPath };
 
@@ -91,6 +92,9 @@ export const getCashApprovalCompanyLabel = (ca) => {
 export const buildGeneralCashApprovalApprovalRows = (ca) => {
   if (!ca) return [];
   const chain = ca.departmentApprovalChain || [];
+  // Either approver may be left out (Dec 2026): find each by role, older chains by position
+  const managerStep = departmentStep(chain, 'manager');
+  const hodStep = departmentStep(chain, 'hod');
   const history = Array.isArray(ca.workflowHistory) ? [...ca.workflowHistory].reverse() : [];
   const normalize = (v) => String(v || '').trim().toLowerCase();
 
@@ -187,15 +191,15 @@ export const buildGeneralCashApprovalApprovalRows = (ca) => {
     },
     {
       authority: 'Manager Approver',
-      name: userDisplayName(chain[0]?.approver),
-      signatureUser: chain[0]?.status === 'approved' ? chain[0]?.approver : null,
-      dateTime: chain[0]?.status === 'approved' ? formatDateTime(chain[0]?.actedAt) : '—'
+      name: managerStep ? userDisplayName(managerStep.approver) : 'Not required',
+      signatureUser: managerStep?.status === 'approved' ? managerStep?.approver : null,
+      dateTime: managerStep?.status === 'approved' ? formatDateTime(managerStep?.actedAt) : '—'
     },
     {
       authority: 'Head Of Department Approver',
-      name: userDisplayName(chain[1]?.approver),
-      signatureUser: chain[1]?.status === 'approved' ? chain[1]?.approver : null,
-      dateTime: chain[1]?.status === 'approved' ? formatDateTime(chain[1]?.actedAt) : '—'
+      name: hodStep ? userDisplayName(hodStep.approver) : 'Not required',
+      signatureUser: hodStep?.status === 'approved' ? hodStep?.approver : null,
+      dateTime: hodStep?.status === 'approved' ? formatDateTime(hodStep?.actedAt) : '—'
     },
     {
       authority: 'Pre-Audit Authority',

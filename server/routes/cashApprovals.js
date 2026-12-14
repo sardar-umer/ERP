@@ -31,7 +31,10 @@ const {
   validateGeneralCashApprovalPayload,
   resolveGeneralCashApprovalTotals,
   buildGeneralCashApprovalDocument,
-  uniqueApproverIds,
+  approverSlots,
+  draftApproverSlots,
+  setDraftApprovers,
+  departmentRoleLabel,
   applyGeneralSubmitApprovers,
   approverIdFromStep,
   getFirstPendingDepartmentStepIndex,
@@ -431,7 +434,7 @@ const notifyNextGeneralDepartmentApprover = async (ca, actorId) => {
   if (idx < 0) return;
   const recipientId = approverIdFromStep(chain[idx]);
   if (!recipientId) return;
-  const roleLabel = idx === 0 ? 'Manager' : 'Head of Department';
+  const roleLabel = departmentRoleLabel(chain, idx);
   const preservedNote = chain.some((step, stepIdx) => stepIdx < idx && step.status === 'approved')
     ? ' Previous approvals are preserved — only your step is pending.'
     : '';
@@ -1227,12 +1230,12 @@ router.post('/', authMiddleware, maybeGeneralMultipart, asyncHandler(async (req,
     });
     await applyAdvanceToName(ca, built.doc.advanceTo, built.doc.advanceToName);
     if (shouldSubmit) {
-      const approverIds = uniqueApproverIds(
+      const approverIds = approverSlots(
         body.approverIds?.length ? body.approverIds : body.draftApproverIds
       );
       await applyGeneralSubmitApprovers(ca, approverIds, getActorId(req));
     } else if (body.draftApproverIds?.length) {
-      ca.draftApproverIds = uniqueApproverIds(body.draftApproverIds);
+      setDraftApprovers(ca, body.draftApproverIds);
     }
     await ca.save();
     pushHistory(
@@ -1395,15 +1398,15 @@ router.put('/:id', authMiddleware, maybeGeneralMultipart, asyncHandler(async (re
     }
     if (body.costCenter !== undefined) ca.costCenter = body.costCenter;
     if (body.draftApproverIds) {
-      ca.draftApproverIds = uniqueApproverIds(parseJsonBodyField(body.draftApproverIds, []));
+      setDraftApprovers(ca, parseJsonBodyField(body.draftApproverIds, []));
     }
     const shouldResubmit = body.resubmit === true || body.resubmit === 'true';
     if (shouldResubmit) {
       const resubmitTarget = resolveGeneralResubmitTarget(ca);
       const skipApproverIds = resubmitTarget.stage !== 'department';
-      const approverIds = uniqueApproverIds(
-        parseJsonBodyField(body.approverIds, ca.draftApproverIds?.map((id) => String(id._id || id)) || [])
-      );
+      const approverIds = body.approverIds
+        ? approverSlots(parseJsonBodyField(body.approverIds, []))
+        : draftApproverSlots(ca);
       const payload = {
         purpose: ca.purpose,
         requestingDepartment: ca.requestingDepartment,
@@ -1543,9 +1546,9 @@ router.put('/:id/submit', authMiddleware, asyncHandler(async (req, res) => {
   }
   const resubmitTarget = isResubmit ? resolveGeneralResubmitTarget(ca) : null;
   const skipApproverIds = resubmitTarget && resubmitTarget.stage !== 'department';
-  const approverIds = uniqueApproverIds(
-    req.body?.approverIds || ca.draftApproverIds?.map((id) => String(id._id || id)) || []
-  );
+  const approverIds = req.body?.approverIds
+    ? approverSlots(parseJsonBodyField(req.body.approverIds, []))
+    : draftApproverSlots(ca);
   const payload = {
     purpose: ca.purpose,
     requestingDepartment: ca.requestingDepartment,
@@ -1872,9 +1875,9 @@ router.put('/:id/resubmit-after-return', authMiddleware, asyncHandler(async (req
     if (!canManageGeneralCashApproval(req.user, ca)) {
       return res.status(403).json({ success: false, message: 'Not allowed to resubmit this cash approval' });
     }
-    const approverIds = uniqueApproverIds(
-      req.body?.approverIds || ca.draftApproverIds?.map((id) => String(id._id || id)) || []
-    );
+    const approverIds = req.body?.approverIds
+      ? approverSlots(parseJsonBodyField(req.body.approverIds, []))
+      : draftApproverSlots(ca);
     const previousStatus = ca.status;
     const target = await applyGeneralResubmit(ca, approverIds, getActorId(req), {
       buildChangeSummary: buildCAChangeSummary

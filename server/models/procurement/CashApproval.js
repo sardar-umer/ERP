@@ -129,12 +129,16 @@ const cashApprovalSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User'
   }],
+  /** Role of each draftApproverIds entry ('manager' | 'hod'), same order */
+  draftApproverRoles: [{ type: String, enum: ['manager', 'hod'] }],
   departmentApprovalChain: [{
     approver: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       required: true
     },
+    /** 'manager' | 'hod' (Dec 2026: either one may be left out). Older chains have none: step 1 Manager, step 2 HOD. */
+    role: { type: String, enum: ['manager', 'hod'] },
     status: {
       type: String,
       enum: ['pending', 'approved', 'rejected', 'skipped'],

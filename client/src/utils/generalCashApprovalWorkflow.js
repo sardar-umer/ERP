@@ -1,4 +1,5 @@
 import { getActorUserId } from './departmentApprovalListActions';
+import { departmentStepLabel } from './departmentApprovalSteps';
 
 export const GENERAL_CA_RETURN_OR_REJECT_STATUSES = [
   'Rejected',
@@ -92,7 +93,9 @@ export const resolveGeneralResubmitTargetClient = (ca) => {
 export const isDepartmentStageRejection = (ca) =>
   resolveGeneralResubmitTargetClient(ca).stage === 'department';
 
-export const departmentApproverRoleLabel = (index) => {
+/** Label of a department step; pass the chain so a step's own role (manager / hod) wins over its position */
+export const departmentApproverRoleLabel = (index, chain) => {
+  if (chain) return departmentStepLabel(chain, index);
   if (index === 0) return 'Manager';
   if (index === 1) return 'Head of Department';
   return `Approver ${index + 1}`;
@@ -104,17 +107,16 @@ export const rejectedApproverLabel = (ca) => {
   if (target.stage === 'finance') return 'Finance';
   if (target.stage === 'ceo_secretariat') return 'CEO Secretariat';
   if (target.stage === 'ceo') return 'CEO';
-  const idx = (ca?.departmentApprovalChain || []).findIndex((step) => step?.status === 'rejected');
-  if (idx === 0) return 'Manager';
-  if (idx === 1) return 'Head of Department';
-  return 'approver';
+  const chain = ca?.departmentApprovalChain || [];
+  const idx = chain.findIndex((step) => step?.status === 'rejected');
+  return idx >= 0 ? departmentStepLabel(chain, idx) : 'approver';
 };
 
 export const getResubmitTargetDepartmentRoleLabel = (ca) => {
   const idx = (ca?.departmentApprovalChain || []).findIndex((step) => step?.status === 'rejected');
   const pendingIdx = (ca?.departmentApprovalChain || []).findIndex((step) => step?.status === 'pending');
   const stepIdx = idx >= 0 ? idx : pendingIdx;
-  return stepIdx >= 0 ? departmentApproverRoleLabel(stepIdx) : 'approver';
+  return stepIdx >= 0 ? departmentApproverRoleLabel(stepIdx, ca?.departmentApprovalChain || []) : 'approver';
 };
 
 export const getResubmitDestinationLabel = (ca) => {

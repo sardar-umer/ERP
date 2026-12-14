@@ -7,6 +7,7 @@
  *                longer exists (or duplicates) reversed to zero. Re-running books nothing twice: the difference
  *                is worked out against everything already booked on the receivable.
  *  2. deposits   past deposits without a booking  → Dr bank (Taj bank mapping), Cr Resident Advances
+ *                (a deposit restored after an invoice was deleted never touches a bank: see tajFinancePosting)
  *  3. payments   past bill payments               → Dr Resident Advances, Cr Accounts Receivable (+ surcharge)
  *  4. transfers  past resident-to-resident transfers
  *  5. receipts   past Receipts-screen / BankIslami receipts → Dr bank, Cr Accounts Receivable
@@ -234,6 +235,10 @@ const REVENUE_BY_TYPE = { CAM: '4010', ELECTRICITY: '4020', RENT: '4030', SALES:
     const list = await TT.find({ ...noBooking, transactionType: 'deposit' }).sort({ createdAt: 1 }).limit(LIMIT || 0).lean();
     for (const tx of list) {
       if (!WRITE) {
+        if (TF.isRestoredDeposit(tx)) {
+          count(t, await TF.restorePreview(tx), tx.amount);
+          continue;
+        }
         const map = await TF.resolveBankMapping(tx.bank, tx.paymentMethod);
         count(t, { status: !map.ok ? 'pending' : map.skip ? 'skipped' : 'posted', reason: map.reason }, tx.amount);
         continue;

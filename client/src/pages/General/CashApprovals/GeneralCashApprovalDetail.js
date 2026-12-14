@@ -112,8 +112,12 @@ const GeneralCashApprovalDetail = () => {
   const handleResubmit = async () => {
     try {
       setActionLoading(true);
+      // Keep each step's role (Manager / HOD) — either may be missing
       const approverIds = (ca.departmentApprovalChain || [])
-        .map((step) => String(step?.approver?._id || step?.approver || ''))
+        .map((step, idx) => {
+          const id = String(step?.approver?._id || step?.approver || '');
+          return id ? { id, role: step?.role || (idx === 0 ? 'manager' : 'hod') } : null;
+        })
         .filter(Boolean);
       await generalCashApprovalService.submit(id, { approverIds });
       toast.success(resubmitCashApprovalMessage(ca));

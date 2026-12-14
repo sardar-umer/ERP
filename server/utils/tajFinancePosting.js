@@ -8,6 +8,9 @@
  *   Bill paid from deposit Dr Resident Advances              Cr Accounts Receivable (Cr Late Payment Surcharge for the surcharge part)
  *   Receipt (BankIslami / Receipts screen)  Dr bank          Cr Accounts Receivable
  *   Transfer between residents              Dr Resident Advances (from)  Cr Resident Advances (to)
+ *   Deposit restored (invoice deleted: its bill payments are deleted, the deposit given back as a "REV-<payment>"
+ *                    deposit). No money moves, never the bank: when the deleted payment was booked, its booking is
+ *                    undone (Dr Accounts Receivable + surcharge, Cr Resident Advances); when it never was, nothing.
  *   Edit / delete          reversing entry, then the new posting
  *
  * Posting never blocks Taj work: a problem leaves the record 'pending' (bank not mapped) or 'failed' (reason)
@@ -271,6 +274,77 @@ const residentName = async (residentId) => {
 
 // ── Deposits ────────────────────────────────────────────────────────────────
 
+/** A deposit Taj made when an invoice was deleted ("REV-<bill payment id>"): the deposit given back, not new money */
+const isRestoredDeposit = (tx) => tx?.transactionType === 'deposit'
+  && (/^REV-/i.test(String(tx.referenceNumberExternal || '')) || /^Reversal: Invoice .* deleted/i.test(String(tx.description || '')));
+
+/** The deleted bill payment's own booking, if it was ever booked (and not already undone) */
+const restoredPaymentEntry = async (tx) => {
+  const m = /^REV-([a-f0-9]{24})$/i.exec(String(tx.referenceNumberExternal || '').trim());
+  if (!m) return null;
+  return M('JournalEntry').findOne({
+    referenceId: new mongoose.Types.ObjectId(m[1]), referenceType: 'payment', module: MODULE, status: 'posted', isReversed: { $ne: true }
+  }).lean();
+};
+
+/** For the back-posting dry run: what postDeposit would do with a restored deposit */
+const restorePreview = async (tx) => ((await restoredPaymentEntry(tx))
+  ? { status: 'posted', reason: '' }
+  : { status: 'skipped', reason: RESTORE_NOT_BOOKED });
+
+const RESTORE_NOT_BOOKED = 'Deposit restored after an invoice was deleted; its bill payment was never booked in Finance, so nothing to book';
+
+/**
+ * Deposit restored: undo this share of the deleted payment's booking (Dr Accounts Receivable [+ surcharge],
+ * Cr Resident Advances) and take the payment off the receivable records. Never touches a bank.
+ */
+const postRestoredDeposit = async (tx, prev, { userId } = {}) => {
+  const TajTransaction = M('TajTransaction');
+  const payJe = await restoredPaymentEntry(tx);
+  if (!payJe) return setPosting(TajTransaction, tx._id, { ...failure('skipped', RESTORE_NOT_BOOKED, prev) });
+  const adv = await residentAdvancesAccount();
+  const amount = r2(tx.amount);
+  const advUsed = r2((payJe.lines || []).filter((l) => String(l.account) === String(adv._id)).reduce((t, l) => t + (l.debit || 0), 0));
+  const ratio = advUsed > 0 ? Math.min(1, amount / advUsed) : 1;
+  // Undo the payment's credit lines (receivable, surcharge) in proportion; the last one takes the rounding
+  const credits = (payJe.lines || []).filter((l) => r2(l.credit) > 0);
+  let left = amount;
+  const lines = credits.map((l, i) => {
+    const d = i === credits.length - 1 ? left : r2(l.credit * ratio);
+    left = r2(left - d);
+    return { account: l.account, description: `Restored — ${l.description || ''}`.slice(0, 300), debit: d, credit: 0, ...(l.partyType ? { partyType: l.partyType, party: l.party } : {}) };
+  });
+  const who = await residentName(tx.resident);
+  const je = await post({
+    date: tx.createdAt,
+    reference: `TAJ-RST-${payJe.entryNumber || String(tx._id).slice(-8)}`.slice(0, 80),
+    description: `Taj deposit restored — ${who} — ${tx.description || ''} (undoes ${payJe.entryNumber || 'bill payment'})`.slice(0, 500),
+    referenceId: tx._id,
+    referenceType: 'adjustment',
+    userId: userId || tx.createdBy,
+    lines: [...lines, { account: adv._id, description: `Advance given back to ${who}`, debit: 0, credit: amount, ...party(tx.resident) }]
+  });
+  // Receivable records: the deleted payment no longer pays them (every deposit it used is restored together,
+  // so the first restore takes the whole payment off; later ones find nothing left)
+  try {
+    const ars = await M('AccountsReceivable').find({ 'payments.journalEntry': payJe._id });
+    for (const ar of ars) {
+      const isMine = (p) => String(p.journalEntry) === String(payJe._id);
+      const off = r2((ar.payments || []).filter(isMine).reduce((t, p) => t + (p.amount || 0), 0));
+      ar.payments = (ar.payments || []).filter((p) => !isMine(p));
+      ar.amountPaid = r2(Math.max(0, (ar.amountPaid || 0) - off));
+      if (ar.amountPaid <= 0 && ['paid', 'partial'].includes(ar.status)) ar.status = 'sent';
+      await ar.save();
+    }
+  } catch (err) {
+    console.error('Taj restored deposit: receivable records not updated:', err.message);
+  }
+  return setPosting(TajTransaction, tx._id, {
+    status: 'posted', journalEntry: je._id, reversalEntry: null, amount, account: adv._id,
+    reason: `undoes ${payJe.entryNumber || 'bill payment'}`, applied: [], postedAt: new Date(), attempts: (prev?.attempts || 0) + 1
+  });
+};
+
 /** Dr bank/cash/adjustment account, Cr Resident Advances */
 const postDeposit = async (txOrId, { userId } = {}) => {
   const TajTransaction = M('TajTransaction');
@@ -279,6 +353,7 @@ const postDeposit = async (txOrId, { userId } = {}) => {
   if (tx.financePosting?.status === 'posted') return tx.financePosting;
   const prev = tx.financePosting;
   try {
+    if (isRestoredDeposit(tx)) return await postRestoredDeposit(tx, prev, { userId });
     const map = await resolveBankMapping(tx.bank, tx.paymentMethod);
     if (!map.ok) return setPosting(TajTransaction, tx._id, failure('pending', map.reason, prev));
     if (map.skip) return setPosting(TajTransaction, tx._id, { ...failure('skipped', map.reason, prev) });
@@ -706,6 +781,8 @@ module.exports = {
   postingSummary,
   financeCheck,
   resolveBankMapping,
+  isRestoredDeposit,
+  restorePreview,
   residentAdvancesAccount,
   surchargeAccount
 };

@@ -3978,6 +3978,9 @@ router.delete('/:id', authMiddleware, asyncHandler(async (req, res) => {
         }
       }
       
+      // Restored deposits, booked in Finance once the payments are gone (undoes each payment's booking)
+      const restoredDepositIds = [];
+
       // Process reversals for each resident
       for (const residentId in residentReversals) {
         const reversalData = residentReversals[residentId];
@@ -4006,6 +4009,7 @@ router.delete('/:id', authMiddleware, asyncHandler(async (req, res) => {
           });
           
           await reversalTransaction.save();
+          restoredDepositIds.push(reversalTransaction._id);
           currentBalance = balanceAfter; // Update for next reversal
         }
         
@@ -4022,6 +4026,12 @@ router.delete('/:id', authMiddleware, asyncHandler(async (req, res) => {
         transactionType: 'bill_payment',
         referenceId: invoice._id
       });
+
+      // Finance: each restored deposit undoes its deleted payment's booking (never fails the delete)
+      const TajFinance = require('../utils/tajFinancePosting');
+      for (const id of restoredDepositIds) {
+        await TajFinance.postDeposit(id, { userId: req.user.id });
+      }
     }
     
     // If invoice has ELECTRICITY charge type and references an electricity bill, delete it

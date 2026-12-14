@@ -61,6 +61,7 @@ import {
   emptyGeneralCashApprovalLine,
   serializeCashApprovalItemsForSubmit
 } from '../../../utils/cashApprovalFormAttachments';
+import { departmentStep, draftApproverIdFor } from '../../../utils/departmentApprovalSteps';
 
 const userDisplayName = (u) => {
   if (!u) return '';
@@ -292,19 +293,24 @@ const GeneralCashApprovalForm = () => {
         }));
         setLines(mapped.length ? mapped : [emptyLine()]);
         const chain = ca.departmentApprovalChain || [];
-        const draftIds = ca.draftApproverIds || [];
-        const mgrId = chain[0]?.approver?._id || chain[0]?.approver || draftIds[0]?._id || draftIds[0];
-        const hodId = chain[1]?.approver?._id || chain[1]?.approver || draftIds[1]?._id || draftIds[1];
-        if (mgrId) {
-          const found = chain[0]?.approver && typeof chain[0].approver === 'object'
-            ? chain[0].approver
-            : approverOptions.find((o) => String(o._id) === String(mgrId));
+        const mgrStep = departmentStep(chain, 'manager');
+        const hodStep = departmentStep(chain, 'hod');
+        const draftUser = (role) => {
+          const did = draftApproverIdFor(ca, role);
+          return did && typeof did === 'object' ? did : (ca.draftApproverIds || []).find((x) => String(x?._id || x) === String(did)) || did;
+        };
+        const mgrRef = chain.length ? mgrStep?.approver : draftUser('manager');
+        const hodRef = chain.length ? hodStep?.approver : draftUser('hod');
+        if (mgrRef) {
+          const found = typeof mgrRef === 'object'
+            ? mgrRef
+            : approverOptions.find((o) => String(o._id) === String(mgrRef));
           if (found) setManagerApprover(found);
         }
-        if (hodId) {
-          const found = chain[1]?.approver && typeof chain[1].approver === 'object'
-            ? chain[1].approver
-            : approverOptions.find((o) => String(o._id) === String(hodId));
+        if (hodRef) {
+          const found = typeof hodRef === 'object'
+            ? hodRef
+            : approverOptions.find((o) => String(o._id) === String(hodRef));
           if (found) setHodApprover(found);
         }
       } catch (err) {
@@ -356,7 +362,8 @@ const GeneralCashApprovalForm = () => {
     fd.append('items', JSON.stringify(serializeCashApprovalItemsForSubmit(lines)));
     appendCashApprovalLineAttachmentsToFormData(fd, lines);
 
-    const approverIds = [getUserId(managerApprover), getUserId(hodApprover)].filter(Boolean);
+    // Positional [manager, hod]: a blank for the one not picked (either one may be left out)
+    const approverIds = [getUserId(managerApprover) || '', getUserId(hodApprover) || ''];
     fd.append('draftApproverIds', JSON.stringify(approverIds));
     if (mode === 'submit') fd.append('approverIds', JSON.stringify(approverIds));
 
@@ -389,14 +396,14 @@ const GeneralCashApprovalForm = () => {
       const needsDepartmentApprovers =
         !rejectedResubmit || isDepartmentStageRejection(loadedCa);
       if (needsDepartmentApprovers) {
-        if (!managerApprover?._id || !hodApprover?._id) {
-          return 'Select Manager Approver and Head Of Department Approver before submitting';
+        if (!managerApprover?._id && !hodApprover?._id) {
+          return 'Select a Manager Approver or a Head Of Department Approver (at least one) before submitting';
         }
         const rid = getUserId(user);
-        if ([getUserId(managerApprover), getUserId(hodApprover)].includes(rid)) {
+        if ([getUserId(managerApprover), getUserId(hodApprover)].filter(Boolean).includes(rid)) {
           return 'Requester cannot be selected as Manager or HOD approver';
         }
-        if (getUserId(managerApprover) === getUserId(hodApprover)) {
+        if (managerApprover?._id && hodApprover?._id && getUserId(managerApprover) === getUserId(hodApprover)) {
           return 'Manager and HOD approvers must be different';
         }
       }
@@ -460,8 +467,8 @@ const GeneralCashApprovalForm = () => {
   const approvalChain = loadedCa?.departmentApprovalChain || [];
   const resubmitTarget = resolveGeneralResubmitTargetClient(loadedCa || {});
   const departmentStageRejection = isRejectedEdit && resubmitTarget.stage === 'department';
-  const managerStepApproved = approvalChain[0]?.status === 'approved';
-  const hodStepApproved = approvalChain[1]?.status === 'approved';
+  const managerStepApproved = departmentStep(approvalChain, 'manager')?.status === 'approved';
+  const hodStepApproved = departmentStep(approvalChain, 'hod')?.status === 'approved';
   const preservedApprovals = hasPreservedDepartmentApprovals(loadedCa);
   const resubmitDestination = getResubmitDestinationLabel(loadedCa || {});
   const showApprovals =
@@ -763,7 +770,7 @@ const GeneralCashApprovalForm = () => {
                         const st = step?.status || 'pending';
                         return (
                           <TableRow key={idx}>
-                            <TableCell>{departmentApproverRoleLabel(idx)}</TableCell>
+                            <TableCell>{departmentApproverRoleLabel(idx, approvalChain)}</TableCell>
                             <TableCell>{name}</TableCell>
                             <TableCell>
                               <Chip
@@ -787,7 +794,7 @@ const GeneralCashApprovalForm = () => {
               <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
                 {isRejectedEdit && !departmentStageRejection
                   ? `Department approval is already complete. Resubmit will send this to ${resubmitDestination}.`
-                  : 'Choose Manager and Head Of Department approvers before submitting.'}
+                  : 'Choose a Manager approver, a Head Of Department approver, or both (at least one) before submitting.'}
               </Typography>
             )}
             {(departmentStageRejection || !isRejectedEdit) && (

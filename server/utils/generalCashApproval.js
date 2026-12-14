@@ -122,10 +122,10 @@ const validateGeneralCashApprovalPayload = (payload, { forSubmit = false } = {})
 
   if (forSubmit) {
     const approverIds = (payload.approverIds || payload.draftApproverIds || [])
-      .map((id) => String(id || '').trim())
+      .map((id) => String(id?.id || id || '').trim())
       .filter(Boolean);
-    if (!payload.skipApproverIds && approverIds.length !== 2) {
-      errors.push('Select Manager Approver and Head Of Department Approver');
+    if (!payload.skipApproverIds && approverIds.length < 1) {
+      errors.push('Select a Manager Approver or a Head Of Department Approver (at least one)');
     }
   }
 
@@ -186,13 +186,66 @@ const buildGeneralCashApprovalDocument = (body, createdBy, advanceRecipient = {}
 
 const uniqueApproverIds = (ids = []) => [...new Set(ids.map((id) => String(id || '').trim()).filter(Boolean))];
 
-const applyGeneralSubmitApprovers = async (ca, approverIds, actorId) => {
-  const ids = uniqueApproverIds(approverIds);
-  if (ids.length !== 2) {
-    const err = new Error('Select Manager Approver and Head Of Department Approver');
+const DEPARTMENT_ROLES = ['manager', 'hod'];
+
+/**
+ * Manager / HOD picks as [{ id, role }] (Dec 2026: either one may be left out).
+ * `list` is positional [managerId, hodId] (a blank for the one not picked), or already [{ id, role }].
+ * `roles` (stored draftApproverRoles) names each entry of a stored, blank-free list.
+ */
+const approverSlots = (list = [], roles = []) => {
+  const arr = Array.isArray(list) ? list : [];
+  return arr
+    .map((x, i) => {
+      if (x && typeof x === 'object' && x.role && (x.id || x._id)) {
+        return { id: String(x.id || x._id).trim(), role: x.role };
+      }
+      const id = String(x?._id || x || '').trim();
+      const role = DEPARTMENT_ROLES.includes(roles[i]) ? roles[i] : DEPARTMENT_ROLES[i] || 'hod';
+      return { id, role };
+    })
+    .filter((s) => s.id);
+};
+
+/** The stored draft approvers as slots */
+const draftApproverSlots = (ca) => approverSlots(
+  (ca?.draftApproverIds || []).map((id) => String(id?._id || id)),
+  ca?.draftApproverRoles || []
+);
+
+/** Keep the draft's Manager / HOD picks (with their roles) */
+const setDraftApprovers = (ca, list) => {
+  const slots = approverSlots(list);
+  ca.draftApproverIds = slots.map((s) => s.id);
+  ca.draftApproverRoles = slots.map((s) => s.role);
+};
+
+/** A chain step by role; older chains (no roles) are step 1 Manager, step 2 HOD */
+const departmentStep = (chain = [], role) => {
+  const steps = chain || [];
+  if (steps.some((s) => s && s.role)) return steps.find((s) => s.role === role) || null;
+  return steps[role === 'manager' ? 0 : 1] || null;
+};
+
+const departmentRoleLabel = (chain = [], idx) => {
+  const step = (chain || [])[idx];
+  const role = step?.role || (idx === 0 ? 'manager' : 'hod');
+  return role === 'manager' ? 'Manager' : 'Head of Department';
+};
+
+const applyGeneralSubmitApprovers = async (ca, approverList, actorId) => {
+  const slots = approverSlots(approverList);
+  if (slots.length < 1) {
+    const err = new Error('Select a Manager Approver or a Head Of Department Approver (at least one)');
     err.statusCode = 400;
     throw err;
   }
+  if (slots.length === 2 && slots[0].id === slots[1].id) {
+    const err = new Error('Manager and HOD approvers must be different');
+    err.statusCode = 400;
+    throw err;
+  }
+  const ids = slots.map((s) => s.id);
   if (actorId && ids.includes(String(actorId))) {
     const err = new Error('Requester cannot be selected as Manager or Head Of Department approver');
     err.statusCode = 400;
@@ -205,10 +258,11 @@ const applyGeneralSubmitApprovers = async (ca, approverIds, actorId) => {
     throw err;
   }
   ca.draftApproverIds = [];
-  ca.departmentApprovalChain = ids.map((approverId) => ({
-    approver: approverId,
-    status: 'pending'
-  }));
+  ca.draftApproverRoles = [];
+  // Manager before HOD
+  ca.departmentApprovalChain = [...slots]
+    .sort((a, b) => DEPARTMENT_ROLES.indexOf(a.role) - DEPARTMENT_ROLES.indexOf(b.role))
+    .map((s) => ({ approver: s.id, role: s.role, status: 'pending' }));
   ca.departmentApprovalStatus = 'Submitted';
   ca.status = 'Pending Approval';
 };
@@ -460,21 +514,20 @@ const isGeneralCashApprovalResubmitState = (ca) => {
   return getRejectedDepartmentStepIndex(ca.departmentApprovalChain) >= 0;
 };
 
-const applyGeneralResubmit = async (ca, approverIds, actorId, { buildChangeSummary } = {}) => {
-  const ids = uniqueApproverIds(approverIds);
+const applyGeneralResubmit = async (ca, approverList, actorId, { buildChangeSummary } = {}) => {
+  const slots = approverSlots(approverList);
   const target = resolveGeneralResubmitTarget(ca);
   // Department stage: preserve approved Manager/HOD steps; only reopen rejected/pending
   if (target.stage === 'department') {
     const chain = ca.departmentApprovalChain || [];
     if (chain.length > 0) {
-      if (ids.length === 2) {
-        ids.forEach((approverId, idx) => {
-          const step = ca.departmentApprovalChain[idx];
-          if (step && step.status !== 'approved') {
-            step.approver = approverId;
-          }
-        });
-      }
+      // A new pick replaces its own role's step, unless that step is already approved
+      slots.forEach((slot) => {
+        const step = departmentStep(ca.departmentApprovalChain, slot.role);
+        if (step && step.status !== 'approved') {
+          step.approver = slot.id;
+        }
+      });
       resubmitGeneralDepartmentApproval(ca);
       clearReturnedFromStatus(ca);
     } else {
@@ -483,7 +536,7 @@ const applyGeneralResubmit = async (ca, approverIds, actorId, { buildChangeSumma
         err.statusCode = 400;
         throw err;
       }
-      await applyGeneralSubmitApprovers(ca, ids, actorId);
+      await applyGeneralSubmitApprovers(ca, slots, actorId);
       clearReturnedFromStatus(ca);
     }
   } else if (target.stage === 'audit') {
@@ -516,6 +569,11 @@ module.exports = {
   buildGeneralCashApprovalDocument,
   normalizeLineItem,
   uniqueApproverIds,
+  approverSlots,
+  draftApproverSlots,
+  setDraftApprovers,
+  departmentStep,
+  departmentRoleLabel,
   applyGeneralSubmitApprovers,
   getEligibleUtilityBillApproverUserIds,
   approverIdFromStep,

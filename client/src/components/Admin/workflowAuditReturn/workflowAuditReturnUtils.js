@@ -133,7 +133,9 @@ export function getDepartmentRejectionObservations(doc) {
     if (step?.status !== 'rejected') return;
     const comment = String(step.comment || '').trim();
     if (!comment) return;
-    const roleLabel = idx === 0 ? 'Manager' : idx === 1 ? 'Head of Department' : `Approver ${idx + 1}`;
+    const roleLabel = step?.role
+      ? (step.role === 'manager' ? 'Manager' : 'Head of Department')
+      : idx === 0 ? 'Manager' : idx === 1 ? 'Head of Department' : `Approver ${idx + 1}`;
     push({
       _id: `department-chain-reject-${idx}`,
       observation: comment,
