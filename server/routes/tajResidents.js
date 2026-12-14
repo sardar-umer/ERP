@@ -2748,7 +2748,7 @@ router.get('/deposits/arrears-gap', authMiddleware, asyncHandler(async (req, res
 
 // Get all deposits across all residents (for Deposits page)
 router.get('/deposits/all', authMiddleware, asyncHandler(async (req, res) => {
-  const { page = 1, limit = 50, search, startDate, endDate, suspenseAccount } = req.query;
+  const { page = 1, limit = 50, search, startDate, endDate, suspenseAccount, bank } = req.query;
   const skip = (parseInt(page) - 1) * parseInt(limit);
   const timezone = resolveTimezone(req.query.timezone);
 
@@ -2843,6 +2843,15 @@ router.get('/deposits/all', authMiddleware, asyncHandler(async (req, res) => {
     } else {
       query.$or = searchConditions;
     }
+  }
+
+  // Bank filter: deposits store the bank by name; '__none__' = deposits with no bank (cash)
+  const bankFilter = String(bank || '').trim();
+  if (bankFilter) {
+    const bankCondition = bankFilter === '__none__'
+      ? { $or: [{ bank: { $exists: false } }, { bank: null }, { bank: '' }] }
+      : { bank: { $regex: `^\\s*${bankFilter.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, $options: 'i' } };
+    query.$and = [...(query.$and || []), bankCondition];
   }
 
   // Get total count

@@ -26,6 +26,8 @@ export const useDeposits = (options = {}) => {
   const [search, setSearch] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  // '' = all banks, '__none__' = no bank (cash), otherwise the bank name
+  const [bankFilter, setBankFilter] = useState('');
   const [expandedMonths, setExpandedMonths] = useState([]);
   const [depositsSummary, setDepositsSummary] = useState(null);
   const [suspenseSummary, setSuspenseSummary] = useState(null);
@@ -39,7 +41,7 @@ export const useDeposits = (options = {}) => {
   // Pagination
   const pagination = usePagination({
     defaultRowsPerPage: 50,
-    resetDependencies: [search, startDate, endDate]
+    resetDependencies: [search, startDate, endDate, bankFilter]
   });
 
   // Destructure pagination values to avoid dependency issues
@@ -97,6 +99,7 @@ export const useDeposits = (options = {}) => {
       if (search) params.search = search;
       if (startDate) params.startDate = startDate;
       if (endDate) params.endDate = endDate;
+      if (bankFilter) params.bank = bankFilter;
       if (suspenseAccount) params.suspenseAccount = 'true';
       params.timezone = BROWSER_TIMEZONE;
 
@@ -123,6 +126,7 @@ export const useDeposits = (options = {}) => {
         const suspenseParams = { page: 1, limit: 1, suspenseAccount: 'true', timezone: BROWSER_TIMEZONE };
         if (startDate) suspenseParams.startDate = startDate;
         if (endDate) suspenseParams.endDate = endDate;
+        if (bankFilter) suspenseParams.bank = bankFilter;
 
         const suspenseResponse = await fetchAllDeposits(suspenseParams);
         const summary = suspenseResponse.data?.data?.summary;
@@ -142,7 +146,7 @@ export const useDeposits = (options = {}) => {
     } finally {
       setLoading(false);
     }
-  }, [search, startDate, endDate, page, rowsPerPage, suspenseAccount, setTotal]);
+  }, [search, startDate, endDate, bankFilter, page, rowsPerPage, suspenseAccount, setTotal]);
 
   // Load banks from the central TajBank collection (shared across all users).
   const loadBankOptions = useCallback(async () => {
@@ -551,6 +555,7 @@ export const useDeposits = (options = {}) => {
       const startDate = dayjs().year(year).month(month - 1).startOf('month').format('YYYY-MM-DD');
       const endDate = dayjs().year(year).month(month - 1).endOf('month').format('YYYY-MM-DD');
       const params = { page: 1, limit: 10000, startDate, endDate };
+      if (bankFilter) params.bank = bankFilter;
       if (suspenseAccount) params.suspenseAccount = 'true';
       const response = await fetchAllDeposits(params);
       const allDeposits = response.data?.data?.deposits || [];
@@ -591,7 +596,7 @@ export const useDeposits = (options = {}) => {
     } finally {
       setExportingMonthKey(null);
     }
-  }, [suspenseAccount]);
+  }, [suspenseAccount, bankFilter]);
 
   return {
     // State
@@ -605,6 +610,8 @@ export const useDeposits = (options = {}) => {
     setStartDate,
     endDate,
     setEndDate,
+    bankFilter,
+    setBankFilter,
     expandedMonths,
     editDialog,
     editingDeposit,

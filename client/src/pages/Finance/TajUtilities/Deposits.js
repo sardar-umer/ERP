@@ -54,6 +54,8 @@ const Deposits = () => {
     setStartDate,
     endDate,
     setEndDate,
+    bankFilter,
+    setBankFilter,
     expandedMonths,
     editDialog,
     editingDeposit,
@@ -109,7 +111,7 @@ const Deposits = () => {
       <Card sx={{ mb: 3 }}>
         <CardContent>
           <Grid container spacing={2} alignItems="center">
-            <Grid item xs={12} md={4}>
+            <Grid item xs={12} md={3}>
               <TextField
                 fullWidth
                 placeholder="Search by resident name, transaction number, or description"
@@ -120,7 +122,19 @@ const Deposits = () => {
                 }}
               />
             </Grid>
-            <Grid item xs={12} md={3}>
+            <Grid item xs={12} md={2}>
+              <FormControl fullWidth>
+                <InputLabel>Bank</InputLabel>
+                <Select label="Bank" value={bankFilter} onChange={(e) => setBankFilter(e.target.value)}>
+                  <MenuItem value=""><em>All banks</em></MenuItem>
+                  <MenuItem value="__none__">No bank (cash)</MenuItem>
+                  {bankOptions.map((bank) => (
+                    <MenuItem key={bank} value={bank}>{bank}</MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </Grid>
+            <Grid item xs={12} md={2}>
               <TextField
                 fullWidth
                 label="Start Date"
@@ -130,7 +144,7 @@ const Deposits = () => {
                 InputLabelProps={{ shrink: true }}
               />
             </Grid>
-            <Grid item xs={12} md={3}>
+            <Grid item xs={12} md={2}>
               <TextField
                 fullWidth
                 label="End Date"
