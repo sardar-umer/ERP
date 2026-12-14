@@ -69,6 +69,7 @@ import {
 import { fetchInvoicesForProperty } from '../../../services/propertyReceiptService';
 import { fetchAllInvoices } from '../../../services/propertyInvoiceService';
 import api from '../../../services/api';
+import { tajBankMenuItems } from '../../../utils/tajBankOptions';
 
 // Constants
 const PAYMENT_METHODS = ['Cash', 'Bank Transfer', 'Cheque', 'Online', 'Other'];
@@ -223,8 +224,8 @@ const TajResidents = () => {
   const [propertySearch, setPropertySearch] = useState('');
   
   // Bank list loaded from the central TajBank collection (shared across all users)
-  const [bankOptions, setBankOptions] = useState([]);
-  const bankOptionsLoadedRef = useRef(false);
+  const [bankList, setBankList] = useState([]); // full entries for the grouped dropdowns
+  const bankListLoadedRef = useRef(false);
 
   // Computed values
   const filteredResidents = useMemo(
@@ -325,11 +326,14 @@ const TajResidents = () => {
   }, [pagination.page, pagination.rowsPerPage, search, accountTypeFilter, bankFilter]);
 
   useEffect(() => {
-    if (bankOptionsLoadedRef.current) return;
-    bankOptionsLoadedRef.current = true;
+    if (bankListLoadedRef.current) return;
+    bankListLoadedRef.current = true;
     fetchTajBanks()
-      .then((res) => setBankOptions((res?.data?.data || []).map((b) => b.name)))
-      .catch(() => setBankOptions([]));
+      .then((res) => {
+        const banks = res?.data?.data || [];
+        setBankList(banks);
+      })
+      .catch(() => setBankList([]));
   }, []);
 
   useEffect(() => {
@@ -1320,24 +1324,12 @@ const TajResidents = () => {
             label="Bank"
             onChange={(e) => setForm({ ...form, bank: e.target.value })}
           >
-            {bankOptions.length === 0 ? (
-              <MenuItem disabled value="">
-                <Typography variant="body2" color="text.secondary">
-                  No banks available. Add banks from the Banks page.
-                </Typography>
-              </MenuItem>
-            ) : (
-              bankOptions.map((bank) => (
-                <MenuItem key={bank} value={bank}>
-                  {bank}
-                </MenuItem>
-              ))
-            )}
+            {tajBankMenuItems(bankList)}
           </Select>
         </FormControl>
       </Grid>
     );
-  }, [bankOptions]);
+  }, [bankList]);
 
   return (
     <Box sx={{ p: 3 }}>
@@ -1403,11 +1395,7 @@ const TajResidents = () => {
                   onChange={(e) => setBankFilter(e.target.value)}
                 >
                   <MenuItem value="">All</MenuItem>
-                  {bankOptions.map((bank) => (
-                    <MenuItem key={bank} value={bank}>
-                      {bank}
-                    </MenuItem>
-                  ))}
+                  {tajBankMenuItems(bankList, { emptyText: 'No banks yet' }).filter((el) => el.key !== '__empty')}
                 </Select>
               </FormControl>
             </Grid>
@@ -1852,19 +1840,7 @@ const TajResidents = () => {
                   label="Bank"
                   onChange={(e) => setPayForm({ ...payForm, bankName: e.target.value })}
                 >
-                  {bankOptions.length === 0 ? (
-                    <MenuItem disabled value="">
-                      <Typography variant="body2" color="text.secondary">
-                        No banks available. Add banks from the Banks page.
-                      </Typography>
-                    </MenuItem>
-                  ) : (
-                    bankOptions.map((bank) => (
-                      <MenuItem key={bank} value={bank}>
-                        {bank}
-                      </MenuItem>
-                    ))
-                  )}
+                  {tajBankMenuItems(bankList)}
                 </Select>
               </FormControl>
             </Grid>

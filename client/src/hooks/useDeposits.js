@@ -37,6 +37,8 @@ export const useDeposits = (options = {}) => {
     totalUsed: 0
   });
   const [bankOptions, setBankOptions] = useState([]);
+  // Full entries (bank, branch, type…) for grouped dropdowns; bankOptions keeps the names
+  const [bankList, setBankList] = useState([]);
 
   // Pagination
   const pagination = usePagination({
@@ -154,9 +156,11 @@ export const useDeposits = (options = {}) => {
       const res = await fetchTajBanks();
       const banks = res?.data?.data || [];
       setBankOptions(banks.map((b) => b.name));
+      setBankList(banks);
     } catch (err) {
       console.error('Failed to load bank options:', err);
       setBankOptions([]);
+      setBankList([]);
     }
   }, []);
 
@@ -655,6 +659,7 @@ export const useDeposits = (options = {}) => {
     handleTransferDepositSubmit,
     suspenseAccountTotals,
     bankOptions,
+    bankList,
     // Export Excel
     exportingMonthKey,
     exportMonthToExcel,

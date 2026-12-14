@@ -617,6 +617,7 @@ app.use('/api/finance/ledger-reconciliations', authMiddleware, activityLogger, r
 app.use('/api/finance/cheques', authMiddleware, activityLogger, require('./routes/cheques'));
 app.use('/api/finance/tax-registers', authMiddleware, activityLogger, require('./routes/taxRegisters'));
 app.use('/api/finance/petty-cash', authMiddleware, activityLogger, require('./routes/pettyCash'));
+app.use('/api/finance/school-receivables', authMiddleware, activityLogger, require('./routes/schoolReceivables'));
 app.use('/api/finance', authMiddleware, activityLogger, financeAdvancedRoutes);
 app.use('/api/finance/cost-centers', authMiddleware, activityLogger, financeCostCentersRoutes);
 app.use('/api/finance/journals', authMiddleware, activityLogger, financeJournalsRoutes);
@@ -974,6 +975,14 @@ server.listen(PORT, '0.0.0.0', async () => {
     startIpcReminderCron();
   } catch (error) {
     console.error('❌ Failed to start IPC Reminder Cron:', error);
+  }
+
+  // School ERP (TIGES): hourly pull of fee vouchers, payments and adjustments (no posting)
+  try {
+    const { startSchoolErpSyncCron } = require('./utils/schoolErpSyncCron');
+    startSchoolErpSyncCron();
+  } catch (error) {
+    console.error('❌ Failed to start School ERP Sync Cron:', error);
   }
 
   // Recovery WhatsApp: manual sends only (My Tasks). No cron or automatic follow-up.

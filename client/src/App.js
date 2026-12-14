@@ -83,6 +83,7 @@ const LedgerReconciliations = lazyWithReload(() => import('./pages/Finance/Ledge
 const ChequeRegister = lazyWithReload(() => import('./pages/Finance/ChequeRegister'));
 const TaxRegisters = lazyWithReload(() => import('./pages/Finance/TaxRegisters'));
 const PettyCash = lazyWithReload(() => import('./pages/Finance/PettyCash'));
+const SchoolReceivables = lazyWithReload(() => import('./pages/Finance/SchoolReceivables'));
 const VendorStatement = lazyWithReload(() => import('./pages/Finance/VendorStatement'));
 const FinanceVendorsList = lazyWithReload(() => import('./pages/Finance/FinanceVendorsList'));
 const FinanceCustomersList = lazyWithReload(() => import('./pages/Finance/FinanceCustomersList'));
@@ -1392,6 +1393,7 @@ function App() {
                     <Route path="/finance/tax-registers" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager"]}><TaxRegisters /></ProtectedRoute>} />
                     {/* Petty cash: custodians use it without Finance access — the API decides what each user sees */}
                     <Route path="/finance/petty-cash" element={<ProtectedRoute><PettyCash /></ProtectedRoute>} />
+                    <Route path="/finance/school-receivables" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager", "developer"]}><SchoolReceivables /></ProtectedRoute>} />
                     <Route path="/finance/payroll-queue" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager"]}><FinancePayroll /></ProtectedRoute>} />
                     <Route path="/finance/eobi-payments" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager", "general finance"]}><EobiPayments /></ProtectedRoute>} />
                     <Route path="/finance/vendors" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager", "procurement_manager"]}><FinanceVendorsList /></ProtectedRoute>} />

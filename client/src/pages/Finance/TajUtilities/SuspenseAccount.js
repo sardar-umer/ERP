@@ -45,6 +45,7 @@ import {
 import dayjs from 'dayjs';
 import TablePaginationWrapper from '../../../components/TablePaginationWrapper';
 import { useDeposits } from '../../../hooks/useDeposits';
+import { tajBankMenuItems } from '../../../utils/tajBankOptions';
 
 const BANK_REQUIRED_METHODS = ['Bank Transfer', 'Cheque', 'Online'];
 
@@ -97,7 +98,7 @@ const SuspenseAccount = () => {
     suspenseAccountTotals,
     exportingMonthKey,
     exportMonthToExcel,
-    bankOptions,
+    bankList,
     PAYMENT_METHODS,
     formatCurrency
   } = useDeposits({ suspenseAccount: true });
@@ -111,7 +112,7 @@ const SuspenseAccount = () => {
     });
   }, []);
 
-  // Render bank field using centrally managed bankOptions
+  // Bank field: entries from the Banks page, grouped by bank
   const renderBankField = useCallback((form, setForm, show = true) => {
     if (!show || !BANK_REQUIRED_METHODS.includes(form.paymentMethod)) return null;
     return (
@@ -123,24 +124,12 @@ const SuspenseAccount = () => {
             label="Bank"
             onChange={(e) => setForm({ ...form, bank: e.target.value })}
           >
-            {bankOptions.length === 0 ? (
-              <MenuItem disabled value="">
-                <Typography variant="body2" color="text.secondary">
-                  No banks available. Add banks from the Banks page.
-                </Typography>
-              </MenuItem>
-            ) : (
-              bankOptions.map((bank) => (
-                <MenuItem key={bank} value={bank}>
-                  {bank}
-                </MenuItem>
-              ))
-            )}
+            {tajBankMenuItems(bankList)}
           </Select>
         </FormControl>
       </Grid>
     );
-  }, [bankOptions]);
+  }, [bankList]);
 
   return (
     <Box sx={{ p: 3 }}>

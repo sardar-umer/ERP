@@ -71,7 +71,9 @@ export const transferDeposit = (transactionId, data) =>
 // Taj Banks
 const banksBase = '/taj-utilities/banks';
 export const fetchTajBanks = () => api.get(banksBase);
-export const createTajBank = (name) => api.post(banksBase, { name });
+/** payload: { kind: 'bank', bankName, accounts: [...] } or { kind: 'cash' | 'adjustment', name } */
+export const createTajBank = (payload) => api.post(banksBase, typeof payload === 'string' ? { name: payload } : payload);
+export const updateTajBank = (id, payload) => api.put(`${banksBase}/${id}`, payload);
 export const deleteTajBank = (id) => api.delete(`${banksBase}/${id}`);
 export const fetchTajBankFinanceMapping = () => api.get(`${banksBase}/finance-mapping`);
 export const saveTajBankFinanceMapping = (id, payload) => api.put(`${banksBase}/${id}/finance-mapping`, payload);

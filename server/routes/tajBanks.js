@@ -64,7 +64,7 @@ router.get('/finance-mapping', asyncHandler(async (req, res) => {
     ]),
     tajCompanyId
       ? Account.find({ companyId: tajCompanyId, isActive: { $ne: false } })
-        .select('accountNumber name type category')
+        .select('accountNumber name description type category detailType')
         .sort({ accountNumber: 1 })
         .lean()
       : []
@@ -83,7 +83,11 @@ router.get('/finance-mapping', asyncHandler(async (req, res) => {
       methods: (u?.methods || []).filter(Boolean),
       firstDeposit: u?.first || null,
       lastDeposit: u?.last || null,
-      mapped: Boolean(b.postingType) && (b.postingType === 'none' || Boolean(b.financeAccount))
+      mapped: Boolean(b.postingType) && (b.postingType === 'none' || Boolean(b.financeAccount)),
+      // The account the details point to, when Finance has not picked one yet
+      suggestedAccount: !b.financeAccount ? suggestFinanceAccount(b, accounts) : null,
+      // Details say Bank but Finance books it as Cash (etc.)
+      kindMismatch: Boolean(b.kind && ['bank', 'cash', 'adjustment'].includes(b.postingType) && b.postingType !== b.kind)
     };
   });
   const unlisted = usage
@@ -165,21 +169,247 @@ router.put('/:id/finance-mapping', asyncHandler(async (req, res) => {
   res.json({ success: true, data: saved, message: `Finance mapping saved for "${bank.name}"` });
 }));
 
-// POST /api/taj-utilities/banks
+// ── Bank details (Dec 2026): bank / cash / adjustment, and for a bank its branch, title, type and account no. ──
+const { KINDS, ACCOUNT_TYPES } = require('../models/tajResidencia/TajBank');
+const ACCOUNT_TYPE_LABEL = { current: 'Current', savings: 'Savings' };
+
+/** Last digits both sides carry: the IBAN / account no. here, the Taj Residencia account name in Finance. */
+const accountDigits = (v) => {
+  const d = String(v || '').replace(/\D/g, '');
+  return d.length >= 10 ? d.slice(-10) : d;
+};
+
+/**
+ * The Taj Residencia account an entry most likely books to:
+ *   bank — the Asset account whose name carries the same account number (last 10 digits, at least 8)
+ *   cash — the only Taj Residencia cash account, if there is exactly one
+ * Returns null when there is no single clear match.
+ */
+const suggestFinanceAccount = (bank, accounts) => {
+  const assets = (accounts || []).filter((a) => a.type === 'Asset');
+  if (bank.kind === 'bank' && bank.accountNumber) {
+    const want = accountDigits(bank.accountNumber);
+    if (want.length < 8) return null;
+    const hits = assets.filter((a) => {
+      const d = String(a.name || '').replace(/\D/g, '') + ' ' + String(a.description || '').replace(/\D/g, '');
+      return d.includes(want);
+    });
+    return hits.length === 1 ? hits[0] : null;
+  }
+  if (bank.kind === 'cash') {
+    // By account kind, not name: "Cash Advance to Staff" is not a cash account
+    const cash = assets.filter((a) => /cash/i.test(a.detailType || '') && !/bank/i.test(`${a.name} ${a.detailType || ''}`));
+    return cash.length === 1 ? cash[0] : null;
+  }
+  return null;
+};
+
+const tajAccounts = async () => {
+  const tajCompanyId = await getTajResidenciaCompanyId();
+  if (!tajCompanyId) return [];
+  return mongoose.model('Account').find({ companyId: tajCompanyId, isActive: { $ne: false }, allowTransactions: { $ne: false } })
+    .select('accountNumber name description type detailType').lean();
+};
+
+/**
+ * Finance mapping from the details, only while Finance has not set one: Bank → bank, Cash → cash,
+ * Non-cash adjustment → adjustment, plus the matching account when there is a single clear one.
+ * Never changes a mapping Finance already set.
+ */
+const autoFillMapping = async (banks, userId) => {
+  const todo = banks.filter((b) => b.kind && !b.postingType);
+  if (!todo.length) return 0;
+  const accounts = await tajAccounts();
+  const now = new Date();
+  await Promise.all(todo.map((b) => {
+    const acc = suggestFinanceAccount(b, accounts);
+    return TajBank.updateOne({ _id: b._id, postingType: null }, {
+      $set: {
+        postingType: b.kind,
+        financeAccount: acc ? acc._id : null,
+        mappingNote: acc
+          ? `Set from the entry's details: ${acc.accountNumber} ${acc.name}`
+          : 'Type set from the entry\'s details; Finance to choose the account',
+        mappingUpdatedBy: userId || null,
+        mappingUpdatedAt: now
+      }
+    });
+  }));
+  return todo.length;
+};
+
+const badRequest = (res, message) => {
+  res.status(400);
+  throw new Error(message);
+};
+const clean = (v) => String(v ?? '').trim().replace(/\s+/g, ' ');
+const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** "PK81 ABPA 0010-0000…" → "PK81ABPA00100000…" */
+const normalizeAccountNumber = (v) => String(v ?? '').replace(/[\s-]/g, '').toUpperCase();
+
+/** Checks one account and returns it cleaned, or a message. */
+const checkAccount = (a, label) => {
+  const out = {
+    branch: clean(a.branch),
+    branchCode: clean(a.branchCode),
+    accountTitle: clean(a.accountTitle),
+    accountType: ACCOUNT_TYPES.includes(a.accountType) ? a.accountType : null,
+    accountNumber: normalizeAccountNumber(a.accountNumber)
+  };
+  if (!out.branch) return { error: `${label}: branch is required` };
+  if (!out.accountTitle) return { error: `${label}: account title is required` };
+  if (!out.accountType) return { error: `${label}: choose Current or Savings` };
+  if (!out.accountNumber) return { error: `${label}: account number is required` };
+  if (/^PK/.test(out.accountNumber)) {
+    if (!/^PK\d{2}[A-Z]{4}\d{16}$/.test(out.accountNumber)) {
+      return { error: `${label}: an IBAN has 24 characters, like PK81ABPA0010000076780246` };
+    }
+  } else if (!/^\d{6,20}$/.test(out.accountNumber)) {
+    return { error: `${label}: account number should be 6 to 20 digits, or a 24-character IBAN starting with PK` };
+  }
+  return { value: out };
+};
+
+/** Name shown on deposits: "Allied Bank · Centaurus · Current · …0246" */
+const bankEntryName = (bankName, a) =>
+  [bankName, a.branch, ACCOUNT_TYPE_LABEL[a.accountType], `…${a.accountNumber.slice(-4)}`].filter(Boolean).join(' · ');
+
+/** Deposits, receipts and invoice payments keep the bank by NAME: how many use this one. */
+const nameUsage = async (name) => {
+  const rx = new RegExp(`^\\s*${escapeRegex(String(name).trim())}\\s*$`, 'i');
+  const M = (n) => (mongoose.models[n] ? mongoose.model(n) : null);
+  const [tx, receipts, invoices] = await Promise.all([
+    M('TajTransaction')?.countDocuments({ bank: rx }) || 0,
+    M('PropertyReceipt')?.countDocuments({ bankName: rx }) || 0,
+    M('PropertyInvoice')?.countDocuments({ 'payments.bankName': rx }) || 0
+  ]);
+  return tx + receipts + invoices;
+};
+
+const nameTaken = async (name, exceptId = null) => {
+  const q = { name: { $regex: `^${escapeRegex(name)}$`, $options: 'i' } };
+  if (exceptId) q._id = { $ne: exceptId };
+  return TajBank.findOne(q).select('name').lean();
+};
+const accountTaken = async (accountNumber, exceptId = null) => {
+  const q = { accountNumber };
+  if (exceptId) q._id = { $ne: exceptId };
+  return TajBank.findOne(q).select('name').lean();
+};
+
+/**
+ * POST /api/taj-utilities/banks
+ *   { kind: 'bank', bankName, accounts: [{ branch, branchCode, accountTitle, accountType, accountNumber }] }
+ *     → one entry per account number
+ *   { kind: 'cash' | 'adjustment', name }
+ *   { name } (old form) still works and adds an entry with no details.
+ */
 router.post('/', asyncHandler(async (req, res) => {
-  const { name } = req.body;
-  if (!name || !String(name).trim()) {
-    res.status(400);
-    throw new Error('Bank name is required');
+  const kind = KINDS.includes(req.body.kind) ? req.body.kind : null;
+
+  if (kind !== 'bank') {
+    const name = clean(req.body.name);
+    if (!name) badRequest(res, kind === 'cash' ? 'Cash name is required' : kind === 'adjustment' ? 'Adjustment name is required' : 'Bank name is required');
+    const existing = await nameTaken(name);
+    if (existing) {
+      res.status(409);
+      throw new Error(`"${existing.name}" already exists`);
+    }
+    const bank = await TajBank.create({ name, kind, createdBy: req.user?._id });
+    await autoFillMapping([bank], req.user?._id);
+    return res.status(201).json({ success: true, data: [await TajBank.findById(bank._id).lean()], message: `"${name}" added` });
   }
-  const trimmed = String(name).trim();
-  const existing = await TajBank.findOne({ name: { $regex: `^${trimmed}$`, $options: 'i' } });
-  if (existing) {
-    res.status(409);
-    throw new Error(`Bank "${existing.name}" already exists`);
+
+  const bankName = clean(req.body.bankName);
+  if (!bankName) badRequest(res, 'Choose the bank');
+  const accounts = Array.isArray(req.body.accounts) ? req.body.accounts : [];
+  if (!accounts.length) badRequest(res, 'Add at least one account');
+
+  const rows = [];
+  const seen = new Set();
+  for (let i = 0; i < accounts.length; i += 1) {
+    const label = accounts.length > 1 ? `Account ${i + 1}` : 'Account';
+    const checked = checkAccount(accounts[i] || {}, label);
+    if (checked.error) badRequest(res, checked.error);
+    const a = checked.value;
+    if (seen.has(a.accountNumber)) badRequest(res, `${label}: account number ${a.accountNumber} is entered twice`);
+    seen.add(a.accountNumber);
+    const dup = await accountTaken(a.accountNumber);
+    if (dup) {
+      res.status(409);
+      throw new Error(`${label}: account ${a.accountNumber} is already added as "${dup.name}"`);
+    }
+    const name = bankEntryName(bankName, a);
+    const nameDup = await nameTaken(name);
+    if (nameDup) {
+      res.status(409);
+      throw new Error(`${label}: "${name}" already exists`);
+    }
+    rows.push({ ...a, name, kind: 'bank', bankName, createdBy: req.user?._id });
   }
-  const bank = await TajBank.create({ name: trimmed, createdBy: req.user?._id });
-  res.status(201).json({ success: true, data: bank });
+
+  const created = await TajBank.insertMany(rows);
+  await autoFillMapping(created, req.user?._id);
+  res.status(201).json({
+    success: true,
+    data: await TajBank.find({ _id: { $in: created.map((c) => c._id) } }).lean(),
+    message: created.length === 1 ? `"${created[0].name}" added` : `${created.length} accounts of ${bankName} added`
+  });
+}));
+
+/**
+ * PUT /api/taj-utilities/banks/:id  — edit what the entry is and its bank details.
+ * The name is what deposits store, so it changes only while nothing uses it yet.
+ */
+router.put('/:id', asyncHandler(async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) badRequest(res, 'Invalid bank');
+  const bank = await TajBank.findById(req.params.id);
+  if (!bank) {
+    res.status(404);
+    throw new Error('Bank not found');
+  }
+  const kind = KINDS.includes(req.body.kind) ? req.body.kind : null;
+  if (!kind) badRequest(res, 'Choose Bank, Cash or Non-cash adjustment');
+  const used = await nameUsage(bank.name);
+  let newName = bank.name;
+
+  if (kind === 'bank') {
+    const bankName = clean(req.body.bankName);
+    if (!bankName) badRequest(res, 'Choose the bank');
+    const checked = checkAccount(req.body, 'Account');
+    if (checked.error) badRequest(res, checked.error);
+    const a = checked.value;
+    const dup = await accountTaken(a.accountNumber, bank._id);
+    if (dup) {
+      res.status(409);
+      throw new Error(`Account ${a.accountNumber} is already added as "${dup.name}"`);
+    }
+    if (!used) newName = bankEntryName(bankName, a);
+    Object.assign(bank, { kind, bankName, ...a });
+  } else {
+    if (!used && clean(req.body.name)) newName = clean(req.body.name);
+    Object.assign(bank, {
+      kind, bankName: '', branch: '', branchCode: '', accountTitle: '', accountType: null, accountNumber: null
+    });
+  }
+
+  if (newName !== bank.name) {
+    const nameDup = await nameTaken(newName, bank._id);
+    if (nameDup) {
+      res.status(409);
+      throw new Error(`"${newName}" already exists`);
+    }
+    bank.name = newName;
+  }
+  await bank.save();
+  await autoFillMapping([bank], req.user?._id);
+  res.json({
+    success: true,
+    data: await TajBank.findById(bank._id).lean(),
+    message: used
+      ? `Details saved. The name "${bank.name}" stays, because ${used} deposit(s) / payment(s) already use it.`
+      : `"${bank.name}" saved`
+  });
 }));
 
 // DELETE /api/taj-utilities/banks/:id

@@ -42,6 +42,7 @@ import {
 import dayjs from 'dayjs';
 import TablePaginationWrapper from '../../../components/TablePaginationWrapper';
 import { useDeposits } from '../../../hooks/useDeposits';
+import { tajBankMenuItems } from '../../../utils/tajBankOptions';
 
 const Deposits = () => {
   const {
@@ -81,7 +82,7 @@ const Deposits = () => {
     loadingResidents,
     PAYMENT_METHODS,
     chargeTypeOptions,
-    bankOptions,
+    bankList,
     formatCurrency,
     renderBankField,
     exportingMonthKey,
@@ -128,9 +129,7 @@ const Deposits = () => {
                 <Select label="Bank" value={bankFilter} onChange={(e) => setBankFilter(e.target.value)}>
                   <MenuItem value=""><em>All banks</em></MenuItem>
                   <MenuItem value="__none__">No bank (cash)</MenuItem>
-                  {bankOptions.map((bank) => (
-                    <MenuItem key={bank} value={bank}>{bank}</MenuItem>
-                  ))}
+                  {tajBankMenuItems(bankList, { emptyText: 'No banks yet' }).filter((el) => el.key !== '__empty')}
                 </Select>
               </FormControl>
             </Grid>
@@ -442,11 +441,7 @@ const Deposits = () => {
                     label="Bank"
                     onChange={(e) => setEditForm({ ...editForm, bank: e.target.value })}
                   >
-                    {bankOptions.map((bank) => (
-                      <MenuItem key={bank} value={bank}>
-                        {bank}
-                      </MenuItem>
-                    ))}
+                    {tajBankMenuItems(bankList)}
                   </Select>
                 </FormControl>
               </Grid>
@@ -592,11 +587,7 @@ const Deposits = () => {
                     label="Bank"
                     onChange={(e) => setCreateForm({ ...createForm, bank: e.target.value })}
                   >
-                    {bankOptions.map((bank) => (
-                      <MenuItem key={bank} value={bank}>
-                        {bank}
-                      </MenuItem>
-                    ))}
+                    {tajBankMenuItems(bankList)}
                   </Select>
                 </FormControl>
               </Grid>

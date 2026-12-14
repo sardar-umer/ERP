@@ -34,7 +34,8 @@ import {
   Close as CloseIcon,
   Edit as EditIcon,
   WarningAmber as WarningIcon,
-  Sync as SyncIcon
+  Sync as SyncIcon,
+  AccountBalance as BankDetailsIcon
 } from '@mui/icons-material';
 import {
   createTajBank,
@@ -43,8 +44,10 @@ import {
   saveTajBankFinanceMapping,
   fetchTajFinancePostingOpen,
   postTajFinancePending,
-  fetchTajFinanceCheck
+  fetchTajFinanceCheck,
+  updateTajBank
 } from '../../../services/tajResidentsService';
+import TajBankDetailsDialog, { KIND_INFO, ACCOUNT_TYPE_LABEL } from './TajBankDetailsDialog';
 
 // How money through a Taj bank is booked in Taj Residencia's books
 const POSTING_TYPE_INFO = {
@@ -82,8 +85,9 @@ const Banks = () => {
   const [search, setSearch] = useState('');
   const [data, setData] = useState({ banks: [], unlisted: [], accounts: [], accountTypesFor: {}, canEdit: false, tajCompanyFound: true });
 
-  const [addDialog, setAddDialog] = useState(false);
-  const [newBankName, setNewBankName] = useState('');
+  // Add (detailsBank = null) or edit (detailsBank = the row) bank details
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [detailsBank, setDetailsBank] = useState(null);
 
   const [mapBank, setMapBank] = useState(null);
   const [mapForm, setMapForm] = useState({ postingType: '', financeAccount: null, mappingNote: '' });
@@ -115,7 +119,9 @@ const Banks = () => {
   const banks = useMemo(() => data.banks || [], [data.banks]);
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return q ? banks.filter((b) => b.name.toLowerCase().includes(q)) : banks;
+    if (!q) return banks;
+    return banks.filter((b) => [b.name, b.bankName, b.branch, b.branchCode, b.accountTitle, b.accountNumber]
+      .some((v) => String(v || '').toLowerCase().replace(/[\s-]/g, '').includes(q.replace(/[\s-]/g, ''))));
   }, [search, banks]);
 
   const unmappedWithMoney = banks.filter((b) => !b.mapped && b.deposits > 0);
@@ -126,23 +132,20 @@ const Banks = () => {
     setTimeout(() => setSuccess(''), 3000);
   };
 
-  const handleAddBank = useCallback(async () => {
-    const trimmed = newBankName.trim();
-    if (!trimmed) return;
-    try {
-      setSaving(true);
-      setError('');
-      await createTajBank(trimmed);
-      flash(`Bank "${trimmed}" added — set its Finance account so deposits through it can be booked`);
-      setNewBankName('');
-      setAddDialog(false);
-      loadData();
-    } catch (err) {
-      setError(err?.response?.data?.message || 'Failed to add bank');
-    } finally {
-      setSaving(false);
-    }
-  }, [newBankName, loadData]);
+  const openDetails = (bank = null) => {
+    setDetailsBank(bank ? { ...bank, used: bank.deposits || 0 } : null);
+    setDetailsOpen(true);
+  };
+
+  const handleSaveDetails = useCallback(async (payload) => {
+    setError('');
+    const res = detailsBank ? await updateTajBank(detailsBank._id, payload) : await createTajBank(payload);
+    setDetailsOpen(false);
+    setDetailsBank(null);
+    const msg = res?.data?.message || 'Saved';
+    flash(detailsBank ? msg : `${msg} — set its Finance account so deposits through it can be booked`);
+    loadData();
+  }, [detailsBank, loadData]);
 
   const handleDeleteBank = useCallback(async (bank) => {
     const msg = bank.deposits > 0
@@ -188,9 +191,13 @@ const Banks = () => {
   const openMapping = (bank) => {
     setMapBank(bank);
     setMapError('');
+    // Nothing picked yet: start from the type and the account the bank details point to
+    const suggested = !bank.financeAccount && bank.suggestedAccount
+      ? (data.accounts || []).find((a) => a._id === bank.suggestedAccount._id) || bank.suggestedAccount
+      : null;
     setMapForm({
-      postingType: bank.postingType || '',
-      financeAccount: bank.financeAccount ? (data.accounts || []).find((a) => a._id === bank.financeAccount._id) || bank.financeAccount : null,
+      postingType: bank.postingType || bank.kind || '',
+      financeAccount: bank.financeAccount ? (data.accounts || []).find((a) => a._id === bank.financeAccount._id) || bank.financeAccount : suggested,
       mappingNote: bank.mappingNote || ''
     });
   };
@@ -226,7 +233,14 @@ const Banks = () => {
 
   const renderMapping = (row) => {
     if (!row.postingType) {
-      return <Chip size="small" color="error" variant="outlined" icon={<WarningIcon />} label="Not mapped" />;
+      return (
+        <Box>
+          <Chip size="small" color="error" variant="outlined" icon={<WarningIcon />} label="Not mapped" />
+          {row.suggestedAccount && (
+            <Typography variant="caption" color="text.secondary" display="block">Suggested: {accountLabel(row.suggestedAccount)}</Typography>
+          )}
+        </Box>
+      );
     }
     const info = POSTING_TYPE_INFO[row.postingType] || {};
     return (
@@ -236,7 +250,14 @@ const Banks = () => {
           <Typography variant="body2">{accountLabel(row.financeAccount)}</Typography>
         )}
         {row.postingType !== 'none' && !row.financeAccount && (
-          <Typography variant="caption" color="error">Account missing</Typography>
+          <Typography variant="caption" color="error" display="block">
+            Account missing{row.suggestedAccount ? ` — suggested ${accountLabel(row.suggestedAccount)}` : ''}
+          </Typography>
+        )}
+        {row.kindMismatch && (
+          <Typography variant="caption" color="warning.main" display="block">
+            Details say {KIND_INFO[row.kind]?.label}, Finance books it as {info.label}
+          </Typography>
         )}
         {row.mappingNote && (
           <Typography variant="caption" color="text.secondary" display="block">{row.mappingNote}</Typography>
@@ -249,7 +270,7 @@ const Banks = () => {
     <Box sx={{ p: 3 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
         <Typography variant="h4" fontWeight={600}>Banks</Typography>
-        <Button variant="contained" startIcon={<AddIcon />} onClick={() => { setNewBankName(''); setAddDialog(true); }}>
+        <Button variant="contained" startIcon={<AddIcon />} onClick={() => openDetails(null)}>
           Add Bank
         </Button>
       </Box>
@@ -384,7 +405,7 @@ const Banks = () => {
         <CardContent>
           <Grid container spacing={2} alignItems="center">
             <Grid item xs={12} md={6}>
-              <TextField fullWidth label="Search Bank" placeholder="e.g. ABL 129, CAM CHARGES ADJUSTMENT" value={search} onChange={(e) => setSearch(e.target.value)} />
+              <TextField fullWidth label="Search Bank" placeholder="Name, bank, branch or account number" value={search} onChange={(e) => setSearch(e.target.value)} />
             </Grid>
             <Grid item xs={12} md={6}>
               <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
@@ -412,7 +433,10 @@ const Banks = () => {
               <Table size="small">
                 <TableHead>
                   <TableRow>
-                    <TableCell>Bank</TableCell>
+                    <TableCell>Name on deposits</TableCell>
+                    <TableCell>Type</TableCell>
+                    <TableCell>Bank / Branch</TableCell>
+                    <TableCell>Account</TableCell>
                     <TableCell align="right">Deposits</TableCell>
                     <TableCell align="right">Amount</TableCell>
                     <TableCell>Booked in Finance as</TableCell>
@@ -429,6 +453,31 @@ const Banks = () => {
                           <Typography variant="caption" color="text.secondary">{row.methods.join(', ')}</Typography>
                         )}
                       </TableCell>
+                      <TableCell>
+                        {row.kind
+                          ? <Chip size="small" variant="outlined" color={KIND_INFO[row.kind]?.color} label={KIND_INFO[row.kind]?.label} />
+                          : <Chip size="small" variant="outlined" label="Details missing" onClick={() => openDetails(row)} />}
+                      </TableCell>
+                      <TableCell>
+                        {row.kind === 'bank' ? (
+                          <>
+                            <Typography variant="body2">{row.bankName}</Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              {row.branch}{row.branchCode ? ` (${row.branchCode})` : ''}
+                            </Typography>
+                          </>
+                        ) : '—'}
+                      </TableCell>
+                      <TableCell>
+                        {row.kind === 'bank' ? (
+                          <>
+                            <Typography variant="body2" sx={{ fontFamily: 'monospace' }}>{row.accountNumber}</Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              {ACCOUNT_TYPE_LABEL[row.accountType] || ''}{row.accountTitle ? ` · ${row.accountTitle}` : ''}
+                            </Typography>
+                          </>
+                        ) : '—'}
+                      </TableCell>
                       <TableCell align="right">{row.deposits || 0}</TableCell>
                       <TableCell align="right">{formatCurrency(row.depositAmount)}</TableCell>
                       <TableCell>{renderMapping(row)}</TableCell>
@@ -441,6 +490,11 @@ const Banks = () => {
                         ) : '—'}
                       </TableCell>
                       <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                        <Tooltip title="Bank details (type, branch, account number)">
+                          <IconButton size="small" onClick={() => openDetails(row)}>
+                            <BankDetailsIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
                         <Tooltip title={data.canEdit ? 'Set Finance account' : 'Only Finance can set the Finance account'}>
                           <span>
                             <IconButton size="small" color="primary" disabled={!data.canEdit} onClick={() => openMapping(row)}>
@@ -463,31 +517,12 @@ const Banks = () => {
         </CardContent>
       </Card>
 
-      {/* Add Bank Dialog */}
-      <Dialog open={addDialog} onClose={() => setAddDialog(false)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span>Add New Bank</span>
-          <IconButton onClick={() => setAddDialog(false)} size="small"><CloseIcon /></IconButton>
-        </DialogTitle>
-        <DialogContent>
-          <TextField
-            autoFocus
-            fullWidth
-            label="Bank Name"
-            placeholder="e.g. ABL 129, HBL Main"
-            value={newBankName}
-            onChange={(e) => setNewBankName(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') handleAddBank(); }}
-            sx={{ mt: 1 }}
-          />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setAddDialog(false)}>Cancel</Button>
-          <Button variant="contained" onClick={handleAddBank} disabled={!newBankName.trim() || saving}>
-            {saving ? 'Saving…' : 'Add Bank'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <TajBankDetailsDialog
+        open={detailsOpen}
+        bank={detailsBank}
+        onClose={() => { setDetailsOpen(false); setDetailsBank(null); }}
+        onSave={handleSaveDetails}
+      />
 
       {/* Finance mapping dialog */}
       <Dialog open={Boolean(mapBank)} onClose={() => setMapBank(null)} maxWidth="sm" fullWidth>
@@ -499,7 +534,15 @@ const Banks = () => {
           {mapBank && (
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
               {mapBank.deposits || 0} deposit(s) · {formatCurrency(mapBank.depositAmount)}
+              {mapBank.kind === 'bank' && mapBank.accountNumber && (
+                <> · {mapBank.bankName}, {mapBank.branch} · {ACCOUNT_TYPE_LABEL[mapBank.accountType] || ''} · <span style={{ fontFamily: 'monospace' }}>{mapBank.accountNumber}</span></>
+              )}
             </Typography>
+          )}
+          {mapBank && !mapBank.financeAccount && mapBank.suggestedAccount && (
+            <Alert severity="success" sx={{ mb: 2 }}>
+              Filled in from the bank details: {accountLabel(mapBank.suggestedAccount)} carries the same account number. Check it and save.
+            </Alert>
           )}
           {mapError && <Alert severity="error" sx={{ mb: 2 }}>{mapError}</Alert>}
           <FormControl fullWidth sx={{ mb: 2 }}>
