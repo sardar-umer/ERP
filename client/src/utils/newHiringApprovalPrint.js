@@ -230,7 +230,10 @@ export const buildNewHiringApprovalPrintHtml = async (record) => {
     .details b { font-weight: 700; margin-right: 6px; }
     h2 { font-size: 13px; margin: 18px 0 8px; text-transform: uppercase; letter-spacing: 0.04em; color: #444; }
     table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+    /* Fixed column widths that wrap, so 11 columns always fit the A4 width (never cut on the right) */
+    table.cand { table-layout: fixed; }
     th, td { border: 1px solid #333; padding: 6px 8px; vertical-align: top; text-align: left; }
+    body.tovus-doc .tv-fit table.cand th, body.tovus-doc .tv-fit table.cand td { padding: 4px 3px !important; font-size: 10.5px !important; line-height: 1.3; overflow-wrap: break-word; }
     th { background: #f0f0f0; font-weight: 700; }
     td.right { text-align: right; }
     tr.total-row td { background: #f0f0f0; font-weight: 700; }
@@ -272,14 +275,19 @@ export const buildNewHiringApprovalPrintHtml = async (record) => {
   </div>
 
   <h2>Candidates recommended for hiring (${employees.length})</h2>
-  <table>
+  <table class="cand">
+    <colgroup>
+      <col style="width:4%" /><col style="width:9%" /><col style="width:9%" /><col style="width:10%" />
+      <col style="width:10%" /><col style="width:9%" /><col style="width:11%" /><col style="width:8%" />
+      <col style="width:8%" /><col style="width:12%" /><col style="width:10%" />
+    </colgroup>
     <thead>
       <tr>
-        <th style="width:40px;text-align:center">Sr No</th>
+        <th style="text-align:center">Sr No</th>
         <th>Name</th>
-        <th>CNIC/Passport No.</th>
+        <th>CNIC/ Passport No.</th>
         <th>Designation</th>
-        <th>Department/Subject</th>
+        <th>Department/ Subject</th>
         <th>Project</th>
         <th>Location</th>
         <th>Current Package Monthly</th>
