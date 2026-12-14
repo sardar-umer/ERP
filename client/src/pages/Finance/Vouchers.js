@@ -1216,12 +1216,19 @@ const Vouchers = () => {
                           const timeText = new Date(v.createdAt || v.date).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
                           const monthText = v?.date ? new Date(v.date).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : '—';
                           const nameOf = (x) => (x && typeof x === 'object' ? x.name : x) || '';
+                          // Cost center name, never a raw id: an unpopulated id takes the voucher's cost center name when it is the same one
+                          const costCenterName = (cc, fallback) => {
+                            if (!cc) return '';
+                            if (typeof cc === 'object') return cc.name || '';
+                            if (fallback && typeof fallback === 'object' && String(fallback._id) === String(cc)) return fallback.name || '';
+                            return /^[a-f0-9]{24}$/i.test(String(cc)) ? '' : String(cc);
+                          };
                           const details = [
                             { label: 'Amount', value: formatPKR(v.totalDebits || 0), bold: true },
                             { label: 'Status', value: getVoucherStatusDisplay(v).label },
                             { label: 'Module', value: v.module || 'Finance' },
                             { label: 'Reference', value: v.reference || '—' },
-                            ...(nameOf(v.costCenter) ? [{ label: 'Cost Center', value: nameOf(v.costCenter) }] : []),
+                            ...(costCenterName(v.costCenter) ? [{ label: 'Cost Center', value: costCenterName(v.costCenter) }] : []),
                             ...(nameOf(v.project) || v.customProject ? [{ label: 'Project', value: nameOf(v.project) || v.customProject }] : []),
                             ...(v.description ? [{ label: 'Narration', value: v.description, wide: true }] : [])
                           ];
@@ -1316,7 +1323,7 @@ const Vouchers = () => {
                                       </TableCell>
                                       <TableCell>{line.description || v.description || '—'}</TableCell>
                                       <TableCell>{lineReference(line)}</TableCell>
-                                      <TableCell>{nameOf(line.costCenter) || nameOf(v.costCenter) || '—'}</TableCell>
+                                      <TableCell>{costCenterName(line.costCenter, v.costCenter) || costCenterName(v.costCenter) || '—'}</TableCell>
                                       <TableCell align="right">{line.debit ? formatPKR(line.debit) : '0'}</TableCell>
                                       <TableCell align="right">{line.credit ? formatPKR(line.credit) : '0'}</TableCell>
                                     </TableRow>

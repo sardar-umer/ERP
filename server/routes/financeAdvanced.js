@@ -1071,6 +1071,7 @@ router.get('/journal-entries/by-bill/:billIdOrNumber',
         .populate('approvedBy', 'firstName lastName')
         .populate('project', 'name code')
         .populate('costCenter', 'name code')
+        .populate('lines.costCenter', 'name code')
         .lean();
 
     // IMPORTANT: use $and — a second top-level `$or` overwrites the first in a JS object

@@ -729,7 +729,7 @@ const VoucherView = () => {
                 </TableCell>
                 <TableCell>{line.description || entry.description || '—'}</TableCell>
                 <TableCell>{line.reference || entry.reference || '—'}</TableCell>
-                <TableCell>{entry.costCenter?.name || entry.costCenter || '—'}</TableCell>
+                <TableCell>{personName(line.costCenter) || entry.costCenter?.name || '—'}</TableCell>
                 <TableCell align="right">{line.debit ? formatPKR(line.debit) : '0'}</TableCell>
                 <TableCell align="right">{line.credit ? formatPKR(line.credit) : '0'}</TableCell>
               </TableRow>
