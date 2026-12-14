@@ -1,0 +1,107 @@
+SCHOOL RECEIVABLES: API REQUIREMENTS FOR TOVUS ERP
+==================================================
+Date: 14 December 2026
+For: developer of the school system (TIGES); the same list applies to Tenacious
+
+Why we need more than the current report
+----------------------------------------
+The current endpoint (/api/v1/erp/receivable-report) gives totals per campus.
+It is useful as a monthly check, but the ERP cannot book receivables from it,
+because it has no student, voucher number, payment date or bank.
+Also, "arrears" repeat earlier vouchers, so booking from totals would count
+them twice.
+
+Please KEEP the current summary endpoint. Tovus will compare its totals with its
+own figures every month. Please ADD the endpoints below.
+
+
+1. FEE VOUCHERS (bills): one row per voucher
+--------------------------------------------
+GET /api/v1/erp/fee-vouchers?updatedSince=<ISO date>&page=1&limit=500
+
+Fields:
+- voucherId        internal unique id (never reused)
+- voucherNumber    printed voucher number
+- studentId, studentName
+- campusCode
+- issueDate, dueDate
+- feeMonth / period (e.g. 2026-12)
+- feeHeads         list of { head, amount }  e.g. Tuition, Admission, Transport, Exam, Fine
+- discount         discount / scholarship amount (with reason if any)
+- amount           THIS voucher's own amount only (without arrears)
+- arrears          separately, for information only (not added into amount)
+- status           unpaid | partial | paid | cancelled
+- createdAt, updatedAt
+
+
+2. PAYMENTS RECEIVED: one row per payment
+-----------------------------------------
+GET /api/v1/erp/fee-payments?updatedSince=<ISO date>&page=1&limit=500
+
+Fields:
+- paymentId        unique receipt / transaction id
+- voucherNumbers   voucher(s) this payment paid, with amount per voucher
+- studentId, campusCode
+- amount
+- receivedDate     date the money was received
+- mode             cash | bank | online | cheque
+- bankName, bankAccountNumber   account the money went into
+- bankReference    bank transaction id / challan no. / cheque no.
+- lateFine         late fine part, separately
+- status           active | reversed
+- createdAt, updatedAt
+
+
+3. CHANGES AFTER THE FACT
+-------------------------
+GET /api/v1/erp/fee-adjustments?updatedSince=<ISO date>&page=1&limit=500
+
+One row per: cancelled voucher, concession / waiver given later, refund, write-off.
+Fields: adjustmentId, type, voucherNumber, studentId, campusCode, amount, date,
+reason, approvedBy, createdAt.
+
+IMPORTANT: cancelled or deleted records must still be returned with status
+"cancelled" or "reversed". Please do not drop them, or the books cannot be corrected.
+
+
+4. LISTS (master data)
+----------------------
+GET /api/v1/erp/campuses    code, name
+GET /api/v1/erp/fee-heads   code, name
+GET /api/v1/erp/banks       bank name, account number (accounts fees are collected into)
+GET /api/v1/erp/students?updatedSince=<ISO date>
+                            studentId, name, campusCode, status (active | left)
+
+
+5. OPENING BALANCE
+------------------
+GET /api/v1/erp/opening-balances?asOf=2026-06-30
+Each student's unpaid balance as at the cut-off date:
+studentId, campusCode, balance (and the voucher numbers it consists of, if possible).
+
+
+6. TECHNICAL
+------------
+- Filter "updatedSince" on every list, so the ERP can pull new and changed
+  records every hour (not only by date range).
+- Paging: page + limit, with total count in the response.
+- Security: API key in a header (e.g. x-api-key); no open access.
+- Dates in ISO format (YYYY-MM-DD or full ISO time); amounts in PKR as numbers.
+- Unique ids must never change or be reused.
+
+
+HOW TOVUS WILL USE THIS (for information)
+-----------------------------------------
+Voucher issued         JV   Dr Receivable,  Cr Fee Income (per fee head)
+Payment received       RV   Dr Bank,        Cr Receivable
+Concession / write-off JV   Receivable reduced
+Refund                 PV   Dr Receivable,  Cr Bank
+Monthly check          summary endpoint totals vs Tovus totals (difference should be 0)
+
+
+NEEDED FROM OUR FINANCE TEAM (internal)
+---------------------------------------
+- Which company and cost center each campus belongs to
+- Which income account each fee head goes to
+- Which Tovus bank account each school bank account maps to
+- Cut-off date for opening balances (recommended 30 June 2026)

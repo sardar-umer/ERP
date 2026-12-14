@@ -138,8 +138,8 @@ export default function LandTransferDialog({
   const loadParties = useCallback(async () => {
     try {
       const [sellerRes, buyerRes] = await Promise.all([
-        landAcquisitionPartyService.getParties({ type: 'seller', limit: 100, page: 1 }),
-        landAcquisitionPartyService.getParties({ type: 'buyer', limit: 100, page: 1 })
+        landAcquisitionPartyService.getParties({ type: 'seller', limit: 100000, page: 1 }),
+        landAcquisitionPartyService.getParties({ type: 'buyer', limit: 100000, page: 1 })
       ]);
       setSellers(sellerRes.data || []);
       setBuyers(buyerRes.data || []);
