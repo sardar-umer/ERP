@@ -484,8 +484,36 @@ async function getSchoolSummary({ month = null } = {}) {
   };
 }
 
+/**
+ * The school's own receivable report for a month, passed on unchanged (no figure is worked out here).
+ * When the school does not answer, the last report read for that month is returned with stale = true.
+ */
+async function getSchoolReport({ month = null } = {}) {
+  const m = month || currentMonth();
+  if (!isConfigured()) {
+    throw Object.assign(new Error('The school API is not configured on this server'), { statusCode: 400 });
+  }
+  try {
+    const res = await client().get('/receivable-report', { params: { filterType: 'month', month: m }, timeout: 30000 });
+    const data = res.data?.data;
+    if (res.data?.success === false || !Array.isArray(data?.campuses)) throw new Error(res.data?.message || 'unexpected answer');
+    if (res.data.filters?.month && res.data.filters.month !== m) throw new Error(`answered for ${res.data.filters.month}`);
+    const fetchedAt = new Date();
+    const report = { campuses: data.campuses, totals: data.totals || {} };
+    await SchoolErpSyncState.updateOne({ source: SOURCE }, { $set: { [`reports.${m}`]: { ...report, fetchedAt } } }, { upsert: true });
+    return { month: m, ...report, fetchedAt, stale: false };
+  } catch (err) {
+    console.error(`School receivable report ${m} failed:`, err.message);
+    const state = await SchoolErpSyncState.findOne({ source: SOURCE }).select('reports').lean();
+    const last = state?.reports?.[m];
+    if (last) return { month: m, ...last, stale: true };
+    throw Object.assign(new Error('The school system did not answer with its report. Try again in a minute.'), { statusCode: 502 });
+  }
+}
+
 module.exports = {
   SOURCE,
+  getSchoolReport,
   isConfigured,
   runSchoolErpSync,
   getSchoolSummary,

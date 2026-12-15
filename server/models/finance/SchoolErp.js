@@ -113,7 +113,9 @@ const syncStateSchema = new Schema({
   postingRunning: { type: Boolean, default: false },
   postingSince: Date,
   postingProgress: { type: Schema.Types.Mixed },
-  lastPosting: { type: Schema.Types.Mixed }
+  lastPosting: { type: Schema.Types.Mixed },
+  /** Last receivable report read per month ('2026-11' → { data, fetchedAt }), shown when the school does not answer */
+  reports: { type: Schema.Types.Mixed }
 }, { timestamps: true });
 
 

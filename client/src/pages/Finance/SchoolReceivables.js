@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Alert, Box, Button, Chip, CircularProgress, FormControl, Grid, InputAdornment, InputLabel, MenuItem, Paper, Select,
+  Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Chip, CircularProgress, FormControl, Grid, InputAdornment, InputLabel, MenuItem, Paper, Select,
   Stack, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow, Tabs, TextField,
   Tooltip, Typography
 } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
-import { MenuBook as BooksIcon, Refresh as RefreshIcon, Search as SearchIcon, Sync as SyncIcon, School as SchoolIcon, AccountTree as MappingIcon } from '@mui/icons-material';
+import { ExpandMore as ExpandIcon, MenuBook as BooksIcon, Refresh as RefreshIcon, Search as SearchIcon, Sync as SyncIcon, School as SchoolIcon, AccountTree as MappingIcon } from '@mui/icons-material';
 import api from '../../services/api';
 import SchoolMappingDialog from '../../components/Finance/SchoolMappingDialog';
+import SchoolReport from '../../components/Finance/SchoolReport';
 import SchoolPostingDialog from '../../components/Finance/SchoolPostingDialog';
 
 /**
@@ -156,6 +157,7 @@ const SchoolReceivables = () => {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [listError, setListError] = useState('');
+  const [reportKey, setReportKey] = useState(0); // bumped to read the school report again
 
   const summaryRequest = useRef(0);
   const loadSummary = useCallback(async () => {
@@ -210,6 +212,7 @@ const SchoolReceivables = () => {
       setSyncMessage(r.errors?.length
         ? { severity: 'warning', text: `Sync finished with problems: ${r.errors.join(' | ')}` }
         : { severity: 'success', text: `${full ? 'Full sync' : 'Sync'} done in ${r.seconds}s: ${changed} new or changed record(s).` });
+      setReportKey((k) => k + 1);
       await Promise.all([loadSummary(), loadRows()]);
     } catch (err) {
       setSyncMessage({ severity: 'error', text: err.response?.data?.message || 'Sync failed' });
@@ -261,7 +264,7 @@ const SchoolReceivables = () => {
           </Typography>
           <Button variant="outlined" startIcon={<MappingIcon />} onClick={() => setMappingOpen(true)}>Mapping</Button>
           <Button variant="outlined" startIcon={<BooksIcon />} onClick={() => setPostingOpen(true)}>Post to the books</Button>
-          <Button variant="outlined" startIcon={<RefreshIcon />} onClick={() => { loadSummary(); loadRows(); }}>Refresh</Button>
+          <Button variant="outlined" startIcon={<RefreshIcon />} onClick={() => { loadSummary(); loadRows(); setReportKey((k) => k + 1); }}>Refresh</Button>
           <Tooltip title="Reads every school record again, including corrections the hourly sync can miss">
             <span>
               <Button
@@ -366,71 +369,82 @@ const SchoolReceivables = () => {
         </Stack>
       </Paper>
 
-      {summary && (
-        <Grid container spacing={2} sx={{ mb: 2 }}>
-          <Grid item xs={12} sm={6} md={3}>
-            <SummaryCard title="Fee vouchers billed">
-              <Typography variant="h6">{formatPKR(totals.vouchers.amount)}</Typography>
-              <Typography variant="caption" color="text.secondary">{totals.vouchers.count.toLocaleString()} voucher(s), cancelled excluded</Typography>
-            </SummaryCard>
-          </Grid>
-          <Grid item xs={12} sm={6} md={3}>
-            <SummaryCard title="Received">
-              <Typography variant="h6">{formatPKR(totals.payments.amount)}</Typography>
-              <Typography variant="caption" color="text.secondary">{totals.payments.count.toLocaleString()} receipt(s), reversed excluded</Typography>
-            </SummaryCard>
-          </Grid>
-          <Grid item xs={12} sm={6} md={3}>
-            <SummaryCard title="Refunds">
-              <Typography variant="h6">{formatPKR(totals.refunds.amount)}</Typography>
-              <Typography variant="caption" color="text.secondary">{totals.refunds.count.toLocaleString()} refund(s)</Typography>
-            </SummaryCard>
-          </Grid>
-          <Grid item xs={12} sm={6} md={3}>
-            <SummaryCard title="Arrears">
-              <Typography variant="h6">{formatPKR(totals.arrears.amount)}</Typography>
-              <Typography variant="caption" color="text.secondary" display="block">
-                {totals.arrears.count.toLocaleString()} student(s), {summary.month
-                  ? `unpaid from earlier months at the start of ${formatMonth(summary.month)}`
-                  : `still unpaid today for months before ${formatMonth(summary.arrearsBefore)}`}
-              </Typography>
-              {!summary.month && <Typography variant="caption" color="text.secondary">Total owed today, with the latest fees: {formatPKR(totals.owed.amount)}</Typography>}
-            </SummaryCard>
-          </Grid>
-        </Grid>
-      )}
+      {summary?.configured && <SchoolReport month={month} campus={campus} refreshKey={reportKey} />}
 
       {summary && (
-        <TableContainer component={Paper} variant="outlined" sx={{ mb: 3 }}>
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>Campus</TableCell>
-                <TableCell>Cost center</TableCell>
-                <TableCell align="right">Students (active)</TableCell>
-                <TableCell align="right">Vouchers</TableCell>
-                <TableCell align="right">Received</TableCell>
-                <TableCell align="right">Refunds</TableCell>
-                <TableCell align="right">Arrears</TableCell>
-                {!summary.month && <TableCell align="right">Opening balance ({formatDate(summary.openingAsOf)})</TableCell>}
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {shownCampuses.map((c) => (
-                <TableRow key={c.code || 'none'} hover sx={{ cursor: 'pointer' }} onClick={() => { setCampus(c.code || 'none'); setPage(0); }}>
-                  <TableCell>{c.code ? `${c.code} · ${c.name}` : <Typography variant="body2" color="warning.main">No campus</Typography>}</TableCell>
-                  <TableCell>{c.costCenter || <Chip size="small" color="warning" label="None" />}</TableCell>
-                  <TableCell align="right">{c.students.toLocaleString()} ({c.activeStudents.toLocaleString()})</TableCell>
-                  <TableCell align="right">{formatPKR(c.vouchers.amount)}<Typography variant="caption" display="block" color="text.secondary">{c.vouchers.count} voucher(s)</Typography></TableCell>
-                  <TableCell align="right">{formatPKR(c.payments.amount)}<Typography variant="caption" display="block" color="text.secondary">{c.payments.count} receipt(s)</Typography></TableCell>
-                  <TableCell align="right">{formatPKR(c.refunds.amount)}<Typography variant="caption" display="block" color="text.secondary">{c.refunds.count} refund(s)</Typography></TableCell>
-                  <TableCell align="right">{formatPKR(c.arrears.amount)}<Typography variant="caption" display="block" color="text.secondary">{c.arrears.count} student(s)</Typography></TableCell>
-                  {!summary.month && <TableCell align="right">{formatPKR(c.openingBalance.balance)}<Typography variant="caption" display="block" color="text.secondary">{c.openingBalance.count} student(s)</Typography></TableCell>}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
+        <Accordion variant="outlined" disableGutters sx={{ mb: 3 }}>
+          <AccordionSummary expandIcon={<ExpandIcon />}>
+            <Box>
+              <Typography variant="subtitle1" fontWeight={700}>Tovus check{month ? ` · ${formatMonth(month)}` : ' · all months'}</Typography>
+              <Typography variant="caption" color="text.secondary">
+                Worked out from each voucher, receipt and refund. Posting to the books uses these records, not the school report.
+              </Typography>
+            </Box>
+          </AccordionSummary>
+          <AccordionDetails>
+            <Grid container spacing={2} sx={{ mb: 2 }}>
+              <Grid item xs={12} sm={6} md={3}>
+                <SummaryCard title="Fee vouchers billed">
+                  <Typography variant="h6">{formatPKR(totals.vouchers.amount)}</Typography>
+                  <Typography variant="caption" color="text.secondary">{totals.vouchers.count.toLocaleString()} voucher(s), cancelled excluded</Typography>
+                </SummaryCard>
+              </Grid>
+              <Grid item xs={12} sm={6} md={3}>
+                <SummaryCard title="Received">
+                  <Typography variant="h6">{formatPKR(totals.payments.amount)}</Typography>
+                  <Typography variant="caption" color="text.secondary">{totals.payments.count.toLocaleString()} receipt(s), reversed excluded</Typography>
+                </SummaryCard>
+              </Grid>
+              <Grid item xs={12} sm={6} md={3}>
+                <SummaryCard title="Refunds">
+                  <Typography variant="h6">{formatPKR(totals.refunds.amount)}</Typography>
+                  <Typography variant="caption" color="text.secondary">{totals.refunds.count.toLocaleString()} refund(s)</Typography>
+                </SummaryCard>
+              </Grid>
+              <Grid item xs={12} sm={6} md={3}>
+                <SummaryCard title="Arrears">
+                  <Typography variant="h6">{formatPKR(totals.arrears.amount)}</Typography>
+                  <Typography variant="caption" color="text.secondary" display="block">
+                    {totals.arrears.count.toLocaleString()} student(s), {summary.month
+                      ? `unpaid from earlier months at the start of ${formatMonth(summary.month)}`
+                      : `still unpaid today for months before ${formatMonth(summary.arrearsBefore)}`}
+                  </Typography>
+                  {!summary.month && <Typography variant="caption" color="text.secondary">Total owed today, with the latest fees: {formatPKR(totals.owed.amount)}</Typography>}
+                </SummaryCard>
+              </Grid>
+            </Grid>
+            <TableContainer component={Paper} variant="outlined">
+              <Table size="small">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Campus</TableCell>
+                    <TableCell>Cost center</TableCell>
+                    <TableCell align="right">Students (active)</TableCell>
+                    <TableCell align="right">Vouchers</TableCell>
+                    <TableCell align="right">Received</TableCell>
+                    <TableCell align="right">Refunds</TableCell>
+                    <TableCell align="right">Arrears</TableCell>
+                    {!summary.month && <TableCell align="right">Opening balance ({formatDate(summary.openingAsOf)})</TableCell>}
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {shownCampuses.map((c) => (
+                    <TableRow key={c.code || 'none'} hover sx={{ cursor: 'pointer' }} onClick={() => { setCampus(c.code || 'none'); setPage(0); }}>
+                      <TableCell>{c.code ? `${c.code} · ${c.name}` : <Typography variant="body2" color="warning.main">No campus</Typography>}</TableCell>
+                      <TableCell>{c.costCenter || <Chip size="small" color="warning" label="None" />}</TableCell>
+                      <TableCell align="right">{c.students.toLocaleString()} ({c.activeStudents.toLocaleString()})</TableCell>
+                      <TableCell align="right">{formatPKR(c.vouchers.amount)}<Typography variant="caption" display="block" color="text.secondary">{c.vouchers.count} voucher(s)</Typography></TableCell>
+                      <TableCell align="right">{formatPKR(c.payments.amount)}<Typography variant="caption" display="block" color="text.secondary">{c.payments.count} receipt(s)</Typography></TableCell>
+                      <TableCell align="right">{formatPKR(c.refunds.amount)}<Typography variant="caption" display="block" color="text.secondary">{c.refunds.count} refund(s)</Typography></TableCell>
+                      <TableCell align="right">{formatPKR(c.arrears.amount)}<Typography variant="caption" display="block" color="text.secondary">{c.arrears.count} student(s)</Typography></TableCell>
+                      {!summary.month && <TableCell align="right">{formatPKR(c.openingBalance.balance)}<Typography variant="caption" display="block" color="text.secondary">{c.openingBalance.count} student(s)</Typography></TableCell>}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          </AccordionDetails>
+        </Accordion>
       )}
 
       <Paper variant="outlined">

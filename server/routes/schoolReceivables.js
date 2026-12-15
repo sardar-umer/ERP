@@ -9,7 +9,7 @@ const { asyncHandler } = require('../middleware/errorHandler');
 const {
   SchoolStudent, SchoolFeeVoucher, SchoolFeePayment, SchoolFeeAdjustment, SchoolOpeningBalance
 } = require('../models/finance/SchoolErp');
-const { SOURCE, runSchoolErpSync, getSchoolSummary, isMonth, monthRange } = require('../utils/schoolErpSync');
+const { SOURCE, runSchoolErpSync, getSchoolSummary, getSchoolReport, isMonth, monthRange } = require('../utils/schoolErpSync');
 const { getMapping, saveMapping, getMappingLookup } = require('../utils/schoolErpMapping');
 const { previewPosting, startPosting, getPostingStatus, bookedMap } = require('../utils/schoolErpPosting');
 
@@ -55,6 +55,16 @@ const LISTS = {
 
 router.get('/summary', financeOnly, asyncHandler(async (req, res) => {
   res.json({ success: true, data: await getSchoolSummary({ month: isMonth(req.query.month) ? req.query.month : null }) });
+}));
+
+// The school's own receivable report (arrears, received, balance …) exactly as its API sends it
+router.get('/report', financeOnly, asyncHandler(async (req, res) => {
+  try {
+    res.json({ success: true, data: await getSchoolReport({ month: isMonth(req.query.month) ? req.query.month : null }) });
+  } catch (err) {
+    if (err.statusCode) return res.status(err.statusCode).json({ success: false, message: err.message });
+    throw err;
+  }
 }));
 
 router.get('/mapping', financeOnly, asyncHandler(async (req, res) => {
