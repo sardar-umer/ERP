@@ -26,7 +26,7 @@ export const PROJECT_SUMMARY_AMOUNT_COLUMNS = [
   { key: 'medicalAllowance', label: 'Medical Allowance' },
   { key: 'fuelAllowance', label: 'Fuel Allowance' },
   // One-time special allowance (tax free, this month only, e.g. Christmas) — inside Gross Salary
-  { key: 'oneTimeAllowance', label: 'Special Allowance (one-time)' },
+  { key: 'oneTimeAllowance', label: 'Festival Allowance' },
   { key: 'grossSalary', label: 'Gross Salary' },
   { key: 'incomeTax', label: 'Income Tax' },
   { key: 'companyLoan', label: 'Employee Loan' },
@@ -51,7 +51,7 @@ export const PAYROLL_ALLOWANCE_SUMMARY_ROWS = [
   { key: 'vehicleAllowance', label: 'Vehicle Allowance' },
   { key: 'medicalAllowance', label: 'Medical Allowance' },
   { key: 'fuelAllowance', label: 'Fuel Allowance' },
-  { key: 'oneTimeAllowance', label: 'Special Allowance (one-time, tax free)' }
+  { key: 'oneTimeAllowance', label: 'Festival Allowance' }
 ];
 
 /** Itemized deductions for payroll BPV summary (gross → deductions → net). */
@@ -155,7 +155,7 @@ export const buildPayrollBpvPreviewLines = (payrollRows = [], { periodLabel = ''
       const reasons = (totals.oneTimeAllowanceReasons || []).join(', ');
       lines.push({
         side: 'Debit',
-        label: `One-time Special Allowance${reasons ? ` (${reasons})` : ''} — tax free, ${totals.oneTimeAllowanceCount} employee(s)`,
+        label: `Festival Allowance${reasons ? ` (${reasons})` : ''} — ${totals.oneTimeAllowanceCount} employee(s)`,
         amount: oneTime
       });
       return;
@@ -380,7 +380,7 @@ const buildSummaryHtml = ({ periodLabel, company = {}, summary }) => {
     </tfoot>
   </table>
   ${summary.hasAdvance ? `<p style="font-size:10px;margin-top:8px">Advance Salary: this month's salary of selected employees (special occasion), already included in the columns above. Paid in two parts: 95% of (net − fuel allowance) early in its own payment; the balance (fuel allowance + 5%) is paid with the month's regular payroll.</p>` : ''}
-  ${summary.hasOneTime ? `<p style="font-size:10px;margin-top:8px">One-time Special Allowance: a tax-free amount for this month only (e.g. an occasion), already included in the columns above; in an advance salary it is paid in full with the advance.</p>` : ''}
+  ${summary.hasOneTime ? `<p style="font-size:10px;margin-top:8px">Festival Allowance: a tax-free amount for this month only (e.g. an occasion), already included in the columns above; in an advance salary it is paid in full with the advance.</p>` : ''}
   ${summary.hasHeld ? `<p style="font-size:10px;margin-top:8px">On Hold: salaries stopped by management — earned and included in the columns above, but not paid until released. Net to Pay is what goes to the bank / cash this month.</p>` : ''}
 </body>
 </html>`;
@@ -506,7 +506,7 @@ export const downloadPayrollCompanySummaryExcel = async ({ periodLabel, summary 
     netPayableLabel,
     ...(summary.hasHeld ? ['On Hold (not paid)', 'Held Employees', 'Net to Pay'] : []),
     ...(summary.hasAdvance ? ['Advance Salary (net)', 'Advance Employees', 'Advance Paid (95%)', 'Balance Held (fuel + 5%)'] : []),
-    ...(summary.hasOneTime ? ['Special Allowance Employees'] : [])
+    ...(summary.hasOneTime ? ['Festival Allowance Employees'] : [])
   ];
   const colCount = headers.length;
 

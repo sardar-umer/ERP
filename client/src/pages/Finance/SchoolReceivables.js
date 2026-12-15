@@ -37,7 +37,7 @@ const StatusChip = ({ value }) => (value
 
 const TABS = [
   { value: 'vouchers', label: 'Fee Vouchers', month: true, statuses: ['unpaid', 'partial', 'paid', 'cancelled'] },
-  { value: 'payments', label: 'Payments', month: true, statuses: ['active', 'reversed'] },
+  { value: 'payments', label: 'Received', month: true, statuses: ['active', 'reversed'] },
   { value: 'adjustments', label: 'Adjustments', month: true, statuses: ['active', 'reversed', 'cancelled'] },
   { value: 'opening-balances', label: 'Opening Balances', statuses: [] },
   { value: 'students', label: 'Students', statuses: ['active', 'left'] }
@@ -92,7 +92,7 @@ const COLUMNS = {
     { label: 'Receipt #', render: (r) => r.paymentId },
     { label: 'Student', render: (r) => r.studentName || r.studentId },
     { label: 'Campus', campus: true },
-    { label: 'Received', render: (r) => formatDate(r.receivedDate) },
+    { label: 'Received date', render: (r) => formatDate(r.receivedDate) },
     { label: 'Vouchers', render: (r) => (r.voucherNumbers || []).map((v) => v.voucherNumber).join(', ') || '—' },
     { label: 'Bank', render: (r) => <BankCell row={r} /> },
     { label: 'Reference', render: (r) => r.bankReference || '—' },
@@ -361,7 +361,7 @@ const SchoolReceivables = () => {
           </FormControl>
           {(campus || month) && <Button size="small" onClick={clearScope}>Clear</Button>}
           <Typography variant="caption" color="text.secondary">
-            Applies to the whole page. Vouchers go by fee month; payments and refunds by the date received or refunded.
+            Applies to the whole page. Vouchers go by fee month; received and refunds by the date received or refunded.
           </Typography>
         </Stack>
       </Paper>
@@ -375,7 +375,7 @@ const SchoolReceivables = () => {
             </SummaryCard>
           </Grid>
           <Grid item xs={12} sm={6} md={3}>
-            <SummaryCard title="Payments received">
+            <SummaryCard title="Received">
               <Typography variant="h6">{formatPKR(totals.payments.amount)}</Typography>
               <Typography variant="caption" color="text.secondary">{totals.payments.count.toLocaleString()} receipt(s), reversed excluded</Typography>
             </SummaryCard>
@@ -409,7 +409,7 @@ const SchoolReceivables = () => {
                 <TableCell>Cost center</TableCell>
                 <TableCell align="right">Students (active)</TableCell>
                 <TableCell align="right">Vouchers</TableCell>
-                <TableCell align="right">Payments</TableCell>
+                <TableCell align="right">Received</TableCell>
                 <TableCell align="right">Refunds</TableCell>
                 <TableCell align="right">Arrears</TableCell>
                 {!summary.month && <TableCell align="right">Opening balance ({formatDate(summary.openingAsOf)})</TableCell>}
@@ -464,7 +464,7 @@ const SchoolReceivables = () => {
             <FormControl size="small" sx={{ minWidth: 200 }}>
               <InputLabel>Bank check</InputLabel>
               <Select label="Bank check" value={issue} onChange={(e) => { setIssue(e.target.value); setPage(0); }}>
-                <MenuItem value="">All payments</MenuItem>
+                <MenuItem value="">All received</MenuItem>
                 <MenuItem value="no-bank">No bank account</MenuItem>
                 <MenuItem value="unknown-bank">Bank not linked in Tovus</MenuItem>
               </Select>

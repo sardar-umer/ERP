@@ -316,8 +316,8 @@ const payrollDebitSlotAmounts = (totals) => {
       rows.push({
         slot,
         amount: oneTime,
-        label: 'One-time Special Allowance (tax free)',
-        voucherNarration: `One-time Special Allowance${reason ? ` (${reason})` : ''} — tax free${count ? `, ${count} employee(s)` : ''}`
+        label: 'Festival Allowance',
+        voucherNarration: `Festival Allowance${reason ? ` (${reason})` : ''}${count ? ` — ${count} employee(s)` : ''}`
       });
       continue;
     }

@@ -541,7 +541,7 @@ async function generatePayslipPDF(payslip, res) {
     // One-time special allowance (tax free, this month only)
     if (payslip.earnings.oneTimeAllowance > 0) {
       const why = String(payslip.earnings.oneTimeAllowanceReason || '').trim();
-      earnings.push([`Special Allowance${why ? ` - ${why}` : ''} (one-time, tax free)`.slice(0, 60), payslip.earnings.oneTimeAllowance]);
+      earnings.push([`Festival Allowance${why ? ` - ${why}` : ''}`.slice(0, 60), payslip.earnings.oneTimeAllowance]);
     }
 
     // Dynamic deductions array - only include items with values > 0
@@ -613,8 +613,8 @@ async function generatePayslipPDF(payslip, res) {
       doc.fontSize(9).font('Helvetica-Bold').fillColor('#495057')
         .text('Advance salary — payment split', 310, currentY + 6);
       const rows = [
-        [sp.oneTimeAllowance > 0 ? 'Net − fuel − special' : sp.fuelHeld > 0 ? `Net − fuel ${formatCurrency(sp.fuelHeld)}` : 'Base (net)', formatCurrency(sp.baseAmount), ''],
-        [sp.oneTimeAllowance > 0 ? '95% + special' : 'Advance (95%)', formatCurrency(sp.advanceAmount), sp.advanceStatus],
+        [sp.oneTimeAllowance > 0 ? 'Net − fuel − festival' : sp.fuelHeld > 0 ? `Net − fuel ${formatCurrency(sp.fuelHeld)}` : 'Base (net)', formatCurrency(sp.baseAmount), ''],
+        [sp.oneTimeAllowance > 0 ? '95% + festival' : 'Advance (95%)', formatCurrency(sp.advanceAmount), sp.advanceStatus],
         [sp.fuelHeld > 0 ? 'Balance (fuel + 5%)' : 'Balance (5%)', formatCurrency(sp.heldAmount), sp.balanceStatus]
       ];
       rows.forEach(([label, amount, status], i) => {
@@ -1800,7 +1800,7 @@ router.put(
     if (result.removed) parts.push(`${result.removed} removed`);
     if (result.payrollsUpdated) parts.push(`${result.payrollsUpdated} draft payroll(s) updated`);
     if (result.lockedPayrolls.length) parts.push(`${result.lockedPayrolls.length} payroll(s) past Draft not changed`);
-    res.json({ success: true, message: `One-time allowance: ${parts.join(', ')}`, data: result });
+    res.json({ success: true, message: `Festival allowance: ${parts.join(', ')}`, data: result });
   })
 );
 
@@ -1866,7 +1866,7 @@ router.post('/', [
   body('advanceReason').optional().isString().isLength({ max: 300 }).withMessage('Reason is too long'),
   body('oneTimeAllowances').optional().isArray().withMessage('oneTimeAllowances must be a list'),
   body('oneTimeAllowances.*.employeeId').optional().isMongoId().withMessage('Invalid employee'),
-  body('oneTimeAllowances.*.amount').optional().isFloat({ min: 0 }).withMessage('One-time allowance cannot be negative'),
+  body('oneTimeAllowances.*.amount').optional().isFloat({ min: 0 }).withMessage('Festival allowance cannot be negative'),
   body('oneTimeAllowanceReason').optional().isString().isLength({ max: 300 }).withMessage('Reason is too long')
 ], asyncHandler(async (req, res) => {
   const errors = validationResult(req);

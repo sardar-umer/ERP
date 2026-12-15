@@ -1388,11 +1388,11 @@ export default function FinancePayroll() {
                                   : row.balancePaidAt
                                     ? 'Advance · balance paid'
                                     : row.advanceSplit
-                                      ? `Advance ${fmt(row.advanceSplit.advanceAmount)} (95%${row.advanceSplit.oneTimeAllowance > 0 ? ' + special' : ''}) · held ${fmt(row.advanceSplit.heldAmount)}`
+                                      ? `Advance ${fmt(row.advanceSplit.advanceAmount)} (95%${row.advanceSplit.oneTimeAllowance > 0 ? ' + festival' : ''}) · held ${fmt(row.advanceSplit.heldAmount)}`
                                       : 'Advance'}
                                 title={row.advanceSplit
                                   ? (row.advanceSplit.oneTimeAllowance > 0
-                                    ? `Net ${fmt(row.advanceSplit.netSalary)} − fuel ${fmt(row.advanceSplit.fuelHeld)} − special ${fmt(row.advanceSplit.oneTimeAllowance)} = ${fmt(row.advanceSplit.baseAmount)}; advance = 95% of that + special ${fmt(row.advanceSplit.oneTimeAllowance)} in full = ${fmt(row.advanceSplit.advanceAmount)}; held (fuel + 5%) = ${fmt(row.advanceSplit.heldAmount)}, paid with the monthly payroll`
+                                    ? `Net ${fmt(row.advanceSplit.netSalary)} − fuel ${fmt(row.advanceSplit.fuelHeld)} − festival ${fmt(row.advanceSplit.oneTimeAllowance)} = ${fmt(row.advanceSplit.baseAmount)}; advance = 95% of that + festival ${fmt(row.advanceSplit.oneTimeAllowance)} in full = ${fmt(row.advanceSplit.advanceAmount)}; held (fuel + 5%) = ${fmt(row.advanceSplit.heldAmount)}, paid with the monthly payroll`
                                     : `Net ${fmt(row.advanceSplit.netSalary)} − fuel ${fmt(row.advanceSplit.fuelHeld)} = ${fmt(row.advanceSplit.baseAmount)}; advance 95% = ${fmt(row.advanceSplit.advanceAmount)}; held (fuel + 5%) = ${fmt(row.advanceSplit.heldAmount)}, paid with the monthly payroll`)
                                   : undefined}
                                 size="small"
@@ -1402,8 +1402,8 @@ export default function FinancePayroll() {
                             )}
                             {getPayrollColumnAmount(row, 'oneTimeAllowance') > 0 && (
                               <Chip
-                                label={`Special ${fmt(getPayrollColumnAmount(row, 'oneTimeAllowance'))}`}
-                                title={`One-time special allowance${row.oneTimeAllowanceReason ? ` — ${row.oneTimeAllowanceReason}` : ''}: tax free, this month only${row.isAdvancePayroll ? ', paid in full with the advance' : ''}`}
+                                label={`Festival ${fmt(getPayrollColumnAmount(row, 'oneTimeAllowance'))}`}
+                                title={`Festival allowance${row.oneTimeAllowanceReason ? ` — ${row.oneTimeAllowanceReason}` : ''}: tax free, this month only${row.isAdvancePayroll ? ', paid in full with the advance' : ''}`}
                                 size="small"
                                 color="secondary"
                                 variant="outlined"

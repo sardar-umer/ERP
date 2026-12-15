@@ -60,8 +60,8 @@ const resolveAccount = async (companyId, accountNumber, label) => {
     }
     return acc;
   }
-  const AccountResolver = require('./accountResolver');
-  const account = await AccountResolver.resolveSystemAccount(companyId, accountNumber);
+  // Added to the chart when missing (a company may use the standard number for another account)
+  const account = await require('./companyChartOfAccounts').ensureSystemAccount(companyId, accountNumber);
   if (!account) {
     const err = new Error(`${label} account (${accountNumber}) not found for this company.`);
     err.statusCode = 400;

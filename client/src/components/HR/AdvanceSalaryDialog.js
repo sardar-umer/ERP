@@ -141,7 +141,7 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
   const handleCreate = async () => {
     if (selected.size === 0) return;
     const specialLine = specialCount > 0
-      ? `\n\nOne-time special allowance (tax free): Rs ${fmt(specialTotal)} for ${specialCount} employee(s), paid in full with the advance.`
+      ? `\n\nFestival allowance (tax free): Rs ${fmt(specialTotal)} for ${specialCount} employee(s), paid in full with the advance.`
       : '';
     if (!window.confirm(`Make advance salary for ${selected.size} employee(s) for ${period}?\n\n95% of their ${period} net salary (after removing fuel allowance) will be paid early.\nFuel allowance + 5% stays held and is paid with the regular ${period} payroll.${specialLine}`)) return;
     setSaving(true);
@@ -195,7 +195,7 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
                     <TableRow>
                       <TableCell>Employee</TableCell>
                       <TableCell align="right">Net salary</TableCell>
-                      <TableCell align="right">Special (tax free)</TableCell>
+                      <TableCell align="right">Festival allowance</TableCell>
                       <TableCell align="right">Fuel held</TableCell>
                       <TableCell align="right">Advance (95%)</TableCell>
                       <TableCell align="right">Held for monthly payroll</TableCell>
@@ -260,7 +260,7 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
                 <strong>Paid in two parts:</strong> 95% of (net salary − fuel allowance) is paid now as advance.
                 Fuel allowance + 5% stays held and is paid with the regular {period} payroll.
                 <br />
-                <strong>One-time special allowance</strong> (optional, e.g. Christmas): tax free, {period} only, paid
+                <strong>Festival allowance</strong> (optional, e.g. Christmas): tax free, {period} only, paid
                 100% with the advance.
               </Alert>
             </Grid>
@@ -287,7 +287,7 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
             </Grid>
             <Grid item xs={12} sm={6}>
               <TextField
-                fullWidth size="small" type="number" label="One-time special allowance (each, Rs)"
+                fullWidth size="small" type="number" label="Festival allowance (each, Rs)"
                 placeholder="e.g. 10000" value={specialAmount}
                 onChange={(e) => setSpecialAmount(e.target.value)}
                 inputProps={{ min: 0, step: 500 }}
@@ -296,7 +296,7 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
             </Grid>
             <Grid item xs={12} sm={6}>
               <TextField
-                fullWidth size="small" label="Special allowance reason" placeholder={reason.trim() || 'e.g. Christmas 2026'}
+                fullWidth size="small" label="Festival allowance reason" placeholder={reason.trim() || 'e.g. Christmas 2026'}
                 value={specialReason} onChange={(e) => setSpecialReason(e.target.value)} inputProps={{ maxLength: 300 }}
                 helperText="Shown on the payroll. Blank = the reason / occasion above."
               />
@@ -342,7 +342,7 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
                 </Typography>
                 {specialCount > 0 && (
                   <Chip size="small" color="success" variant="outlined"
-                    label={`Special: Rs ${fmt(specialTotal)} for ${specialCount}`} />
+                    label={`Festival: Rs ${fmt(specialTotal)} for ${specialCount}`} />
                 )}
                 {selected.size > 0 && (
                   <Button size="small" onClick={() => setSelected(new Set())}>Clear selection</Button>

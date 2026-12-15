@@ -695,8 +695,8 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
       companyName: label
     })
     : [];
-  // The one-time special allowance line keeps saying what it is when Finance types a narration
-  journalLines = journalLines.map((line) => (String(line.description || '').startsWith('One-time Special Allowance')
+  // The festival (one-time) allowance line keeps saying what it is when Finance types a narration
+  journalLines = journalLines.map((line) => (String(line.description || '').startsWith('Festival Allowance')
     ? { ...line, keepDescription: true }
     : line));
 
@@ -712,8 +712,8 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
         return { ...line, credit: round2(line.credit - (isCashLine ? heldCash : heldBank)) };
       })
       .filter((line) => !(String(line.account) === String(bankAccount._id) && !(line.debit > 0) && !(line.credit > 0.004)));
-    const AccountResolverForHold = require('./accountResolver');
-    const salariesPayable = await AccountResolverForHold.resolveSystemAccount(companyId, FinanceHelper.ACCOUNTS.SALARIES_PAYABLE);
+    // Added to the chart when missing (a company may have renamed its 2200 to something else)
+    const salariesPayable = await require('./companyChartOfAccounts').ensureSystemAccount(companyId, FinanceHelper.ACCOUNTS.SALARIES_PAYABLE);
     if (!salariesPayable) {
       const err = new Error('Salaries Payable account (2200) not found for this company — needed to hold salaries');
       err.statusCode = 400;
@@ -733,7 +733,7 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
   let salariesPayableForAdvance = null;
   const resolveSalariesPayable = async () => {
     if (salariesPayableForAdvance) return salariesPayableForAdvance;
-    salariesPayableForAdvance = await require('./accountResolver').resolveSystemAccount(companyId, FinanceHelper.ACCOUNTS.SALARIES_PAYABLE);
+    salariesPayableForAdvance = await require('./companyChartOfAccounts').ensureSystemAccount(companyId, FinanceHelper.ACCOUNTS.SALARIES_PAYABLE);
     if (!salariesPayableForAdvance) {
       const err = new Error('Salaries Payable account (2200) not found for this company — needed for the advance salary balance');
       err.statusCode = 400;
@@ -900,7 +900,7 @@ const buildJournalPayloadFromContext = (ctx, { createdBy, submitted = false }) =
       ? `; incl. advance salary balance ${Number(ctx.advanceBalanceAmount).toLocaleString('en-PK')} for ${ctx.advanceBalanceRows.length} employee(s)`
       : '')
     + (ctx.paymentBreakdown?.oneTimeAllowance > 0
-      ? `; incl. one-time special allowance ${Number(ctx.paymentBreakdown.oneTimeAllowance).toLocaleString('en-PK')} (tax free${ctx.paymentBreakdown.oneTimeAllowanceReason ? `, ${ctx.paymentBreakdown.oneTimeAllowanceReason}` : ''}) for ${ctx.paymentBreakdown.oneTimeAllowanceCount} employee(s)${ctx.advanceHeldAmount > 0 ? ', paid in full' : ''}`
+      ? `; incl. festival allowance ${Number(ctx.paymentBreakdown.oneTimeAllowance).toLocaleString('en-PK')}${ctx.paymentBreakdown.oneTimeAllowanceReason ? ` (${ctx.paymentBreakdown.oneTimeAllowanceReason})` : ''} for ${ctx.paymentBreakdown.oneTimeAllowanceCount} employee(s)${ctx.advanceHeldAmount > 0 ? ', paid in full' : ''}`
       : '');
   const counts = `${ctx.payrolls.length} employees, gross ${ctx.paymentBreakdown.grossSalary.toLocaleString('en-PK')}, net ${ctx.amount.toLocaleString('en-PK')}${heldNote}`;
   const defaultDescription = isIntercompany

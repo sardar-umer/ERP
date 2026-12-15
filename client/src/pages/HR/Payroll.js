@@ -741,7 +741,7 @@ const Payroll = () => {
 
       const headers = [
         'Sr No', 'ID', 'Name', 'CNIC', 'Bank', 'Account No', 'Project', 'Company', 'Department', 'Designation',
-        'Gross Salary', 'Arrears', 'Special (one-time)', 'Total Earn', 'Salary Ded', 'Total Ded', 'Net Payable', 'Type',
+        'Gross Salary', 'Arrears', 'Festival Allow.', 'Total Earn', 'Salary Ded', 'Total Ded', 'Net Payable', 'Type',
         'Advance (95%)', 'Balance Held'
       ];
 
@@ -787,7 +787,7 @@ const Payroll = () => {
       if (reportData.summary?.oneTimeAllowanceEmployees) {
         doc.setTextColor(46, 125, 50);
         doc.text(
-          `One-time special allowance (tax free): ${Math.round(reportData.summary.oneTimeAllowanceAmount || 0).toLocaleString('en-PK')} for ${reportData.summary.oneTimeAllowanceEmployees} employee(s)`,
+          `Festival allowance (tax free): ${Math.round(reportData.summary.oneTimeAllowanceAmount || 0).toLocaleString('en-PK')} for ${reportData.summary.oneTimeAllowanceEmployees} employee(s)`,
           120,
           advanceCount ? 28 : 33
         );
@@ -1075,7 +1075,7 @@ const Payroll = () => {
           + (monthly.heldCount ? ` (${monthly.heldCount} on hold, ${Math.round(monthly.heldNetSalary || 0)} not paid)` : '')
       }));
 
-      const csvHeader = ['Pay Period', 'Type', 'Employees', 'Total Basic Salary', 'Total Gross Pay', 'Total Net Pay', 'Advance Paid (95%)', 'Balance Held (fuel + 5%)', 'One-time Special Allowance (tax free)', 'Status'];
+      const csvHeader = ['Pay Period', 'Type', 'Employees', 'Total Basic Salary', 'Total Gross Pay', 'Total Net Pay', 'Advance Paid (95%)', 'Balance Held (fuel + 5%)', 'Festival Allowance', 'Status'];
       const csvRows = rows.map((row) => ([
         row.period,
         row.type,
@@ -2622,9 +2622,9 @@ Do you want to:
                                     />
                                   )}
                                   {monthly.oneTimeCount > 0 && (
-                                    <Tooltip title={`One-time special allowance (tax free): ${formatCurrency(monthly.oneTimeAmount)} for ${monthly.oneTimeCount} employee(s), this month only`}>
+                                    <Tooltip title={`Festival allowance (tax free): ${formatCurrency(monthly.oneTimeAmount)} for ${monthly.oneTimeCount} employee(s), this month only`}>
                                       <Chip
-                                        label={`Special · ${monthly.oneTimeCount}`}
+                                        label={`Festival · ${monthly.oneTimeCount}`}
                                         size="small"
                                         color="secondary"
                                         variant="outlined"

@@ -628,7 +628,7 @@ const PayrollDetail = () => {
                     {payroll.oneTimeAllowance?.amount > 0 && (
                       <TableRow>
                         <TableCell>
-                          One-time Special Allowance{payroll.oneTimeAllowance.reason ? ` — ${payroll.oneTimeAllowance.reason}` : ''}
+                          Festival Allowance{payroll.oneTimeAllowance.reason ? ` — ${payroll.oneTimeAllowance.reason}` : ''}
                           <Typography variant="caption" display="block" color="text.secondary">Tax free, this month only</Typography>
                         </TableCell>
                         <TableCell align="right" sx={{ color: 'success.main', fontWeight: 600 }}>
@@ -997,11 +997,11 @@ const PayrollDetail = () => {
             const held = net - (sp.advanceAmount || 0);
             const rows = [
               ['Net salary', net],
-              ...(oneTime > 0 ? [['Less: one-time special allowance (paid in full)', -oneTime]] : []),
+              ...(oneTime > 0 ? [['Less: festival allowance (paid in full)', -oneTime]] : []),
               ['Less: fuel allowance (held)', -(sp.fuelHeld || 0)],
               ['Base for advance', sp.baseAmount || 0],
-              ...(oneTime > 0 ? [['95% of base', Math.floor(((sp.baseAmount || 0) * 95) / 100)], ['Add: one-time special allowance', oneTime]] : []),
-              [`Advance (${oneTime > 0 ? '95% + special' : '95%'})${payroll.advancePayment?.advancePaidAt ? ` — paid ${new Date(payroll.advancePayment.advancePaidAt).toLocaleDateString('en-GB')}` : ' — not paid yet'}`, sp.advanceAmount || 0, true],
+              ...(oneTime > 0 ? [['95% of base', Math.floor(((sp.baseAmount || 0) * 95) / 100)], ['Add: festival allowance', oneTime]] : []),
+              [`Advance (${oneTime > 0 ? '95% + festival' : '95%'})${payroll.advancePayment?.advancePaidAt ? ` — paid ${new Date(payroll.advancePayment.advancePaidAt).toLocaleDateString('en-GB')}` : ' — not paid yet'}`, sp.advanceAmount || 0, true],
               [`Balance held (fuel + 5%) — ${payroll.advancePayment?.balancePaidAt
                 ? `paid ${new Date(payroll.advancePayment.balancePaidAt).toLocaleDateString('en-GB')}`
                 : payroll.advancePayment?.advancePaidAt ? 'pending, paid with the regular monthly payroll' : 'paid with the regular monthly payroll'}`, held, true]

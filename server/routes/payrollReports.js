@@ -985,7 +985,7 @@ function convertToCSV(reportData, options = {}) {
     'Fuel Allowance',
     'Medical Allowance',
     'Mobile Allowance',
-    'One-time Special Allowance (tax free)',
+    'Festival Allowance',
     'Total Earnings',
     'Total Deductions',
     'Salary Deduction',

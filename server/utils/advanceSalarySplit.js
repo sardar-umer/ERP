@@ -78,12 +78,12 @@ const advanceSplitNote = (payroll) => {
   const special = Number(sp.oneTimeAllowance) || 0;
   const minus = [
     sp.fuelHeld > 0 ? ` − fuel allowance ${fmtRs(sp.fuelHeld)}` : '',
-    special > 0 ? ` − one-time special allowance ${fmtRs(special)}` : ''
+    special > 0 ? ` − festival allowance ${fmtRs(special)}` : ''
   ].join('');
   const base = minus
     ? `Net ${fmtRs(sp.netSalary)}${minus} = ${fmtRs(sp.baseAmount)}. `
     : `Net ${fmtRs(sp.netSalary)}. `;
-  const advLabel = special > 0 ? `Advance (95% + special ${fmtRs(special)} in full)` : 'Advance (95%)';
+  const advLabel = special > 0 ? `Advance (95% + festival ${fmtRs(special)} in full)` : 'Advance (95%)';
   return `Payment split: ${base}${advLabel} ${fmtRs(sp.advanceAmount)} — ${sp.advanceStatus}. `
     + `Balance (${sp.fuelHeld > 0 ? 'fuel + 5%' : '5%'}) ${fmtRs(sp.heldAmount)} — ${sp.balanceStatus}.`;
 };
