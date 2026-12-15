@@ -51,7 +51,7 @@ const paymentSchema = new Schema({
   ...base,
   paymentId: { type: String, required: true },
   internalId: String,
-  voucherNumbers: [{ _id: false, voucherNumber: String, amount: Number }],
+  voucherNumbers: [{ _id: false, voucherId: String, voucherNumber: String, amount: Number }],
   studentId: { type: String, index: true },
   amount: { type: Number, default: 0 },
   unallocatedAmount: { type: Number, default: 0 },
@@ -71,6 +71,8 @@ const adjustmentSchema = new Schema({
   ...base,
   adjustmentId: { type: String, required: true },
   type: { type: String, index: true },
+  /** The payment a refund / reversal belongs to */
+  paymentId: { type: String, index: true },
   voucherNumber: String,
   studentId: { type: String, index: true },
   amount: { type: Number, default: 0 },
@@ -106,8 +108,14 @@ const syncStateSchema = new Schema({
   lastRunAt: Date,
   lastSuccessAt: Date,
   lastRun: { type: Schema.Types.Mixed },
-  lastError: String
+  lastError: String,
+  /** Posting to the books: one run at a time, progress shown on the screen */
+  postingRunning: { type: Boolean, default: false },
+  postingSince: Date,
+  postingProgress: { type: Schema.Types.Mixed },
+  lastPosting: { type: Schema.Types.Mixed }
 }, { timestamps: true });
+
 
 /**
  * Phase 2: how each school record lands in Tovus. One row per source.
@@ -119,6 +127,10 @@ const mappingSchema = new Schema({
   source: { type: String, required: true, unique: true },
   companyId: ref('PlacementCompany'),
   receivableAccount: ref('Account'),
+  /** Other side of the opening balances */
+  openingAccount: ref('Account'),
+  /** Fees for months up to the cut-off whose voucher was issued later: last year's balance, or this year's income */
+  oldFeeMonths: { type: String, enum: ['opening', 'income'], default: 'opening' },
   campuses: [{ _id: false, code: String, name: String, costCenter: ref('FinanceCostCenter') }],
   banks: [{ _id: false, accountNumber: String, bankName: String, accountTitle: String, account: ref('Account') }],
   feeHeads: [{
@@ -134,6 +146,35 @@ const mappingSchema = new Schema({
   updatedBy: ref('User')
 }, { timestamps: true });
 
+/**
+ * Phase 3: what is in the books for each school record. One row per record, so nothing is booked twice.
+ * `posted` is what the ledger holds now; `pending` is claimed before the journal is written and cleared after it.
+ */
+const postedShape = {
+  _id: false,
+  sig: String, // the school's facts this was booked from; a different sig later means a correction
+  day: String,
+  amount: Number, // effect on the receivable (+ owes more, − owes less)
+  lines: [{ _id: false, role: String, account: ref('Account'), debit: Number, credit: Number, description: String, reference: String, bankRef: String }],
+  journalEntryId: ref('JournalEntry'),
+  entryNumber: String,
+  postedAt: Date
+};
+const postingSchema = new Schema({
+  source: { type: String, required: true, default: 'TIGES' },
+  kind: { type: String, enum: ['opening', 'voucher', 'payment', 'reversal', 'refund'], required: true },
+  key: { type: String, required: true },
+  label: String,
+  studentId: { type: String, index: true },
+  studentName: String,
+  campusCode: String,
+  posted: { type: new Schema(postedShape), default: null },
+  pending: { type: new Schema({ ...postedShape, batchId: Schema.Types.ObjectId, remove: Boolean }, { suppressReservedKeysWarning: true }), default: null },
+  history: [{ _id: false, journalEntryId: ref('JournalEntry'), entryNumber: String, at: Date, note: String }]
+}, { timestamps: true });
+postingSchema.index({ source: 1, kind: 1, key: 1 }, { unique: true });
+postingSchema.index({ 'pending.batchId': 1 }, { sparse: true });
+
 const model = (name, schema, collection) =>
   mongoose.models[name] || mongoose.model(name, schema, collection);
 
@@ -144,5 +185,6 @@ module.exports = {
   SchoolFeeAdjustment: model('SchoolFeeAdjustment', adjustmentSchema, 'school_fee_adjustments'),
   SchoolOpeningBalance: model('SchoolOpeningBalance', openingBalanceSchema, 'school_opening_balances'),
   SchoolErpSyncState: model('SchoolErpSyncState', syncStateSchema, 'school_erp_sync_states'),
+  SchoolPosting: model('SchoolPosting', postingSchema, 'school_postings'),
   SchoolErpMapping: model('SchoolErpMapping', mappingSchema, 'school_erp_mappings')
 };

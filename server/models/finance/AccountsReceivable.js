@@ -362,6 +362,7 @@ const accountsReceivableSchema = new mongoose.Schema({
 
 // Indexes
 accountsReceivableSchema.index({ invoiceNumber: 1 });
+accountsReceivableSchema.index({ referenceId: 1 });
 accountsReceivableSchema.index({ 'customer.customerId': 1 });
 accountsReceivableSchema.index({ invoiceDate: 1 });
 accountsReceivableSchema.index({ dueDate: 1 });

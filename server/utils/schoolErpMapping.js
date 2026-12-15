@@ -114,6 +114,9 @@ async function getMapping() {
     updatedAt: saved?.updatedAt || null,
     companyId: options.company._id,
     receivableAccount: saved?.receivableAccount || accountByNumber('1100')?._id || null,
+    openingAccount: saved?.openingAccount
+      || options.accounts.find((a) => a.type === 'Equity' && /retained earnings/i.test(a.name))?._id || null,
+    oldFeeMonths: saved?.oldFeeMonths || 'opening',
     cashMode: saved?.cashMode || 'single',
     cashAccount: saved?.cashAccount || accountByNumber('1001')?._id || null,
     cashByCampus: lists.campuses.map((c) => ({
@@ -129,6 +132,7 @@ async function getMapping() {
 function mappingProblems(m) {
   const out = [];
   if (!m.receivableAccount) out.push('Choose the fee receivable account');
+  if (!m.openingAccount) out.push('Choose the opening balance account');
   m.campuses.forEach((c) => { if (!c.costCenter) out.push(`Campus ${c.code} ${c.name}: no cost center`); });
   m.banks.forEach((b) => { if (!b.account) out.push(`Bank ${b.bankName} …${String(b.accountNumber).slice(-4)}: no Tovus bank account`); });
   m.feeHeads.forEach((h) => {
@@ -164,6 +168,8 @@ async function saveMapping(body, userId) {
     source: SOURCE,
     companyId: options.company._id,
     receivableAccount: acc(body.receivableAccount, 'Fee receivable', ['Asset']),
+    openingAccount: acc(body.openingAccount, 'Opening balances', ['Equity']),
+    oldFeeMonths: body.oldFeeMonths === 'income' ? 'income' : 'opening',
     cashMode: body.cashMode === 'per_campus' ? 'per_campus' : 'single',
     cashAccount: acc(body.cashAccount, 'Cash', ['Asset']),
     campuses: current.campuses.map((c) => {

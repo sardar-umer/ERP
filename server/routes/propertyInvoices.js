@@ -310,7 +310,7 @@ const createOrUpdateInvoice = async (invoiceData, invoiceNumber, propertyId, use
       // Book the bill in Taj Residencia's receivable at its OWN charges (arrears are earlier bills'
       // charges, already booked; only a property's first bill brings its arrears forward)
       try {
-        await require('../utils/tajFinancePosting').postBill(invoice, { userId });
+        await require('../utils/tajFinancePosting').syncBillsAfterChange({ after: [invoice], userId });
       } catch (arError) {
         console.error('❌ Error booking property invoice in Finance:', arError);
         // We don't fail the invoice creation if AR fails, but we log it
@@ -2429,7 +2429,7 @@ router.post('/', authMiddleware, asyncHandler(async (req, res) => {
 
     // Open invoices are receivables too: book them in Taj Residencia at their own charges
     try {
-      await require('../utils/tajFinancePosting').postBill(invoice, { userId: req.user.id });
+      await require('../utils/tajFinancePosting').syncBillsAfterChange({ after: [invoice], userId: req.user.id });
     } catch (arError) {
       console.error('❌ Error booking open invoice in Finance:', arError);
     }
@@ -3411,6 +3411,7 @@ router.put('/:id', authMiddleware, asyncHandler(async (req, res) => {
       return res.status(404).json({ success: false, message: 'Invoice not found' });
     }
 
+    const beforeEdit = invoice.toObject();
     const { invoiceNumber, invoiceDate, dueDate, periodFrom, periodTo, charges, subtotal, totalArrears, grandTotal, customerName, customerEmail, customerPhone, customerAddress, sector } = req.body;
 
     // Check for duplicate invoices ONLY if periodTo or periodFrom is being changed to a different month
@@ -3563,6 +3564,9 @@ router.put('/:id', authMiddleware, asyncHandler(async (req, res) => {
     invoice.updatedAt = new Date();
 
     await invoice.save();
+
+    // Finance: the receivable follows the bill's new charges (never fails the edit)
+    await require('../utils/tajFinancePosting').syncBillsAfterChange({ before: [beforeEdit], after: [invoice], userId: req.user.id });
 
     // OPTIMIZATION: Invalidate caches on invoice update
     clearCached(CACHE_KEYS.INVOICES_OVERVIEW);
@@ -4044,6 +4048,9 @@ router.delete('/:id', authMiddleware, asyncHandler(async (req, res) => {
     }
     
     await PropertyInvoice.findByIdAndDelete(req.params.id);
+
+    // Finance: take the deleted bill out of the receivable (never fails the delete)
+    await require('../utils/tajFinancePosting').syncBillsAfterChange({ before: [invoice], userId: req.user.id });
 
     // OPTIMIZATION: Invalidate caches on invoice deletion
     clearCached(CACHE_KEYS.INVOICES_OVERVIEW);

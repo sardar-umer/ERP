@@ -108,6 +108,15 @@ const SchoolMappingDialog = ({ open, onClose, onSaved }) => {
               <Pick options={assets} value={form.receivableAccount} onChange={(v) => setForm((f) => ({ ...f, receivableAccount: v }))} label="Receivable account" error={!form.receivableAccount} />
             </Section>
 
+            <Section title="Opening balances" hint="What students owed on the cut-off date is debited to the receivable and credited here.">
+              <Pick options={byType('Equity')} value={form.openingAccount} onChange={(v) => setForm((f) => ({ ...f, openingAccount: v }))} label="Opening balance account" error={!form.openingAccount} />
+              <Typography variant="body2" sx={{ mt: 2 }}>Fees for months up to the cut-off date, when the voucher was issued later</Typography>
+              <RadioGroup row value={form.oldFeeMonths || 'opening'} onChange={(e) => setForm((f) => ({ ...f, oldFeeMonths: e.target.value }))}>
+                <FormControlLabel value="opening" control={<Radio size="small" />} label="Opening balance (last year's fee)" />
+                <FormControlLabel value="income" control={<Radio size="small" />} label="Income when issued (this year)" />
+              </RadioGroup>
+            </Section>
+
             <Section title="Campuses → cost centers" hint="Every entry from a campus carries its cost center.">
               <Table size="small">
                 <TableHead><TableRow><TableCell>Code</TableCell><TableCell>School campus</TableCell><TableCell>Tovus cost center</TableCell></TableRow></TableHead>

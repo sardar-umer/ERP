@@ -473,6 +473,27 @@ router.get('/finance-posting/check', asyncHandler(async (req, res) => {
   res.json({ success: true, data: await require('../utils/tajFinancePosting').financeCheck() });
 }));
 
+/** GET /api/taj-utilities/banks/finance-posting/older — last preview / posting of older records, and progress */
+router.get('/finance-posting/older', asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await require('../utils/tajFinanceBackfill').status() });
+}));
+
+/**
+ * POST /api/taj-utilities/banks/finance-posting/older   { mode: 'preview' | 'post' }   (Finance)
+ * Answers at once and works in the background; the screen asks the GET above.
+ */
+router.post('/finance-posting/older', asyncHandler(async (req, res) => {
+  if (!hasFinanceAccess(req.user)) deny(res, 'Only Finance can post Taj records to Finance');
+  try {
+    const run = await require('../utils/tajFinanceBackfill').startRun({ mode: req.body?.mode, userId: req.user?._id || req.user?.id });
+    run().catch((err) => console.error('Taj older records run failed:', err.message));
+    res.status(202).json({ success: true, message: 'Started' });
+  } catch (err) {
+    if (err.statusCode) return res.status(err.statusCode).json({ success: false, message: err.message });
+    throw err;
+  }
+}));
+
 /**
  * POST /api/taj-utilities/banks/finance-posting/post-pending   (Finance)
  * Retries every pending / failed booking — run after setting a bank's Finance account.

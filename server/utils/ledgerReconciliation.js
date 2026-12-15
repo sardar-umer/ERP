@@ -197,10 +197,15 @@ const CONTROLS = [
       const AccountsReceivable = model('AccountsReceivable', '../models/finance/AccountsReceivable');
       const invoices = await AccountsReceivable.find({ _id: { $in: refIds }, status: { $ne: 'cancelled' } })
         .select('customer.name totalAmount amountPaid').lean();
+      // School fees (TIGES) are kept per student, not as invoices
+      const students = await require('./schoolErpPosting').studentReceivables(toId(companyId));
       return {
         journalIds: ids,
-        docs: invoices.map((i) => ({ party: i.customer?.name || 'Unknown customer', amount: r2((i.totalAmount || 0) - (i.amountPaid || 0)) })),
-        note: `${invoices.length} posted invoice(s): invoice amount − received.`
+        docs: [
+          ...invoices.map((i) => ({ party: i.customer?.name || 'Unknown customer', amount: r2((i.totalAmount || 0) - (i.amountPaid || 0)) })),
+          ...students.map((s) => ({ party: s.name || s._id, amount: r2(s.amount) }))
+        ],
+        note: `${invoices.length} posted invoice(s): invoice amount − received.${students.length ? ` ${students.length} student(s): school fees billed − received.` : ''}`
       };
     }
   }

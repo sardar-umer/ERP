@@ -47,6 +47,7 @@ import {
   fetchTajFinanceCheck,
   updateTajBank
 } from '../../../services/tajResidentsService';
+import TajOlderRecordsCard from './TajOlderRecordsCard';
 import TajBankDetailsDialog, { KIND_INFO, ACCOUNT_TYPE_LABEL } from './TajBankDetailsDialog';
 
 // How money through a Taj bank is booked in Taj Residencia's books
@@ -173,6 +174,8 @@ const Banks = () => {
       setChecking(false);
     }
   };
+
+  const afterPosting = useCallback(() => { setCheck(null); loadData(); }, [loadData]);
 
   const handlePostPending = async () => {
     try {
@@ -306,7 +309,7 @@ const Banks = () => {
               <Typography variant="subtitle1" fontWeight={600}>Booked in Finance (since this went live)</Typography>
               <Typography variant="caption" color="text.secondary">
                 Deposits, bill payments, transfers and receipts are booked in Taj Residencia as they are saved.
-                Older records are booked separately.
+                Edited and deleted bills are corrected by themselves.
               </Typography>
             </Box>
             {data.canEdit && (
@@ -400,6 +403,8 @@ const Banks = () => {
           )}
         </CardContent>
       </Card>
+
+      <TajOlderRecordsCard canEdit={data.canEdit} onPosted={afterPosting} />
 
       <Card sx={{ mb: 2 }}>
         <CardContent>

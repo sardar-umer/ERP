@@ -105,7 +105,7 @@ const mapPayment = (p) => ({
   paymentId: str(p.paymentId),
   internalId: str(p.internalId),
   voucherNumbers: (Array.isArray(p.voucherNumbers) ? p.voucherNumbers : []).map((x) => ({
-    voucherNumber: str(x.voucherNumber), amount: num(x.amount)
+    voucherId: str(x.voucherId), voucherNumber: str(x.voucherNumber), amount: num(x.amount)
   })),
   studentId: str(p.studentId),
   campusCode: str(p.campusCode),
@@ -127,6 +127,7 @@ const mapPayment = (p) => ({
 const mapAdjustment = (a) => ({
   adjustmentId: str(a.adjustmentId),
   type: a.type || null,
+  paymentId: str(a.paymentId),
   voucherNumber: str(a.voucherNumber),
   studentId: str(a.studentId),
   campusCode: str(a.campusCode),
@@ -176,11 +177,29 @@ async function upsertRows(Model, idField, rows) {
   return { inserted, updated, skipped };
 }
 
+/**
+ * The school's voucherId is student + month, so a deleted voucher and its replacement can share one id.
+ * Keep one row per id: an active one before a cancelled one, then the latest updated.
+ */
+function oneRowPerId(rows, idField) {
+  const best = new Map();
+  const rank = ({ doc }) => [doc.status === 'cancelled' ? 0 : 1, doc.sourceUpdatedAt?.getTime() || 0];
+  rows.forEach((row) => {
+    const id = row.doc[idField];
+    const kept = best.get(id);
+    if (!kept) { best.set(id, row); return; }
+    const [live, at] = rank(row);
+    const [keptLive, keptAt] = rank(kept);
+    if (live > keptLive || (live === keptLive && at >= keptAt)) best.set(id, row);
+  });
+  return rows.filter((row) => !row.doc[idField] || best.get(row.doc[idField]) === row);
+}
+
 async function syncList(http, state, list, { full }) {
   const cursor = full ? null : state.cursors?.get(list.key);
   const params = cursor ? { updatedSince: new Date(cursor.getTime() - OVERLAP_MS).toISOString() } : {};
   const raw = await fetchAllPages(http, list.path, params);
-  const rows = raw.map((r) => ({ raw: r, doc: list.map(r) }));
+  const rows = oneRowPerId(raw.map((r) => ({ raw: r, doc: list.map(r) })), list.idField);
   const counts = await upsertRows(list.Model, list.idField, rows);
   const newest = rows.reduce((max, r) => {
     const d = r.doc.sourceUpdatedAt;
@@ -286,17 +305,101 @@ async function runSchoolErpSync({ full = false, trigger = 'manual', userId = nul
   return result;
 }
 
-/** Review data: per-campus totals and the rows Tovus can't map yet. */
-async function getSchoolSummary() {
+const TZ = '+05:00'; // months are Pakistan months
+const isMonth = (v) => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(v || ''));
+const monthRange = (month) => {
+  const [y, m] = month.split('-').map(Number);
+  const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+  return { $gte: new Date(`${month}-01T00:00:00${TZ}`), $lt: new Date(`${next}-01T00:00:00${TZ}`) };
+};
+
+/** Months with vouchers (fee month), payments or adjustments, newest first. */
+async function recordMonths() {
+  const byDate = (Model, field) => Model.aggregate([
+    { $match: { source: SOURCE, [field]: { $type: 'date' } } },
+    { $group: { _id: { $dateToString: { format: '%Y-%m', date: `$${field}`, timezone: TZ } } } }
+  ]);
+  const [fee, paid, adjusted] = await Promise.all([
+    SchoolFeeVoucher.distinct('feeMonth', { source: SOURCE }), byDate(SchoolFeePayment, 'receivedDate'), byDate(SchoolFeeAdjustment, 'date')
+  ]);
+  return [...new Set([...fee, ...paid.map((r) => r._id), ...adjusted.map((r) => r._id)])].filter(isMonth).sort().reverse();
+}
+
+const currentMonth = () => new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString().slice(0, 7);
+
+/**
+ * What students owe, per campus. Not the arrears printed on the vouchers: those repeat the same unpaid
+ * month on every later voucher, so adding them up counts it many times.
+ *   arrears  unpaid fees of the months before `month`, with the payments received before it started
+ *            (no month: months before the current one, with every payment received until now)
+ *   owed     everything unpaid today
+ * A student who paid too much does not lower what the others owe.
+ */
+async function owedByCampus(month, reversedIds, refunds) {
+  const before = month || currentMonth();
+  const cutoff = month ? monthRange(month).$gte : null;
+  const [students, vouchers, payments] = await Promise.all([
+    SchoolStudent.find({ source: SOURCE }).select('studentId campusCode').lean(),
+    SchoolFeeVoucher.find({ source: SOURCE, status: { $ne: 'cancelled' } }).select('studentId campusCode feeMonth amount').lean(),
+    SchoolFeePayment.find({ source: SOURCE, status: { $ne: 'reversed' }, paymentId: { $nin: reversedIds } }).select('studentId receivedDate amount').lean()
+  ]);
+  const campusOf = new Map(students.map((s) => [s.studentId, s.campusCode || '']));
+  const byStudent = new Map();
+  const add = (studentId, amount, isArrears) => {
+    if (!studentId) return;
+    const b = byStudent.get(studentId) || { arrears: 0, owed: 0 };
+    b.owed += amount;
+    if (isArrears) b.arrears += amount;
+    byStudent.set(studentId, b);
+  };
+  vouchers.forEach((v) => {
+    if (!campusOf.get(v.studentId)) campusOf.set(v.studentId, v.campusCode || '');
+    add(v.studentId, v.amount || 0, v.feeMonth < before);
+  });
+  const inTime = (date) => !cutoff || date < cutoff;
+  payments.forEach((p) => add(p.studentId, -(p.amount || 0), inTime(p.receivedDate)));
+  refunds.forEach((r) => add(r.studentId, r.amount || 0, inTime(r.date)));
+
+  const result = new Map();
+  byStudent.forEach((b, studentId) => {
+    const code = campusOf.get(studentId) || '';
+    const c = result.get(code) || { arrears: { count: 0, amount: 0 }, owed: { count: 0, amount: 0 } };
+    ['arrears', 'owed'].forEach((key) => {
+      if (b[key] >= 1) { c[key].count += 1; c[key].amount += b[key]; }
+    });
+    result.set(code, c);
+  });
+  return result;
+}
+
+/**
+ * Review data: per-campus totals and the rows Tovus can't map yet.
+ * With a month: vouchers of that fee month, payments and adjustments dated in it.
+ */
+async function getSchoolSummary({ month = null } = {}) {
   const { getMappingLookup } = require('./schoolErpMapping');
   const lookup = await getMappingLookup();
   const state = await SchoolErpSyncState.findOne({ source: SOURCE }).lean();
   const match = { source: SOURCE };
-  const [students, vouchers, payments, adjustments, opening] = await Promise.all([
+  const dated = (field) => (month ? { [field]: monthRange(month) } : {});
+  // The school leaves a reversed payment "active" and sends a reversal that points to it
+  const { isReversal } = require('./schoolErpPosting');
+  const allAdjustments = await SchoolFeeAdjustment.find(match).select('paymentId studentId campusCode type reason status amount date').lean();
+  const activeAdjustments = allAdjustments.filter((a) => a.status !== 'reversed' && a.status !== 'cancelled');
+  const reversedIds = activeAdjustments.filter((a) => a.paymentId && isReversal(a)).map((a) => a.paymentId);
+  const owed = await owedByCampus(month, reversedIds, activeAdjustments.filter((a) => !isReversal(a)));
+  const range = month ? monthRange(month) : null;
+  const adjustments = (range ? activeAdjustments.filter((a) => a.date >= range.$gte && a.date < range.$lt) : activeAdjustments);
+  const [students, vouchers, payments, opening] = await Promise.all([
     SchoolStudent.aggregate([{ $match: match }, { $group: { _id: { campus: '$campusCode', status: '$status' }, count: { $sum: 1 } } }]),
-    SchoolFeeVoucher.aggregate([{ $match: match }, { $group: { _id: { campus: '$campusCode', status: '$status' }, count: { $sum: 1 }, amount: { $sum: '$amount' } } }]),
-    SchoolFeePayment.aggregate([{ $match: match }, { $group: { _id: { campus: '$campusCode', status: '$status' }, count: { $sum: 1 }, amount: { $sum: '$amount' } } }]),
-    SchoolFeeAdjustment.aggregate([{ $match: match }, { $group: { _id: { campus: '$campusCode', type: '$type' }, count: { $sum: 1 }, amount: { $sum: '$amount' } } }]),
+    SchoolFeeVoucher.aggregate([{ $match: { ...match, ...(month ? { feeMonth: month } : {}) } }, { $group: { _id: { campus: '$campusCode', status: '$status' }, count: { $sum: 1 }, amount: { $sum: '$amount' } } }]),
+    SchoolFeePayment.aggregate([
+      { $match: { ...match, ...dated('receivedDate') } },
+      { $group: {
+        _id: { campus: '$campusCode', reversed: { $or: [{ $eq: ['$status', 'reversed'] }, { $in: ['$paymentId', reversedIds] }] } },
+        count: { $sum: 1 }, amount: { $sum: '$amount' }
+      } }
+    ]),
     SchoolOpeningBalance.aggregate([{ $match: { ...match, asOf: OPENING_AS_OF() } }, { $group: { _id: '$campusCode', count: { $sum: 1 }, balance: { $sum: '$balance' } } }])
   ]);
 
@@ -304,7 +407,9 @@ async function getSchoolSummary() {
   const cc = (v) => (v === null || v === undefined ? '' : String(v));
   const campusCodes = new Set([
     ...(state?.campuses || []).map((c) => cc(c.code)),
-    ...[students, vouchers, payments, adjustments].flatMap((rows) => rows.map((r) => cc(r._id.campus))),
+    ...[students, vouchers, payments].flatMap((rows) => rows.map((r) => cc(r._id.campus))),
+    ...adjustments.map((a) => cc(a.campusCode)),
+    ...owed.keys(),
     ...opening.map((r) => cc(r._id))
   ]);
 
@@ -314,7 +419,10 @@ async function getSchoolSummary() {
     const sum = (rows, f) => rows.reduce((s, r) => s + (r[f] || 0), 0);
     const v = pick(vouchers);
     const p = pick(payments);
-    const a = pick(adjustments);
+    const a = adjustments.filter((x) => cc(x.campusCode) === code);
+    const refunds = a.filter((x) => !isReversal(x));
+    const good = p.filter((r) => !r._id.reversed);
+    const billed = v.filter((r) => r._id.status !== 'cancelled');
     const ob = opening.find((r) => cc(r._id) === code);
     return {
       code,
@@ -322,9 +430,11 @@ async function getSchoolSummary() {
       costCenter: lookup.campusCostCenter(code),
       students: sum(pick(students), 'count'),
       activeStudents: sum(pick(students).filter((r) => r._id.status === 'active'), 'count'),
-      vouchers: { count: sum(v, 'count'), amount: sum(v.filter((r) => r._id.status !== 'cancelled'), 'amount') },
-      payments: { count: sum(p, 'count'), amount: sum(p.filter((r) => r._id.status !== 'reversed'), 'amount') },
-      adjustments: a.map((r) => ({ type: r._id.type, count: r.count, amount: r.amount })),
+      vouchers: { count: sum(billed, 'count'), amount: sum(billed, 'amount') },
+      payments: { count: sum(good, 'count'), amount: sum(good, 'amount') },
+      refunds: { count: refunds.length, amount: sum(refunds, 'amount') },
+      ...(owed.get(code) || { arrears: { count: 0, amount: 0 }, owed: { count: 0, amount: 0 } }),
+      records: { vouchers: sum(v, 'count'), payments: sum(p, 'count') },
       openingBalance: ob ? { count: ob.count, balance: ob.balance } : { count: 0, balance: 0 }
     };
   });
@@ -349,6 +459,9 @@ async function getSchoolSummary() {
     source: SOURCE,
     configured: isConfigured(),
     openingAsOf: OPENING_AS_OF(),
+    month,
+    arrearsBefore: month || currentMonth(),
+    months: await recordMonths(),
     sync: state ? {
       running: Boolean(state.running),
       lastRunAt: state.lastRunAt || null,
@@ -375,5 +488,7 @@ module.exports = {
   SOURCE,
   isConfigured,
   runSchoolErpSync,
-  getSchoolSummary
+  getSchoolSummary,
+  isMonth,
+  monthRange
 };

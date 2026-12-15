@@ -366,7 +366,9 @@ router.delete('/:id', async (req, res) => {
 
     // Delete all associated records to prevent them from being attached to new properties
     const PropertyInvoice = require('../models/tajResidencia/PropertyInvoice');
+    const propertyBills = await PropertyInvoice.find({ property: req.params.id }).lean();
     await PropertyInvoice.deleteMany({ property: req.params.id });
+    await require('../utils/tajFinancePosting').syncBillsAfterChange({ before: propertyBills, userId: req.user?._id || req.user?.id });
 
     // Delete CAM charges that match this property by address/plotNumber/ownerName
     if (conditions.length > 0) {

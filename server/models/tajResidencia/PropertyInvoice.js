@@ -150,6 +150,10 @@ const propertyInvoiceSchema = new mongoose.Schema({
       type: String,
       trim: true
     },
+    // Part of `amount` that is late payment surcharge (older payments have it only in their notes)
+    latePaymentSurcharge: {
+      type: Number
+    },
     recordedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User'

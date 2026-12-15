@@ -42,7 +42,7 @@ import {
   YAxis
 } from 'recharts';
 import { fetchReceivableRollForward } from '../../../services/propertyInvoiceService';
-import { fetchDepositCollections } from '../../../services/tajResidentsService';
+import { fetchDepositCollections, fetchTajFinanceCheck } from '../../../services/tajResidentsService';
 
 import { readableAccent } from '../../../theme/readable';
 const PRIMARY_BLUE = '#1565C0';
@@ -122,6 +122,59 @@ const splitUsedByBillMonth = (usedByBillMonth = {}, monthKey) => {
 const monthName = (key) => {
   const [y, m] = String(key).split('-').map(Number);
   return formatDateFns(new Date(y, m - 1, 1), 'MMM yyyy');
+};
+
+/** What Finance has in Taj Residencia's books today, next to the bills here */
+const FinanceBooks = () => {
+  const [check, setCheck] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let current = true;
+    fetchTajFinanceCheck()
+      .then((res) => { if (current) setCheck(res.data?.data || null); })
+      .catch(() => { if (current) setFailed(true); });
+    return () => { current = false; };
+  }, []);
+  if (failed) return null;
+  return (
+    <Paper elevation={0} sx={{ border: BORDER, bgcolor: 'background.paper', mb: 2, p: 2 }}>
+      <Typography fontWeight={700} color="accent.1565c0">In Finance's books today (Taj Residencia)</Typography>
+      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+        All charge types and all months. A late surcharge is booked when it is paid, so it is not in this receivable.
+      </Typography>
+      {!check ? <Skeleton variant="rectangular" height={70} /> : (
+        <>
+          <TableContainer>
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell />
+                  <TableCell align="right">Finance</TableCell>
+                  <TableCell align="right">Taj Utilities</TableCell>
+                  <TableCell align="right">Difference</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {check.rows.map((r) => (
+                  <TableRow key={r.label}>
+                    <TableCell>{r.label}</TableCell>
+                    <TableCell align="right">{money(r.finance)}</TableCell>
+                    <TableCell align="right">{money(r.taj)}</TableCell>
+                    <TableCell align="right" sx={{ fontWeight: 600, color: Math.abs(r.difference) < 1 ? 'success.main' : 'warning.main' }}>
+                      {Math.abs(r.difference) < 1 ? 'Matches' : money(r.difference)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+          {check.notes.map((n) => (
+            <Typography key={n} variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>• {n}</Typography>
+          ))}
+        </>
+      )}
+    </Paper>
+  );
 };
 
 const KpiCard = ({ title, value, sub, color = PRIMARY_BLUE, loading, hint }) => (
@@ -544,6 +597,8 @@ const ReceivablesView = () => {
           {money(t.adjustments)} − Received {money(t.received)} = Closing {money(t.closing)}
         </Typography>
       )}
+
+      <FinanceBooks />
 
       {/* Range roll-forward by charge type (left) + billed vs received chart (right); stacked on smaller screens */}
       <Grid container spacing={2} sx={{ mb: 2 }} alignItems="stretch">

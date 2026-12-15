@@ -1,16 +1,18 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert, Box, Button, Chip, CircularProgress, FormControl, Grid, InputAdornment, InputLabel, MenuItem, Paper, Select,
   Stack, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow, Tabs, TextField,
   Tooltip, Typography
 } from '@mui/material';
-import { Refresh as RefreshIcon, Search as SearchIcon, Sync as SyncIcon, School as SchoolIcon, AccountTree as MappingIcon } from '@mui/icons-material';
+import { Link as RouterLink } from 'react-router-dom';
+import { MenuBook as BooksIcon, Refresh as RefreshIcon, Search as SearchIcon, Sync as SyncIcon, School as SchoolIcon, AccountTree as MappingIcon } from '@mui/icons-material';
 import api from '../../services/api';
 import SchoolMappingDialog from '../../components/Finance/SchoolMappingDialog';
+import SchoolPostingDialog from '../../components/Finance/SchoolPostingDialog';
 
 /**
- * Finance → School Receivables (TIGES), Phase 1: what the hourly sync copied from the school system.
- * Review only. Nothing on this page posts to the books yet.
+ * Finance → School Receivables (TIGES): what the hourly sync copied from the school system, the mapping to
+ * Tovus accounts, and "Post to the books" (preview first, then post).
  */
 
 const formatPKR = (n) => `PKR ${(Number(n) || 0).toLocaleString('en-PK', { maximumFractionDigits: 0 })}`;
@@ -23,6 +25,8 @@ const formatDateTime = (d) => (d ? new Date(d).toLocaleString('en-GB', {
   day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
 }) : '—');
 
+const formatMonth = (m) => new Date(`${m}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+
 const STATUS_COLOR = {
   paid: 'success', partial: 'warning', unpaid: 'default', cancelled: 'error',
   active: 'success', reversed: 'error', left: 'default'
@@ -32,12 +36,17 @@ const StatusChip = ({ value }) => (value
   : '—');
 
 const TABS = [
-  { value: 'vouchers', label: 'Fee Vouchers', statuses: ['unpaid', 'partial', 'paid', 'cancelled'] },
-  { value: 'payments', label: 'Payments', statuses: ['active', 'reversed'] },
-  { value: 'adjustments', label: 'Adjustments', statuses: ['active', 'reversed', 'cancelled'] },
+  { value: 'vouchers', label: 'Fee Vouchers', month: true, statuses: ['unpaid', 'partial', 'paid', 'cancelled'] },
+  { value: 'payments', label: 'Payments', month: true, statuses: ['active', 'reversed'] },
+  { value: 'adjustments', label: 'Adjustments', month: true, statuses: ['active', 'reversed', 'cancelled'] },
   { value: 'opening-balances', label: 'Opening Balances', statuses: [] },
   { value: 'students', label: 'Students', statuses: ['active', 'left'] }
 ];
+
+const BookedCell = ({ row }) => (row.booked
+  ? <Chip size="small" color="success" variant="outlined" clickable component={RouterLink} to={`/finance/vouchers/${row.booked.journalEntryId}`} label={row.booked.entryNumber || 'Booked'} />
+  : <Typography variant="body2" color="text.secondary">—</Typography>);
+const BOOKED = { label: 'In the books', render: (r) => <BookedCell row={r} /> };
 
 const campusLabel = (campuses, code) => {
   if (!code) return 'No campus';
@@ -69,7 +78,15 @@ const COLUMNS = {
     { label: 'Fee heads', render: (r) => (r.feeHeads || []).map((h) => `${h.head} ${(h.amount || 0).toLocaleString()}`).join(', ') || '—' },
     { label: 'Discount', align: 'right', render: (r) => (r.discount ? formatPKR(r.discount) : '—') },
     { label: 'Amount', align: 'right', render: (r) => formatPKR(r.amount) },
-    { label: 'Status', render: (r) => <StatusChip value={r.status} /> }
+    // Printed by the school; the same money is on the earlier vouchers, so it is never posted
+    {
+      label: 'Arrears on voucher',
+      hint: 'As printed by the school, already in earlier vouchers',
+      align: 'right',
+      render: (r) => <Typography variant="body2" color="text.secondary">{r.arrears ? formatPKR(r.arrears) : '—'}</Typography>
+    },
+    { label: 'Status', render: (r) => <StatusChip value={r.status} /> },
+    BOOKED
   ],
   payments: [
     { label: 'Receipt #', render: (r) => r.paymentId },
@@ -80,7 +97,8 @@ const COLUMNS = {
     { label: 'Bank', render: (r) => <BankCell row={r} /> },
     { label: 'Reference', render: (r) => r.bankReference || '—' },
     { label: 'Amount', align: 'right', render: (r) => formatPKR(r.amount) },
-    { label: 'Status', render: (r) => <StatusChip value={r.status} /> }
+    { label: 'Status', render: (r) => <StatusChip value={r.status} /> },
+    BOOKED
   ],
   adjustments: [
     { label: 'Type', render: (r) => <Chip size="small" label={r.type || '—'} /> },
@@ -90,14 +108,16 @@ const COLUMNS = {
     { label: 'Date', render: (r) => formatDate(r.date) },
     { label: 'Reason', render: (r) => r.reason || '—' },
     { label: 'Amount', align: 'right', render: (r) => formatPKR(r.amount) },
-    { label: 'Status', render: (r) => <StatusChip value={r.status} /> }
+    { label: 'Status', render: (r) => <StatusChip value={r.status} /> },
+    BOOKED
   ],
   'opening-balances': [
     { label: 'Student', render: (r) => r.studentName || r.studentId },
     { label: 'Roll #', render: (r) => r.rollNumber || '—' },
     { label: 'Campus', campus: true },
     { label: 'Vouchers', render: (r) => (r.voucherNumbers || []).join(', ') || '—' },
-    { label: 'Balance', align: 'right', render: (r) => formatPKR(r.balance) }
+    { label: 'School balance', align: 'right', render: (r) => formatPKR(r.balance) },
+    BOOKED
   ],
   students: [
     { label: 'Name', render: (r) => r.name },
@@ -118,13 +138,15 @@ const SummaryCard = ({ title, children }) => (
 const SchoolReceivables = () => {
   const [summary, setSummary] = useState(null);
   const [summaryError, setSummaryError] = useState('');
-  const [syncing, setSyncing] = useState(false);
+  const [syncing, setSyncing] = useState(false); // false | 'new' | 'full'
   const [syncMessage, setSyncMessage] = useState(null);
   const [mappingOpen, setMappingOpen] = useState(false);
+  const [postingOpen, setPostingOpen] = useState(false);
 
   const [tab, setTab] = useState('vouchers');
   const [campus, setCampus] = useState('');
   const [status, setStatus] = useState('');
+  const [month, setMonth] = useState('');
   const [issue, setIssue] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
@@ -135,15 +157,17 @@ const SchoolReceivables = () => {
   const [loading, setLoading] = useState(false);
   const [listError, setListError] = useState('');
 
+  const summaryRequest = useRef(0);
   const loadSummary = useCallback(async () => {
+    const id = ++summaryRequest.current; // a slow answer for an earlier month must not replace a newer one
     try {
       setSummaryError('');
-      const res = await api.get('/finance/school-receivables/summary');
-      setSummary(res.data.data);
+      const res = await api.get('/finance/school-receivables/summary', { params: month ? { month } : {} });
+      if (id === summaryRequest.current) setSummary(res.data.data);
     } catch (err) {
-      setSummaryError(err.response?.data?.message || 'Could not load the school summary');
+      if (id === summaryRequest.current) setSummaryError(err.response?.data?.message || 'Could not load the school summary');
     }
-  }, []);
+  }, [month]);
 
   const loadRows = useCallback(async () => {
     setLoading(true);
@@ -152,6 +176,7 @@ const SchoolReceivables = () => {
       const params = { page: page + 1, limit: rowsPerPage };
       if (campus) params.campus = campus;
       if (status) params.status = status;
+      if (month && TABS.find((t) => t.value === tab).month) params.month = month;
       if (search) params.search = search;
       if (issue && tab === 'payments') params.issue = issue;
       const res = await api.get(`/finance/school-receivables/${tab}`, { params });
@@ -164,7 +189,7 @@ const SchoolReceivables = () => {
     } finally {
       setLoading(false);
     }
-  }, [tab, campus, status, search, issue, page, rowsPerPage]);
+  }, [tab, campus, status, month, search, issue, page, rowsPerPage]);
 
   useEffect(() => { loadSummary(); }, [loadSummary]);
   useEffect(() => { loadRows(); }, [loadRows]);
@@ -173,16 +198,18 @@ const SchoolReceivables = () => {
     return () => clearTimeout(t);
   }, [searchInput]);
 
-  const syncNow = async () => {
-    setSyncing(true);
+  // full = read every school record again, also ones corrected without a new "updated" time
+  const syncNow = async (full = false) => {
+    if (full && !window.confirm('Read all school records again? This picks up corrections the hourly sync can miss. It can take a minute or two, and nothing is posted to the books.')) return;
+    setSyncing(full ? 'full' : 'new');
     setSyncMessage(null);
     try {
-      const res = await api.post('/finance/school-receivables/sync', {});
+      const res = await api.post('/finance/school-receivables/sync', { full }, { timeout: 10 * 60 * 1000 });
       const r = res.data.data;
       const changed = Object.values(r.lists || {}).reduce((s, l) => s + (l.inserted || 0) + (l.updated || 0), 0);
       setSyncMessage(r.errors?.length
         ? { severity: 'warning', text: `Sync finished with problems: ${r.errors.join(' | ')}` }
-        : { severity: 'success', text: `Sync done in ${r.seconds}s: ${changed} new or changed record(s).` });
+        : { severity: 'success', text: `${full ? 'Full sync' : 'Sync'} done in ${r.seconds}s: ${changed} new or changed record(s).` });
       await Promise.all([loadSummary(), loadRows()]);
     } catch (err) {
       setSyncMessage({ severity: 'error', text: err.response?.data?.message || 'Sync failed' });
@@ -202,11 +229,18 @@ const SchoolReceivables = () => {
   const issues = summary?.issues || {};
   const tabCfg = TABS.find((t) => t.value === tab);
   const columns = COLUMNS[tab];
-  const totals = (summary?.campuses || []).reduce((acc, c) => ({
-    vouchers: acc.vouchers + c.vouchers.amount,
-    payments: acc.payments + c.payments.amount,
-    refunds: acc.refunds + c.adjustments.filter((a) => a.type === 'refund').reduce((s, a) => s + a.amount, 0)
-  }), { vouchers: 0, payments: 0, refunds: 0 });
+  const months = summary?.months || [];
+  const shownCampuses = (summary?.campuses || []).filter((c) => !campus || (c.code || 'none') === campus);
+  const add = (pick) => shownCampuses.reduce((sum, c) => sum + (pick(c) || 0), 0);
+  const totals = {
+    vouchers: { count: add((c) => c.vouchers.count), amount: add((c) => c.vouchers.amount) },
+    payments: { count: add((c) => c.payments.count), amount: add((c) => c.payments.amount) },
+    refunds: { count: add((c) => c.refunds.count), amount: add((c) => c.refunds.amount) },
+    arrears: { count: add((c) => c.arrears.count), amount: add((c) => c.arrears.amount) },
+    owed: { count: add((c) => c.owed.count), amount: add((c) => c.owed.amount) }
+  };
+  const clearScope = () => { setCampus(''); setMonth(''); setPage(0); };
+  const showPayments = ({ issue: i = '', campus: c = '' }) => { setTab('payments'); setIssue(i); setCampus(c); setMonth(''); setStatus(''); setPage(0); };
 
   return (
     <Box sx={{ p: { xs: 2, md: 3 } }}>
@@ -217,7 +251,7 @@ const SchoolReceivables = () => {
             <Typography variant="h5" fontWeight={700}>School Receivables · TIGES</Typography>
           </Stack>
           <Typography variant="body2" color="text.secondary">
-            Copied from the school system every hour. Review only: nothing here is posted to the books yet.
+            Copied from the school system every hour. Entries reach the books only with Post to the books.
           </Typography>
         </Box>
         <Stack direction="row" spacing={1} alignItems="center">
@@ -226,12 +260,25 @@ const SchoolReceivables = () => {
             {summary?.sync?.running ? ' (running…)' : ''}
           </Typography>
           <Button variant="outlined" startIcon={<MappingIcon />} onClick={() => setMappingOpen(true)}>Mapping</Button>
+          <Button variant="outlined" startIcon={<BooksIcon />} onClick={() => setPostingOpen(true)}>Post to the books</Button>
           <Button variant="outlined" startIcon={<RefreshIcon />} onClick={() => { loadSummary(); loadRows(); }}>Refresh</Button>
+          <Tooltip title="Reads every school record again, including corrections the hourly sync can miss">
+            <span>
+              <Button
+                variant="outlined"
+                startIcon={syncing === 'full' ? <CircularProgress size={16} color="inherit" /> : <SyncIcon />}
+                disabled={Boolean(syncing) || summary?.configured === false}
+                onClick={() => syncNow(true)}
+              >
+                {syncing === 'full' ? 'Syncing all…' : 'Full sync'}
+              </Button>
+            </span>
+          </Tooltip>
           <Button
             variant="contained"
-            startIcon={syncing ? <CircularProgress size={16} color="inherit" /> : <SyncIcon />}
-            disabled={syncing || summary?.configured === false}
-            onClick={syncNow}
+            startIcon={syncing === 'new' ? <CircularProgress size={16} color="inherit" /> : <SyncIcon />}
+            disabled={Boolean(syncing) || summary?.configured === false}
+            onClick={() => syncNow()}
           >
             Sync now
           </Button>
@@ -268,13 +315,13 @@ const SchoolReceivables = () => {
             {issues.bankPaymentsNoAccount > 0 && (
               <li>
                 {issues.bankPaymentsNoAccount.toLocaleString()} bank payment(s) have no bank account, so Tovus can't tell which bank received them.{' '}
-                <Button size="small" onClick={() => { setTab('payments'); setIssue('no-bank'); setStatus(''); setPage(0); }}>Show</Button>
+                <Button size="small" onClick={() => showPayments({ issue: 'no-bank' })}>Show</Button>
               </li>
             )}
             {issues.bankPaymentsUnknownAccount > 0 && (
               <li>
                 {issues.bankPaymentsUnknownAccount.toLocaleString()} payment(s) went to a bank account not linked in Tovus.{' '}
-                <Button size="small" onClick={() => { setTab('payments'); setIssue('unknown-bank'); setStatus(''); setPage(0); }}>Show</Button>
+                <Button size="small" onClick={() => showPayments({ issue: 'unknown-bank' })}>Show</Button>
               </li>
             )}
             {issues.unmappedFeeHeadVouchers > 0 && (
@@ -283,31 +330,71 @@ const SchoolReceivables = () => {
             {issues.unknownCampusPayments > 0 && (
               <li>
                 {issues.unknownCampusPayments.toLocaleString()} payment(s) have no campus, so no cost center.{' '}
-                <Button size="small" onClick={() => { setTab('payments'); setCampus('none'); setIssue(''); setStatus(''); setPage(0); }}>Show</Button>
+                <Button size="small" onClick={() => showPayments({ campus: 'none' })}>Show</Button>
               </li>
             )}
           </Box>
         </Alert>
       )}
 
+      <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
+        <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} alignItems={{ md: 'center' }}>
+          <FormControl size="small" sx={{ minWidth: 220 }}>
+            <InputLabel>Campus</InputLabel>
+            <Select label="Campus" value={campus} onChange={(e) => { setCampus(e.target.value); setPage(0); }}>
+              <MenuItem value="">All campuses</MenuItem>
+              {campuses.map((c) => <MenuItem key={c.code} value={c.code}>{campusLabel(campuses, c.code)}</MenuItem>)}
+              <MenuItem value="none">No campus</MenuItem>
+            </Select>
+          </FormControl>
+          <FormControl size="small" sx={{ minWidth: 180 }}>
+            <InputLabel>Month</InputLabel>
+            <Select
+              label="Month"
+              value={month}
+              onChange={(e) => { setMonth(e.target.value); setPage(0); }}
+              MenuProps={{ PaperProps: { sx: { maxHeight: 360 } } }}
+            >
+              <MenuItem value="">All months</MenuItem>
+              {(month && !months.includes(month) ? [month, ...months] : months).map((m) => <MenuItem key={m} value={m}>{formatMonth(m)}</MenuItem>)}
+            </Select>
+          </FormControl>
+          {(campus || month) && <Button size="small" onClick={clearScope}>Clear</Button>}
+          <Typography variant="caption" color="text.secondary">
+            Applies to the whole page. Vouchers go by fee month; payments and refunds by the date received or refunded.
+          </Typography>
+        </Stack>
+      </Paper>
+
       {summary && (
         <Grid container spacing={2} sx={{ mb: 2 }}>
-          <Grid item xs={12} sm={4}>
+          <Grid item xs={12} sm={6} md={3}>
             <SummaryCard title="Fee vouchers billed">
-              <Typography variant="h6">{formatPKR(totals.vouchers)}</Typography>
-              <Typography variant="caption" color="text.secondary">{(summary.counts.feeVouchers || 0).toLocaleString()} voucher(s), cancelled excluded</Typography>
+              <Typography variant="h6">{formatPKR(totals.vouchers.amount)}</Typography>
+              <Typography variant="caption" color="text.secondary">{totals.vouchers.count.toLocaleString()} voucher(s), cancelled excluded</Typography>
             </SummaryCard>
           </Grid>
-          <Grid item xs={12} sm={4}>
+          <Grid item xs={12} sm={6} md={3}>
             <SummaryCard title="Payments received">
-              <Typography variant="h6">{formatPKR(totals.payments)}</Typography>
-              <Typography variant="caption" color="text.secondary">{(summary.counts.feePayments || 0).toLocaleString()} receipt(s), reversed excluded</Typography>
+              <Typography variant="h6">{formatPKR(totals.payments.amount)}</Typography>
+              <Typography variant="caption" color="text.secondary">{totals.payments.count.toLocaleString()} receipt(s), reversed excluded</Typography>
             </SummaryCard>
           </Grid>
-          <Grid item xs={12} sm={4}>
+          <Grid item xs={12} sm={6} md={3}>
             <SummaryCard title="Refunds">
-              <Typography variant="h6">{formatPKR(totals.refunds)}</Typography>
-              <Typography variant="caption" color="text.secondary">{(summary.counts.feeAdjustments || 0).toLocaleString()} adjustment(s) in all</Typography>
+              <Typography variant="h6">{formatPKR(totals.refunds.amount)}</Typography>
+              <Typography variant="caption" color="text.secondary">{totals.refunds.count.toLocaleString()} refund(s)</Typography>
+            </SummaryCard>
+          </Grid>
+          <Grid item xs={12} sm={6} md={3}>
+            <SummaryCard title="Arrears">
+              <Typography variant="h6">{formatPKR(totals.arrears.amount)}</Typography>
+              <Typography variant="caption" color="text.secondary" display="block">
+                {totals.arrears.count.toLocaleString()} student(s), {summary.month
+                  ? `unpaid from earlier months at the start of ${formatMonth(summary.month)}`
+                  : `still unpaid today for months before ${formatMonth(summary.arrearsBefore)}`}
+              </Typography>
+              {!summary.month && <Typography variant="caption" color="text.secondary">Total owed today, with the latest fees: {formatPKR(totals.owed.amount)}</Typography>}
             </SummaryCard>
           </Grid>
         </Grid>
@@ -324,24 +411,23 @@ const SchoolReceivables = () => {
                 <TableCell align="right">Vouchers</TableCell>
                 <TableCell align="right">Payments</TableCell>
                 <TableCell align="right">Refunds</TableCell>
-                <TableCell align="right">Opening balance ({formatDate(summary.openingAsOf)})</TableCell>
+                <TableCell align="right">Arrears</TableCell>
+                {!summary.month && <TableCell align="right">Opening balance ({formatDate(summary.openingAsOf)})</TableCell>}
               </TableRow>
             </TableHead>
             <TableBody>
-              {summary.campuses.map((c) => {
-                const refunds = c.adjustments.filter((a) => a.type === 'refund');
-                return (
-                  <TableRow key={c.code || 'none'} hover sx={{ cursor: 'pointer' }} onClick={() => { setCampus(c.code || 'none'); setPage(0); }}>
-                    <TableCell>{c.code ? `${c.code} · ${c.name}` : <Typography variant="body2" color="warning.main">No campus</Typography>}</TableCell>
-                    <TableCell>{c.costCenter || <Chip size="small" color="warning" label="None" />}</TableCell>
-                    <TableCell align="right">{c.students.toLocaleString()} ({c.activeStudents.toLocaleString()})</TableCell>
-                    <TableCell align="right">{formatPKR(c.vouchers.amount)}<Typography variant="caption" display="block" color="text.secondary">{c.vouchers.count} voucher(s)</Typography></TableCell>
-                    <TableCell align="right">{formatPKR(c.payments.amount)}<Typography variant="caption" display="block" color="text.secondary">{c.payments.count} receipt(s)</Typography></TableCell>
-                    <TableCell align="right">{formatPKR(refunds.reduce((s, a) => s + a.amount, 0))}<Typography variant="caption" display="block" color="text.secondary">{refunds.reduce((s, a) => s + a.count, 0)} refund(s)</Typography></TableCell>
-                    <TableCell align="right">{formatPKR(c.openingBalance.balance)}<Typography variant="caption" display="block" color="text.secondary">{c.openingBalance.count} student(s)</Typography></TableCell>
-                  </TableRow>
-                );
-              })}
+              {shownCampuses.map((c) => (
+                <TableRow key={c.code || 'none'} hover sx={{ cursor: 'pointer' }} onClick={() => { setCampus(c.code || 'none'); setPage(0); }}>
+                  <TableCell>{c.code ? `${c.code} · ${c.name}` : <Typography variant="body2" color="warning.main">No campus</Typography>}</TableCell>
+                  <TableCell>{c.costCenter || <Chip size="small" color="warning" label="None" />}</TableCell>
+                  <TableCell align="right">{c.students.toLocaleString()} ({c.activeStudents.toLocaleString()})</TableCell>
+                  <TableCell align="right">{formatPKR(c.vouchers.amount)}<Typography variant="caption" display="block" color="text.secondary">{c.vouchers.count} voucher(s)</Typography></TableCell>
+                  <TableCell align="right">{formatPKR(c.payments.amount)}<Typography variant="caption" display="block" color="text.secondary">{c.payments.count} receipt(s)</Typography></TableCell>
+                  <TableCell align="right">{formatPKR(c.refunds.amount)}<Typography variant="caption" display="block" color="text.secondary">{c.refunds.count} refund(s)</Typography></TableCell>
+                  <TableCell align="right">{formatPKR(c.arrears.amount)}<Typography variant="caption" display="block" color="text.secondary">{c.arrears.count} student(s)</Typography></TableCell>
+                  {!summary.month && <TableCell align="right">{formatPKR(c.openingBalance.balance)}<Typography variant="caption" display="block" color="text.secondary">{c.openingBalance.count} student(s)</Typography></TableCell>}
+                </TableRow>
+              ))}
             </TableBody>
           </Table>
         </TableContainer>
@@ -350,9 +436,10 @@ const SchoolReceivables = () => {
       <Paper variant="outlined">
         <Tabs value={tab} onChange={changeTab} variant="scrollable" scrollButtons="auto" sx={{ borderBottom: 1, borderColor: 'divider' }}>
           {TABS.map((t) => {
-            const countKey = { vouchers: 'feeVouchers', payments: 'feePayments', adjustments: 'feeAdjustments', students: 'students' }[t.value];
-            const n = countKey ? summary?.counts?.[countKey] : null;
-            return <Tab key={t.value} value={t.value} label={n !== null && n !== undefined ? `${t.label} (${n.toLocaleString()})` : t.label} />;
+            const n = {
+              vouchers: add((c) => c.records.vouchers), payments: add((c) => c.records.payments), students: add((c) => c.students)
+            }[t.value];
+            return <Tab key={t.value} value={t.value} label={summary && n !== undefined ? `${t.label} (${n.toLocaleString()})` : t.label} />;
           })}
         </Tabs>
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ p: 2 }}>
@@ -364,14 +451,6 @@ const SchoolReceivables = () => {
             sx={{ minWidth: 280 }}
             InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }}
           />
-          <FormControl size="small" sx={{ minWidth: 220 }}>
-            <InputLabel>Campus</InputLabel>
-            <Select label="Campus" value={campus} onChange={(e) => { setCampus(e.target.value); setPage(0); }}>
-              <MenuItem value="">All campuses</MenuItem>
-              {campuses.map((c) => <MenuItem key={c.code} value={c.code}>{campusLabel(campuses, c.code)}</MenuItem>)}
-              <MenuItem value="none">No campus</MenuItem>
-            </Select>
-          </FormControl>
           {tabCfg.statuses.length > 0 && (
             <FormControl size="small" sx={{ minWidth: 150 }}>
               <InputLabel>Status</InputLabel>
@@ -392,12 +471,22 @@ const SchoolReceivables = () => {
             </FormControl>
           )}
         </Stack>
+        {month && !tabCfg.month && (
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', px: 2, pb: 1 }}>
+            This list is not monthly, so it shows all records.
+          </Typography>
+        )}
         {listError && <Alert severity="error" sx={{ mx: 2, mb: 2 }}>{listError}</Alert>}
         <TableContainer>
           <Table size="small">
             <TableHead>
               <TableRow>
-                {columns.map((c) => <TableCell key={c.label} align={c.align || 'left'}>{c.label}</TableCell>)}
+                {columns.map((c) => (
+                  <TableCell key={c.label} align={c.align || 'left'}>
+                    {c.label}
+                    {c.hint && <Typography variant="caption" display="block" color="text.secondary">{c.hint}</Typography>}
+                  </TableCell>
+                ))}
               </TableRow>
             </TableHead>
             <TableBody>
@@ -408,7 +497,7 @@ const SchoolReceivables = () => {
                 <TableRow>
                   <TableCell colSpan={columns.length} align="center" sx={{ py: 4 }}>
                     <Typography variant="body2" color="text.secondary">
-                      {tab === 'vouchers' && !search && !campus && !status
+                      {tab === 'vouchers' && !search && !campus && !status && !month
                         ? 'The school system has not sent any fee vouchers yet.'
                         : 'No records.'}
                     </Typography>
@@ -440,6 +529,12 @@ const SchoolReceivables = () => {
         />
       </Paper>
 
+      <SchoolPostingDialog
+        open={postingOpen}
+        onClose={() => setPostingOpen(false)}
+        onPosted={() => { loadSummary(); loadRows(); }}
+        onOpenMapping={() => { setPostingOpen(false); setMappingOpen(true); }}
+      />
       <SchoolMappingDialog
         open={mappingOpen}
         onClose={() => setMappingOpen(false)}

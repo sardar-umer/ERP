@@ -436,7 +436,8 @@ const postBillPayment = async (txOrId, { userId, invoice: invoiceDoc, surcharge 
   try {
     const invoice = invoiceDoc || (tx.referenceId ? await M('PropertyInvoice').findById(tx.referenceId).lean() : null);
     const amount = r2(tx.amount);
-    const sur = r2(Math.min(Math.max(Number(surcharge) || 0, 0), amount));
+    const found = invoice ? paymentOf(invoice, tx) : null;
+    const sur = r2(Math.min(Math.max(Number(found ? found.surcharge : surcharge) || 0, 0), amount));
     const [adv, ar] = await Promise.all([residentAdvancesAccount(), receivableAccount()]);
     const surAcc = sur > 0 ? await surchargeAccount() : null;
     const who = await residentName(tx.resident);
@@ -550,6 +551,43 @@ const postTransfer = async ({ fromResident, toResident, amount, date, txId, user
   }
 };
 
+// ── Late payment surcharge on a bill's payments ─────────────────────────────
+
+const statedSurcharge = (p) => {
+  if (r2(p.latePaymentSurcharge) > 0) return r2(p.latePaymentSurcharge);
+  const m = String(p.notes || '').match(/late payment surcharge:?\s*([\d,]+(?:\.\d+)?)/i);
+  return m ? r2(m[1].replace(/,/g, '')) : 0;
+};
+
+/** Surcharge inside each payment of a bill, in the order paid. A bill has one surcharge, however many part payments it took. */
+const paymentSurcharges = (invoice) => {
+  const payments = invoice?.payments || [];
+  let left = Math.max(0, ...payments.map(statedSurcharge));
+  return payments.map((p) => {
+    const take = Math.min(left, statedSurcharge(p), r2(p.amount));
+    left = r2(left - take);
+    return r2(Math.max(0, take));
+  });
+};
+
+/** The bill's payment a Taj bill_payment transaction made: { surcharge, paymentDate } or null */
+const paymentOf = (invoice, tx) => {
+  const payments = invoice?.payments || [];
+  const same = (p) => r2(p.amount) === r2(tx.amount);
+  const near = (p) => p.recordedAt && Math.abs(new Date(p.recordedAt) - new Date(tx.createdAt)) < 5 * 60 * 1000;
+  const tests = [
+    (p) => String(p.notes || '').includes(String(tx._id)),
+    (p) => same(p) && near(p),
+    (p) => same(p) && p.recordedBy && String(p.recordedBy) === String(tx.createdBy),
+    same
+  ];
+  for (const test of tests) {
+    const i = payments.findIndex(test);
+    if (i > -1) return { surcharge: paymentSurcharges(invoice)[i], paymentDate: payments[i].paymentDate };
+  }
+  return null;
+};
+
 // ── Bills at own charges ────────────────────────────────────────────────────
 
 const meterOf = (inv) => {
@@ -630,7 +668,7 @@ const billReceivableParts = async (invoice, { isBroughtForward } = {}) => {
 };
 
 /** Book a new Taj bill in Taj Residencia's receivable at its own charges */
-const postBill = async (invoice, { userId } = {}) => {
+const postBill = async (invoice, { userId, isBroughtForward } = {}) => {
   const companyId = await getTajResidenciaCompanyId();
   // Open invoices (no property, e.g. TCM) are receivables too: booked against the invoice's customer
   const property = invoice.property
@@ -639,7 +677,7 @@ const postBill = async (invoice, { userId } = {}) => {
       .populate('rentalAgreement', 'tenantName tenantContact')
       .lean()
     : null;
-  const parts = await billReceivableParts(invoice);
+  const parts = await billReceivableParts(invoice, { isBroughtForward });
   if (parts.total <= 0) return null;
   const extra = [];
   if (parts.broughtForward > 0) {
@@ -664,6 +702,163 @@ const postBill = async (invoice, { userId } = {}) => {
   });
 };
 
+// ── Keeping a booked bill right after it is edited, deleted or its number re-used ──
+
+const REVENUE_BY_TYPE = { CAM: '4010', ELECTRICITY: '4020', RENT: '4030', SALES: '4001', SERVICE: '4100' };
+
+/** Receivable, brought-forward and revenue accounts bills are booked to (same choices as createARFromInvoice) */
+const billAccounts = async () => {
+  const AccountResolver = require('./accountResolver');
+  const companyId = await getTajResidenciaCompanyId();
+  if (!companyId) throw new Error('Taj Residencia company not found');
+  const resolve = (n) => AccountResolver.resolveSystemAccount(companyId, n);
+  const ar = await receivableAccount();
+  const fallback = (await resolve('4001')) || (await resolve('4010')) || (await resolve('4000'));
+  if (!fallback) throw new Error('Taj Residencia has no revenue account');
+  const opening = (await openingBalanceAccount()) || fallback;
+  const byType = {};
+  for (const [type, n] of Object.entries(REVENUE_BY_TYPE)) byType[type] = (await resolve(n)) || fallback;
+  return { companyId, ar, opening, revenue: (type) => byType[String(type || '').toUpperCase()] || fallback };
+};
+
+/** Journal lines that take a receivable from what is booked (Map account → amount) to the target (null = nothing) */
+const billDifference = (booked, target, acc) => {
+  const want = new Map();
+  const add = (id, v) => want.set(String(id), r2((want.get(String(id)) || 0) + v));
+  if (target) {
+    add(acc.ar._id, target.total);
+    target.charges.forEach((c) => add(acc.revenue(c.type)._id, -c.amount));
+    if (target.broughtForward > 0) add(acc.opening._id, -target.broughtForward);
+  }
+  return [...new Set([...booked.keys(), ...want.keys()])]
+    .map((id) => ({ id, d: r2((want.get(id) || 0) - (booked.get(id) || 0)) }))
+    .filter((x) => Math.abs(x.d) >= 0.01)
+    .map(({ id, d }) => ({ account: id, debit: d > 0 ? d : 0, credit: d < 0 ? -d : 0 }));
+};
+
+const bookedOnReceivable = async (arId) => {
+  const entries = await M('JournalEntry').find({ referenceId: arId, module: MODULE, referenceType: 'invoice', status: 'posted' })
+    .select('date lines.account lines.debit lines.credit').sort({ date: 1 }).lean();
+  const booked = new Map();
+  entries.forEach((e) => (e.lines || []).forEach((l) => {
+    booked.set(String(l.account), r2((booked.get(String(l.account)) || 0) + (l.debit || 0) - (l.credit || 0)));
+  }));
+  return { booked, date: entries[0]?.date || null };
+};
+
+/** A month Finance has closed is never touched: the correction is dated today instead */
+const openDate = async (date, companyId) => {
+  try {
+    await M('FiscalPeriod').validatePostingDate(date, companyId);
+    return date;
+  } catch (err) {
+    return new Date();
+  }
+};
+
+const WHY = {
+  correct: (n) => `Taj receivable corrected to the bill's own charges — ${n}`,
+  gone: (n) => `Taj receivable reversed — bill ${n} no longer exists in Taj`,
+  duplicate: (n) => `Taj receivable reversed — duplicate booking of ${n}`
+};
+
+/**
+ * Bring one receivable record in line with its bill (invoice null = the bill is gone, or a duplicate record).
+ * Always works from what is booked now, so running it twice books nothing. Returns true when it changed something.
+ */
+const correctReceivable = async ({ ar, invoice, isBroughtForward, why = 'correct', userId, accounts }) => {
+  const acc = accounts || await billAccounts();
+  const target = invoice ? await billReceivableParts(invoice, { isBroughtForward }) : null;
+  const { booked, date } = await bookedOnReceivable(ar._id);
+  const lines = billDifference(booked, target, acc);
+  const number = invoice?.invoiceNumber || ar.invoiceNumber;
+  if (lines.length) {
+    const customerId = ar.customer?.customerId || null;
+    await post({
+      date: await openDate(date || invoice?.invoiceDate || ar.invoiceDate || new Date(), acc.companyId),
+      reference: `TAJ-FIX-${number}`.slice(0, 80),
+      description: WHY[why](number).slice(0, 500),
+      referenceId: ar._id,
+      referenceType: 'invoice',
+      userId,
+      lines: lines.map((l) => ({
+        ...l,
+        description: `${l.account === String(acc.ar._id) ? 'Receivable' : 'Revenue correction'} ${number}`,
+        ...(l.account === String(acc.ar._id) && customerId ? { partyType: 'Customer', party: customerId } : {})
+      }))
+    });
+  }
+  const total = target ? target.total : 0;
+  const reopen = Boolean(invoice) && ar.status === 'cancelled';
+  const stale = r2(ar.totalAmount) !== total || (invoice && String(ar.referenceId) !== String(invoice._id))
+    || (!invoice && ar.status !== 'cancelled') || reopen;
+  if (!lines.length && !stale) return false;
+  // The record's total is re-added from its line items on every save, so they change with it
+  const lineItems = target ? [
+    ...target.charges.map((c) => ({ description: c.description || c.type || 'Charges', quantity: 1, unitPrice: c.amount, amount: c.amount, taxAmount: 0 })),
+    ...(target.broughtForward > 0 ? [{ description: 'Balance brought forward (before the system)', quantity: 1, unitPrice: target.broughtForward, amount: target.broughtForward, taxAmount: 0 }] : [])
+  ] : [];
+  await M('AccountsReceivable').updateOne({ _id: ar._id }, {
+    $set: {
+      companyId: acc.companyId,
+      totalAmount: total,
+      subtotal: total,
+      lineItems,
+      ...(invoice ? { referenceId: invoice._id, invoiceNumber: invoice.invoiceNumber, dueDate: invoice.dueDate || ar.dueDate } : {}),
+      ...(!invoice ? { status: 'cancelled' } : reopen ? { status: 'sent' } : {})
+    }
+  });
+  return true;
+};
+
+/** Book, correct or (deleted) reverse one Taj bill. Returns 'booked' | 'corrected' | 'reversed' | 'same'. */
+const syncBill = async (invoice, { deleted = false, isBroughtForward, userId, accounts } = {}) => {
+  const AR = M('AccountsReceivable');
+  let records = await AR.find({ referenceId: invoice._id, module: MODULE }).sort({ createdAt: 1 }).lean();
+  if (deleted) {
+    let changed = false;
+    for (const ar of records) changed = (await correctReceivable({ ar, why: 'gone', userId, accounts })) || changed;
+    return changed ? 'reversed' : 'same';
+  }
+  if (!records.length) {
+    // The number of a deleted bill used again: take its record over
+    const old = await AR.findOne({ invoiceNumber: invoice.invoiceNumber, module: MODULE }).lean();
+    if (old && !(await M('PropertyInvoice').exists({ _id: old.referenceId }))) records = [old];
+  }
+  if (!records.length) return (await postBill(invoice, { userId, isBroughtForward })) ? 'booked' : 'same';
+  const live = records.filter((r) => r.status !== 'cancelled');
+  const primary = live[0] || records[0];
+  let changed = await correctReceivable({ ar: primary, invoice, isBroughtForward, userId, accounts });
+  for (const ar of live.filter((r) => r !== primary)) changed = (await correctReceivable({ ar, why: 'duplicate', userId, accounts })) || changed;
+  return changed ? 'corrected' : 'same';
+};
+
+/**
+ * After bills were created, edited or deleted: correct Finance for them, and for any other bill of the same
+ * property whose "brought forward" arrears started or stopped counting because of it.
+ * `before` = the bills as they were (deleted or edited), `after` = as they are now (created or edited).
+ */
+const syncBillsAfterChange = async ({ before = [], after = [], userId }) => {
+  const plain = (i) => (typeof i?.toObject === 'function' ? i.toObject({ depopulate: true }) : i);
+  const old = before.map(plain);
+  const now = after.map(plain);
+  const ids = new Set([...old, ...now].map((i) => String(i._id)));
+  const nowIds = new Set(now.map((i) => String(i._id)));
+  const properties = [...new Set([...old, ...now].map((i) => i.property && String(i.property._id || i.property)).filter(Boolean))];
+  const others = properties.length
+    ? (await M('PropertyInvoice').find({ property: { $in: properties } }).lean()).filter((i) => !ids.has(String(i._id)))
+    : [];
+  const flat = (i) => ({ ...i, property: i.property ? (i.property._id || i.property) : null });
+  const was = broughtForwardIds([...others, ...old.map(flat)]);
+  const is = broughtForwardIds([...others, ...now.map(flat)]);
+  for (const inv of old) if (!nowIds.has(String(inv._id))) await syncBill(inv, { deleted: true, userId });
+  for (const inv of now) await syncBill(inv, { isBroughtForward: is.has(String(inv._id)), userId });
+  for (const inv of others) {
+    const id = String(inv._id);
+    if (was.has(id) !== is.has(id) && r2(inv.totalArrears) > 0) await syncBill(inv, { isBroughtForward: is.has(id), userId });
+  }
+};
+
 // ── Retry ───────────────────────────────────────────────────────────────────
 
 /** Book everything left pending / failed since Phase 2 went live */
@@ -686,8 +881,7 @@ const postPending = async ({ userId } = {}) => {
   }
   for (const tx of await TajTransaction.find({ ...open, transactionType: 'bill_payment' }).sort({ createdAt: 1 }).lean()) {
     const inv = tx.referenceId ? await M('PropertyInvoice').findById(tx.referenceId).lean() : null;
-    const pay = inv ? (inv.payments || []).find((p) => String(p.notes || '').includes(String(tx._id)) || (r2(p.amount) === r2(tx.amount) && p.latePaymentSurcharge)) : null;
-    count(await postBillPayment(tx._id, { userId, invoice: inv, surcharge: pay?.latePaymentSurcharge || 0 }));
+    count(await postBillPayment(tx._id, { userId, invoice: inv, paymentDate: paymentOf(inv, tx)?.paymentDate }));
   }
   for (const tx of await TajTransaction.find({ ...open, transactionType: 'transfer', targetResident: { $ne: null } }).lean()) {
     if (r2(tx.balanceAfter) > r2(tx.balanceBefore)) continue; // book the outgoing leg only
@@ -710,14 +904,15 @@ const financeCheck = async () => {
   const ar = await Account.findOne({ companyId, accountNumber: '1100' }).select('balance').lean();
   const adv = await Account.findOne({ companyId, name: /^resident advances/i }).select('balance').lean();
   const invoices = await M('PropertyInvoice').find({})
-    .select('property invoiceNumber invoiceDate periodFrom createdAt chargeTypes charges subtotal totalArrears payments.amount payments.latePaymentSurcharge')
+    .select('property invoiceNumber invoiceDate periodFrom createdAt chargeTypes charges subtotal totalArrears payments.amount payments.latePaymentSurcharge payments.notes')
     .lean();
   const bf = broughtForwardIds(invoices);
   let billed = 0;
   let received = 0;
   for (const inv of invoices) {
     billed += ownCharges(inv).reduce((s, c) => s + c.amount, 0) + (bf.has(String(inv._id)) ? r2(inv.totalArrears) : 0);
-    for (const p of inv.payments || []) received += r2(p.amount) - r2(p.latePaymentSurcharge);
+    const sur = paymentSurcharges(inv);
+    (inv.payments || []).forEach((p, i) => { received += r2(p.amount) - sur[i]; });
   }
   const residents = await M('TajResident').aggregate([{ $group: { _id: null, s: { $sum: '$balance' } } }]);
   const TajTransaction = M('TajTransaction');
@@ -728,7 +923,7 @@ const financeCheck = async () => {
   ]);
   const row = (label, finance, taj) => ({ label, finance: r2(finance), taj: r2(taj), difference: r2(finance - taj) });
   const notes = [];
-  if (never[0]?.n) notes.push(`${never[0].n} older deposits / bill payments (${r2(never[0].s).toLocaleString('en-PK')}) are not booked yet — run the back-posting`);
+  if (never[0]?.n) notes.push(`${never[0].n} older deposits / bill payments (${r2(never[0].s).toLocaleString('en-PK')}) are not booked yet — use Older records on the Banks screen`);
   if (waiting[0]?.n) notes.push(`${waiting[0].n} items (${r2(waiting[0].s).toLocaleString('en-PK')}) are waiting — map their bank and press Post pending`);
   if (unlinked[0]?.n) notes.push(`${unlinked[0].n} bill payments (${r2(unlinked[0].s).toLocaleString('en-PK')}) are not linked to a bill: they lower Finance's receivable but no Taj bill`);
   return {
@@ -772,6 +967,13 @@ module.exports = {
   postTransfer: safely(postTransfer),
   reversePosting: safely(reversePosting),
   postBill,
+  syncBill,
+  syncBillsAfterChange: safely(syncBillsAfterChange),
+  correctReceivable,
+  billDifference,
+  billAccounts,
+  paymentOf,
+  paymentSurcharges,
   billReceivableParts,
   broughtForwardIds,
   ownCharges,

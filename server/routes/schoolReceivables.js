@@ -1,6 +1,6 @@
 /**
  * Finance → School Receivables (TIGES): review what the school ERP sync brought into Tovus.
- * Phase 1 is read-only apart from "Sync now"; nothing here posts to the books.
+ * "Sync now" copies the school data, "Post to the books" (Phase 3) books it in the school's company.
  * Mounted at /api/finance/school-receivables (authMiddleware applied in index.js).
  */
 const express = require('express');
@@ -9,8 +9,9 @@ const { asyncHandler } = require('../middleware/errorHandler');
 const {
   SchoolStudent, SchoolFeeVoucher, SchoolFeePayment, SchoolFeeAdjustment, SchoolOpeningBalance
 } = require('../models/finance/SchoolErp');
-const { SOURCE, runSchoolErpSync, getSchoolSummary } = require('../utils/schoolErpSync');
+const { SOURCE, runSchoolErpSync, getSchoolSummary, isMonth, monthRange } = require('../utils/schoolErpSync');
 const { getMapping, saveMapping, getMappingLookup } = require('../utils/schoolErpMapping');
+const { previewPosting, startPosting, getPostingStatus, bookedMap } = require('../utils/schoolErpPosting');
 
 const router = express.Router();
 const FINANCE_ROLES = ['super_admin', 'admin', 'finance_manager', 'developer'];
@@ -23,7 +24,8 @@ const LISTS = {
     Model: SchoolFeeVoucher,
     sort: { issueDate: -1, voucherNumber: -1 },
     search: ['voucherNumber', 'studentName', 'studentId'],
-    dateField: 'issueDate'
+    dateField: 'issueDate',
+    monthField: 'feeMonth' // the month the fee is for, not the issue date
   },
   payments: {
     Model: SchoolFeePayment,
@@ -52,7 +54,7 @@ const LISTS = {
 };
 
 router.get('/summary', financeOnly, asyncHandler(async (req, res) => {
-  res.json({ success: true, data: await getSchoolSummary() });
+  res.json({ success: true, data: await getSchoolSummary({ month: isMonth(req.query.month) ? req.query.month : null }) });
 }));
 
 router.get('/mapping', financeOnly, asyncHandler(async (req, res) => {
@@ -77,6 +79,35 @@ router.post('/sync', financeOnly, asyncHandler(async (req, res) => {
   try {
     const result = await runSchoolErpSync({ full: req.body?.full === true, trigger: 'manual', userId: req.user?._id });
     res.json({ success: true, data: result });
+  } catch (err) {
+    if (err.statusCode) return res.status(err.statusCode).json({ success: false, message: err.message });
+    throw err;
+  }
+}));
+
+const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+
+router.get('/posting/preview', financeOnly, asyncHandler(async (req, res) => {
+  try {
+    res.json({ success: true, data: await previewPosting({ upTo: isDay(req.query.upTo) ? req.query.upTo : undefined }) });
+  } catch (err) {
+    if (err.statusCode) return res.status(err.statusCode).json({ success: false, message: err.message });
+    throw err;
+  }
+}));
+
+router.get('/posting/status', financeOnly, asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await getPostingStatus() });
+}));
+
+// Answers at once and posts in the background (the first run books months of records); the screen asks /status
+router.post('/posting/run', financeOnly, asyncHandler(async (req, res) => {
+  try {
+    const run = await startPosting({
+      upTo: req.body?.upTo || undefined, userId: req.user?._id || req.user?.id, manualEntriesChecked: req.body?.manualEntriesChecked === true
+    });
+    run().catch((err) => console.error('School posting failed:', err.message));
+    res.status(202).json({ success: true, message: 'Posting started' });
   } catch (err) {
     if (err.statusCode) return res.status(err.statusCode).json({ success: false, message: err.message });
     throw err;
@@ -114,6 +145,10 @@ router.get('/:list', financeOnly, asyncHandler(async (req, res) => {
     if (req.query.to) range.$lte = new Date(`${req.query.to}T23:59:59.999Z`);
     and.push({ [cfg.dateField]: range });
   }
+  if (isMonth(req.query.month)) {
+    if (cfg.monthField) filter[cfg.monthField] = req.query.month;
+    else if (cfg.dateField) and.push({ [cfg.dateField]: monthRange(req.query.month) });
+  }
   if (req.params.list === 'payments' && req.query.issue === 'no-bank') {
     and.push({ mode: { $ne: 'cash' }, $or: [{ bankAccountNumber: null }, { bankAccountNumber: '' }] });
   }
@@ -146,6 +181,15 @@ router.get('/:list', financeOnly, asyncHandler(async (req, res) => {
   }
   if (req.params.list === 'payments' || req.params.list === 'adjustments') {
     rows.forEach((r) => { r.tovusBankAccount = r.mode === 'cash' ? null : lookup.bankAccountFor(r.bankAccountNumber); });
+  }
+
+  const postedKey = {
+    vouchers: [['voucher'], 'voucherId'], payments: [['payment'], 'paymentId'],
+    adjustments: [['reversal', 'refund'], 'adjustmentId'], 'opening-balances': [['opening'], 'studentId']
+  }[req.params.list];
+  if (postedKey && rows.length) {
+    const booked = await bookedMap(postedKey[0], rows.map((r) => r[postedKey[1]]));
+    rows.forEach((r) => { r.booked = booked.get(r[postedKey[1]]) || null; });
   }
 
   res.json({ success: true, data: rows, pagination: { page, limit, total, pages: Math.ceil(total / limit) || 1 } });

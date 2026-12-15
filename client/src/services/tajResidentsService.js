@@ -80,3 +80,6 @@ export const saveTajBankFinanceMapping = (id, payload) => api.put(`${banksBase}/
 export const fetchTajFinancePostingOpen = () => api.get(`${banksBase}/finance-posting/open`);
 export const postTajFinancePending = () => api.post(`${banksBase}/finance-posting/post-pending`);
 export const fetchTajFinanceCheck = () => api.get(`${banksBase}/finance-posting/check`);
+export const fetchTajOlderRecords = () => api.get(`${banksBase}/finance-posting/older`);
+/** mode: 'preview' | 'post' */
+export const startTajOlderRecords = (mode) => api.post(`${banksBase}/finance-posting/older`, { mode });

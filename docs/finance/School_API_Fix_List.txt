@@ -1,130 +1,88 @@
-SCHOOL ERP API: FIXES NEEDED BEFORE TOVUS CAN BOOK RECEIVABLES
-==============================================================
-Date: 14 December 2026
+SCHOOL ERP API: LAST POINTS BEFORE GO-LIVE
+==========================================
+Date: 15 December 2026, ninth test at 12:43 PM (replaces the earlier lists)
 For: developer of the school system (TIGES)
-API: https://sgcschool.ddns.net/api/v1/erp  (tested today with the agreed API key)
+API: https://sgcschool.ddns.net/api/v1/erp
 
-Thank you for the API. The key works, and campuses, fee heads, banks,
-students and fee-adjustments are coming through correctly. Tovus now copies
-them every hour.
+Thank you, the data is now right:
+- Opening balances at 30 June (69 students, PKR 879,868) match our own
+  calculation for every student.
+- Today's balances (PKR 8.06 million) match for 567 of 571 students. The other 4
+  come from the wrong dates in items 3 and 4.
 
-Below are the problems we found when calling the live API today, most
-important first. Items 1 to 3 block us: until they are fixed, Tovus cannot
-book any school receivable.
-
-
-1. FEE VOUCHERS RETURN NOTHING  (blocking)
-------------------------------------------
-GET /fee-vouchers?limit=1                                  -> total: 0
-GET /fee-vouchers?updatedSince=2000-01-01T00:00:00Z&limit=1 -> total: 0
-
-But payments refer to 1,726 different voucher numbers, for example
-17340-00010, 17340-00006, 17340-00083. So the vouchers exist in your system
-and the endpoint is not finding them (wrong filter, wrong collection, or a
-date condition that excludes everything?).
-
-Needed: /fee-vouchers returns every voucher, in the format of your guide v3
-(voucherId, voucherNumber, studentId, campusCode, issueDate, dueDate,
-feeMonth, feeHeads[], discount, amount, arrears, status, cancelledAt,
-createdAt, updatedAt), including paid and cancelled ones.
+Nothing on your side stops go-live any more. The points below are still worth fixing.
 
 
-2. PAYMENTS HAVE NO BANK ACCOUNT NUMBER  (blocking)
----------------------------------------------------
-3,110 of 3,473 payments have "bankAccountNumber": null.
-Most do have a bank name, but the name alone is not enough: there are three
-Bank Islami accounts (...0674 Taj, ...0673 River Bliss, ...0001 Main), so
-"Bank Islami" does not tell us which account received the money.
+1. CANCELLED VOUCHERS WORK. ONE CASE IS LEFT: SAME ID USED TWICE
+----------------------------------------------------------------
+Tested with VCH-2027-01-01954 (PKR 6,000): it arrived as "unpaid", and after you
+deleted it the same voucherId arrived as "cancelled", with cancelledAt, a new
+updatedAt and the same amount. The student's balance is right. Thank you.
 
-  Bank name on payment      Payments without account number
-  Bank Islami               2,166
-  Allied Bank                 699
-  Bank Islami  (Main)         151
-  Allied Bank(Testing)         51
-  (no bank name)               36
-  Allied Bank (Main)            5
-  "2025", "ABL"                 2
+One case is left. voucherId is <studentId>_<year>_<month>. If a voucher is deleted
+and a new one is made for the same student and month, both have the same
+voucherId, one "cancelled" and one "unpaid". 
+Tovus now keeps the active voucher in this case, so it does not stop us. But the
+cancelled voucher cannot be shown separately.
 
-Examples (recent): RCP-2026-003585 (campus 002, 13 Dec 2026),
-RCP-2026-003533 (002, 9 Dec 2026), RCP-2026-000460 (001, 2 Dec 2026).
+Better: when a deleted voucher was replaced, give the cancelled one its own id,
+for example with the voucher number added. If it was not replaced, keep the same
+id as now. You can test it by creating a new January 2027 voucher for the same
+student (6b169b05ac80b86b68cfd4c8).
 
-Needed: every bank payment carries the full account number (IBAN) of the
-account the money went into, one of the 4 accounts in /banks:
-  PK81ABPA0010000076780246  Allied Bank
-  PK03BKIP0310000223490674  Bank Islami TIGES-TAJ CAMPUS
-  PK30BKIP0310000223490673  Bank Islami River Bliss Muzaffarabad
-  PK35BKIP0310000223490001  Bank Islami (Main)
-If old payments only stored a bank name, please map them on your side
-(for example by campus) or tell us which account each name means.
+Also, if the copy cannot be saved when a voucher is deleted, please stop the
+deletion or log the error. Otherwise the cancellation is lost.
 
 
-3. OPENING BALANCES ARE EMPTY  (blocking)
------------------------------------------
-GET /opening-balances?asOf=2026-06-30  -> total: 0
-GET /opening-balances?asOf=2026-12-14  -> total: 10, all negative
-                                           (advances only, e.g. -30,000)
-
-No student has an unpaid balance, which cannot be right. This is probably
-the same cause as item 1 (balances are built from vouchers).
-
-Needed: each student's balance at 30 June 2026 = unpaid vouchers minus
-unused advances, with the voucher numbers it consists of.
+CLOSED: the 136 payments without a student or campus are confirmed as tests.
+Tovus ignores them. Please delete or reverse them when you can, because "total"
+(3503) still counts them while 3367 are sent.
 
 
-4. PAYMENT DATES THAT LOOK WRONG
---------------------------------
-310 payments have a received date before 2025, but were entered in
-Oct-Nov 2026:
-  - 309 dated in 2020, e.g. RCP-2026-002899 and RCP-2026-002900
-    (received 16 Apr 2020, entered 11 Nov 2026), RCP-2026-002840
-    (received 13 Aug 2020, entered 2 Nov 2026)
-  - 1 dated in year 0009: RCP-2026-002051 (received 29 Sep 0009,
-    entered 1 Oct 2026)
-These look like typing mistakes (2020 instead of 2026?). Please correct
-them in your system; Tovus books a payment on its received date.
-
-
-5. RECORDS WITH NO CAMPUS
--------------------------
-- 379 students have campusCode "" (all enrolled), e.g. Razzan binte Zaheer
-  (6a5f3764666339add49729fc), Muhammad Ali Shahid (6a5f3764666339add4972ab0).
-- 81 payments (PKR 304,000) have campusCode "", e.g. RCP-2026-000009,
-  RCP-2026-000010, RCP-2026-000011.
-Every student and payment must belong to a campus, because each campus is
-booked to its own cost center. Please assign them.
-
-
-6. TEST DATA IN THE LIVE SYSTEM
+PLEASE CHECK (does not stop us)
 -------------------------------
-51 payments (PKR 143,000) use the bank "Allied Bank(Testing)". If these are
-test entries, please delete (or reverse) them so they are returned with
-status "reversed"; if they are real, give them the real bank account.
+2. Corrected payment dates: all 310 now show the day the payment was entered.
+   For 294 of them that is the same day and month as before, so it looks right.
+   For 16 the typed day was different, so the real date may be another one:
+     RCP-2026-001038, 001039   typed 20 Sep   now 8 Sep
+     RCP-2026-001523           typed 9 Sep    now 16 Sep
+     RCP-2026-001655           typed 11 Sep   now 17 Sep
+     RCP-2026-001735           typed 1 Dec    now 19 Sep
+     RCP-2026-002184           typed 5 Oct    now 6 Oct    (reversed)
+     RCP-2026-002051           typed 29 Sep   now 1 Oct    (reversed)
+     RCP-2026-002804           typed 29 Oct   now 31 Oct
+     RCP-2026-002840           typed 13 Aug   now 2 Nov
+     RCP-2026-002842, 002843   typed 28 Oct   now 2 Nov
+     RCP-2026-002848           typed 29 Oct   now 3 Nov
+     RCP-2026-002899, 002900   typed 16 Apr   now 11 Nov
+     RCP-2026-003450, 003456   typed 8 Sep    now 9 Dec
+   Please correct these from the bank slip, and correct the date in the database
+   itself, not only in the API.
+
+3. 6 payments (PKR 36,000) are dated May 2025 but were entered in October 2026:
+   RCP-2026-002556, 002557, 002558, 002800, 002801, 002802. Is the year 2026?
+
+4. 3 vouchers have a wrong issue date (PKR 21,465): VCH-2026-04-04156 (2025),
+   VCH-2026-07-01369 and VCH-2026-08-01964 (2020).
+
+5. Voucher numbers used twice: VCH-2026-07-01188 and VCH-2026-07-01189.
+
+6. Some payments show a voucher that /fee-vouchers does not have (114 numbers),
+   or another student's voucher (RCP-2026-000052, 000053, 000084, 000085,
+   000093, 000612).
+
+7. When one transfer pays several months, each receipt should show its own
+   voucher (e.g. RCP-2026-003601 and 003602).
+
+8. 379 students have no campus and no voucher. Are they real students?
+
+9. updatedAt does not change when the API's data is corrected (310 dates changed
+    today, none with a new updatedAt). We will read everything again once, but
+    later corrections need a new updatedAt.
+
+10. /receivable-report still does not answer.
+
+11. Does any campus take cash? All payments have mode "bank".
 
 
-7. ALL PAYMENTS ARE "bank"
---------------------------
-All 3,473 payments have mode "bank"; none is "cash". If campuses also take
-cash at the counter, those payments must come with mode "cash" (and
-bankAccountNumber null), so Tovus books them to cash, not to a bank.
-Please confirm whether cash is collected.
-
-
-8. SUMMARY REPORT IS BROKEN
----------------------------
-GET /receivable-report -> HTTP 500
-  "dashboardController.getFinanceManagerStats is not a function"
-We use this every month to check that Tovus totals match yours. Please fix
-it (probably a missing or renamed export in the dashboard controller).
-
-
-HOW TO CHECK
-------------
-After fixing, these calls should return data (header x-api-key: <key>):
-  GET /api/v1/erp/fee-vouchers?page=1&limit=5
-  GET /api/v1/erp/fee-payments?page=1&limit=5       (bankAccountNumber filled)
-  GET /api/v1/erp/opening-balances?asOf=2026-06-30&page=1&limit=5
-  GET /api/v1/erp/receivable-report
-
-Please tell us when items 1 to 3 are done; Tovus will pick up the corrected
-records automatically on its next hourly sync (use updatedAt = time of the
-fix on every record you change).
+Please tell us when any of these are done. We will then test again.
