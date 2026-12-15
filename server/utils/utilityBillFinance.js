@@ -60,6 +60,10 @@ const buildUtilityBillLineItems = (bill) => {
         description: `${label}${codePart}${loc ? ` — ${loc}` : ''}${line.meterNumber ? ` (Meter ${line.meterNumber})` : ''}`.trim(),
         quantity: 1,
         unitPrice: amt,
+        // Tax already inside the line amount; carried so the Finance bill can show it
+        includedTaxPercent: Number(line.includedTaxPercent) || 0,
+        includedTaxAmount: round2(line.includedTaxAmount),
+        noWithholding: Boolean(line.noWithholding),
         duePaymentAmount: round2(line.duePaymentAmount),
         expenseAccount: line.expenseAccount,
         expenseAccountNumber: line.expenseAccountNumber,
@@ -96,6 +100,14 @@ const buildUtilityBillLineItems = (bill) => {
     duePaymentAmount: round2(bill.duePaymentAmount)
   }];
 };
+
+/** Deductions entered on the bill, copied to the Finance bill so its payment starts with them */
+const paymentDeductionsOf = (bill) => ({
+  withholdingTaxPercent: Number(bill?.withholdingTaxPercent) || 0,
+  withholdingTaxAmount: Number(bill?.withholdingTaxAmount) || 0,
+  sstWithheldPercent: Number(bill?.sstWithheldPercent) || 0,
+  sstWithheldAmount: Number(bill?.sstWithheldAmount) || 0
+});
 
 const getUtilityBillPostAmount = (bill) => {
   const lineItems = buildUtilityBillLineItems(bill);
@@ -449,6 +461,7 @@ const postUtilityBillToFinance = async (bill, createdByUserId) => {
       referenceId: bill._id,
       referenceType: 'utility_bill',
       lineItems,
+      paymentDeductions: paymentDeductionsOf(bill),
       lineDescription: `${bill.utilityType || 'Utility'} — ${bill.billId}`,
       notes: buildUtilityBillApNotes(bill),
       createdBy: actorId,
@@ -621,6 +634,7 @@ const repairStaleUtilityBillsFinanceStatus = async (utilityBills, userId) => {
 };
 
 module.exports = {
+  paymentDeductionsOf,
   resolveUtilityBillCompanyId,
   UTILITY_EXPENSE_ACCOUNT,
   buildUtilityBillLineItems,

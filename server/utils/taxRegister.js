@@ -63,14 +63,14 @@ const partiesOfVouchers = async (jeIds) => {
   const ApPaymentApplication = model('ApPaymentApplication', '../models/finance/ApPaymentApplication');
   const AccountsPayable = model('AccountsPayable', '../models/finance/AccountsPayable');
   const apps = await ApPaymentApplication.find({ $or: [{ journalEntryId: { $in: jeIds } }, { payingJournalEntryId: { $in: jeIds } }] })
-    .select('journalEntryId payingJournalEntryId accountsPayableId bills.billId amount paymentMeta.whtAmount').lean();
+    .select('journalEntryId payingJournalEntryId accountsPayableId bills.billId amount').lean();
   const billIds = [...new Set(apps.flatMap((a) => [a.accountsPayableId, ...(a.bills || []).map((b) => b.billId)]).filter(Boolean).map(String))];
   const bills = new Map((await AccountsPayable.find({ _id: { $in: billIds } }).select('vendor.name billNumber').lean()).map((b) => [String(b._id), b]));
   const out = new Map();
   apps.forEach((a) => {
     const names = [...new Set([a.accountsPayableId, ...(a.bills || []).map((b) => b.billId)].filter(Boolean)
       .map((id) => bills.get(String(id))?.vendor?.name).filter(Boolean))];
-    const info = { party: names.join(', '), gross: r2((a.amount || 0)), wht: r2(a.paymentMeta?.whtAmount || 0) };
+    const info = { party: names.join(', '), gross: r2(a.amount || 0) };
     [a.journalEntryId, a.payingJournalEntryId].filter(Boolean).forEach((id) => out.set(String(id), info));
   });
   return out;
@@ -108,7 +108,8 @@ const taxRegister = async ({ companyId, kind = 'wht', from, to, accountId = null
       voucherSeries: je?.voucherSeries || '',
       description: (g.description || je?.description || '').slice(0, 160),
       party: p?.party || '',
-      grossPaid: p ? r2(p.gross + p.wht) : null,
+      // The payment amount is already before WHT / SST are taken off
+      grossPaid: p ? p.gross : null,
       credit: r2(g.credit),
       debit: r2(g.debit),
       reference: g.reference || '',

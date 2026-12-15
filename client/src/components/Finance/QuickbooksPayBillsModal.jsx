@@ -18,7 +18,7 @@ import {
 } from '@mui/icons-material';
 import { toast } from 'react-hot-toast';
 import api from '../../services/api';
-import WhtField, { computeWht, whtPayload } from './WhtField';
+import WhtField, { SstWithheldField, computeDeductions, usePrefillDeductions, whtPayload } from './WhtField';
 import FinanceApprovalAuthorityPicker from './FinanceApprovalAuthorityPicker';
 import {
   fetchFinanceAuthorityCandidates,
@@ -95,7 +95,8 @@ export default function QuickbooksPayBillsModal({
     narration: '',
     whtRate: 0,
     whtAmount: '',
-    whtBy: 'rate'
+    whtBy: 'rate',
+    sstWithheldAmount: ''
   });
 
   const [processing, setProcessing] = useState(false);
@@ -240,6 +241,7 @@ export default function QuickbooksPayBillsModal({
 
           return {
             billId: String(b._id),
+            bill: b,
             billNumber: b.billNumber,
             billDate: b.billDate,
             dueDate: b.dueDate,
@@ -354,12 +356,13 @@ export default function QuickbooksPayBillsModal({
     return round2(selectedBills.reduce((s, r) => s + (Number(r.payAmount) || 0), 0));
   }, [selectedBills]);
 
-  const wht = computeWht(totalSelectedPayAmount, paymentForm);
+  // Deductions entered on the bills (withholding tax, SST withheld) start filled in; Finance can change them
+  usePrefillDeductions(open ? selectedBills : [], setPaymentForm);
+  const deductions = computeDeductions(totalSelectedPayAmount, paymentForm);
+  const { wht } = deductions;
   const whtAmount = wht.invalid ? 0 : wht.amount;
 
-  const netDisbursementAmount = useMemo(() => {
-    return round2(Math.max(0, totalSelectedPayAmount - whtAmount));
-  }, [totalSelectedPayAmount, whtAmount]);
+  const netDisbursementAmount = Math.max(0, deductions.net);
 
   const isIcPayingMode = isIntercompanyPayingMode(payingCompanyId, selectedCompanyId);
 
@@ -374,8 +377,8 @@ export default function QuickbooksPayBillsModal({
       toast.error('Total payment amount must be greater than zero');
       return;
     }
-    if (wht.invalid) {
-      toast.error('WHT must be less than the payment amount');
+    if (deductions.invalid) {
+      toast.error('WHT and SST withheld must be less than the payment amount');
       return;
     }
 
@@ -720,6 +723,13 @@ export default function QuickbooksPayBillsModal({
                   : whtAmount > 0
                     ? `WHT Deduction: ${formatPKR(whtAmount)} (${wht.rate}%) | Net Bank: ${formatPKR(netDisbursementAmount)}`
                     : 'Leave empty if exempt'}
+              />
+            </Grid>
+            <Grid item xs={12} sm={6}>
+              <SstWithheldField
+                gross={totalSelectedPayAmount}
+                form={paymentForm}
+                onChange={(patch) => setPaymentForm({ ...paymentForm, ...patch })}
               />
             </Grid>
           </Grid>

@@ -74,8 +74,16 @@ const utilityBillSchema = new mongoose.Schema({
     amount: { type: Number, min: 0, default: 0 },
     quantity: { type: Number, min: 0, default: 1 },
     unitPrice: { type: Number, min: 0, default: 0 },
-    /** Absolute line discount (PKR); net amount = qty × unitPrice − discount */
+    /** Absolute line discount (PKR); net amount = qty × unitPrice − discount + tax */
     discount: { type: Number, min: 0, default: 0 },
+    /**
+     * Optional line tax, already included in `amount`: net = qty × unitPrice − discount + tax.
+     * Percent is set only when the tax was entered as a percent; the amount is always the PKR value.
+     */
+    includedTaxPercent: { type: Number, min: 0, max: 100, default: 0 },
+    includedTaxAmount: { type: Number, min: 0, default: 0 },
+    /** Leave this row out when the bill's withholding tax is worked out */
+    noWithholding: { type: Boolean, default: false },
     expenseAccount: { type: mongoose.Schema.Types.ObjectId, ref: 'Account' },
     expenseAccountNumber: { type: String, trim: true, default: '' },
     /** Store cost center of this row (centralized store bills); the expense is booked to it in Finance */
@@ -126,6 +134,15 @@ const utilityBillSchema = new mongoose.Schema({
   duePaymentAppliedAt: {
     type: Date
   },
+  /**
+   * Optional deductions made when the bill is paid (the bill amount itself stays gross):
+   * withholding tax on the chosen rows before tax, and sales tax on services (SST) kept back from the vendor.
+   * A percent is stored only when it was entered as a percent; the amount is always the PKR value.
+   */
+  withholdingTaxPercent: { type: Number, min: 0, max: 100, default: 0 },
+  withholdingTaxAmount: { type: Number, min: 0, default: 0 },
+  sstWithheldPercent: { type: Number, min: 0, max: 100, default: 0 },
+  sstWithheldAmount: { type: Number, min: 0, default: 0 },
   lastMonthAmount: {
     type: Number,
     default: 0,

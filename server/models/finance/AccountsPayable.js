@@ -83,6 +83,15 @@ const accountsPayableSchema = new mongoose.Schema({
       return Math.round(val * 100) / 100;
     }
   },
+  /**
+   * Deductions to make when the bill is paid, from the centralized store bill (totalAmount stays gross):
+   * withholding tax on the chosen rows before tax, and sales tax on services (SST) kept back from the vendor.
+   * A percent is stored only when it was entered as a percent; the amount is always the PKR value.
+   */
+  withholdingTaxPercent: { type: Number, min: 0, max: 100, default: 0 },
+  withholdingTaxAmount: { type: Number, min: 0, default: 0 },
+  sstWithheldPercent: { type: Number, min: 0, max: 100, default: 0 },
+  sstWithheldAmount: { type: Number, min: 0, default: 0 },
   taxAmount: {
     type: Number,
     default: 0,
@@ -322,6 +331,14 @@ const accountsPayableSchema = new mongoose.Schema({
         return Math.round((Number(val) || 0) * 100) / 100;
       }
     },
+    /**
+     * Centralized store line tax, shown on the bill only. Already inside unitPrice / amount, so it is
+     * kept apart from taxRate / taxAmount below, which are added on top of the line amount.
+     */
+    includedTaxPercent: { type: Number, default: 0, min: 0, max: 100 },
+    includedTaxAmount: { type: Number, default: 0, min: 0 },
+    /** Left out when the bill's withholding tax is worked out */
+    noWithholding: { type: Boolean, default: false },
     taxRate: {
       type: Number,
       default: 0,

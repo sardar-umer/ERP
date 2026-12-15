@@ -116,10 +116,55 @@ export const getStoreLineCategoryOrCode = (line, isCoaBill) => {
   return getStoreLineProductCode(line);
 };
 
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+/** Tax inside a store bill line's amount (also carried on the Finance bill made from it). */
+export const getStoreLineTax = (line) => Math.max(0, Number(line?.includedTaxAmount) || 0);
+
+export const getStoreBillTaxTotal = (bill) =>
+  round2((bill?.billLines || []).reduce((s, l) => s + getStoreLineTax(l), 0));
+
+/** "18%" when the tax was entered as a percent, otherwise ''. */
+export const getStoreLineTaxPercentLabel = (line) => {
+  const pct = Number(line?.includedTaxPercent) || 0;
+  return pct > 0 && getStoreLineTax(line) > 0 ? `${round2(pct)}%` : '';
+};
+
+/**
+ * Figures of one bill row: value (qty × rate) − discount + tax = net.
+ * A taxed line is worked back from its amount, because the Finance copy keeps the tax inside its unit price.
+ */
+export const getStoreLineFigures = (line) => {
+  const has = (v) => v !== undefined && v !== null && v !== '';
+  const amount = Number(line?.amount) || 0;
+  const qty = has(line?.quantity) ? Number(line.quantity) : 1;
+  const discount = Math.max(0, Number(line?.discount) || 0);
+  const tax = getStoreLineTax(line);
+  if (tax > 0) {
+    const value = Math.max(0, round2(amount + discount - tax));
+    return { qty, rate: qty ? value / qty : value, value, discount, tax, net: amount };
+  }
+  const rate = has(line?.unitPrice) ? Number(line.unitPrice) : (qty ? amount / qty : amount);
+  const value = Math.max(0, qty * rate);
+  return { qty, rate, value, discount, tax, net: amount || Math.max(0, value - discount) };
+};
+
 export const getStoreInvoiceNarration = (bill) => getBillNarrationDisplay(bill);
 
 export const getStoreInvoiceLinesTotal = (bill) =>
   (bill?.billLines || []).reduce((s, l) => s + (Number(l?.amount) || 0), 0) || Number(bill?.amount) || 0;
+
+/** Deductions at payment entered on a store bill → rows to print after Net Total, and the net payable. */
+export const getBillPaymentDeductions = (bill) => {
+  const wht = round2(bill?.withholdingTaxAmount);
+  const sst = round2(bill?.sstWithheldAmount);
+  const whtPct = Number(bill?.withholdingTaxPercent) || 0;
+  const sstPct = Number(bill?.sstWithheldPercent) || 0;
+  const rows = [];
+  if (wht > 0) rows.push({ label: `Less: Withholding Tax${whtPct > 0 ? ` (${round2(whtPct)}%)` : ''}`, amount: wht });
+  if (sst > 0) rows.push({ label: `Less: SST Withheld${sstPct > 0 && sstPct < 100 ? ` (${round2(sstPct)}% of tax)` : ''}`, amount: sst });
+  return { rows, netPayable: round2(getStoreInvoiceLinesTotal(bill) - wht - sst) };
+};
 
 /** Same company resolution used on AP bill detail + print. */
 export const getBillCompany = (bill) => {

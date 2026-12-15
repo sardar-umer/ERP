@@ -112,7 +112,7 @@ import { scopeComparativeToDocumentLot } from '../../utils/comparativeQuoteItemM
 import { PurchaseOrderAttachmentsPanel } from '../../components/Procurement/PurchaseOrderAttachments';
 import BillSupportingDocuments from '../../components/Finance/BillSupportingDocuments';
 import GrnCopyView from '../../components/Procurement/GrnCopyView';
-import WhtField, { computeWht, whtPayload } from '../../components/Finance/WhtField';
+import WhtField, { SstWithheldField, computeDeductions, usePrefillDeductions, whtPayload } from '../../components/Finance/WhtField';
 import { ChargedToPanel } from '../../components/Procurement/ChargedToPanel';
 import { ProjectBudgetCheck } from '../../components/Procurement/ProjectBudgetCheck';
 
@@ -1119,6 +1119,7 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
         const isSelected = seedBillId ? String(b._id) === String(seedBillId) : false;
         return {
           billId: b._id,
+          bill: b,
           billNumber: b.billNumber,
           billDate: b.billDate,
           dueDate: b.dueDate,
@@ -1294,6 +1295,7 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
       whtRate: 0,
       whtAmount: '',
       whtBy: 'rate',
+      sstWithheldAmount: '',
       costCenter: '',
       bankAccountId: '',
       relatedPartyAccountId: ''
@@ -1578,13 +1580,19 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
   };
 
   // WHT on the bank payment: Finance gives either the rate or the rupee amount; the other is worked out
-  const paymentWht = computeWht(paymentData.amount, paymentData);
+  // Deductions entered on the bills (withholding tax, SST withheld) start filled in; Finance can change them
+  usePrefillDeductions(
+    paymentDialogOpen ? outstandingTransactions.map((r) => ({ bill: r.bill, payAmount: r.payAmount, advanceNow: r.advanceApplyAmount })) : [],
+    setPaymentData
+  );
+  const paymentDeductions = computeDeductions(paymentData.amount, paymentData);
+  const paymentWht = paymentDeductions.wht;
 
   const handleRecordPayment = async () => {
     // Advance first, then the bank pays only what is left (Total Payment Amount already excludes the advance)
     const bankAmount = roundPay2(paymentData.amount);
-    if (bankAmount > 0 && paymentWht.invalid) {
-      toast.error('WHT must be less than the payment amount');
+    if (bankAmount > 0 && paymentDeductions.invalid) {
+      toast.error('WHT and SST withheld must be less than the payment amount');
       return;
     }
     if (bankAmount <= 0 && !vendorAdvanceApplyRows.length) {
@@ -4135,12 +4143,21 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
                 onChange={(patch) => setPaymentData({ ...paymentData, ...patch })}
               />
             </Grid>
+            <Grid item xs={12} sm={6} md={4}>
+              <SstWithheldField
+                gross={paymentData.amount}
+                form={paymentData}
+                onChange={(patch) => setPaymentData({ ...paymentData, ...patch })}
+              />
+            </Grid>
             <Grid item xs={12} sm={12} md={4}>
               <TextField fullWidth label="Net Payable (PKR)" type="number"
-                value={paymentWht.net}
+                value={paymentDeductions.net}
                 size="small"
                 InputProps={{ readOnly: true }}
-                helperText={paymentWht.amount > 0 ? `${formatPKR(paymentData.amount || 0)} − WHT ${formatPKR(paymentWht.amount)}` : 'Paid from bank'} />
+                helperText={!paymentDeductions.invalid && (paymentWht.amount > 0 || paymentDeductions.sst > 0)
+                  ? `${formatPKR(paymentData.amount || 0)}${paymentWht.amount > 0 ? ` − WHT ${formatPKR(paymentWht.amount)}` : ''}${paymentDeductions.sst > 0 ? ` − SST ${formatPKR(paymentDeductions.sst)}` : ''}`
+                  : 'Paid from bank'} />
             </Grid>
             <Grid item xs={4}>
               <FormControl fullWidth size="small">
@@ -4446,6 +4463,11 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
                   </TableCell>
                   <TableCell align="right" sx={{ verticalAlign: 'middle' }}>
                     {formatPKR(line.amount || 0)}
+                    {Number(line.includedTaxAmount) > 0 && (
+                      <Typography variant="caption" color="text.secondary" display="block">
+                        Tax{Number(line.includedTaxPercent) > 0 ? ` ${line.includedTaxPercent}%` : ''} already included
+                      </Typography>
+                    )}
                   </TableCell>
                   <TableCell>
                     <IconButton size="small" color="error" onClick={() => {

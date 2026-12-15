@@ -29,7 +29,7 @@ const {
 } = require('../utils/utilityBillFinance');
 const AccountsPayable = require('../models/finance/AccountsPayable');
 const { findPossibleDuplicateBills, readDuplicateConfirmation } = require('../utils/utilityBillDuplicates');
-const { applyBillLinesToPayload } = require('../utils/utilityBillLines');
+const { applyBillLinesToPayload, billDeductionsProblem } = require('../utils/utilityBillLines');
 const {
   UTILITY_BILL_TYPES,
   isUtilityCategoryName,
@@ -1024,6 +1024,8 @@ router.post('/', upload.any(), requireBillPermission('create'), async (req, res)
     if (billData.dueDate) billData.dueDate = new Date(billData.dueDate);
 
     await applyBillLinesToPayload(billData);
+    const deductionsProblem = billDeductionsProblem(billData);
+    if (deductionsProblem) return res.status(400).json({ success: false, message: deductionsProblem });
     mergeLineUploadsIntoBillLines(req.files, billData);
 
     // Strip leftover multipart keys after merge
@@ -1228,6 +1230,8 @@ router.put('/:id', upload.any(), requireBillPermission('update'), async (req, re
 
     if (updateData.billLines !== undefined) {
       await applyBillLinesToPayload(updateData);
+      const deductionsProblem = billDeductionsProblem(updateData);
+      if (deductionsProblem) return res.status(400).json({ success: false, message: deductionsProblem });
       mergeLineUploadsIntoBillLines(req.files, updateData);
     }
 
@@ -1686,6 +1690,7 @@ router.post('/:id/resubmit-to-finance', requireBillPermission('update'), async (
     if (bill.costCenter) ap.costCenter = bill.costCenter;
     ap.totalAmount = amount;
     ap.subtotal = amount;
+    Object.assign(ap, require('../utils/utilityBillFinance').paymentDeductionsOf(bill));
     const duePay = Math.round((Number(bill.duePaymentAmount) || lineItems.reduce((s, li) => s + (Number(li.duePaymentAmount) || 0), 0)) * 100) / 100;
     if (duePay > 0) ap.duePaymentAmount = duePay;
     if (bill.billDate) ap.billDate = bill.billDate;

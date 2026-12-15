@@ -14,11 +14,15 @@ import LineAttachmentsView from './LineAttachmentsView';
 import {
   displayBillValue,
   formatDecimalPk,
+  getBillPaymentDeductions,
   formatInvoiceDateDmy,
   formatInvoiceTime12h,
+  getStoreBillTaxTotal,
   getStoreInvoiceLinesTotal,
   getStoreInvoiceNarration,
   getStoreLineDescription,
+  getStoreLineFigures,
+  getStoreLineTaxPercentLabel,
   getStoreLineCategoryOrCode,
   isChartOfAccountsBill,
   getVendorSupplierLine
@@ -50,15 +54,11 @@ const CentralizedStoreBillInvoiceBody = ({ bill, showChargesSummary = true }) =>
   if (!bill) return null;
   const lines = bill.billLines || [];
   const totalVal = getStoreInvoiceLinesTotal(bill);
-  const grossVal = lines.reduce((s, l) => {
-    const hasQty = l.quantity !== undefined && l.quantity !== null && l.quantity !== '';
-    const qty = hasQty ? Number(l.quantity) : 1;
-    const hasRate = l.unitPrice !== undefined && l.unitPrice !== null && l.unitPrice !== '';
-    const rate = hasRate
-      ? Number(l.unitPrice)
-      : (qty ? (Number(l.amount) || 0) / qty : (Number(l.amount) || 0));
-    return s + Math.max(0, qty * rate);
-  }, 0);
+  const grossVal = lines.reduce((s, l) => s + getStoreLineFigures(l).value, 0);
+  const taxVal = getStoreBillTaxTotal(bill);
+  // Tax is optional: its column and total appear only on bills that have it
+  const hasTax = taxVal > 0;
+  const deductions = getBillPaymentDeductions(bill);
   const discountVal = lines.reduce((s, l) => s + Math.max(0, Number(l.discount) || 0), 0);
   const duePayTotal =
     Number(bill.duePaymentAmount) > 0
@@ -193,7 +193,7 @@ const CentralizedStoreBillInvoiceBody = ({ bill, showChargesSummary = true }) =>
                 {isCoa ? 'Category' : 'Product Code'}
               </TableCell>
               <TableCell sx={{ width: '9%', '@media print': { width: '10%' } }}>Company</TableCell>
-              <TableCell sx={{ width: isCoa ? '22%' : '18%', '@media print': { width: isCoa ? '26%' : '22%' } }}>
+              <TableCell sx={{ width: isCoa ? '22%' : (hasTax ? '15%' : '18%'), '@media print': { width: isCoa ? '26%' : (hasTax ? '15%' : '22%') } }}>
                 Description
               </TableCell>
               <TableCell sx={{ width: '10%', '@media print': { display: 'none' } }}>Attachments</TableCell>
@@ -204,8 +204,11 @@ const CentralizedStoreBillInvoiceBody = ({ bill, showChargesSummary = true }) =>
                 Value Excl. Tax
               </TableCell>
               <TableCell sx={{ width: '5%', textAlign: 'center', '@media print': { width: '6%' } }}>Disc</TableCell>
+              {hasTax && (
+                <TableCell sx={{ width: '7%', textAlign: 'right', '@media print': { width: '8%' } }}>Tax</TableCell>
+              )}
               <TableCell sx={{ width: '8%', textAlign: 'right', '@media print': { width: '10%' } }}>
-                Net Amount
+                {hasTax ? 'Net Amount Incl. Tax' : 'Net Amount'}
               </TableCell>
               <TableCell sx={{ width: '9%', textAlign: 'right', '@media print': { width: '11%' } }}>
                 Amount after Due Date
@@ -214,15 +217,9 @@ const CentralizedStoreBillInvoiceBody = ({ bill, showChargesSummary = true }) =>
           </TableHead>
           <TableBody>
             {lines.map((line, i) => {
-              const amt = Number(line.amount) || 0;
               const duePay = Number(line.duePaymentAmount) || 0;
-              const hasQty = line.quantity !== undefined && line.quantity !== null && line.quantity !== '';
-              const qty = hasQty ? Number(line.quantity) : 1;
-              const hasRate = line.unitPrice !== undefined && line.unitPrice !== null && line.unitPrice !== '';
-              const rate = hasRate ? Number(line.unitPrice) : (qty ? amt / qty : amt);
-              const discount = Math.max(0, Number(line.discount) || 0);
-              const valueExTax = Math.max(0, qty * rate);
-              const netAmount = Math.max(0, valueExTax - discount);
+              const { qty, rate, value: valueExTax, discount, tax, net } = getStoreLineFigures(line);
+              const taxPercent = getStoreLineTaxPercentLabel(line);
               const lineLabel = isCoa
                 ? (line.description || line.itemName || '—')
                 : getStoreLineDescription(line);
@@ -251,8 +248,14 @@ const CentralizedStoreBillInvoiceBody = ({ bill, showChargesSummary = true }) =>
                   <TableCell sx={amountCellSx}>
                     {formatDecimalPk(discount)}
                   </TableCell>
+                  {hasTax && (
+                    <TableCell sx={amountCellSx}>
+                      {formatDecimalPk(tax)}
+                      {taxPercent && <Box component="span" sx={{ display: 'block', fontSize: '0.85em' }}>({taxPercent})</Box>}
+                    </TableCell>
+                  )}
                   <TableCell sx={{ ...amountCellSx, fontWeight: 700 }}>
-                    {formatDecimalPk(amt || netAmount)}
+                    {formatDecimalPk(net)}
                   </TableCell>
                   <TableCell sx={{ ...amountCellSx, fontWeight: 700 }}>
                     {formatDecimalPk(duePay)}
@@ -300,6 +303,11 @@ const CentralizedStoreBillInvoiceBody = ({ bill, showChargesSummary = true }) =>
               <TableCell align="right" sx={amountCellSx}>
                 {formatDecimalPk(discountVal)}
               </TableCell>
+              {hasTax && (
+                <TableCell align="right" sx={amountCellSx}>
+                  {formatDecimalPk(taxVal)}
+                </TableCell>
+              )}
               <TableCell align="right" sx={amountCellSx}>
                 {formatDecimalPk(totalVal)}
               </TableCell>
@@ -314,7 +322,10 @@ const CentralizedStoreBillInvoiceBody = ({ bill, showChargesSummary = true }) =>
       {showChargesSummary && (
         <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 1.5, '@media print': { mt: 1 } }}>
           <Stack spacing={0.25} sx={{ width: { xs: '100%', sm: 260 }, fontSize: 12, '@media print': { width: 220 } }}>
-            {CHARGE_LABELS.map((label) => (
+            {CHARGE_LABELS.map((label) => {
+              const isTaxRow = hasTax && label === 'Sales Tax';
+              return (
+
               <Box
                 key={label}
                 sx={{
@@ -323,17 +334,19 @@ const CentralizedStoreBillInvoiceBody = ({ bill, showChargesSummary = true }) =>
                   borderBottom: '1px solid',
                   borderColor: 'grey.300',
                   py: 0.25,
-                  '@media print': { display: 'none' }
+                  // Zero charges stay off the printout
+                  '@media print': { display: isTaxRow ? 'flex' : 'none' }
                 }}
               >
                 <Typography component="span" sx={{ fontSize: 11 }}>
-                  {label}
+                  {isTaxRow ? 'Tax' : label}
                 </Typography>
                 <Typography component="span" sx={{ ...amountCellSx, fontSize: 11 }}>
-                  {formatDecimalPk(0)}
+                  {formatDecimalPk(isTaxRow ? taxVal : 0)}
                 </Typography>
               </Box>
-            ))}
+              );
+            })}
             <Box
               sx={{
                 display: 'flex',
@@ -352,6 +365,18 @@ const CentralizedStoreBillInvoiceBody = ({ bill, showChargesSummary = true }) =>
                 {formatDecimalPk(totalVal)}
               </Typography>
             </Box>
+            {deductions.rows.map((row) => (
+              <Box key={row.label} sx={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid', borderColor: 'grey.300', py: 0.25 }}>
+                <Typography component="span" sx={{ fontSize: 11 }}>{row.label}</Typography>
+                <Typography component="span" sx={{ ...amountCellSx, fontSize: 11 }}>({formatDecimalPk(row.amount)})</Typography>
+              </Box>
+            ))}
+            {deductions.rows.length > 0 && (
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', pt: 0.5, borderBottom: '3px double', borderColor: 'grey.900', pb: 0.25 }}>
+                <Typography component="span" sx={{ fontWeight: 800 }}>Net Payable</Typography>
+                <Typography component="span" sx={{ ...amountCellSx, fontWeight: 800 }}>{formatDecimalPk(deductions.netPayable)}</Typography>
+              </Box>
+            )}
             <Box
               sx={{
                 display: 'flex',

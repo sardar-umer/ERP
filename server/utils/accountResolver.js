@@ -11,6 +11,7 @@ const ACCOUNT_NUMBER_TO_CODE = {
   '1200': 'INVENTORY',
   '2001': 'PAYABLE',
   '2004': 'WHT_PAYABLE',
+  '2006': 'SST_WITHHELD_PAYABLE',
   '2100': 'GRNI',
   '2140': 'GRNI_ALT',
   '2200': 'SALARIES_PAYABLE',
@@ -88,7 +89,9 @@ const SYSTEM_ACCOUNT_RULES = {
   EMPLOYEE_LOAN: { type: 'Asset', check: /loan|advance/i, find: /employee loan|staff loan|loans? to employees/i },
   INVENTORY: { type: 'Asset', check: /inventory|stock/i, find: /inventory|stock valuation|stock in hand/i },
   PAYABLE: { type: 'Liability', check: /payable|creditor/i, find: /^accounts? payables?\b|^trade (creditors?|payables?)|^sundry creditors?|^creditors?( control)?$/i },
-  WHT_PAYABLE: { type: 'Liability', check: /wht|withholding|tax/i, find: /wht|withholding/i },
+  WHT_PAYABLE: { type: 'Liability', check: /wht|withholding|tax/i, find: /^(?!.*(\bsst\b|sales\s*tax)).*(wht|withholding)/i },
+  // Sales tax on services kept back from vendors — never the income tax WHT account
+  SST_WITHHELD_PAYABLE: { type: 'Liability', check: /(\bsst\b|sales\s*tax).*withh|withh.*(\bsst\b|sales\s*tax)/i, find: /(\bsst\b|sales\s*tax).*withh|withh.*(\bsst\b|sales\s*tax)/i },
   GRNI: { type: 'Liability', check: /received|grni|accrued/i, find: /goods received not invoiced|\bgrni\b/i },
   GRNI_ALT: { type: 'Liability', check: /received|grni|accrued/i, find: /goods received not invoiced|\bgrni\b/i },
   SALARIES_PAYABLE: { type: 'Liability', check: /salar|wage|payroll/i, find: /salar(y|ies) payable|wages payable|payroll payable/i },

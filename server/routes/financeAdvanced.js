@@ -3187,7 +3187,13 @@ router.put('/accounts-payable/:id',
     }
 
     const wasAdvanceBill = Boolean(bill.isAdvanceBill);
+    const linesBeforeEdit = (bill.lineItems || []).map((l) => ({ _id: l._id, quantity: l.quantity, unitPrice: l.unitPrice }));
     Object.assign(bill, req.body);
+    // Store bills: tax inside the lines and the deductions follow the edited amounts
+    if (req.body?.lineItems) {
+      const taxProblem = require('../utils/billDeductionTracking').resyncStoreBillTax(bill, linesBeforeEdit);
+      if (taxProblem) return res.status(400).json({ success: false, message: taxProblem });
+    }
     if (Object.prototype.hasOwnProperty.call(req.body || {}, 'companyId')) {
       bill.companyId = req.body.companyId || null;
     }
@@ -4167,6 +4173,7 @@ router.get('/accounts-payable/:id',
       });
     }
     assertDocCompany(bill, companyId, 'Bill');
+    await require('../utils/billDeductionTracking').attachWithheldSoFar([bill]);
 
     let poDetail = null;
     let targetPoId = null;
@@ -4333,6 +4340,7 @@ router.post('/accounts-payable/:id/payment',
         date: req.body.paymentDate,
         whtRate: Number(req.body.whtRate) || 0,
         whtAmount: Number(req.body.whtAmount) || 0,
+        sstWithheldAmount: Number(req.body.sstWithheldAmount) || 0,
         bankAccountId: req.body.bankAccountId || null,
         allocations: req.body.allocations || [],
         createdBy: req.user._id,
@@ -5149,6 +5157,7 @@ router.get('/accounts-payable',
       ? (await mongoose.model('PlacementCompany').find({ _id: { $in: companyIdsWithoutName } }).select('name').lean()).map((c) => [String(c._id), c.name])
       : []);
 
+    await require('../utils/billDeductionTracking').attachWithheldSoFar(bills);
     const transformedBills = bills.map(bill => ({
       ...bill,
       companyName: bill.companyName || companyNameById.get(String(bill.companyId || '')) || undefined,

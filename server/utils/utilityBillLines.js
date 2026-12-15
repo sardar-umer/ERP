@@ -5,6 +5,55 @@ const Supplier = require('../models/hr/Supplier');
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 /**
+ * Optional tax of one line: a percent of the value after discount, or a fixed PKR amount.
+ * A percent wins when both are sent, so the amount is always worked out here.
+ */
+const lineTax = (raw, taxableValue) => {
+  const base = Math.max(0, round2(taxableValue));
+  const includedTaxPercent = base > 0 ? Math.min(100, Math.max(0, Number(raw.includedTaxPercent) || 0)) : 0;
+  const includedTaxAmount = includedTaxPercent > 0
+    ? round2((base * includedTaxPercent) / 100)
+    : (base > 0 ? Math.max(0, round2(raw.includedTaxAmount)) : 0);
+  return { includedTaxPercent, includedTaxAmount };
+};
+
+/**
+ * Deductions at payment. Withholding tax: percent of the rows' value before tax (rows marked noWithholding left
+ * out), or a fixed amount. SST withheld: percent of the bill's tax, or a fixed amount. A percent wins over an amount.
+ */
+const billDeductions = (raw = {}, lines = []) => {
+  const net = (l) => round2((Number(l.amount) || 0) - (Number(l.includedTaxAmount) || 0));
+  const whtBase = round2(lines.filter((l) => !l.noWithholding).reduce((s, l) => s + net(l), 0));
+  const taxTotal = round2(lines.reduce((s, l) => s + (Number(l.includedTaxAmount) || 0), 0));
+  const one = (percentIn, amountIn, base) => {
+    const percent = Math.min(100, Math.max(0, Number(percentIn) || 0));
+    return { percent, amount: percent > 0 ? round2((base * percent) / 100) : Math.max(0, round2(amountIn)) };
+  };
+  const wht = one(raw.withholdingTaxPercent, raw.withholdingTaxAmount, whtBase);
+  const sst = one(raw.sstWithheldPercent, raw.sstWithheldAmount, taxTotal);
+  return {
+    whtBase,
+    taxTotal,
+    withholdingTaxPercent: wht.percent,
+    withholdingTaxAmount: wht.amount,
+    sstWithheldPercent: sst.percent,
+    sstWithheldAmount: sst.amount
+  };
+};
+
+/** Why the deductions on a bill payload cannot be saved, or null */
+const billDeductionsProblem = (billData = {}) => {
+  const lines = Array.isArray(billData.billLines) ? billData.billLines : [];
+  if (!lines.length) return null;
+  const d = billDeductions(billData, lines);
+  if (d.sstWithheldAmount > d.taxTotal + 0.009) return 'SST withheld cannot be more than the tax on the bill';
+  if (d.withholdingTaxAmount > d.whtBase + 0.009) return 'Withholding tax cannot be more than the items it is worked out on';
+  const total = round2(d.withholdingTaxAmount + d.sstWithheldAmount);
+  if (total > 0 && total >= round2(billData.amount)) return 'Deductions must be less than the bill total';
+  return null;
+};
+
+/**
  * Normalize billLines from request + compute header amount/provider.
  */
 const applyBillLinesToPayload = async (billData) => {
@@ -31,9 +80,13 @@ const applyBillLinesToPayload = async (billData) => {
       ? round2(raw.unitPrice)
       : null;
     const discount = Math.max(0, round2(raw.discount));
+    const { includedTaxPercent, includedTaxAmount } = lineTax(
+      raw,
+      unitPrice != null ? quantity * unitPrice - discount : round2(raw.amount) - round2(raw.includedTaxAmount)
+    );
     let amt = round2(raw.amount);
     if (unitPrice != null) {
-      amt = Math.max(0, round2(quantity * unitPrice - discount));
+      amt = round2(Math.max(0, round2(quantity * unitPrice - discount)) + includedTaxAmount);
     }
     if (amt <= 0) continue;
 
@@ -66,7 +119,7 @@ const applyBillLinesToPayload = async (billData) => {
     const duePaymentAmount = round2(raw.duePaymentAmount);
     const resolvedUnitPrice = unitPrice != null
       ? unitPrice
-      : (quantity ? round2((amt + discount) / quantity) : amt);
+      : (quantity ? round2((amt - includedTaxAmount + discount) / quantity) : amt);
 
     normalized.push({
       storeItem: storeItem?._id || raw.storeItem || null,
@@ -81,6 +134,9 @@ const applyBillLinesToPayload = async (billData) => {
       quantity,
       unitPrice: resolvedUnitPrice,
       discount,
+      includedTaxPercent,
+      includedTaxAmount,
+      noWithholding: raw.noWithholding === true,
       expenseAccount: expenseAccount || null,
       expenseAccountNumber,
       // Store cost center of this row (centralized store bills)
@@ -106,6 +162,8 @@ const applyBillLinesToPayload = async (billData) => {
   billData.useCentralizedStore = true;
   billData.amount = round2(normalized.reduce((s, l) => s + l.amount, 0));
   billData.grandTotal = billData.amount;
+  const { whtBase, taxTotal, ...deductions } = billDeductions(billData, normalized);
+  Object.assign(billData, deductions);
   billData.balanceAmount = Math.max(billData.amount - (Number(billData.lastMonthAmount) || 0), 0);
   // Scheduled payment total — independent of bill.amount
   billData.duePaymentAmount = round2(normalized.reduce((s, l) => s + (Number(l.duePaymentAmount) || 0), 0));
@@ -153,4 +211,4 @@ const applyBillLinesToPayload = async (billData) => {
   return billData;
 };
 
-module.exports = { applyBillLinesToPayload, round2 };
+module.exports = { applyBillLinesToPayload, billDeductions, billDeductionsProblem, lineTax, round2 };

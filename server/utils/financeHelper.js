@@ -47,6 +47,28 @@ function resolvePaymentWht(grossAmount, whtRateInput, whtAmountInput) {
   return { whtAmount, whtRate: rateIn, whtLabel: `WHT @ ${rateIn}%` };
 }
 
+/** SST withheld on a bill payment: a rupee amount; together with WHT it must stay below the payment */
+function resolvePaymentSst(grossAmount, sstInput, whtAmount) {
+  const sst = Math.round((Number(sstInput) || 0) * 100) / 100;
+  if (sst < 0) throw new Error('SST withheld cannot be negative');
+  if (sst > 0 && Math.round((sst + whtAmount) * 100) / 100 >= Math.round((Number(grossAmount) || 0) * 100) / 100) {
+    throw new Error('WHT and SST withheld together must be less than the payment amount');
+  }
+  return sst;
+}
+
+/** Credit line of the SST kept back from the vendor, on the company's own SST Withholding Payable account */
+async function sstWithheldLine(companyId, amount, vendorName, department, createdBy) {
+  const account = await require('./companyChartOfAccounts').ensureSystemAccount(companyId, '2006', { createdBy });
+  if (!account) throw new Error('SST Withholding Payable account not found for this company — payment not created');
+  return {
+    account: account._id,
+    description: `SST withheld ${amount.toLocaleString('en-PK', { minimumFractionDigits: 2 })} on ${vendorName}`,
+    credit: amount,
+    department
+  };
+}
+
 const FinanceHelper = {
   // Account Mapping Constants (matching actual database accounts)
   ACCOUNTS: {
@@ -995,6 +1017,7 @@ const FinanceHelper = {
         dueDate,
         totalAmount: amount,
         subtotal: amount,
+        ...(options.paymentDeductions || {}),
         duePaymentAmount: Math.round((Number(duePaymentAmount) || lineItems.reduce((s, li) => s + (Number(li.duePaymentAmount) || 0), 0)) * 100) / 100,
         status: statusOverride || 'approved',
         department,
@@ -1682,6 +1705,7 @@ const FinanceHelper = {
         createdBy,
         whtRate: whtRateInput = 0,
         whtAmount: whtAmountInput = 0,
+        sstWithheldAmount: sstWithheldInput = 0,
         bankAccountId,
         allocations,
         financeApprovalAuthorities,
@@ -1724,7 +1748,9 @@ const FinanceHelper = {
       }
 
       const { whtAmount, whtRate, whtLabel } = resolvePaymentWht(amount_, whtRateInput, whtAmountInput);
-      const netBankAmount = Math.round((amount_ - whtAmount) * 100) / 100;
+      const sstWithheldAmount = resolvePaymentSst(amount_, sstWithheldInput, whtAmount);
+      const netBankAmount = Math.round((amount_ - whtAmount - sstWithheldAmount) * 100) / 100;
+      const billDeductions = await require('./billDeductionTracking').allocateBillDeductions([{ bill, amount: amount_ }], { wht: whtAmount, sst: sstWithheldAmount });
 
       const normalizedAllocations = Array.isArray(allocations)
         ? allocations
@@ -1798,8 +1824,11 @@ const FinanceHelper = {
         if (whtAccount) {
           lines.push({ account: whtAccount._id, description: `${whtLabel} on ${bill.vendor.name}`, credit: whtAmount, department: bill.department });
         } else {
-          lines[lines.length - 1].credit = amount_;
+          lines[lines.length - 1].credit = Math.round((amount_ - sstWithheldAmount) * 100) / 100;
         }
+      }
+      if (sstWithheldAmount > 0) {
+        lines.push(await sstWithheldLine(companyId, sstWithheldAmount, bill.vendor.name, bill.department, createdBy));
       }
 
       const authorities = await ApPayment.resolvePaymentFinanceAuthorities(
@@ -1831,6 +1860,8 @@ const FinanceHelper = {
           batchId: batchId || null,
           whtRate,
           whtAmount,
+          sstWithheldAmount,
+          billDeductions,
           bankAccountId: bankAccount ? bankAccount._id : null,
           allocations: normalizedAllocations
         }
@@ -1862,6 +1893,7 @@ const FinanceHelper = {
         createdBy,
         whtRate: whtRateInput = 0,
         whtAmount: whtAmountInput = 0,
+        sstWithheldAmount: sstWithheldInput = 0,
         bankAccountId,
         relatedPartyAccountId = null,
         payingCompanyId: optsPayingCompanyId = null,
@@ -1933,7 +1965,9 @@ const FinanceHelper = {
       }
 
       const { whtAmount, whtRate, whtLabel } = resolvePaymentWht(totalAmount, whtRateInput, whtAmountInput);
-      const netBankAmount = Math.round((totalAmount - whtAmount) * 100) / 100;
+      const sstWithheldAmount = resolvePaymentSst(totalAmount, sstWithheldInput, whtAmount);
+      const netBankAmount = Math.round((totalAmount - whtAmount - sstWithheldAmount) * 100) / 100;
+      const billDeductions = await require('./billDeductionTracking').allocateBillDeductions(billObjects, { wht: whtAmount, sst: sstWithheldAmount });
 
       if (companyId) {
         const { seedChartOfAccountsForCompany } = require('./companyChartOfAccounts');
@@ -2082,8 +2116,11 @@ const FinanceHelper = {
               department: departmentId
             });
           } else {
-            payingCompanyLines[payingCompanyLines.length - 1].credit = totalAmount;
+            payingCompanyLines[payingCompanyLines.length - 1].credit = Math.round((totalAmount - sstWithheldAmount) * 100) / 100;
           }
+        }
+        if (sstWithheldAmount > 0) {
+          payingCompanyLines.push(await sstWithheldLine(payingCompanyId, sstWithheldAmount, vendorName, departmentId, createdBy));
         }
 
         const authorities = await ApPayment.resolvePaymentFinanceAuthorities(
@@ -2133,6 +2170,8 @@ const FinanceHelper = {
             batchId: batchId || null,
             whtRate,
             whtAmount,
+            sstWithheldAmount,
+            billDeductions,
             bankAccountId: bankAccount._id,
             relatedPartyAccountId: relatedPartyAccount._id,
             payingCompanyId
@@ -2208,8 +2247,11 @@ const FinanceHelper = {
         if (whtAccount) {
           lines.push({ account: whtAccount._id, description: `${whtLabel} on ${vendorName}`, credit: whtAmount, department: departmentId });
         } else {
-          lines[lines.length - 1].credit = totalAmount;
+          lines[lines.length - 1].credit = Math.round((totalAmount - sstWithheldAmount) * 100) / 100;
         }
+      }
+      if (sstWithheldAmount > 0) {
+        lines.push(await sstWithheldLine(companyId, sstWithheldAmount, vendorName, departmentId, createdBy));
       }
 
       const authorities = await ApPayment.resolvePaymentFinanceAuthorities(
@@ -2242,6 +2284,8 @@ const FinanceHelper = {
           batchId: batchId || null,
           whtRate,
           whtAmount,
+          sstWithheldAmount,
+          billDeductions,
           bankAccountId: bankAccount ? bankAccount._id : null,
           relatedPartyAccountId: relatedPartyAccount ? relatedPartyAccount._id : null,
           payingCompanyId: payingCompanyId || null

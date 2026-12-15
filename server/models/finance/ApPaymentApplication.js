@@ -28,6 +28,10 @@ const apPaymentApplicationSchema = new mongoose.Schema({
     whtRate: { type: Number, default: 0 },
     /** WHT withheld, as posted (entered directly, or worked out from the rate) */
     whtAmount: { type: Number, default: 0 },
+    /** Sales tax on services kept back from the vendor, posted to SST Withholding Payable */
+    sstWithheldAmount: { type: Number, default: 0 },
+    /** The two amounts above split per bill, so a later payment never withholds the same tax again */
+    billDeductions: [{ _id: false, billId: { type: mongoose.Schema.Types.ObjectId, ref: 'AccountsPayable' }, wht: { type: Number, default: 0 }, sst: { type: Number, default: 0 } }],
     bankAccountId: { type: mongoose.Schema.Types.ObjectId, ref: 'Account' },
     relatedPartyAccountId: { type: mongoose.Schema.Types.ObjectId, ref: 'Account' },
     payingCompanyId: { type: mongoose.Schema.Types.ObjectId, ref: 'PlacementCompany' },

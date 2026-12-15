@@ -60,6 +60,27 @@ const run = () => {
   assert.strictEqual(consLines.length, 2);
   assert.strictEqual(getUtilityBillPostAmount(consolidated), 30000);
 
+  // Optional store line tax: percent of (qty x rate - discount), or a fixed amount; inside the line amount
+  const { lineTax } = require('../server/utils/utilityBillLines');
+  assert.deepStrictEqual(lineTax({ includedTaxPercent: 18, includedTaxAmount: 5 }, 950), { includedTaxPercent: 18, includedTaxAmount: 171 });
+  assert.deepStrictEqual(lineTax({ includedTaxAmount: 75.5 }, 950), { includedTaxPercent: 0, includedTaxAmount: 75.5 });
+  assert.deepStrictEqual(lineTax({}, 950), { includedTaxPercent: 0, includedTaxAmount: 0 });
+  const taxed = { billLines: [{ itemName: 'Paper', quantity: 10, unitPrice: 100, discount: 50, includedTaxPercent: 18, includedTaxAmount: 171, amount: 1121 }] };
+  assert.strictEqual(getUtilityBillPostAmount(taxed), 1121);
+  assert.strictEqual(buildUtilityBillLineItems(taxed)[0].includedTaxAmount, 171);
+
+  // Deductions at payment (Silver Arrows, Nov 2026): 7% WHT on service charges only, whole SST kept back
+  const { billDeductions, billDeductionsProblem } = require('../server/utils/utilityBillLines');
+  const guardLines = [
+    { amount: 3890847, noWithholding: true },
+    { amount: 676672.08, includedTaxPercent: 16, includedTaxAmount: 93334.08 }
+  ];
+  const ded = billDeductions({ withholdingTaxPercent: 7, sstWithheldPercent: 100 }, guardLines);
+  assert.strictEqual(ded.withholdingTaxAmount, 40833.66);
+  assert.strictEqual(ded.sstWithheldAmount, 93334.08);
+  assert.strictEqual(billDeductionsProblem({ billLines: guardLines, amount: 4567519.08, ...ded }), null);
+  assert.ok(billDeductionsProblem({ billLines: guardLines, amount: 4567519.08, sstWithheldAmount: 100000 }));
+
   console.log('utility-bill-finance.test.js: all passed');
 };
 

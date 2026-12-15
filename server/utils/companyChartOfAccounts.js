@@ -30,6 +30,12 @@ const STANDARD_SYSTEM_ACCOUNTS = [
   { accountNumber: '6200', accountCode: 'UTILITIES', name: 'Utilities (Electricity/Gas)', type: 'Expense', category: 'Operating Expense', detailType: 'Other Operating Expenses', isSystem: true }
 ];
 
+/** Added to a company's chart only when a posting first needs them (not seeded on every company) */
+const ON_DEMAND_SYSTEM_ACCOUNTS = [
+  // "Withholding" in the name puts it in Finance → Tax Registers, beside WHT Payable
+  { accountNumber: '2006', accountCode: 'SST_WITHHELD_PAYABLE', name: 'SST Withholding Payable', type: 'Liability', category: 'Current Liability', detailType: 'Other Current Liabilities', isSystem: true }
+];
+
 const seedChartOfAccountsForCompany = async (companyId, { createdBy = null, skipExisting = true } = {}) => {
   const results = [];
 
@@ -141,7 +147,7 @@ const ensureSystemAccount = async (companyId, accountNumber, { createdBy = null 
   const found = await resolveSystemAccount(companyId, accountNumber);
   if (found || !companyId) return found;
 
-  const template = STANDARD_SYSTEM_ACCOUNTS.find((t) => t.accountNumber === String(accountNumber));
+  const template = [...STANDARD_SYSTEM_ACCOUNTS, ...ON_DEMAND_SYSTEM_ACCOUNTS].find((t) => t.accountNumber === String(accountNumber));
   if (!template) return null;
 
   // Standard number already taken by another account → 2001-1, 2001-2 …

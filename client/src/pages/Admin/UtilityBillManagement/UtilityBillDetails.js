@@ -63,6 +63,7 @@ import {
   isWorkflowAuditBlockingEditStatus
 } from '../../../components/Admin/workflowAuditReturn';
 import { getCentralizedStoreDocumentTypeLabel } from '../../../utils/centralizedStoreBillKind';
+import { getBillPaymentDeductions, getStoreBillTaxTotal, getStoreLineFigures, getStoreLineTaxPercentLabel } from '../../../utils/centralizedStoreBillDisplay';
 import { brandPrintHtml } from '../../../utils/tovusPrintBrand';
 import LightDocument from '../../../theme/LightDocument';
 import { auditSignatureEntries, isPreAuditAction, isAuditDirectorApproval } from '../../../utils/auditSignatureEntries';
@@ -363,6 +364,11 @@ const UtilityBillDetails = ({
   const getStoreInvoiceLinesTotal = () =>
     (bill?.billLines || []).reduce((s, l) => s + (Number(l?.amount) || 0), 0) || Number(bill?.amount) || 0;
 
+  // Tax is optional: its column and total appear only on bills that have it
+  const storeTaxTotal = getStoreBillTaxTotal(bill);
+  const hasTax = storeTaxTotal > 0;
+  const paymentDeductions = getBillPaymentDeductions(bill);
+
   const approvalStatus = bill?.approvalStatus || 'Draft';
   const pendingApproval = (bill?.approvalChain || []).find((step) => step.status === 'pending');
   const pendingApproverId = getUserId(pendingApproval?.approver);
@@ -546,13 +552,7 @@ const UtilityBillDetails = ({
       .replace(/"/g, '&quot;');
     const lines = bill?.billLines || [];
     const totalVal = getStoreInvoiceLinesTotal();
-    const grossVal = lines.reduce((s, l) => {
-      const qty = l.quantity !== undefined && l.quantity !== null && l.quantity !== '' ? Number(l.quantity) : 1;
-      const rate = l.unitPrice !== undefined && l.unitPrice !== null && l.unitPrice !== ''
-        ? Number(l.unitPrice)
-        : (qty ? (Number(l.amount) || 0) / qty : (Number(l.amount) || 0));
-      return s + Math.max(0, qty * rate);
-    }, 0);
+    const grossVal = lines.reduce((s, l) => s + getStoreLineFigures(l).value, 0);
     const discountVal = lines.reduce((s, l) => s + Math.max(0, Number(l.discount) || 0), 0);
     const duePayTotal =
       Number(bill?.duePaymentAmount) > 0
@@ -561,15 +561,9 @@ const UtilityBillDetails = ({
     const bd = bill?.billDate ? new Date(bill.billDate) : null;
     const created = bill?.createdAt ? new Date(bill.createdAt) : bd;
     const rowHtml = lines.map((line, i) => {
-      const amt = Number(line.amount) || 0;
       const duePay = Number(line.duePaymentAmount) || 0;
-      const hasQty = line.quantity !== undefined && line.quantity !== null && line.quantity !== '';
-      const qty = hasQty ? Number(line.quantity) : 1;
-      const hasRate = line.unitPrice !== undefined && line.unitPrice !== null && line.unitPrice !== '';
-      const rate = hasRate ? Number(line.unitPrice) : (qty ? amt / qty : amt);
-      const discount = Math.max(0, Number(line.discount) || 0);
-      const valueExTax = Math.max(0, qty * rate);
-      const netAmount = Math.max(0, valueExTax - discount);
+      const { qty, rate, value: valueExTax, discount, tax, net } = getStoreLineFigures(line);
+      const taxPercent = getStoreLineTaxPercentLabel(line);
       return `<tr class="data-row">
         <td class="c-num">${i + 1}</td>
         <td class="c-code">${esc(getStoreLineProductCode(line))}</td>
@@ -579,7 +573,8 @@ const UtilityBillDetails = ({
         <td class="c-num">${formatDecimalPk(rate)}</td>
         <td class="c-num">${formatDecimalPk(valueExTax)}</td>
         <td class="c-num">${formatDecimalPk(discount)}</td>
-        <td class="c-num">${formatDecimalPk(amt || netAmount)}</td>
+        ${hasTax ? `<td class="c-num">${formatDecimalPk(tax)}${taxPercent ? `<br/>(${taxPercent})` : ''}</td>` : ''}
+        <td class="c-num">${formatDecimalPk(net)}</td>
         <td class="c-num">${formatDecimalPk(duePay)}</td>
       </tr>`;
     }).join('');
@@ -591,10 +586,11 @@ const UtilityBillDetails = ({
       ['Income Tax', 0],
       ['Special Excise Duty', 0],
       ['Custom Duty', 0],
-      ['Sales Tax', 0]
+      hasTax ? ['Tax', storeTaxTotal] : ['Sales Tax', 0]
     ];
+    // Zero charges stay off the printout
     const chargesHtml = charges
-      .map(([label, val]) => `<div class="sum-row charge"><span>${esc(label)}</span><span>${formatDecimalPk(val)}</span></div>`)
+      .map(([label, val]) => `<div class="sum-row${val > 0 ? '' : ' charge'}"><span>${esc(label)}</span><span>${formatDecimalPk(val)}</span></div>`)
       .join('');
     const orgTitle = esc(getStoreInvoiceOrgTitle());
     const narration = esc(getStoreInvoiceNarration());
@@ -765,14 +761,15 @@ const UtilityBillDetails = ({
         <colgroup>
           <col style="width:4%" />
           <col style="width:11%" />
-          <col style="width:24%" />
+          <col style="width:${hasTax ? 18 : 24}%" />
           <col style="width:5%" />
           <col style="width:7%" />
           <col style="width:9%" />
           <col style="width:10%" />
-          <col style="width:5%" />
+          <col style="width:${hasTax ? 7 : 5}%" />
+          ${hasTax ? '<col style="width:8%" />' : ''}
           <col style="width:11%" />
-          <col style="width:14%" />
+          <col style="width:${hasTax ? 10 : 14}%" />
         </colgroup>
         <thead>
           <tr>
@@ -784,7 +781,8 @@ const UtilityBillDetails = ({
             <th>Rate</th>
             <th>Value Excl.<br/>Tax</th>
             <th>Disc</th>
-            <th>Net<br/>Amount</th>
+            ${hasTax ? '<th>Tax</th>' : ''}
+            <th>Net<br/>Amount${hasTax ? '<br/>Incl. Tax' : ''}</th>
             <th>Amount after<br/>Due Date</th>
           </tr>
         </thead>
@@ -794,6 +792,7 @@ const UtilityBillDetails = ({
             <td colspan="6" style="text-align:right;">Sub Total</td>
             <td class="c-num">${formatDecimalPk(grossVal)}</td>
             <td class="c-num">${formatDecimalPk(discountVal)}</td>
+            ${hasTax ? `<td class="c-num">${formatDecimalPk(storeTaxTotal)}</td>` : ''}
             <td class="c-num">${formatDecimalPk(totalVal)}</td>
             <td class="c-num">${formatDecimalPk(duePayTotal)}</td>
           </tr>
@@ -803,6 +802,8 @@ const UtilityBillDetails = ({
         <div class="sum-box">
           ${chargesHtml}
           <div class="sum-row net"><span>Net Total</span><span>${formatDecimalPk(totalVal)}</span></div>
+          ${paymentDeductions.rows.map((row) => `<div class="sum-row"><span>${esc(row.label)}</span><span>(${formatDecimalPk(row.amount)})</span></div>`).join('')}
+          ${paymentDeductions.rows.length ? `<div class="sum-row net"><span>Net Payable</span><span>${formatDecimalPk(paymentDeductions.netPayable)}</span></div>` : ''}
           <div class="sum-row net"><span>Amount after Due Date</span><span>${formatDecimalPk(duePayTotal)}</span></div>
         </div>
       </div>
@@ -1326,19 +1327,16 @@ const UtilityBillDetails = ({
                     <TableCell sx={{ width: '10%', textAlign: 'right' }}>Rate</TableCell>
                     <TableCell sx={{ width: '12%', textAlign: 'right' }}>Value Excluding Sales Tax</TableCell>
                     <TableCell sx={{ width: '7%', textAlign: 'center' }}>Discount</TableCell>
-                    <TableCell sx={{ width: '11%', textAlign: 'right' }}>Net Amount</TableCell>
+                    {hasTax && <TableCell sx={{ width: '8%', textAlign: 'right' }}>Tax</TableCell>}
+                    <TableCell sx={{ width: '11%', textAlign: 'right' }}>{hasTax ? 'Net Amount Incl. Tax' : 'Net Amount'}</TableCell>
                     <TableCell sx={{ width: '12%', textAlign: 'right' }}>Amount after Due Date</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
                   {(bill.billLines || []).map((line, i) => {
-                    const amt = Number(line.amount) || 0;
                     const duePay = Number(line.duePaymentAmount) || 0;
-                    const qty = line.quantity !== undefined ? Number(line.quantity) : 1;
-                    const rate = line.unitPrice !== undefined ? Number(line.unitPrice) : amt;
-                    const discount = Math.max(0, Number(line.discount) || 0);
-                    const valueExTax = Math.max(0, qty * rate);
-                    const netAmount = Math.max(0, valueExTax - discount);
+                    const { qty, rate, value: valueExTax, discount, tax, net } = getStoreLineFigures(line);
+                    const taxPercent = getStoreLineTaxPercentLabel(line);
                     return (
                       <TableRow key={line._id || line.storeItem || i}>
                         <TableCell sx={{ textAlign: 'center' }}>{i + 1}</TableCell>
@@ -1352,8 +1350,14 @@ const UtilityBillDetails = ({
                         <TableCell sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{formatDecimalPk(rate)}</TableCell>
                         <TableCell sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{formatDecimalPk(valueExTax)}</TableCell>
                         <TableCell sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{formatDecimalPk(discount)}</TableCell>
+                        {hasTax && (
+                          <TableCell sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                            {formatDecimalPk(tax)}
+                            {taxPercent && <Box component="span" sx={{ display: 'block', fontSize: 11 }}>({taxPercent})</Box>}
+                          </TableCell>
+                        )}
                         <TableCell sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}>
-                          {formatDecimalPk(amt || netAmount)}
+                          {formatDecimalPk(net)}
                         </TableCell>
                         <TableCell sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}>
                           {formatDecimalPk(duePay)}
@@ -1376,11 +1380,7 @@ const UtilityBillDetails = ({
                     </TableCell>
                     <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
                       {formatDecimalPk(
-                        (bill.billLines || []).reduce((s, l) => {
-                          const qty = l.quantity !== undefined ? Number(l.quantity) : 1;
-                          const rate = l.unitPrice !== undefined ? Number(l.unitPrice) : (Number(l.amount) || 0);
-                          return s + Math.max(0, qty * rate);
-                        }, 0)
+                        (bill.billLines || []).reduce((s, l) => s + getStoreLineFigures(l).value, 0)
                       )}
                     </TableCell>
                     <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
@@ -1388,6 +1388,11 @@ const UtilityBillDetails = ({
                         (bill.billLines || []).reduce((s, l) => s + Math.max(0, Number(l.discount) || 0), 0)
                       )}
                     </TableCell>
+                    {hasTax && (
+                      <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                        {formatDecimalPk(storeTaxTotal)}
+                      </TableCell>
+                    )}
                     <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
                       {formatDecimalPk(getStoreInvoiceLinesTotal())}
                     </TableCell>
@@ -1412,11 +1417,11 @@ const UtilityBillDetails = ({
                   'Income Tax',
                   'Special Excise Duty',
                   'Custom Duty',
-                  'Sales Tax'
+                  hasTax ? 'Tax' : 'Sales Tax'
                 ].map((label) => (
                   <Box key={label} sx={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid', borderColor: 'grey.300', py: 0.35 }}>
                     <Typography component="span" sx={{ fontSize: 12 }}>{label}</Typography>
-                    <Typography component="span" sx={{ fontVariantNumeric: 'tabular-nums' }}>{formatDecimalPk(0)}</Typography>
+                    <Typography component="span" sx={{ fontVariantNumeric: 'tabular-nums' }}>{formatDecimalPk(label === 'Tax' ? storeTaxTotal : 0)}</Typography>
                   </Box>
                 ))}
                 <Box
@@ -1437,6 +1442,18 @@ const UtilityBillDetails = ({
                     {formatDecimalPk(getStoreInvoiceLinesTotal())}
                   </Typography>
                 </Box>
+                {paymentDeductions.rows.map((row) => (
+                  <Box key={row.label} sx={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid', borderColor: 'grey.300', py: 0.35 }}>
+                    <Typography component="span" sx={{ fontSize: 12 }}>{row.label}</Typography>
+                    <Typography component="span" sx={{ fontVariantNumeric: 'tabular-nums' }}>({formatDecimalPk(row.amount)})</Typography>
+                  </Box>
+                ))}
+                {paymentDeductions.rows.length > 0 && (
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', pt: 0.75, fontWeight: 800, fontSize: 13, borderBottom: '3px double', borderColor: 'grey.900', pb: 0.5 }}>
+                    <Typography component="span">Net Payable</Typography>
+                    <Typography component="span" sx={{ fontVariantNumeric: 'tabular-nums' }}>{formatDecimalPk(paymentDeductions.netPayable)}</Typography>
+                  </Box>
+                )}
                 <Box
                   sx={{
                     display: 'flex',

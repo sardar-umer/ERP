@@ -70,8 +70,11 @@ import {
   storeItemMatchesBillKind
 } from '../../../utils/centralizedStoreBillKind';
 import CentralizedStoreAddItemDialog from '../../../components/UtilityBill/CentralizedStoreAddItemDialog';
+import BillDeductionsFields, { computeBillDeductions } from '../../../components/UtilityBill/BillDeductionsFields';
 import useVendorSearch from '../../../hooks/useVendorSearch';
 import CostCenterSelect, { loadCostCenterPolicy, isCostCenterRequiredNow } from '../../../components/CostCenter/CostCenterSelect';
+
+const roundMoney = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 const userDisplayName = (user) => {
   if (!user) return '';
@@ -370,6 +373,10 @@ const UtilityBillForm = () => {
   const [selectedBillSubCategory, setSelectedBillSubCategory] = useState(null);
   const [pendingStoreItem, setPendingStoreItem] = useState(null);
   const [billLines, setBillLines] = useState([]);
+  /** Optional deductions at payment: withholding tax and SST withheld, each a percent or an amount */
+  const [deductions, setDeductions] = useState({
+    withholdingTaxPercent: '', withholdingTaxAmount: '', sstWithheldPercent: '', sstWithheldAmount: ''
+  });
   const [companiesList, setCompaniesList] = useState([]);
   const [projectsList, setProjectsList] = useState([]);
   const [vendorDialogOpen, setVendorDialogOpen] = useState(false);
@@ -574,6 +581,7 @@ const UtilityBillForm = () => {
     }
   };
 
+  const billLinesTax = roundMoney(billLines.reduce((s, l) => s + (Number(l.amount) > 0 ? Number(l.includedTaxAmount) || 0 : 0), 0));
   const billLinesTotal = billLines.reduce((s, l) => s + (Number(l.amount) || 0), 0);
 
   // The bill is charged to one company. Centralized store bills: chosen once at the top, every item row is for it and
@@ -752,6 +760,8 @@ const UtilityBillForm = () => {
         quantity: 1,
         unitPrice: storeItem.defaultAmount || 0,
         discount: 0,
+        includedTaxPercent: '',
+        includedTaxAmount: '',
         amount: storeItem.defaultAmount || 0,
         expenseAccount: storeItem.expenseAccount?._id || storeItem.expenseAccount,
         expenseAccountNumber: storeItem.expenseAccount?.accountNumber || '',
@@ -781,12 +791,26 @@ const UtilityBillForm = () => {
     setBillLines((prev) => prev.map((row, i) => {
       if (i !== index) return row;
       const updatedRow = { ...row, [field]: value };
-      if (isCentralizedStoreBill && (field === 'quantity' || field === 'unitPrice' || field === 'discount')) {
+      if (isCentralizedStoreBill && ['quantity', 'unitPrice', 'discount', 'includedTaxPercent', 'includedTaxAmount'].includes(field)) {
         const qty = updatedRow.quantity === '' || updatedRow.quantity === undefined ? 0 : Number(updatedRow.quantity);
         const price = updatedRow.unitPrice === '' || updatedRow.unitPrice === undefined ? 0 : Number(updatedRow.unitPrice);
         const discount = Math.max(0, updatedRow.discount === '' || updatedRow.discount === undefined ? 0 : Number(updatedRow.discount));
         updatedRow.discount = discount;
-        updatedRow.amount = Math.max(0, qty * price - discount);
+        const taxable = Math.max(0, qty * price - discount);
+        // Tax is optional: typing a percent works out the amount; typing an amount clears the percent
+        if (field === 'includedTaxAmount') {
+          updatedRow.includedTaxPercent = '';
+        } else if (field === 'includedTaxPercent' && Number(value) > 100) {
+          updatedRow.includedTaxPercent = 100;
+        }
+        if (Number(updatedRow.includedTaxPercent) > 0) {
+          updatedRow.includedTaxAmount = roundMoney((taxable * Number(updatedRow.includedTaxPercent)) / 100);
+        } else if (field === 'includedTaxPercent') {
+          updatedRow.includedTaxAmount = '';
+        }
+        // No tax on a row with no value
+        const tax = taxable > 0 ? Math.max(0, Number(updatedRow.includedTaxAmount) || 0) : 0;
+        updatedRow.amount = roundMoney(roundMoney(taxable) + roundMoney(tax));
       }
       if (field === 'duePaymentAmount') {
         const pay = value === '' || value === undefined ? 0 : Number(value);
@@ -835,6 +859,9 @@ const UtilityBillForm = () => {
           quantity: Number(line.quantity) || 1,
           unitPrice: Number(line.unitPrice) || (line.amount && line.quantity ? Number(line.amount) / Number(line.quantity) : line.amount) || 0,
           discount: Number(line.discount) || 0,
+          includedTaxPercent: Number(line.includedTaxPercent) || '',
+          includedTaxAmount: Number(line.includedTaxAmount) || '',
+          noWithholding: Boolean(line.noWithholding),
           amount: line.amount || 0,
           expenseAccount: line.expenseAccount?._id || line.expenseAccount,
           expenseAccountNumber: line.expenseAccount?.accountNumber || line.expenseAccountNumber || '',
@@ -848,6 +875,12 @@ const UtilityBillForm = () => {
         };
       });
       setBillLines(mappedLines);
+      setDeductions({
+        withholdingTaxPercent: Number(bill.withholdingTaxPercent) || '',
+        withholdingTaxAmount: Number(bill.withholdingTaxAmount) || '',
+        sstWithheldPercent: Number(bill.sstWithheldPercent) || '',
+        sstWithheldAmount: Number(bill.sstWithheldAmount) || ''
+      });
       if (bill.payeeEmployee) {
         const e = typeof bill.payeeEmployee === 'object' ? bill.payeeEmployee : null;
         const name = e
@@ -1081,6 +1114,11 @@ const UtilityBillForm = () => {
         return;
       }
       if (isCentralizedStoreBill) {
+        const { problem: deductionsProblem } = computeBillDeductions(deductions, billLines);
+        if (deductionsProblem) {
+          setError(deductionsProblem);
+          return;
+        }
         const kindCheck = validateBillLinesSameKind(billLines);
         if (!kindCheck.ok) {
           setError(kindCheck.message);
@@ -1171,6 +1209,9 @@ const UtilityBillForm = () => {
           quantity: Number(l.quantity) || 1,
           unitPrice: Number(l.unitPrice) || 0,
           discount: Math.max(0, Number(l.discount) || 0),
+          includedTaxPercent: Math.max(0, Number(l.includedTaxPercent) || 0),
+          includedTaxAmount: Math.max(0, Number(l.includedTaxAmount) || 0),
+          noWithholding: Boolean(l.noWithholding),
           amount: l.amount,
           expenseAccount: l.expenseAccount,
           expenseAccountNumber: l.expenseAccountNumber,
@@ -1186,6 +1227,9 @@ const UtilityBillForm = () => {
         }
         submitData.append('useCentralizedStore', 'true');
         submitData.append('billLines', JSON.stringify(linesPayload));
+        if (isCentralizedStoreBill) {
+          Object.keys(deductions).forEach((key) => submitData.append(key, Number(deductions[key]) || 0));
+        }
 
         // Per-line attachments: files are already compressed on pick, just append them
         if (isCentralizedStoreBill) {
@@ -1872,6 +1916,8 @@ const UtilityBillForm = () => {
                           {isCentralizedStoreBill && <TableCell align="right">Qty</TableCell>}
                           {isCentralizedStoreBill && <TableCell align="right">Unit Price</TableCell>}
                           {isCentralizedStoreBill && <TableCell align="right">Discount</TableCell>}
+                          {isCentralizedStoreBill && <TableCell align="right">Tax %</TableCell>}
+                          {isCentralizedStoreBill && <TableCell align="right">Tax Amount</TableCell>}
                           <TableCell align="right">Amount</TableCell>
                           {isUtilityBillForm && <TableCell align="right">Amount after Due Date *</TableCell>}
                           <TableCell width={48} />
@@ -1967,6 +2013,32 @@ const UtilityBillForm = () => {
                                 />
                               </TableCell>
                             )}
+                            {isCentralizedStoreBill && (
+                              <TableCell align="right">
+                                <TextField
+                                  size="small"
+                                  type="number"
+                                  placeholder="Optional"
+                                  value={line.includedTaxPercent ?? ''}
+                                  onChange={(e) => updateBillLine(idx, 'includedTaxPercent', e.target.value)}
+                                  inputProps={{ min: 0, max: 100, step: 0.01, 'aria-label': `Tax percent, row ${idx + 1}` }}
+                                  sx={{ width: 100 }}
+                                />
+                              </TableCell>
+                            )}
+                            {isCentralizedStoreBill && (
+                              <TableCell align="right">
+                                <TextField
+                                  size="small"
+                                  type="number"
+                                  placeholder="Optional"
+                                  value={line.includedTaxAmount ?? ''}
+                                  onChange={(e) => updateBillLine(idx, 'includedTaxAmount', e.target.value)}
+                                  inputProps={{ min: 0, step: 0.01, 'aria-label': `Tax amount, row ${idx + 1}` }}
+                                  sx={{ width: 110 }}
+                                />
+                              </TableCell>
+                            )}
                             <TableCell align="right">
                               <TextField size="small" type="number" value={line.amount} onChange={(e) => updateBillLine(idx, 'amount', e.target.value)} sx={{ width: 120 }} InputProps={{ readOnly: isCentralizedStoreBill }} />
                             </TableCell>
@@ -1995,7 +2067,7 @@ const UtilityBillForm = () => {
                         ))}
                         {!billLines.length && (
                           <TableRow>
-                            <TableCell colSpan={isCentralizedStoreBill ? (isUtilityBillForm ? 13 : 12) : 8} align="center" sx={{ color: 'text.secondary' }}>
+                            <TableCell colSpan={isCentralizedStoreBill ? (isUtilityBillForm ? 15 : 14) : 8} align="center" sx={{ color: 'text.secondary' }}>
                               {isUtilityBillForm
                                 ? 'Select category and item, then click Add Item. Fill Due Date and Amount after Due Date (separate from bill Amount).'
                                 : 'Select category and item, then click Add Item'}
@@ -2004,12 +2076,26 @@ const UtilityBillForm = () => {
                         )}
                       </TableBody>
                     </Table>
+                    {isCentralizedStoreBill && billLinesTax > 0 && (
+                      <Typography variant="body2" align="right" color="text.secondary" sx={{ mt: 1 }}>
+                        Before tax: PKR {roundMoney(billLinesTotal - billLinesTax).toLocaleString()} · Tax: PKR {billLinesTax.toLocaleString()}
+                      </Typography>
+                    )}
                     <Typography variant="subtitle2" align="right" sx={{ mt: 1 }}>
                       Total: PKR {billLinesTotal.toLocaleString()}
                     </Typography>
+                    {isCentralizedStoreBill && billLines.length > 0 && (
+                      <BillDeductionsFields
+                        form={deductions}
+                        lines={billLines}
+                        disabled={workflowLocksEdit}
+                        onChange={(patch) => setDeductions((prev) => ({ ...prev, ...patch }))}
+                        onLinesChange={setBillLines}
+                      />
+                    )}
                     {isUtilityBillForm && (
                       <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
-                        Amount after Due Date is required and does not change the bill Amount (Qty × Rate − Discount).
+                        Amount after Due Date is required and does not change the bill Amount (Qty × Rate − Discount + Tax).
                         When the due date passes, that amount is applied for payment.
                       </Typography>
                     )}
