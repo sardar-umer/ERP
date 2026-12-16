@@ -1,9 +1,9 @@
 /**
- * Print gate: a voucher or bill prints only once its digital signatures are complete, so officers stop
+ * Print gate: a voucher prints only once its digital signatures are complete, so officers stop
  * printing documents for Sr Manager Accounts / GM Finance to sign by hand (which leaves the ERP stuck).
  *
  * GET  /api/finance/print-gate/voucher/:id   readiness of a voucher (journal entry)
- * GET  /api/finance/print-gate/bill/:id      readiness of a vendor bill
+ * GET  /api/finance/print-gate/bill/:id      always ready: bills print at any stage
  * GET  /api/finance/print-gate/cash_approval/:id  readiness of a cash approval (signed in its Pending Finance stage)
  * GET  /api/finance/print-gate/po_advance/:id     a PO's documents while an advance on it waits for signatures
  * POST /api/finance/print-gate/remind        notify whoever has to sign next  { kind, id }
@@ -181,8 +181,8 @@ const signingGuide = ({ steps, documentLabel, openUrl, openLabel }) => {
 
 /**
  * Guide while a payment of a bill waits for the Finance signers (null when none is waiting).
- * Used by the bill itself and by the bill's own voucher (Voucher Type: BILL), so neither prints
- * while the payment is still unsigned.
+ * Used by the bill's own voucher (Voucher Type: BILL), so it doesn't print while the payment is still
+ * unsigned. The bill itself always prints.
  */
 const billPaymentPendingGuide = async (billId, billNumber) => {
   const payment = await loadWithSigners(ApPaymentApplication.findOne({
@@ -219,7 +219,7 @@ const voucherReadiness = async (jeId) => {
   const base = { documentNumber: number, documentLabel: `voucher ${number}`.trim() };
 
   // A bill's own voucher (Voucher Type: BILL) is posted when the bill is booked; it still waits while a
-  // payment of that bill waits for Sr Manager Accounts / GM Finance, like the bill itself
+  // payment of that bill waits for Sr Manager Accounts / GM Finance
   if (je.status !== 'cancelled' && (je.referenceType === 'bill' || je.voucherSeries === 'BILL')) {
     const bill = await AccountsPayable.findOne({
       $or: [{ journalEntry: je._id }, ...(je.referenceId ? [{ _id: je.referenceId }] : [])]
@@ -301,76 +301,12 @@ const voucherReadiness = async (jeId) => {
   return { ...base, ...signingGuide({ steps, documentLabel: source.label, openUrl }) };
 };
 
-/** Readiness of a vendor bill */
+/** Vendor bills print at any stage: only vouchers wait for the Finance signers (kept for screens loaded before this change) */
 const billReadiness = async (billId) => {
-  const bill = await AccountsPayable.findById(billId)
-    .select('billNumber status approvalStatus approvalChain rejectionReason voidedAt')
-    .populate('approvalChain.approver', USER_FIELDS)
-    .lean();
+  const bill = await AccountsPayable.findById(billId).select('billNumber').lean();
   if (!bill) return null;
   const number = bill.billNumber || '';
-  const base = { documentNumber: number, documentLabel: `bill ${number}`.trim() };
-  if (bill.voidedAt || bill.status === 'cancelled' || bill.status === 'paid') return { ...base, ...READY };
-
-  // 1. A payment of this bill waiting for the Finance signers
-  const paymentGuide = await billPaymentPendingGuide(bill._id, number);
-  if (paymentGuide) return { ...base, ...paymentGuide };
-
-  // 2. Department approval chain (Chart of Accounts bills: Sr Manager Finance → GM Finance)
-  const chain = Array.isArray(bill.approvalChain) ? bill.approvalChain : [];
-  if (chain.length && bill.approvalStatus !== 'Approved') {
-    const chainSteps = chain.map((step, i) => ({
-      key: `chain${i}`,
-      label: step.roleLabel || `Approver ${i + 1}`,
-      name: nameOf(step.approver),
-      userId: idOf(step.approver),
-      status: step.status === 'approved' || step.status === 'skipped' ? 'done' : (step.status === 'rejected' ? 'rejected' : 'waiting'),
-      at: step.actedAt || null,
-      comment: step.comment || ''
-    }));
-    const firstOpen = chainSteps.find((s) => s.status === 'waiting');
-    if (bill.approvalStatus === 'Draft') {
-      return {
-        ...base,
-        ready: false,
-        stage: 'not_submitted',
-        title: 'The bill hasn\'t been submitted for approval',
-        message: `Open the bill and press Submit for Approval. It will go to ${chainSteps.map((s) => s.label).join(' → ')} to approve digitally. ${SIGN_NOTE}`,
-        steps: [{ key: 'submitted', label: 'Submitted', status: 'current' }, ...chainSteps.map((s) => ({ ...s, status: 'waiting' }))],
-        action: { label: 'Open bill', url: billUrl(number) }
-      };
-    }
-    if (bill.approvalStatus === 'Rejected' || chainSteps.some((s) => s.status === 'rejected')) {
-      const who = chainSteps.find((s) => s.status === 'rejected');
-      const reason = bill.rejectionReason || who?.comment || '';
-      return {
-        ...base,
-        ready: false,
-        stage: 'rejected',
-        title: `Rejected${who ? ` by ${who.name || who.label}` : ''}`,
-        message: `This bill was rejected${reason ? `. Reason: "${reason}"` : ''}. Fix the issue and submit it again from the bill page.`,
-        steps: withSubmitted(chainSteps),
-        action: { label: 'Open bill', url: billUrl(number) }
-      };
-    }
-    if (firstOpen) {
-      firstOpen.status = 'current';
-      const position = chainSteps.indexOf(firstOpen) + 1;
-      return {
-        ...base,
-        ready: false,
-        stage: 'department_approval',
-        title: `Waiting for ${firstOpen.label} to approve`,
-        message: `Bill approval, step ${position} of ${chainSteps.length}: waiting for ${firstOpen.name || firstOpen.label} (${firstOpen.label}) to approve digitally. After that it goes to audit and then to Finance for payment. You don't need to change anything. Press "Remind" so they can approve it in the ERP.`,
-        steps: withSubmitted(chainSteps),
-        remind: { userId: firstOpen.userId, name: firstOpen.name, label: firstOpen.label }
-      };
-    }
-  }
-
-  // No payment waiting for signatures (incl. approved bills not paid yet, or still with the requester / audit):
-  // prints as before
-  return { ...base, ...READY };
+  return { documentNumber: number, documentLabel: `bill ${number}`.trim(), ...READY };
 };
 
 const caDocUrl = (id) => `/finance/payables-hub/document/cash-approval/${id}`;

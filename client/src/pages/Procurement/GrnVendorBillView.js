@@ -9,8 +9,7 @@ import {
 } from '@mui/icons-material';
 import api from '../../services/api';
 import { getImageUrl } from '../../utils/imageService';
-import { brandPrintHtml, preloadTovusLogo, printTovusDocumentsIn, tovusWatermarkHtml } from '../../utils/tovusPrintBrand';
-import { usePrintGate } from '../../components/Finance/PrintGate';
+import { brandPrintHtml, preloadTovusLogo, printTovusDocumentsIn } from '../../utils/tovusPrintBrand';
 import GrnCopyView from '../../components/Procurement/GrnCopyView';
 
 import LightDocument from '../../theme/LightDocument';
@@ -73,8 +72,6 @@ const GrnVendorBillView = () => {
   const navigate = useNavigate();
   const [bill, setBill] = useState(null);
   const [loading, setLoading] = useState(true);
-  // the bill prints only once its approvals / payment signatures are done (same rule as Vendor Bills)
-  const { guardPrint, printGateDialog } = usePrintGate();
   const [error, setError] = useState('');
   const [tab, setTab] = useState(0);
 
@@ -226,7 +223,7 @@ const GrnVendorBillView = () => {
 </html>`;
   };
 
-  const handlePrint = async (watermark = '') => {
+  const handlePrint = async () => {
     if (!bill) return;
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
@@ -235,8 +232,7 @@ const GrnVendorBillView = () => {
     }
     await preloadTovusLogo(); // embed the Tovus logo in the print
     // Tovus ERP branding: header (logo + title), pinned footer, A4 portrait, one-page auto-fit
-    const html = watermark ? buildPrintHtml().replace('</body>', `${tovusWatermarkHtml(watermark)}</body>`) : buildPrintHtml();
-    printWindow.document.write(brandPrintHtml(html, { title: 'Vendor Bill (GRN)', docRef: bill.billNumber }));
+    printWindow.document.write(brandPrintHtml(buildPrintHtml(), { title: 'Vendor Bill (GRN)', docRef: bill.billNumber }));
     printWindow.document.close();
     // Give signature images a moment to load, re-fit with their real size, then print
     setTimeout(() => {
@@ -272,7 +268,7 @@ const GrnVendorBillView = () => {
           <Button
             variant="outlined"
             startIcon={<PrintIcon />}
-            onClick={() => guardPrint({ kind: 'bill', id: bill._id || id }, ({ watermark }) => handlePrint(watermark))}
+            onClick={handlePrint}
           >
             Print
           </Button>
@@ -512,7 +508,6 @@ const GrnVendorBillView = () => {
         )}
       </Box>
       </>)}
-      {printGateDialog}
     </Box>
     </LightDocument>
   );

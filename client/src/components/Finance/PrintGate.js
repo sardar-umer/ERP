@@ -14,8 +14,8 @@ import {
 import api from '../../services/api';
 
 /**
- * Print gate for Finance documents: a voucher or bill prints only after its digital signatures
- * (Sr Manager Accounts → GM Finance, or the bill's approval chain). Otherwise a popup shows where the
+ * Print gate for Finance documents: a voucher prints only after its digital signatures
+ * (Sr Manager Accounts → GM Finance). Vendor bills are not gated. Otherwise a popup shows where the
  * document is, what to do next, and lets the officer remind the person who has to sign.
  * Developer / super admin may print before the signatures with a reason (logged) and an UNSIGNED watermark.
  *

@@ -67,7 +67,6 @@ import {
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
-import { usePrintGate } from '../../components/Finance/PrintGate';
 import { formatPKR } from '../../utils/currency';
 import { formatDate } from '../../utils/dateUtils';
 import {
@@ -236,19 +235,15 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
     && bill.approvalStatus !== 'Submitted'
     && bill.approvalStatus !== 'Rejected';
 
-  // A bill prints only after its digital signatures (payment: Sr Manager Accounts → GM Finance, or its approval
-  // chain); otherwise a guide opens with the next step
-  const { guardPrint, printGateDialog } = usePrintGate();
-
+  // Bills print at any stage; only vouchers wait for the Sr Manager Accounts / GM Finance signatures
   // Print a bill straight to the browser's print preview: the bill print page loads in a hidden frame and prints
   // itself, so there is no extra screen in between. The frame is removed after printing.
-  // `unsigned`: developer / super admin printing before the signatures (reason already recorded) — watermarked
-  const printBillDirect = (billId, unsigned = false) => {
+  const printBillDirect = (billId) => {
     if (!billId) return;
     const frame = document.createElement('iframe');
     frame.setAttribute('aria-hidden', 'true');
     frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:1100px;height:1400px;border:0;';
-    frame.src = `/finance/bill-print/${billId}?autoprint=1${unsigned ? '&unsigned=1' : ''}`;
+    frame.src = `/finance/bill-print/${billId}?autoprint=1`;
     const cleanup = () => { if (frame.parentNode) frame.parentNode.removeChild(frame); };
     frame.onload = () => {
       try { frame.contentWindow.addEventListener('afterprint', () => setTimeout(cleanup, 500)); } catch { /* ignore */ }
@@ -2764,7 +2759,7 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
                     printTovusDocuments(docs);
                     return;
                   }
-                  guardPrint({ kind: 'bill', id: billId }, ({ watermark }) => printBillDirect(billId, Boolean(watermark)));
+                  printBillDirect(billId);
                 }}
               >
                 Print
@@ -4711,7 +4706,6 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
         preselectedVendorName={selectedPayee.vendorName}
         preselectedBillId={selectedBill?._id}
       />
-      {printGateDialog}
     </Box>
   );
 };

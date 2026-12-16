@@ -144,6 +144,9 @@ const VOUCHER_TYPE_FILTER_OPTIONS = [
   { value: 'purchase_return', label: 'PURCHASE RETURN' }
 ];
 
+/** Vendor Bills tab of View Docs */
+const BILLS_TAB = 6;
+
 const Vouchers = () => {
   const navigate = useNavigate();
   const { selectedCompanyId } = useFinanceCompany();
@@ -647,6 +650,11 @@ const Vouchers = () => {
     return { kind: 'voucher', id: v?._id };
   };
 
+  /** Vendor bills print any time; anything with the voucher waits for its signatures. */
+  const guardDocs = (onlyBills, doPrint) => (onlyBills
+    ? doPrint({ watermark: '' })
+    : guardPrint(voucherPrintTarget(), doPrint));
+
   const handlePrintAllInOneGo = () => {
     setPrintMenuAnchor(null);
     guardPrint(voucherPrintTarget(), ({ watermark }) => printAllInOneGo(watermark));
@@ -686,12 +694,14 @@ const Vouchers = () => {
   const handleExecuteCustomPrint = () => {
     setPrintSelectDialogOpen(false);
     const includeAttachments = Boolean(printSelection.attachments && viewDialog.poLinkedDocs?.some((d) => d.url));
-    guardPrint(voucherPrintTarget(), ({ watermark }) => startMultiPrint(includeAttachments, watermark));
+    const onlyBills = printSelection.bills && Object.entries(printSelection).every(([doc, on]) => doc === 'bills' || !on);
+    guardDocs(onlyBills, ({ watermark }) => startMultiPrint(includeAttachments, watermark));
   };
 
   const handlePrintCurrentTabOnly = () => {
     setPrintMenuAnchor(null);
-    guardPrint(voucherPrintTarget(), ({ watermark }) => printCurrentTabOnly(watermark));
+    const onlyBills = viewDialog.poAuditTab === BILLS_TAB;
+    guardDocs(onlyBills, ({ watermark }) => printCurrentTabOnly(watermark));
   };
 
   const printCurrentTabOnly = (watermark) => {
@@ -1555,7 +1565,7 @@ const Vouchers = () => {
               )}
 
               {/* ----------------- SECTION 6: VENDOR BILLS ----------------- */}
-              {(multiPrintMode ? (printSelection.bills && viewDialog.poBills?.length > 0) : viewDialog.poAuditTab === 6) && (
+              {(multiPrintMode ? (printSelection.bills && viewDialog.poBills?.length > 0) : viewDialog.poAuditTab === BILLS_TAB) && (
                 <Box
                   sx={{
                     p: 2,
