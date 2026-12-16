@@ -24,10 +24,10 @@ import {
 } from '@mui/material';
 import toast from 'react-hot-toast';
 import landAcquisitionTransferService from '../../services/landAcquisitionTransferService';
-import api from '../../services/api';
-import { fetchPayFromAccounts, formatPayFromAccountLabel } from '../../utils/payFromAccounts';
+import { formatPayFromAccountLabel } from '../../utils/payFromAccounts';
 import { getTransferPaymentRowId, mapTransferPaymentsFromApi } from './LandTransferPaymentsPanel';
 import { numberToWords } from '../../utils/numberToWords';
+import { FinanceChip, FinanceNote, LandAccountField, PayingCompanyField, useLandAccounts, usePayingCompany } from './LandFinance';
 
 const PAYMENT_MODES = ['Cash', 'Cheque', 'Bank Transfer', 'Pay Order'];
 
@@ -48,8 +48,11 @@ export default function TransferPaymentDialog({ open, transferId, onClose, onSav
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [meta, setMeta] = useState(emptyMeta());
-  const [bankAccounts, setBankAccounts] = useState([]);
   const [transferPayments, setTransferPayments] = useState([]);
+  const [financePayments, setFinancePayments] = useState([]);
+  const [landAccountId, setLandAccountId] = useState('');
+  const land = useLandAccounts(open);
+  const { companyId: payingCompanyId, setCompanyId, bankAccounts } = usePayingCompany(land);
   // One selected row id per line (supports duplicate paymentType labels)
   const [selectedRowIds, setSelectedRowIds] = useState(new Set());
 
@@ -60,6 +63,7 @@ export default function TransferPaymentDialog({ open, transferId, onClose, onSav
       const res = await landAcquisitionTransferService.getTransfer(transferId);
       const rows = mapTransferPaymentsFromApi(res.data?.transferPayments || []);
       setTransferPayments(rows);
+      setFinancePayments(res.data?.financePayments || []);
     } catch (err) {
       console.error('Failed to load transfer:', err);
     } finally {
@@ -70,12 +74,11 @@ export default function TransferPaymentDialog({ open, transferId, onClose, onSav
   useEffect(() => {
     if (open) {
       setMeta(emptyMeta());
+      setLandAccountId('');
       setError('');
       setSelectedRowIds(new Set());
+      setCompanyId('');
       loadTransfer();
-      fetchPayFromAccounts(api)
-        .then(setBankAccounts)
-        .catch(() => setBankAccounts([]));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, transferId]);
@@ -150,19 +153,20 @@ export default function TransferPaymentDialog({ open, transferId, onClose, onSav
         amount: Number(r.amount) || 0
       }));
 
-      await landAcquisitionTransferService.addTransferPayment(transferId, {
+      const res = await landAcquisitionTransferService.addTransferPayment(transferId, {
         paymentRowsWithAmounts,
         amount: totalSelectedAmount,
         amountInWords: numberToWords(totalSelectedAmount),
         paymentMode: meta.paymentMode,
         bankAccountId: meta.bankAccountId || undefined,
+        landAccountId: landAccountId || undefined,
         paymentDate: meta.paymentDate,
         refNo: meta.refNo,
         payeeName: meta.payeeName,
         narration: meta.narration,
         whtRate: 0
       });
-      toast.success('Transfer payment recorded successfully');
+      toast.success(res?.message || 'Transfer payment recorded');
       onSaved?.();
       onClose?.();
     } catch (err) {
@@ -302,6 +306,7 @@ export default function TransferPaymentDialog({ open, transferId, onClose, onSav
                           >
                             {row.status || 'Pending'}
                           </Typography>
+                          <FinanceChip payments={financePayments} kind="transfer" rowId={row._id} />
                         </TableCell>
                       </TableRow>
                     );
@@ -385,6 +390,15 @@ export default function TransferPaymentDialog({ open, transferId, onClose, onSav
             </Grid>
 
             <Grid item xs={12} md={6}>
+              <PayingCompanyField
+                land={land}
+                value={payingCompanyId}
+                onChange={(id) => { setCompanyId(id); setMeta((prev) => ({ ...prev, bankAccountId: '' })); }}
+                size="small"
+              />
+            </Grid>
+
+            <Grid item xs={12} md={6}>
               <TextField
                 fullWidth
                 select
@@ -405,6 +419,10 @@ export default function TransferPaymentDialog({ open, transferId, onClose, onSav
                   </MenuItem>
                 ))}
               </TextField>
+            </Grid>
+
+            <Grid item xs={12} md={6}>
+              <LandAccountField land={land} type="transfer" value={landAccountId} onChange={setLandAccountId} size="small" />
             </Grid>
 
             <Grid item xs={12} md={6}>
@@ -452,6 +470,11 @@ export default function TransferPaymentDialog({ open, transferId, onClose, onSav
                 onChange={(e) => setMeta((prev) => ({ ...prev, narration: e.target.value }))}
               />
             </Grid>
+            {selectedRowIds.size > 0 && (
+              <Grid item xs={12}>
+                <FinanceNote willSend={Boolean(meta.bankAccountId)} />
+              </Grid>
+            )}
           </Grid>
         </Box>
       </DialogContent>

@@ -187,6 +187,7 @@ const VoucherView = () => {
   const [apPaymentApp, setApPaymentApp] = useState(null);
   const [payrollPeriodPaymentApp, setPayrollPeriodPaymentApp] = useState(null);
   const [manualSalaryPaymentApp, setManualSalaryPaymentApp] = useState(null);
+  const [landPaymentApp, setLandPaymentApp] = useState(null);
   const [approvalMsg, setApprovalMsg] = useState('');
   const [loadError, setLoadError] = useState('');
   // Intercompany: the other voucher of the pair (other company's JV / BPV / RV)
@@ -245,6 +246,7 @@ const VoucherView = () => {
         setApPaymentApp(null);
         setPayrollPeriodPaymentApp(null);
         setManualSalaryPaymentApp(null);
+        setLandPaymentApp(null);
         return;
       }
       try {
@@ -264,6 +266,12 @@ const VoucherView = () => {
         setManualSalaryPaymentApp(msalRes?.data?.data || null);
       } catch (_e) {
         setManualSalaryPaymentApp(null);
+      }
+      try {
+        const landRes = await api.get(`/finance/land-payments/by-journal-entry/${entry._id}`);
+        setLandPaymentApp(landRes?.data?.data || null);
+      } catch (_e) {
+        setLandPaymentApp(null);
       }
       try {
         const res = await api.get(`/finance/vendor-advances/by-journal-entry/${entry._id}`);
@@ -341,9 +349,27 @@ const VoucherView = () => {
     }
   };
 
+  const refreshLandPaymentApp = async () => {
+    try {
+      const res = await api.get(`/finance/land-payments/by-journal-entry/${id}`);
+      setLandPaymentApp(res?.data?.data || landPaymentApp);
+    } catch {
+      /* ignore */
+    }
+  };
+
   const approveMyAuthorityFromVoucher = async () => {
     try {
       setApprovalMsg('');
+      if (landPaymentApp?._id) {
+        const res = await api.put(`/finance/land-payments/${landPaymentApp._id}/finance-approve`, {
+          comments: 'Approved from Voucher page'
+        });
+        await refreshLandPaymentApp();
+        await reloadEntry();
+        setApprovalMsg(res?.data?.message || 'Approval recorded.');
+        return;
+      }
       if (apPaymentApp?._id) {
         await api.put(`/finance/ap-payment-applications/${apPaymentApp._id}/finance-approve`, {
           comments: 'Approved from Voucher page'
@@ -409,6 +435,13 @@ const VoucherView = () => {
     const comments = String(observation).trim();
     try {
       setApprovalMsg('');
+      if (landPaymentApp?._id) {
+        const res = await api.put(`/finance/land-payments/${landPaymentApp._id}/finance-reject`, { comments });
+        await refreshLandPaymentApp();
+        await reloadEntry();
+        setApprovalMsg(res?.data?.message || 'Land payment returned.');
+        return;
+      }
       if (apPaymentApp?._id) {
         const rejectRes = await api.put(`/finance/ap-payment-applications/${apPaymentApp._id}/finance-reject`, { comments });
         await refreshApPaymentApp();
@@ -460,24 +493,25 @@ const VoucherView = () => {
   const isManualJV = entry?.referenceType === 'manual';
   const financeAuthorityDoc = isManualJV
     ? null
-    : (apPaymentApp || payrollPeriodPaymentApp || manualSalaryPaymentApp || vendorAdvanceDoc || cashApproval);
+    : (apPaymentApp || payrollPeriodPaymentApp || manualSalaryPaymentApp || landPaymentApp || vendorAdvanceDoc || cashApproval);
   const pendingAuthorityVoucher = !isManualJV && (
     (apPaymentApp?.workflowStatus === 'pending_authority' && entry?.status === 'draft')
     || (payrollPeriodPaymentApp?.workflowStatus === 'pending_authority' && entry?.status === 'draft')
     || (manualSalaryPaymentApp?.workflowStatus === 'pending_authority' && entry?.status === 'draft')
+    || (landPaymentApp?.workflowStatus === 'pending_authority' && entry?.status === 'draft')
     || (vendorAdvanceDoc?.voucherWorkflowStatus === 'pending_authority' && entry?.status === 'draft')
     || (cashApproval?.status === 'Pending Finance' && entry?.status === 'draft')
   );
 
   const authoritySlots = useMemo(() => {
-    if (payrollPeriodPaymentApp || manualSalaryPaymentApp) {
+    if (payrollPeriodPaymentApp || manualSalaryPaymentApp || landPaymentApp) {
       return [
         { key: 'accountsManagerUser', label: 'Sr Manager Accounts' },
         { key: 'financeControllerUser', label: 'GM Finance' }
       ];
     }
     return FINANCE_AUTHORITY_SLOTS;
-  }, [payrollPeriodPaymentApp, manualSalaryPaymentApp]);
+  }, [payrollPeriodPaymentApp, manualSalaryPaymentApp, landPaymentApp]);
 
   const myPendingAuthorityLabels = useMemo(() => {
     if (!financeAuthorityDoc || !user) return [];
@@ -827,7 +861,12 @@ const VoucherView = () => {
                   Rejection observation: {manualSalaryPaymentApp.rejectionObservation}
                 </Alert>
               ) : null}
-              {myPendingAuthorityLabels.length > 0 ? (
+              {landPaymentApp?.rejectionObservation ? (
+                <Alert severity="error" sx={{ mb: 1, '@media print': { display: 'none' } }}>
+                  Rejection observation: {landPaymentApp.rejectionObservation}
+                </Alert>
+              ) : null}
+              {myPendingAuthorityLabels.length > 0 && !['fully_approved', 'rejected', 'cancelled'].includes(landPaymentApp?.workflowStatus) ? (
                 <Box className="app-print-hide" sx={{ mb: 1 }}>
                   <Typography variant="caption" color="text.secondary" sx={{ mr: 1 }}>
                     Your pending authority:

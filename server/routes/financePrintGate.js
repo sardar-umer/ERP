@@ -22,6 +22,7 @@ const VendorAdvance = require('../models/finance/VendorAdvance');
 const PayrollPeriodPaymentApplication = require('../models/finance/PayrollPeriodPaymentApplication');
 const ManualSalaryPaymentApplication = require('../models/finance/ManualSalaryPaymentApplication');
 const EobiPaymentApplication = require('../models/finance/EobiPaymentApplication');
+const LandPaymentApplication = require('../models/finance/LandPaymentApplication');
 const CashApproval = require('../models/procurement/CashApproval');
 const PrintOverrideLog = require('../models/finance/PrintOverrideLog');
 const Notification = require('../models/hr/Notification');
@@ -86,6 +87,13 @@ const VOUCHER_SOURCES = [
     openUrl: () => '/finance/eobi-payments'
   },
   {
+    label: 'land payment',
+    model: LandPaymentApplication,
+    find: (je) => ({ $or: [{ journalEntryId: je._id }, { payingJournalEntryId: je._id }] }),
+    status: (d) => d.workflowStatus,
+    openUrl: (d, je) => voucherUrl(je._id)
+  },
+  {
     label: 'cash approval',
     model: CashApproval,
     find: (je) => ({ $or: [{ voucherEntryId: je._id }, { _id: je.referenceId || null }] }),
@@ -101,7 +109,8 @@ const VOUCHER_SOURCES = [
 ];
 
 const loadWithSigners = (query) => query
-  .populate(FINANCE_AUTHORITY_SLOT_CONFIG.map((s) => ({ path: `financeApprovalAuthorities.${s.key}`, select: USER_FIELDS })))
+  // EOBI and land payments have no Accounts Officer slot in their schema
+  .populate(FINANCE_AUTHORITY_SLOT_CONFIG.map((s) => ({ path: `financeApprovalAuthorities.${s.key}`, select: USER_FIELDS, strictPopulate: false })))
   .populate('financeAuthorityApprovals.approver', USER_FIELDS)
   .lean();
 

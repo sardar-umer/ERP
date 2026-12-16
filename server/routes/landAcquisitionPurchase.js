@@ -5,8 +5,10 @@ const LandPurchase = require('../models/tajResidencia/LandPurchase');
 const LandMoza = require('../models/tajResidencia/LandMoza');
 const LandTransfer = require('../models/tajResidencia/LandTransfer');
 const LandParty = require('../models/tajResidencia/LandParty');
-const JournalEntry = require('../models/finance/JournalEntry');
-const Account = require('../models/finance/Account');
+const { roundMoney, syncInstallment, syncPurchasePaymentBalances } = require('../utils/landPurchaseBalances');
+const {
+  createLandPayments, discardLandPayments, groupByPayer, hasActiveLandPayment, landPaymentsOf
+} = require('../utils/landPayment');
 const {
   parseAreaInput,
   normalizeArea,
@@ -41,49 +43,6 @@ const mapPurchase = (doc) => {
     }));
   }
   return row;
-};
-
-const roundMoney = (value) => Math.round((Number(value) || 0) * 100) / 100;
-
-const startOfDay = (value) => {
-  const date = new Date(value);
-  date.setHours(0, 0, 0, 0);
-  return date;
-};
-
-const resolveInstallmentStatus = (installment) => {
-  const amount = roundMoney(installment.amount);
-  const paid = roundMoney(installment.paidAmount);
-  if (paid >= amount && amount > 0) return 'Paid';
-  if (paid > 0) return 'Partial';
-  if (installment.dueDate && startOfDay(installment.dueDate) < startOfDay(new Date())) return 'Overdue';
-  return 'Pending';
-};
-
-const syncInstallment = (installment) => {
-  installment.paidAmount = roundMoney(installment.paidAmount);
-  installment.amount = roundMoney(installment.amount);
-  installment.status = resolveInstallmentStatus(installment);
-  if (installment.status === 'Paid' && !installment.paymentDate) {
-    installment.paymentDate = new Date();
-  }
-  return installment;
-};
-
-const sumInstallmentPaid = (installments = []) =>
-  installments.reduce((sum, inst) => sum + roundMoney(inst.paidAmount), 0);
-
-const sumInstallmentAmount = (installments = []) =>
-  installments.reduce((sum, inst) => sum + roundMoney(inst.amount), 0);
-
-const syncPurchasePaymentBalances = (purchase) => {
-  (purchase.installments || []).forEach(syncInstallment);
-  const tokenAmount = roundMoney(purchase.tokenAmount);
-  const installmentPaid = sumInstallmentPaid(purchase.installments);
-  purchase.balanceAmount = Math.max(
-    0,
-    roundMoney((purchase.agreedAmount || 0) - tokenAmount - installmentPaid)
-  );
 };
 
 const getRemainingInstallmentCapacity = (purchase, excludeInstallmentId = null) => {
@@ -244,109 +203,26 @@ const validatePurchasePayload = async (payload, { isCreate = false } = {}) => {
   }
 };
 
-async function createPaymentVoucher(purchase, amount, bankAccountId, narration, whtRate, req) {
-  if (!amount || !bankAccountId) return null;
-  
+// The payment is refused (nothing saved) when its voucher cannot be made, so land is never marked paid without one
+const asyncPayment = (handler) => asyncHandler(async (req, res) => {
   try {
-    const bankAcc = await Account.findById(bankAccountId);
-    if (!bankAcc) return null;
-    
-    let debitAcc = await Account.findOne({ name: /Land Acquisition/i, isActive: true });
-    if (!debitAcc) debitAcc = await Account.findOne({ type: 'Asset', isActive: true });
-    if (!debitAcc) return null;
-    
-    const lines = [
-      { account: debitAcc._id, debit: amount, credit: 0, description: 'Land Purchase Payment' },
-      { account: bankAccountId, debit: 0, credit: amount, description: 'Bank Payment' }
-    ];
-
-    const entry = new JournalEntry({
-      companyId: bankAcc.companyId,
-      date: new Date(),
-      referenceType: 'payment',
-      reference: `LP-${purchase.purchaseNo}`,
-      referenceId: purchase._id,
-      department: 'general',
-      module: 'general',
-      description: narration || `Payment for ${purchase.purchaseNo}`,
-      lines,
-      status: 'draft',
-      createdBy: req.user?._id || req.user?.id
-    });
-    
-    await entry.save();
-    return entry._id;
-  } catch (error) {
-    console.error('Error creating voucher for Land Purchase payment:', error);
-    return null;
+    await handler(req, res);
+  } catch (err) {
+    if (!err.statusCode) throw err;
+    res.status(err.statusCode).json({ success: false, message: err.message });
   }
-}
+});
 
-async function createBulkPaymentVoucher(purchase, payments, globalNarration, req, debitAccountId) {
-  if (!payments || !payments.length) return null;
-  
+const saveWithLandPayments = async (purchase, applications) => {
   try {
-    let debitAcc = null;
-    if (debitAccountId) {
-      debitAcc = await Account.findById(debitAccountId);
-    }
-    
-    if (!debitAcc) {
-      debitAcc = await Account.findOne({ name: /Land Acquisition/i, isActive: true });
-      if (!debitAcc) debitAcc = await Account.findOne({ type: 'Asset', isActive: true });
-    }
-    
-    if (!debitAcc) return null;
-
-    let companyId = null;
-    let totalAmount = 0;
-    const lines = [];
-
-    for (const p of payments) {
-      if (!p.amount || !p.bankAccountId) continue;
-      const bankAcc = await Account.findById(p.bankAccountId);
-      if (!bankAcc) continue;
-      if (!companyId) companyId = bankAcc.companyId;
-
-      totalAmount += p.amount;
-      lines.push({
-        account: p.bankAccountId,
-        debit: 0,
-        credit: p.amount,
-        description: p.narration || `Bank Payment for Installment`
-      });
-    }
-
-    if (totalAmount === 0 || lines.length === 0) return null;
-
-    lines.unshift({
-      account: debitAcc._id,
-      debit: totalAmount,
-      credit: 0,
-      description: 'Bulk Land Purchase Payment'
-    });
-
-    const entry = new JournalEntry({
-      companyId: companyId,
-      date: new Date(),
-      referenceType: 'payment',
-      reference: `LP-${purchase.purchaseNo}`,
-      referenceId: purchase._id,
-      department: 'general',
-      module: 'general',
-      description: globalNarration || `Bulk Payment for ${purchase.purchaseNo}`,
-      lines,
-      status: 'draft',
-      createdBy: req.user?._id || req.user?.id
-    });
-    
-    await entry.save();
-    return entry._id;
-  } catch (error) {
-    console.error('Error creating bulk voucher for Land Purchase payment:', error);
-    return null;
+    await purchase.save();
+  } catch (err) {
+    await discardLandPayments(applications);
+    throw err;
   }
-}
+};
+
+const SENT_TO_FINANCE = 'The voucher is waiting for Sr Manager Accounts and GM Finance.';
 
 // GET /purchases/deals — lightweight list of all deals for dropdowns
 router.get('/purchases/deals', asyncHandler(async (req, res) => {
@@ -445,7 +321,7 @@ router.get('/purchases/:id', asyncHandler(async (req, res) => {
     return res.status(404).json({ success: false, message: 'Land purchase not found' });
   }
 
-  res.json({ success: true, data: mapPurchase(purchase) });
+  res.json({ success: true, data: { ...mapPurchase(purchase), financePayments: await landPaymentsOf(purchase._id) } });
 }));
 
 // GET /purchases/migrate-lakhu (TEMPORARY SCRIPT ROUTE)
@@ -553,29 +429,51 @@ router.put('/purchases/:id', asyncHandler(async (req, res) => {
 }));
 
 // PATCH /purchases/:id/payment
-router.patch('/purchases/:id/payment', asyncHandler(async (req, res) => {
+router.patch('/purchases/:id/payment', asyncPayment(async (req, res) => {
   const existing = await LandPurchase.findOne({ _id: req.params.id, isActive: true });
   if (!existing) {
     return res.status(404).json({ success: false, message: 'Land purchase not found' });
+  }
+
+  const previousToken = roundMoney(existing.tokenAmount);
+  const newToken = roundMoney(Math.max(0, Number(req.body.tokenAmount) || 0));
+  if (existing.tokenVoucherEntryId
+    && (newToken !== previousToken || String(req.body.bankAccountId || '') !== String(existing.bankAccountId || ''))) {
+    return res.status(400).json({
+      success: false,
+      message: 'The token already has a Finance voucher, so its amount and Pay From Account cannot be changed. Finance must return the voucher first.'
+    });
   }
 
   const payment = buildPaymentPayload(req.body, existing);
   Object.assign(existing, payment);
   existing.updatedBy = req.user?._id || req.user?.id;
 
+  let applications = [];
   if (existing.bankAccountId && existing.tokenAmount > 0 && !existing.tokenVoucherEntryId) {
-    const voucherId = await createPaymentVoucher(
-      existing, 
-      existing.tokenAmount, 
-      existing.bankAccountId, 
-      existing.narration, 
-      existing.whtRate, 
-      req
-    );
-    if (voucherId) existing.tokenVoucherEntryId = voucherId;
+    applications = await createLandPayments([{
+      sourceType: 'purchase',
+      source: existing,
+      items: [{
+        kind: 'token',
+        label: 'Token',
+        amount: existing.tokenAmount,
+        previousAmount: previousToken,
+        bankAccountId: existing.bankAccountId,
+        whtRate: existing.whtRate
+      }],
+      landAccountId: req.body.landAccountId,
+      paymentDate: existing.tokenPaymentDate,
+      paymentMode: existing.paymentMode,
+      reference: existing.refNo,
+      payeeName: existing.drawnOn,
+      narration: existing.narration,
+      user: req.user
+    }]);
+    existing.tokenVoucherEntryId = applications[0].journalEntryId;
   }
 
-  await existing.save();
+  await saveWithLandPayments(existing, applications);
 
   const populated = await LandPurchase.findById(existing._id)
     .populate('seller', 'name cnic phoneNumber')
@@ -583,7 +481,7 @@ router.patch('/purchases/:id/payment', asyncHandler(async (req, res) => {
     .populate('dealer', 'name cnic phoneNumber')
     .populate('moza', 'name slug').populate('installments.paidBy', 'firstName lastName');
 
-  res.json({ success: true, message: 'Payment information updated', data: mapPurchase(populated) });
+  res.json({ success: true, message: applications.length ? `Token payment sent to Finance. ${SENT_TO_FINANCE}` : 'Payment information updated', data: mapPurchase(populated) });
 }));
 
 // POST /purchases/:id/installments
@@ -690,7 +588,7 @@ router.put('/purchases/:id/installments/:installmentId', asyncHandler(async (req
 }));
 
 // PATCH /purchases/:id/installments/:installmentId/pay
-router.patch('/purchases/:id/installments/:installmentId/pay', asyncHandler(async (req, res) => {
+router.patch('/purchases/:id/installments/:installmentId/pay', asyncPayment(async (req, res) => {
   const existing = await LandPurchase.findOne({ _id: req.params.id, isActive: true });
   if (!existing) {
     return res.status(404).json({ success: false, message: 'Land purchase not found' });
@@ -730,22 +628,34 @@ router.patch('/purchases/:id/installments/:installmentId/pay', asyncHandler(asyn
   if (req.body.paymentDate) installment.paymentDate = new Date(req.body.paymentDate);
   installment.paidBy = req.user?._id || req.user?.id;
 
-  if (installment.bankAccountId && payAmount > 0 && !installment.voucherEntryId) {
-    const voucherId = await createPaymentVoucher(
-      existing,
-      payAmount,
-      installment.bankAccountId,
-      installment.narration || `Installment: ${installment.description}`,
-      installment.whtRate,
-      req
-    );
-    if (voucherId) installment.voucherEntryId = voucherId;
+  let applications = [];
+  if (installment.bankAccountId) {
+    applications = await createLandPayments([{
+      sourceType: 'purchase',
+      source: existing,
+      items: [{
+        kind: 'installment',
+        rowId: installment._id,
+        label: installment.description,
+        amount: payAmount,
+        bankAccountId: installment.bankAccountId,
+        whtRate: installment.whtRate
+      }],
+      landAccountId: req.body.landAccountId,
+      paymentDate: req.body.paymentDate || new Date(),
+      paymentMode: installment.paymentMode,
+      reference: installment.refNo,
+      payeeName: installment.drawnOn,
+      narration: installment.narration,
+      user: req.user
+    }]);
+    installment.voucherEntryId = applications[0].journalEntryId;
   }
 
   syncInstallment(installment);
   syncPurchasePaymentBalances(existing);
   existing.updatedBy = req.user?._id || req.user?.id;
-  await existing.save();
+  await saveWithLandPayments(existing, applications);
 
   const populated = await LandPurchase.findById(existing._id)
     .populate('seller', 'name cnic phoneNumber')
@@ -753,11 +663,11 @@ router.patch('/purchases/:id/installments/:installmentId/pay', asyncHandler(asyn
     .populate('dealer', 'name cnic phoneNumber')
     .populate('moza', 'name slug').populate('installments.paidBy', 'firstName lastName');
 
-  res.json({ success: true, message: 'Installment payment recorded', data: mapPurchase(populated) });
+  res.json({ success: true, message: applications.length ? `Installment payment sent to Finance. ${SENT_TO_FINANCE}` : 'Installment payment recorded without a Finance voucher (no Pay From Account was chosen)', data: mapPurchase(populated) });
 }));
 
 // POST /purchases/:id/installments/pay-bulk
-router.post('/purchases/:id/installments/pay-bulk', asyncHandler(async (req, res) => {
+router.post('/purchases/:id/installments/pay-bulk', asyncPayment(async (req, res) => {
   const existing = await LandPurchase.findOne({ _id: req.params.id, isActive: true });
   if (!existing) {
     return res.status(404).json({ success: false, message: 'Land purchase not found' });
@@ -768,8 +678,7 @@ router.post('/purchases/:id/installments/pay-bulk', asyncHandler(async (req, res
     return res.status(400).json({ success: false, message: 'No payments provided' });
   }
 
-  const debitAccountId = req.body.debitAccountId || null;
-
+  const seen = new Set();
   const validPayments = [];
   
   // 1. Validate all payments
@@ -778,6 +687,10 @@ router.post('/purchases/:id/installments/pay-bulk', asyncHandler(async (req, res
     if (!installment) {
       return res.status(404).json({ success: false, message: `Installment ${p.installmentId} not found` });
     }
+    if (seen.has(String(installment._id))) {
+      return res.status(400).json({ success: false, message: `Installment ${installment.description} is listed twice` });
+    }
+    seen.add(String(installment._id));
     if (installment.status === 'Paid') {
       return res.status(400).json({ success: false, message: `Installment ${installment.description} is already fully paid` });
     }
@@ -809,23 +722,37 @@ router.post('/purchases/:id/installments/pay-bulk', asyncHandler(async (req, res
     });
   }
 
-  // 2. Create Consolidated BPV if applicable
-  const bulkVoucherPayload = validPayments.map(vp => ({
-    amount: vp.payAmount,
-    bankAccountId: vp.bankAccountId,
-    narration: vp.narration || `Installment: ${vp.installment.description}`
-  })).filter(vp => vp.bankAccountId && vp.amount > 0);
-
-  let sharedVoucherId = null;
-  if (bulkVoucherPayload.length > 0) {
-    sharedVoucherId = await createBulkPaymentVoucher(
-      existing,
-      bulkVoucherPayload,
-      `Bulk Payment for ${existing.purchaseNo}`,
-      req,
-      debitAccountId
-    );
-  }
+  // 2. One voucher per paying company and date, all checked before anything is saved
+  const toFinance = await groupByPayer(validPayments
+    .filter((vp) => vp.bankAccountId)
+    .map((vp) => ({
+      kind: 'installment',
+      rowId: vp.installment._id,
+      label: vp.installment.description,
+      amount: vp.payAmount,
+      bankAccountId: vp.bankAccountId,
+      whtRate: vp.whtRate,
+      paymentDate: vp.paymentDate,
+      paymentMode: vp.paymentMode,
+      refNo: vp.refNo,
+      drawnOn: vp.drawnOn,
+      narration: vp.narration
+    })));
+  const joined = (items, field) => [...new Set(items.map((i) => i[field]).filter(Boolean))].join(', ');
+  const applications = await createLandPayments(toFinance.map((items) => ({
+    sourceType: 'purchase',
+    source: existing,
+    items,
+    landAccountId: req.body.landAccountId,
+    paymentDate: items[0].paymentDate,
+    paymentMode: items[0].paymentMode,
+    reference: joined(items, 'refNo'),
+    payeeName: joined(items, 'drawnOn'),
+    narration: joined(items, 'narration'),
+    user: req.user
+  })));
+  const voucherByInstallment = new Map();
+  applications.forEach((app) => app.rows.forEach((r) => voucherByInstallment.set(String(r.rowId), app.journalEntryId)));
 
   // 3. Apply payments
   for (const vp of validPayments) {
@@ -840,16 +767,15 @@ router.post('/purchases/:id/installments/pay-bulk', asyncHandler(async (req, res
     vp.installment.paymentDate = vp.paymentDate;
     vp.installment.paidBy = req.user?._id || req.user?.id;
     
-    if (sharedVoucherId && vp.bankAccountId && vp.payAmount > 0) {
-      vp.installment.voucherEntryId = sharedVoucherId;
-    }
+    const voucherId = voucherByInstallment.get(String(vp.installment._id));
+    if (voucherId) vp.installment.voucherEntryId = voucherId;
 
     syncInstallment(vp.installment);
   }
 
   syncPurchasePaymentBalances(existing);
   existing.updatedBy = req.user?._id || req.user?.id;
-  await existing.save();
+  await saveWithLandPayments(existing, applications);
 
   const populated = await LandPurchase.findById(existing._id)
     .populate('seller', 'name cnic phoneNumber')
@@ -857,7 +783,7 @@ router.post('/purchases/:id/installments/pay-bulk', asyncHandler(async (req, res
     .populate('dealer', 'name cnic phoneNumber')
     .populate('moza', 'name slug').populate('installments.paidBy', 'firstName lastName');
 
-  res.json({ success: true, message: 'Bulk installment payments recorded', data: mapPurchase(populated) });
+  res.json({ success: true, message: applications.length ? `Installment payments sent to Finance. ${SENT_TO_FINANCE}` : 'Installment payments recorded without a Finance voucher (no Pay From Account was chosen)', data: mapPurchase(populated) });
 }));
 
 // DELETE /purchases/:id/installments/:installmentId
@@ -894,6 +820,11 @@ router.delete('/purchases/:id', asyncHandler(async (req, res) => {
   const existing = await LandPurchase.findOne({ _id: req.params.id, isActive: true });
   if (!existing) {
     return res.status(404).json({ success: false, message: 'Land purchase not found' });
+  }
+
+  const transferIds = await LandTransfer.find({ landPurchase: existing._id, isActive: true }).distinct('_id');
+  if (await hasActiveLandPayment({ $in: [existing._id, ...transferIds] })) {
+    return res.status(400).json({ success: false, message: 'This land purchase has Finance vouchers, so it cannot be deleted.' });
   }
 
   existing.isActive = false;

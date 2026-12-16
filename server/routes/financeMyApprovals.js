@@ -17,6 +17,7 @@ const ApPaymentApplication = require('../models/finance/ApPaymentApplication');
 const PayrollPeriodPaymentApplication = require('../models/finance/PayrollPeriodPaymentApplication');
 const ManualSalaryPaymentApplication = require('../models/finance/ManualSalaryPaymentApplication');
 const EobiPaymentApplication = require('../models/finance/EobiPaymentApplication');
+const LandPaymentApplication = require('../models/finance/LandPaymentApplication');
 const BankReconciliationStatement = require('../models/finance/BankReconciliationStatement');
 // Registered for the populates below
 require('../models/User');
@@ -159,6 +160,27 @@ const TYPES = [
       voucherId: idOf(d.journalEntryId),
       voucherNumber: d.journalEntryId?.entryNumber || '',
       openUrl: '/finance/eobi-payments'
+    })
+  },
+  {
+    type: 'land_payment',
+    label: 'Land payment',
+    sequential: true,
+    model: LandPaymentApplication,
+    pending: { workflowStatus: 'pending_authority' },
+    populate: [{ path: 'journalEntryId', select: 'entryNumber' }, { path: 'payingJournalEntryId', select: 'entryNumber' }],
+    approve: (id) => `/finance/land-payments/${id}/finance-approve`,
+    reject: (id) => `/finance/land-payments/${id}/finance-reject`,
+    describe: (d) => ({
+      number: `${d.sourceType === 'purchase' ? 'Land purchase' : 'Land transfer'} ${d.sourceNo}${d.dealNo ? ` (Deal ${d.dealNo})` : ''}`,
+      party: d.payeeName || '',
+      amount: d.amount,
+      detail: [
+        (d.rows || []).map((r) => r.label).filter(Boolean).join(', '),
+        d.payingCompanyName ? `paid by ${d.payingCompanyName}, also ${d.payingJournalEntryId?.entryNumber || 'its own voucher'}` : ''
+      ].filter(Boolean).join(' · '),
+      voucherId: idOf(d.journalEntryId),
+      voucherNumber: d.journalEntryId?.entryNumber || ''
     })
   },
   {

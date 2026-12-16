@@ -439,6 +439,8 @@ const unwindJournalEntryOnDelete = async (entry, { skipAccountsReceivable = fals
   await unwindBankingTransactions(entryId);
   await unwindPayrollApplications(entryId);
   await unwindPayrollBankLetters(entryId);
+  // Land payment: the land goes back to unpaid; the other company's voucher of the pair is deleted below
+  const landPartnerId = await require('./landPayment').undoLandPaymentForDeletedVoucher(entryId);
   await unwindLandInstallmentVouchers(entryId);
   await unwindGoodsReceiveLinks(entryId);
 
@@ -452,13 +454,18 @@ const unwindJournalEntryOnDelete = async (entry, { skipAccountsReceivable = fals
   const JournalEntry = mongoose.model('JournalEntry');
   await JournalEntry.findByIdAndDelete(entryId);
 
+  if (landPartnerId) {
+    const partner = await JournalEntry.findById(landPartnerId);
+    if (partner) await unwindJournalEntryOnDelete(partner, { skipAccountsReceivable });
+  }
+
   // The pair's other voucher goes too; its invoice payment row is already removed above
   if (arPartnerId) {
     const partner = await JournalEntry.findById(arPartnerId);
     if (partner) await unwindJournalEntryOnDelete(partner, { skipAccountsReceivable: true });
   }
 
-  return { entryId: String(entryId), partnerEntryId: arPartnerId ? String(arPartnerId) : null };
+  return { entryId: String(entryId), partnerEntryId: arPartnerId || landPartnerId ? String(arPartnerId || landPartnerId) : null };
 };
 
 module.exports = {

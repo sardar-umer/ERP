@@ -35,8 +35,8 @@ import {
 } from '@mui/icons-material';
 import toast from 'react-hot-toast';
 import landAcquisitionPurchaseService from '../../services/landAcquisitionPurchaseService';
-import api from '../../services/api';
-import { fetchAllPaymentAccounts, formatPayFromAccountLabel } from '../../utils/payFromAccounts';
+import { formatPayFromAccountLabel } from '../../utils/payFromAccounts';
+import { FinanceChip, FinanceNote, LandAccountField, PayingCompanyField, useLandAccounts, usePayingCompany } from './LandFinance';
 
 const formatMoney = (value) =>
   Number(value || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -72,6 +72,7 @@ export default function LandPurchaseInstallmentsPanel({
   installments = [],
   agreedAmount = 0,
   tokenAmount = 0,
+  financePayments = [],
   onUpdated
 }) {
   const [expanded, setExpanded] = useState(true);
@@ -97,14 +98,14 @@ export default function LandPurchaseInstallmentsPanel({
   const [selectedIds, setSelectedIds] = useState([]);
   const [bulkPayOpen, setBulkPayOpen] = useState(false);
   const [bulkPayForms, setBulkPayForms] = useState({});
-  const [globalDebitAccountId, setGlobalDebitAccountId] = useState('');
-  const [bankAccounts, setBankAccounts] = useState([]);
-
-  React.useEffect(() => {
-    fetchAllPaymentAccounts(api)
-      .then(setBankAccounts)
-      .catch(() => setBankAccounts([]));
-  }, []);
+  const [landAccountId, setLandAccountId] = useState('');
+  const land = useLandAccounts();
+  const { companyId: payingCompanyId, setCompanyId, bankAccounts } = usePayingCompany(land);
+  const changePayingCompany = (id) => {
+    setCompanyId(id);
+    setPayForm((prev) => ({ ...prev, bankAccountId: '' }));
+    setBulkPayForms((prev) => Object.fromEntries(Object.entries(prev).map(([k, f]) => [k, { ...f, bankAccountId: '' }])));
+  };
 
   const totals = useMemo(() => {
     const amount = installments.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
@@ -143,6 +144,9 @@ export default function LandPurchaseInstallmentsPanel({
     setMenuRow(null);
   };
 
+  // An earlier payment's account is offered again only if it is in the list, so what is shown is what is sent
+  const listedAccount = (id) => (bankAccounts.some(({ account }) => String(account._id || account.id) === String(id || '')) ? id : '');
+
   const openPayForm = (row) => {
     const balance = Math.max(0, (Number(row.amount) || 0) - (Number(row.paidAmount) || 0));
     setPayingInstallment(row);
@@ -150,12 +154,12 @@ export default function LandPurchaseInstallmentsPanel({
       amount: String(balance),
       paymentMode: row.paymentMode || '',
       paymentRemarks: row.paymentRemarks || '',
-      bankAccountId: row.bankAccountId || '',
+      bankAccountId: listedAccount(row.bankAccountId),
       whtRate: row.whtRate || '',
       drawnOn: row.drawnOn || '',
-      refNo: row.refNo || '',
+      refNo: '',
       narration: row.narration || '',
-      paymentDate: row.paymentDate ? new Date(row.paymentDate).toISOString().split('T')[0] : new Date().toISOString().split('T')[0]
+      paymentDate: new Date().toISOString().split('T')[0]
     });
     setPayOpen(true);
     setMenuAnchor(null);
@@ -180,12 +184,12 @@ export default function LandPurchaseInstallmentsPanel({
         amount: String(balance),
         paymentMode: row.paymentMode || '',
         paymentRemarks: row.paymentRemarks || '',
-        bankAccountId: row.bankAccountId || '',
+        bankAccountId: listedAccount(row.bankAccountId),
         whtRate: row.whtRate || '',
         drawnOn: row.drawnOn || '',
-        refNo: row.refNo || '',
+        refNo: '',
         narration: row.narration || '',
-        paymentDate: row.paymentDate ? new Date(row.paymentDate).toISOString().split('T')[0] : new Date().toISOString().split('T')[0]
+        paymentDate: new Date().toISOString().split('T')[0]
       };
     });
     setBulkPayForms(initialForms);
@@ -200,11 +204,11 @@ export default function LandPurchaseInstallmentsPanel({
         amount: Number(form.amount) || 0,
         whtRate: Number(form.whtRate) || 0,
       }));
-      await landAcquisitionPurchaseService.payMultipleInstallments(purchaseId, { 
+      const res = await landAcquisitionPurchaseService.payMultipleInstallments(purchaseId, { 
         payments, 
-        debitAccountId: globalDebitAccountId || undefined 
+        landAccountId: landAccountId || undefined
       });
-      toast.success('Bulk installments payment recorded');
+      toast.success(res?.message || 'Installment payments recorded');
       setBulkPayOpen(false);
       setSelectedIds([]);
       onUpdated?.();
@@ -257,18 +261,19 @@ export default function LandPurchaseInstallmentsPanel({
 
     setSaving(true);
     try {
-      await landAcquisitionPurchaseService.payInstallment(purchaseId, payingInstallment._id, {
+      const res = await landAcquisitionPurchaseService.payInstallment(purchaseId, payingInstallment._id, {
         ...(payFull ? { payFull: true } : { amount: Number(payForm.amount) || 0 }),
         paymentMode: payForm.paymentMode,
         paymentRemarks: payForm.paymentRemarks,
         bankAccountId: payForm.bankAccountId || undefined,
+        landAccountId: landAccountId || undefined,
         whtRate: Number(payForm.whtRate) || 0,
         drawnOn: payForm.drawnOn,
         refNo: payForm.refNo,
         narration: payForm.narration,
         paymentDate: payForm.paymentDate
       });
-      toast.success('Installment payment recorded');
+      toast.success(res?.message || 'Installment payment recorded');
       setPayOpen(false);
       setPayingInstallment(null);
       onUpdated?.();
@@ -390,6 +395,7 @@ export default function LandPurchaseInstallmentsPanel({
                           variant={row.status === 'Paid' ? 'filled' : 'outlined'}
                           sx={{ fontWeight: 700 }}
                         />
+                        <FinanceChip payments={financePayments} kind="installment" rowId={row._id} sx={{ ml: 0.5 }} />
                       </TableCell>
                       <TableCell align="right">
                         <Stack direction="row" spacing={0.5} justifyContent="flex-end">
@@ -535,6 +541,7 @@ export default function LandPurchaseInstallmentsPanel({
                 <MenuItem key={mode} value={mode}>{mode}</MenuItem>
               ))}
             </TextField>
+            <PayingCompanyField land={land} value={payingCompanyId} onChange={changePayingCompany} />
             <TextField
               fullWidth
               select
@@ -553,6 +560,8 @@ export default function LandPurchaseInstallmentsPanel({
                 </MenuItem>
               ))}
             </TextField>
+            <LandAccountField land={land} type="purchase" value={landAccountId} onChange={setLandAccountId} />
+            <FinanceNote willSend={Boolean(payForm.bankAccountId)} />
             <TextField
               fullWidth
               type="date"
@@ -606,28 +615,9 @@ export default function LandPurchaseInstallmentsPanel({
         <DialogTitle>Pay Selected Installments ({Object.keys(bulkPayForms).length})</DialogTitle>
         <DialogContent dividers sx={{ p: 0 }}>
           <Box sx={{ p: 2, bgcolor: 'primary.50', borderBottom: '1px solid', borderColor: 'divider' }}>
-            <Typography variant="subtitle2" sx={{ mb: 1, color: 'primary.main' }}>
-              Global Debit Account / Vendor
-            </Typography>
-            <TextField
-              size="small"
-              fullWidth
-              select
-              label="Debit Account (Leave blank for default Land Acquisition Asset)"
-              value={globalDebitAccountId}
-              onChange={(e) => setGlobalDebitAccountId(e.target.value)}
-            >
-              <MenuItem value="">Default (Land Acquisition Asset)</MenuItem>
-              {bankAccounts.map(({ account, depth }) => (
-                <MenuItem
-                  key={account._id || account.id}
-                  value={account._id || account.id}
-                  sx={{ pl: depth * 2 + 2 }}
-                >
-                  {formatPayFromAccountLabel(account, depth)}
-                </MenuItem>
-              ))}
-            </TextField>
+            <PayingCompanyField land={land} value={payingCompanyId} onChange={changePayingCompany} size="small" sx={{ mb: 1.5, mt: 0.5 }} />
+            <LandAccountField land={land} type="purchase" value={landAccountId} onChange={setLandAccountId} size="small" sx={{ mb: 1.5 }} />
+            <FinanceNote willSend={Object.values(bulkPayForms).every((f) => f.bankAccountId)} />
           </Box>
           {Object.values(bulkPayForms).map((form, index) => (
             <Box key={form.installmentId} sx={{ p: 2, borderBottom: '1px solid', borderColor: 'divider' }}>

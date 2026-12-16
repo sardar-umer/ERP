@@ -1238,7 +1238,8 @@ const pendingDraftVoucherSignatures = async (entry) => {
     [VendorAdvance, ['journalEntryId', 'payingJournalEntryId'], 'voucherWorkflowStatus', 'vendor advance'],
     [optional('PayrollPeriodPaymentApplication', '../models/finance/PayrollPeriodPaymentApplication'), ['journalEntryId', 'payingJournalEntryId'], 'workflowStatus', 'payroll payment'],
     [optional('ManualSalaryPaymentApplication', '../models/finance/ManualSalaryPaymentApplication'), ['journalEntryId'], 'workflowStatus', 'manual salary payment'],
-    [optional('EobiPaymentApplication', '../models/finance/EobiPaymentApplication'), ['journalEntryId', 'payingJournalEntryId'], 'workflowStatus', 'EOBI payment']
+    [optional('EobiPaymentApplication', '../models/finance/EobiPaymentApplication'), ['journalEntryId', 'payingJournalEntryId'], 'workflowStatus', 'EOBI payment'],
+    [optional('LandPaymentApplication', '../models/finance/LandPaymentApplication'), ['journalEntryId', 'payingJournalEntryId'], 'workflowStatus', 'land payment']
   ];
   let doc = null;
   let statusField = null;

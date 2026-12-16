@@ -20,9 +20,9 @@ import {
 import { Payments as PaymentIcon } from '@mui/icons-material';
 import toast from 'react-hot-toast';
 import landAcquisitionPurchaseService from '../../services/landAcquisitionPurchaseService';
-import api from '../../services/api';
-import { fetchPayFromAccounts, formatPayFromAccountLabel } from '../../utils/payFromAccounts';
+import { formatPayFromAccountLabel } from '../../utils/payFromAccounts';
 import LandPurchaseInstallmentsPanel from './LandPurchaseInstallmentsPanel';
+import { FinanceChip, FinanceNote, LandAccountField, PayingCompanyField, useLandAccounts, usePayingCompany } from './LandFinance';
 import { numberToWords } from '../../utils/numberToWords';
 
 const PAYMENT_MODES = ['Cash', 'Cheque', 'Bank Transfer', 'Pay Order'];
@@ -47,7 +47,11 @@ export default function LandPurchasePaymentDialog({ open, purchaseId, purchaseNo
     narration: '',
     tokenPaymentDate: new Date().toISOString().split('T')[0]
   });
-  const [bankAccounts, setBankAccounts] = useState([]);
+  const [financePayments, setFinancePayments] = useState([]);
+  const [tokenHasVoucher, setTokenHasVoucher] = useState(false);
+  const [landAccountId, setLandAccountId] = useState('');
+  const land = useLandAccounts(open);
+  const { companyId: payingCompanyId, setCompanyId, bankAccounts } = usePayingCompany(land);
 
   const loadPurchase = useCallback(async () => {
     if (!purchaseId) return;
@@ -58,6 +62,9 @@ export default function LandPurchasePaymentDialog({ open, purchaseId, purchaseNo
       const row = res.data;
       setAgreedAmount(Number(row.agreedAmount) || 0);
       setInstallments(row.installments || []);
+      setFinancePayments(row.financePayments || []);
+      setTokenHasVoucher(Boolean(row.tokenVoucherEntryId));
+      setLandAccountId('');
       setForm({
         tokenAmount: row.tokenAmount ?? '',
         paymentMode: row.paymentMode || '',
@@ -79,9 +86,6 @@ export default function LandPurchasePaymentDialog({ open, purchaseId, purchaseNo
   useEffect(() => {
     if (!open || !purchaseId) return;
     loadPurchase();
-    fetchPayFromAccounts(api)
-      .then(setBankAccounts)
-      .catch(() => setBankAccounts([]));
   }, [open, purchaseId, loadPurchase]);
 
   const installmentPaid = useMemo(
@@ -97,23 +101,29 @@ export default function LandPurchasePaymentDialog({ open, purchaseId, purchaseNo
     [agreedAmount, form.tokenAmount, installmentPaid]
   );
 
+  // A saved account of another company is not in the list: shown empty, so it must not be sent either
+  const payFromId = tokenHasVoucher || bankAccounts.some(({ account }) => String(account._id || account.id) === String(form.bankAccountId || ''))
+    ? form.bankAccountId
+    : '';
+
   const handleSave = async () => {
     setSaving(true);
     setError('');
     try {
-      await landAcquisitionPurchaseService.updatePurchasePayment(purchaseId, {
+      const res = await landAcquisitionPurchaseService.updatePurchasePayment(purchaseId, {
         tokenAmount: Number(form.tokenAmount) || 0,
         tokenAmountInWords: numberToWords(Number(form.tokenAmount) || 0),
         paymentMode: form.paymentMode,
         paymentRemarks: form.paymentRemarks,
-        bankAccountId: form.bankAccountId || undefined,
+        bankAccountId: payFromId || undefined,
+        landAccountId: landAccountId || undefined,
         whtRate: Number(form.whtRate) || 0,
         drawnOn: form.drawnOn,
         refNo: form.refNo,
         narration: form.narration,
         tokenPaymentDate: form.tokenPaymentDate
       });
-      toast.success('Payment information saved');
+      toast.success(res?.message || 'Payment information saved');
       onSaved?.();
       onClose?.();
     } catch (err) {
@@ -195,6 +205,22 @@ export default function LandPurchasePaymentDialog({ open, purchaseId, purchaseNo
                   />
                 </Grid>
 
+                <Grid item xs={12}>
+                  {tokenHasVoucher ? (
+                    <Alert
+                      severity="info"
+                      action={<FinanceChip payments={financePayments} kind="token" rowId={null} sx={{ mt: 0.5 }} />}
+                    >
+                      The token already has a Finance voucher, so its amount and Pay From Account cannot be changed.
+                    </Alert>
+                  ) : (
+                    <>
+                      <FinanceChip payments={financePayments} kind="token" rowId={null} sx={{ mb: 1 }} />
+                      {Number(form.tokenAmount) > 0 && <FinanceNote willSend={Boolean(payFromId)} />}
+                    </>
+                  )}
+                </Grid>
+
                 {/* Detailed Payment Fields */}
                 <Grid item xs={12} md={6}>
                   <TextField
@@ -203,6 +229,7 @@ export default function LandPurchasePaymentDialog({ open, purchaseId, purchaseNo
                     label="Token Payment Amount"
                     value={form.tokenAmount}
                     onChange={(e) => setForm((prev) => ({ ...prev, tokenAmount: e.target.value }))}
+                    disabled={tokenHasVoucher}
                     inputProps={{ min: 0 }}
                     size="small"
                   />
@@ -233,14 +260,25 @@ export default function LandPurchasePaymentDialog({ open, purchaseId, purchaseNo
                     ))}
                   </TextField>
                 </Grid>
+                {!tokenHasVoucher && (
+                  <Grid item xs={12} md={6}>
+                    <PayingCompanyField
+                      land={land}
+                      value={payingCompanyId}
+                      onChange={(id) => { setCompanyId(id); setForm((prev) => ({ ...prev, bankAccountId: '' })); }}
+                      size="small"
+                    />
+                  </Grid>
+                )}
                 <Grid item xs={12} md={6}>
                   <TextField
                     fullWidth
                     select
                     label="Pay From Account"
-                    value={form.bankAccountId}
+                    value={payFromId}
                     onChange={(e) => setForm((prev) => ({ ...prev, bankAccountId: e.target.value }))}
                     size="small"
+                    disabled={tokenHasVoucher}
                   >
                     <MenuItem value="">Select Account</MenuItem>
                     {bankAccounts.map(({ account, depth }) => (
@@ -255,6 +293,11 @@ export default function LandPurchasePaymentDialog({ open, purchaseId, purchaseNo
                   </TextField>
                 </Grid>
 
+                {!tokenHasVoucher && (
+                  <Grid item xs={12} md={6}>
+                    <LandAccountField land={land} type="purchase" value={landAccountId} onChange={setLandAccountId} size="small" />
+                  </Grid>
+                )}
                 <Grid item xs={12} md={6}>
                   <TextField
                     fullWidth
@@ -315,6 +358,7 @@ export default function LandPurchasePaymentDialog({ open, purchaseId, purchaseNo
               installments={installments}
               agreedAmount={agreedAmount}
               tokenAmount={form.tokenAmount}
+              financePayments={financePayments}
               onUpdated={handleInstallmentsUpdated}
             />
           </>

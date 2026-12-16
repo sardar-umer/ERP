@@ -610,6 +610,7 @@ app.use('/api/finance/loan-receipts', authMiddleware, activityLogger, require('.
 app.use('/api/finance/approved-loans', authMiddleware, activityLogger, require('./routes/financeApprovedLoans'));
 app.use('/api/finance/death-assistance', authMiddleware, activityLogger, require('./routes/financeDeathAssistance'));
 app.use('/api/finance/eobi-payments', authMiddleware, activityLogger, require('./routes/financeEobiPayments'));
+app.use('/api/finance/land-payments', authMiddleware, activityLogger, require('./routes/financeLandPayments'));
 app.use('/api/finance/bank-statements', authMiddleware, activityLogger, require('./routes/bankStatements'));
 app.use('/api/finance/bank-reconciliations', authMiddleware, activityLogger, require('./routes/bankReconciliations'));
 app.use('/api/finance/month-end', authMiddleware, activityLogger, require('./routes/monthEndClose'));

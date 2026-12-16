@@ -18,8 +18,8 @@ const {
   MARLA_PER_KANAL,
   SARSAIS_PER_KANAL
 } = require('../utils/landAreaUnits');
-const FinanceHelper = require('../utils/financeHelper');
-const { co, acct, withCompany } = require('../utils/financePosting');
+const { createLandPayments, discardLandPayments, hasActiveLandPayment, landPaymentsOf } = require('../utils/landPayment');
+const { syncTransferPaymentStatus } = require('../utils/landPurchaseBalances');
 
 const router = express.Router();
 
@@ -101,6 +101,7 @@ const parseTransferPayments = (payments = []) => {
   if (!Array.isArray(arr)) return [];
   return arr
     .map((row) => ({
+      ...(cleanObjectId(row._id) ? { _id: cleanObjectId(row._id) } : {}),
       paymentType: String(row.paymentType || '').trim(),
       status: row.status === 'Paid' ? 'Paid' : 'Pending',
       description: String(row.description || '').trim(),
@@ -119,6 +120,29 @@ const parseTransferPayments = (payments = []) => {
 
 const sumTransferPayments = (payments = []) =>
   payments.reduce((sum, row) => sum + roundMoney(row.amount), 0);
+
+/**
+ * Rows sent back by the transfer form keep their id and payment details. A row paid through Finance is kept exactly as
+ * it is (it can be neither changed nor removed here), so editing a transfer never loses its voucher.
+ */
+const PAYMENT_FIELDS = ['bankAccountId', 'whtRate', 'narration', 'voucherEntryId'];
+const keepPaidRows = (existingRows, incomingRows) => {
+  const locked = (row) => row.status === 'Paid' && row.voucherEntryId;
+  const byId = new Map(existingRows.map((r) => [String(r._id), r.toObject ? r.toObject() : r]));
+  const used = new Set();
+  const rows = incomingRows.map((row) => {
+    const old = row._id && !used.has(String(row._id)) ? byId.get(String(row._id)) : null;
+    if (!old) {
+      const { _id, ...fresh } = row;
+      return fresh;
+    }
+    used.add(String(row._id));
+    if (locked(old)) return old;
+    PAYMENT_FIELDS.forEach((f) => { row[f] = old[f]; });
+    return row;
+  });
+  return [...rows, ...[...byId.values()].filter((r) => locked(r) && !used.has(String(r._id)))];
+};
 
 const mapTransfer = (doc) => (doc?.toObject ? doc.toObject() : doc);
 
@@ -288,103 +312,6 @@ router.get('/transfers/next-numbers', asyncHandler(async (req, res) => {
   res.json({ success: true, data });
 }));
 
-/**
- * Creates ONE single BPV for a land transfer payment.
- * debitLines = [{ paymentType, amount }] — one debit line per selected payment type.
- * One credit line for the bank account for the total.
- *
- * NOTE: LandTransfer has no companyId, so we resolve companyId from the bank account itself.
- */
-async function createSingleBPV({ transfer, bankAccountId, debitLines, totalAmount, narration, paymentDate, createdBy }) {
-  if (!totalAmount || !bankAccountId || !debitLines.length) return null;
-
-  try {
-    const Account = require('../models/finance/Account');
-
-    // 1. Find bank account directly by ID (LandTransfer has no companyId)
-    const bankAcc = await Account.findById(bankAccountId).lean();
-    if (!bankAcc) {
-      console.warn('[BPV] Bank account not found:', bankAccountId);
-      return null;
-    }
-
-    // 2. Use the bank account's companyId for scoped lookups
-    const companyId = bankAcc.companyId || null;
-    const A = acct(companyId);
-
-    // 3. Resolve Land Acquisition expense account
-    //    Priority: name match → account number 5001 → any Expense account in same company
-    let expenseAcc = null;
-
-    if (companyId) {
-      expenseAcc = await Account.findOne({
-        companyId,
-        name: /Land Acquisition/i,
-        isActive: true
-      }).lean();
-    }
-    if (!expenseAcc) {
-      expenseAcc = await Account.findOne({ name: /Land Acquisition/i, isActive: true }).lean();
-    }
-    if (!expenseAcc) {
-      expenseAcc = await A.resolve('5001'); // General Expense
-    }
-    if (!expenseAcc && companyId) {
-      expenseAcc = await Account.findOne({ companyId, type: 'Expense', isActive: true }).lean();
-    }
-    if (!expenseAcc) {
-      expenseAcc = await Account.findOne({ type: 'Expense', isActive: true }).lean();
-    }
-    if (!expenseAcc) {
-      console.warn('[BPV] No expense account found for Land Transfer BPV');
-      return null;
-    }
-
-    // 4. Build journal lines: one debit per payment type + one credit for bank
-    const journalLines = [
-      ...debitLines.map(({ paymentType, amount }) => ({
-        account: expenseAcc._id,
-        description: `Land Transfer – ${paymentType} (${transfer.transferNo})`,
-        debit: roundMoney(amount),
-        credit: 0,
-        department: 'general'
-      })),
-      {
-        account: bankAcc._id,
-        description: `Bank Payment – Transfer ${transfer.transferNo}`,
-        debit: 0,
-        credit: roundMoney(totalAmount),
-        department: 'general'
-      }
-    ];
-
-    // 5. Create and post the single BPV
-    const payload = {
-      date: paymentDate || new Date(),
-      reference: `LT-${transfer.transferNo}`,
-      referenceType: 'payment',
-      referenceId: transfer._id,
-      description: narration || `BPV: Land Transfer Payment – ${transfer.transferNo}`,
-      department: 'general',
-      module: 'general',
-      journalCode: 'BANK',
-      voucherSeries: 'BPV',
-      createdBy,
-      lines: journalLines
-    };
-
-    if (companyId) payload.companyId = companyId;
-
-    const entry = await FinanceHelper.createAndPostJournalEntry(payload);
-    console.log(`[BPV] Created BPV ${entry.entryNumber || entry._id} for Transfer ${transfer.transferNo}`);
-    return entry._id;
-  } catch (error) {
-    console.error('[BPV] Error creating BPV for Land Transfer payment:', error.message);
-    return null;
-  }
-}
-
-
 // GET /transfers/deals
 router.get('/transfers', asyncHandler(async (req, res) => {
   const search = String(req.query.search || '').trim();
@@ -491,7 +418,7 @@ router.get('/transfers/:id', asyncHandler(async (req, res) => {
     return res.status(404).json({ success: false, message: 'Land transfer not found' });
   }
 
-  res.json({ success: true, data: mapTransfer(transfer) });
+  res.json({ success: true, data: { ...mapTransfer(transfer), financePayments: await landPaymentsOf(transfer._id) } });
 }));
 
 // POST /transfers
@@ -558,6 +485,8 @@ router.put('/transfers/:id', handleTransferUpload, asyncHandler(async (req, res)
 
   await validateTransferPayload(payload, purchase);
 
+  payload.transferPayments = keepPaidRows(existing.transferPayments, payload.transferPayments);
+  payload.totalTransferPayments = roundMoney(sumTransferPayments(payload.transferPayments));
   Object.assign(existing, payload);
   existing.moza = purchase.moza?._id || purchase.moza;
   existing.updatedBy = req.user?._id || req.user?.id;
@@ -587,6 +516,10 @@ router.delete('/transfers/:id', asyncHandler(async (req, res) => {
   const existing = await LandTransfer.findOne({ _id: req.params.id, isActive: true });
   if (!existing) {
     return res.status(404).json({ success: false, message: 'Land transfer not found' });
+  }
+
+  if (await hasActiveLandPayment(existing._id)) {
+    return res.status(400).json({ success: false, message: 'This land transfer has Finance vouchers, so it cannot be deleted.' });
   }
 
   existing.isActive = false;
@@ -931,8 +864,33 @@ router.post('/transfers/:id/payments', asyncHandler(async (req, res) => {
   const whtRate = Number(req.body.whtRate) || 0;
   const createdBy = req.user?._id || req.user?.id;
 
-  const debitLines = [];
-  for (const { row: existingRow, amount: ptAmount } of payEntries) {
+  const paidRows = payEntries.map(({ row, amount }) => ({ row, amount: amount > 0 ? amount : roundMoney(row.amount) }));
+
+  // The voucher first: if Finance's accounts are not ready the payment is refused and nothing is marked paid
+  let applications = [];
+  if (bankAccountId && paidRows.some((p) => p.amount > 0)) {
+    try {
+      applications = await createLandPayments([{
+        sourceType: 'transfer',
+        source: existing,
+        items: paidRows.filter((p) => p.amount > 0).map(({ row, amount }) => ({
+          kind: 'transfer', rowId: row._id, label: row.paymentType, amount, bankAccountId, whtRate
+        })),
+        landAccountId: req.body.landAccountId,
+        paymentDate,
+        paymentMode,
+        reference: refNo,
+        payeeName,
+        narration,
+        user: req.user
+      }]);
+    } catch (err) {
+      if (!err.statusCode) throw err;
+      return res.status(err.statusCode).json({ success: false, message: err.message });
+    }
+  }
+
+  for (const { row: existingRow, amount: ptAmount } of paidRows) {
     existingRow.status = 'Paid';
     if (ptAmount > 0) existingRow.amount = ptAmount;
     existingRow.paymentDate = paymentDate;
@@ -942,49 +900,21 @@ router.post('/transfers/:id/payments', asyncHandler(async (req, res) => {
     existingRow.refNo = refNo;
     existingRow.payeeName = payeeName;
     existingRow.narration = narration;
-
-    if (ptAmount > 0) {
-      debitLines.push({ paymentType: existingRow.paymentType, amount: ptAmount });
-    }
+    if (applications.length && ptAmount > 0) existingRow.voucherEntryId = applications[0].journalEntryId;
   }
 
   // Recompute totals
   existing.totalTransferPayments = roundMoney(sumTransferPayments(existing.transferPayments));
   existing.totalTransferPaymentsInWords = String(req.body.totalTransferPaymentsInWords || existing.totalTransferPaymentsInWords || '').trim();
 
-  // Compute overall paymentStatus
-  const allPaid = existing.transferPayments.every((r) => r.status === 'Paid');
-  const somePaid = existing.transferPayments.some((r) => r.status === 'Paid');
-  existing.paymentStatus = allPaid ? 'Paid' : somePaid ? 'Partial Paid' : 'Pending';
-
+  syncTransferPaymentStatus(existing);
   existing.updatedBy = createdBy;
-  await existing.save();
-
-  // ── Create ONE single BPV for this payment action ────────────────────────────
-  if (bankAccountId && debitLines.length > 0) {
-    const totalAmount = debitLines.reduce((s, l) => s + l.amount, 0);
-    const bpvNarration = narration
-      || `BPV: Land Transfer ${existing.transferNo} – ${debitLines.map(l => l.paymentType).join(', ')}`;
-
-    const voucherId = await createSingleBPV({
-      transfer: existing,
-      bankAccountId,
-      debitLines,
-      totalAmount,
-      narration: bpvNarration,
-      paymentDate,
-      createdBy
-    });
-
-    // Attach voucher ID to all rows updated in this session
-    if (voucherId) {
-      for (const { row } of payEntries) {
-        if (row && !row.voucherEntryId) row.voucherEntryId = voucherId;
-      }
-      await existing.save();
-    }
+  try {
+    await existing.save();
+  } catch (err) {
+    await discardLandPayments(applications);
+    throw err;
   }
-  // ─────────────────────────────────────────────────────────────────────────────
 
   const populated = await LandTransfer.findById(existing._id)
     .populate('landPurchase', 'purchaseNo dealNo ratePerKanal agreedAmount')
@@ -992,7 +922,7 @@ router.post('/transfers/:id/payments', asyncHandler(async (req, res) => {
     .populate('purchaser', 'name cnic phoneNumber')
     .populate('moza', 'name slug');
 
-  res.status(201).json({ success: true, message: 'Transfer payment recorded', data: mapTransfer(populated) });
+  res.status(201).json({ success: true, message: applications.length ? 'Transfer payment sent to Finance. The voucher is waiting for Sr Manager Accounts and GM Finance.' : 'Transfer payment recorded without a Finance voucher (no Pay From Account was chosen)', data: mapTransfer(populated) });
 }));
 
 
