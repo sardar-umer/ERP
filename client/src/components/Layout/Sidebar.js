@@ -58,7 +58,7 @@ import api from '../../services/api';
 import { useNotifications } from '../../contexts/NotificationContext';
 import { getImageUrl, handleImageError } from '../../utils/imageService';
 import { fetchTeamKpiWorksheets } from '../../services/kpiWorksheetService';
-import { useSidebar } from '../../contexts/SidebarContext';
+import { MENU_OVER_PAGE, useSidebar } from '../../contexts/SidebarContext';
 import { ThemeProvider } from '@mui/material/styles';
 import { useAppTheme } from '../../theme/AppThemeContext';
 import { buildSidebarTheme, sidebarBackground } from '../../theme/themes';
@@ -160,7 +160,7 @@ const Sidebar = () => {
   const sidebarTheme = useMemo(() => buildSidebarTheme(themeKey), [themeKey]);
   const theme = sidebarTheme || appTheme;
   const sidebarColours = sidebarTheme ? sidebarTheme.palette.chrome.sidebar : null;
-  const isMobile = useMediaQuery(theme.breakpoints.down('md'));
+  const isMobile = useMediaQuery(MENU_OVER_PAGE);
   const navigate = useNavigate();
   const location = useLocation();
   const { user, logout } = useAuth();

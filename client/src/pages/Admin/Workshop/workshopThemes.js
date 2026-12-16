@@ -261,7 +261,7 @@ export function WorkshopThemeProvider({ children }) {
     <Ctx.Provider value={{ key: def.key, setKey }}>
       <ThemeProvider theme={theme}>
         <Box sx={{
-          m: -3, minHeight: 'calc(100vh - 64px)', position: 'relative', bgcolor: w.bg, color: w.text, fontFamily: w.body, fontSize: 14,
+          m: 'calc(-1 * var(--page-gutter))', minHeight: 'calc(100vh - 64px)', position: 'relative', bgcolor: w.bg, color: w.text, fontFamily: w.body, fontSize: 14,
           ...w.surface0,
           '& ::selection': { background: w.accent, color: w.accentInk },
           ...(w.scanlines ? {

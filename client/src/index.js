@@ -8,6 +8,7 @@ import { Toaster } from 'react-hot-toast';
 
 import './styles/print.css';
 import App from './App';
+import MobileFit from './components/Layout/MobileFit';
 import AppUpdateBanner from './components/AppUpdateBanner';
 import NetworkStatusBanner from './components/common/NetworkStatusBanner';
 import { AuthProvider } from './contexts/AuthContext';
@@ -33,6 +34,7 @@ root.render(
     <QueryClientProvider client={queryClient}>
       <AppThemeProvider>
         <CssBaseline />
+        <MobileFit />
         <BrowserRouter>
           <AuthProvider>
             <AppThemeUserSync />

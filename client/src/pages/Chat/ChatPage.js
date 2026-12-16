@@ -853,7 +853,7 @@ const ChatPage = () => {
   );
 
   return (
-    <Box sx={{ height: 'calc(100vh - 140px)', display: 'flex', gap: 0, mx: -3, mt: -2 }}>
+    <Box sx={{ height: 'calc(100vh - 140px)', display: 'flex', gap: 0, mx: 'calc(-1 * var(--page-gutter))', mt: { xs: -1, md: -2 } }}>
       <Paper
         elevation={0}
         sx={{

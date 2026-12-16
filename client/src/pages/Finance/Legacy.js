@@ -564,7 +564,7 @@ const Legacy = () => {
                   <Box sx={{ flex: 1, pl: 0.5 }}>
                     <span>Account Name</span>
                   </Box>
-                  <Box sx={{ width: 240, display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 0.5, pr: 1 }}>
+                  <Box sx={{ width: { xs: 130, sm: 240 }, display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 0.5, pr: 1 }}>
                     <SortIcon sx={{ fontSize: 14, color: 'text.disabled' }} />
                     <span>Total</span>
                   </Box>
@@ -613,7 +613,7 @@ const Legacy = () => {
                       <Box sx={{ flex: 1 }}>
                         <span>Profit for the year</span>
                       </Box>
-                      <Box sx={{ width: 240, textAlign: 'right', pr: 1 }}>
+                      <Box sx={{ width: { xs: 130, sm: 240 }, textAlign: 'right', pr: 1 }}>
                         <FinancialValue val={cfData.profitForTheYear} />
                       </Box>
                     </Box>
@@ -644,23 +644,23 @@ const Legacy = () => {
                     <Collapse in={openSectionsCF.adjustments}>
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.35, pl: 6.5, pr: 1, fontSize: '0.8125rem', color: 'text.secondary', '&:hover': { bgcolor: 'grey.50' } }}>
                         <Box sx={{ flex: 1 }}><span>Accounts Payable</span></Box>
-                        <Box sx={{ width: 240, textAlign: 'right', pr: 1 }}><FinancialValue val={cfData.accountsPayable} /></Box>
+                        <Box sx={{ width: { xs: 130, sm: 240 }, textAlign: 'right', pr: 1 }}><FinancialValue val={cfData.accountsPayable} /></Box>
                       </Box>
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.35, pl: 6.5, pr: 1, fontSize: '0.8125rem', color: 'text.secondary', '&:hover': { bgcolor: 'grey.50' } }}>
                         <Box sx={{ flex: 1 }}><span>Accrued liabilities:EOBI Employees Contribution</span></Box>
-                        <Box sx={{ width: 240, textAlign: 'right', pr: 1 }}><FinancialValue val={cfData.eobiEmployeeContribution} /></Box>
+                        <Box sx={{ width: { xs: 130, sm: 240 }, textAlign: 'right', pr: 1 }}><FinancialValue val={cfData.eobiEmployeeContribution} /></Box>
                       </Box>
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.35, pl: 6.5, pr: 1, fontSize: '0.8125rem', color: 'text.secondary', '&:hover': { bgcolor: 'grey.50' } }}>
                         <Box sx={{ flex: 1 }}><span>Accrued liabilities:EOBI Employer Contribution</span></Box>
-                        <Box sx={{ width: 240, textAlign: 'right', pr: 1 }}><FinancialValue val={cfData.eobiEmployerContribution} /></Box>
+                        <Box sx={{ width: { xs: 130, sm: 240 }, textAlign: 'right', pr: 1 }}><FinancialValue val={cfData.eobiEmployerContribution} /></Box>
                       </Box>
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.35, pl: 6.5, pr: 1, fontSize: '0.8125rem', color: 'text.secondary', '&:hover': { bgcolor: 'grey.50' } }}>
                         <Box sx={{ flex: 1 }}><span>Accrued liabilities:WHT Employees Salary</span></Box>
-                        <Box sx={{ width: 240, textAlign: 'right', pr: 1 }}><FinancialValue val={cfData.whtEmployeeSalary} /></Box>
+                        <Box sx={{ width: { xs: 130, sm: 240 }, textAlign: 'right', pr: 1 }}><FinancialValue val={cfData.whtEmployeeSalary} /></Box>
                       </Box>
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.35, pl: 6.5, pr: 1, fontSize: '0.8125rem', color: 'text.secondary', '&:hover': { bgcolor: 'grey.50' } }}>
                         <Box sx={{ flex: 1 }}><span>Payable To Related Parties:Sardar Group of Companies</span></Box>
-                        <Box sx={{ width: 240, textAlign: 'right', pr: 1 }}><FinancialValue val={cfData.sardarGroupPayable} /></Box>
+                        <Box sx={{ width: { xs: 130, sm: 240 }, textAlign: 'right', pr: 1 }}><FinancialValue val={cfData.sardarGroupPayable} /></Box>
                       </Box>
                     </Collapse>
 
@@ -681,7 +681,7 @@ const Legacy = () => {
                       <Box sx={{ flex: 1 }}>
                         <span>Total for Adjustments for non-cash income and expenses:</span>
                       </Box>
-                      <Box sx={{ width: 240, textAlign: 'right', pr: 1 }}>
+                      <Box sx={{ width: { xs: 130, sm: 240 }, textAlign: 'right', pr: 1 }}>
                         <FinancialValue val={cfData.totalAdjustments} showCurrency isTotal />
                       </Box>
                     </Box>
@@ -703,7 +703,7 @@ const Legacy = () => {
                       <Box sx={{ flex: 1 }}>
                         <span>Net cash from operating activities</span>
                       </Box>
-                      <Box sx={{ width: 240, textAlign: 'right', pr: 1 }}>
+                      <Box sx={{ width: { xs: 130, sm: 240 }, textAlign: 'right', pr: 1 }}>
                         <FinancialValue val={cfData.netCashOperatingActivities} showCurrency isTotal />
                       </Box>
                     </Box>
@@ -729,7 +729,7 @@ const Legacy = () => {
                   <Box sx={{ flex: 1 }}>
                     <span>NET INCREASE (DECREASE) IN CASH AND CASH EQUIVALENTS</span>
                   </Box>
-                  <Box sx={{ width: 240, textAlign: 'right', pr: 1 }}>
+                  <Box sx={{ width: { xs: 130, sm: 240 }, textAlign: 'right', pr: 1 }}>
                     <FinancialValue val={cfData.netIncreaseDecreaseCash} showCurrency isTotal />
                   </Box>
                 </Box>
@@ -750,7 +750,7 @@ const Legacy = () => {
                   <Box sx={{ flex: 1 }}>
                     <span>Cash and cash equivalents at beginning of year</span>
                   </Box>
-                  <Box sx={{ width: 240, textAlign: 'right', pr: 1 }}>
+                  <Box sx={{ width: { xs: 130, sm: 240 }, textAlign: 'right', pr: 1 }}>
                     <FinancialValue val={cfData.cashBeginningOfYear} showCurrency />
                   </Box>
                 </Box>
@@ -772,7 +772,7 @@ const Legacy = () => {
                   <Box sx={{ flex: 1 }}>
                     <span>CASH AND CASH EQUIVALENTS AT END OF YEAR</span>
                   </Box>
-                  <Box sx={{ width: 240, textAlign: 'right', pr: 1 }}>
+                  <Box sx={{ width: { xs: 130, sm: 240 }, textAlign: 'right', pr: 1 }}>
                     <FinancialValue val={cfData.cashEndOfYear} showCurrency isGrandTotal />
                   </Box>
                 </Box>
@@ -786,7 +786,7 @@ const Legacy = () => {
               <Box sx={{ width: '100%', overflowX: 'auto' }}>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.75, borderTop: (t) => `1px solid ${t.palette.divider}`, borderBottom: '2px solid #111827', fontWeight: 700, fontSize: '0.8125rem', color: 'text.secondary' }}>
                   <Box sx={{ flex: 1, pl: 0.5 }}><span>Account</span></Box>
-                  <Box sx={{ width: 240, display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 0.5, pr: 1 }}>
+                  <Box sx={{ width: { xs: 130, sm: 240 }, display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 0.5, pr: 1 }}>
                     <SortIcon sx={{ fontSize: 14, color: 'text.disabled' }} />
                     <span>Total</span>
                   </Box>
@@ -795,18 +795,18 @@ const Legacy = () => {
                 <Box sx={{ py: 0.5 }}>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 0.45, pl: 3.5, pr: 1, fontSize: '0.8125rem', color: 'text.secondary', '&:hover': { bgcolor: 'grey.50' } }}>
                     <Box sx={{ flex: 1 }}><span>Retained Earnings</span></Box>
-                    <Box sx={{ width: 240, textAlign: 'right', pr: 1 }}><FinancialValue val={equityData.retainedEarnings} /></Box>
+                    <Box sx={{ width: { xs: 130, sm: 240 }, textAlign: 'right', pr: 1 }}><FinancialValue val={equityData.retainedEarnings} /></Box>
                   </Box>
 
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 0.45, pl: 3.5, pr: 1, fontSize: '0.8125rem', color: 'text.secondary', '&:hover': { bgcolor: 'grey.50' } }}>
                     <Box sx={{ flex: 1 }}><span>Share capital</span></Box>
-                    <Box sx={{ width: 240, textAlign: 'right', pr: 1 }}><FinancialValue val={equityData.shareCapital} /></Box>
+                    <Box sx={{ width: { xs: 130, sm: 240 }, textAlign: 'right', pr: 1 }}><FinancialValue val={equityData.shareCapital} /></Box>
                   </Box>
                 </Box>
 
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 0.75, px: 0.5, mt: 0.5, borderTop: '1px solid #111827', borderBottom: '3px double #111827', fontWeight: 800, fontSize: '0.85rem', color: 'text.primary' }}>
                   <Box sx={{ flex: 1 }}><span>TOTAL</span></Box>
-                  <Box sx={{ width: 240, textAlign: 'right', pr: 1 }}><FinancialValue val={equityData.totalEquity} showCurrency isGrandTotal /></Box>
+                  <Box sx={{ width: { xs: 130, sm: 240 }, textAlign: 'right', pr: 1 }}><FinancialValue val={equityData.totalEquity} showCurrency isGrandTotal /></Box>
                 </Box>
               </Box>
             )}
@@ -818,7 +818,7 @@ const Legacy = () => {
               <Box sx={{ width: '100%', overflowX: 'auto' }}>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.75, borderBottom: '2px solid #111827', fontWeight: 700, fontSize: '0.8125rem', color: 'text.secondary' }}>
                   <Box sx={{ flex: 1 }}></Box>
-                  <Box sx={{ width: 220, display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 0.5, pr: 1 }}>
+                  <Box sx={{ width: { xs: 130, sm: 220 }, display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 0.5, pr: 1 }}>
                     <SortIcon sx={{ fontSize: 14, color: 'text.disabled' }} />
                     <span>Total</span>
                   </Box>
@@ -840,7 +840,7 @@ const Legacy = () => {
                     <Collapse in={openSectionsBS.currentAssets}>
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.35, pl: 5, pr: 1, fontSize: '0.8125rem', color: 'text.secondary' }}>
                         <Box sx={{ flex: 1 }}><span>Advance Tax Recoverable</span></Box>
-                        <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.advanceTax} /></Box>
+                        <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.advanceTax} /></Box>
                       </Box>
 
                       <Box onClick={() => toggleSectionBS('cashEquivalents')} sx={{ display: 'flex', alignItems: 'center', py: 0.35, pl: 4, cursor: 'pointer', fontWeight: 500, fontSize: '0.8125rem', color: 'text.secondary' }}>
@@ -851,21 +851,21 @@ const Legacy = () => {
                       <Collapse in={openSectionsBS.cashEquivalents}>
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.35, pl: 6.5, pr: 1, fontSize: '0.8125rem', color: 'text.secondary' }}>
                           <Box sx={{ flex: 1 }}><span>ABL-CHC-0019</span></Box>
-                          <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.ablBank} /></Box>
+                          <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.ablBank} /></Box>
                         </Box>
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.35, pl: 6.5, pr: 1, fontSize: '0.8125rem', color: 'text.secondary' }}>
                           <Box sx={{ flex: 1 }}><span>Bank Islami-CHC-0001</span></Box>
-                          <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.bankIslami} /></Box>
+                          <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.bankIslami} /></Box>
                         </Box>
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.35, pl: 6.5, pr: 1, fontSize: '0.8125rem', color: 'text.secondary' }}>
                           <Box sx={{ flex: 1 }}><span>Cash on Hand</span></Box>
-                          <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.cashOnHand} /></Box>
+                          <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.cashOnHand} /></Box>
                         </Box>
                       </Collapse>
 
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5, pl: 5, pr: 1, borderTop: (t) => `1px solid ${t.palette.divider}`, fontWeight: 700, fontSize: '0.8125rem', color: 'text.primary' }}>
                         <Box sx={{ flex: 1 }}><span>Total for Cash and cash equivalents</span></Box>
-                        <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.totalCashEquivalents} showCurrency isTotal /></Box>
+                        <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.totalCashEquivalents} showCurrency isTotal /></Box>
                       </Box>
 
                       <Box onClick={() => toggleSectionBS('employeeAdvances')} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 0.35, pl: 4, pr: 1, cursor: 'pointer', fontWeight: 500, fontSize: '0.8125rem', color: 'text.secondary' }}>
@@ -873,24 +873,24 @@ const Legacy = () => {
                           {openSectionsBS.employeeAdvances ? <CollapseIcon sx={{ fontSize: 15, color: 'text.disabled' }} /> : <ExpandIcon sx={{ fontSize: 15, color: 'text.disabled' }} />}
                           <span>Employee Advances</span>
                         </Stack>
-                        <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={240000} showCurrency /></Box>
+                        <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={240000} showCurrency /></Box>
                       </Box>
 
                       <Collapse in={openSectionsBS.employeeAdvances}>
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.35, pl: 6.5, pr: 1, fontSize: '0.8125rem', color: 'text.secondary' }}>
                           <Box sx={{ flex: 1 }}><span>Advance Against Salary</span></Box>
-                          <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.advanceAgainstSalary} /></Box>
+                          <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.advanceAgainstSalary} /></Box>
                         </Box>
                       </Collapse>
 
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5, pl: 5, pr: 1, borderTop: (t) => `1px solid ${t.palette.divider}`, fontWeight: 700, fontSize: '0.8125rem', color: 'text.primary' }}>
                         <Box sx={{ flex: 1 }}><span>Total for Employee Advances</span></Box>
-                        <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.totalEmployeeAdvances} showCurrency isTotal /></Box>
+                        <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.totalEmployeeAdvances} showCurrency isTotal /></Box>
                       </Box>
 
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5, pl: 4, pr: 1, borderTop: (t) => `1px solid ${t.palette.divider}`, fontWeight: 700, fontSize: '0.8125rem', color: 'text.primary' }}>
                         <Box sx={{ flex: 1 }}><span>Total for Current Assets</span></Box>
-                        <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.totalCurrentAssets} showCurrency isTotal /></Box>
+                        <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.totalCurrentAssets} showCurrency isTotal /></Box>
                       </Box>
                     </Collapse>
 
@@ -902,7 +902,7 @@ const Legacy = () => {
                     <Collapse in={openSectionsBS.longTermAssets}>
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.35, pl: 5, pr: 1, fontSize: '0.8125rem', color: 'text.secondary' }}>
                         <Box sx={{ flex: 1 }}><span>Accumulated depreciation on PP&E</span></Box>
-                        <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.accDepreciationPPE} /></Box>
+                        <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.accDepreciationPPE} /></Box>
                       </Box>
 
                       <Box onClick={() => toggleSectionBS('ppe')} sx={{ display: 'flex', alignItems: 'center', py: 0.35, pl: 4, cursor: 'pointer', fontWeight: 500, fontSize: '0.8125rem', color: 'text.secondary' }}>
@@ -920,30 +920,30 @@ const Legacy = () => {
                         ].map((row, idx) => (
                           <Box key={idx} sx={{ display: 'flex', justifyContent: 'space-between', py: 0.35, pl: 6.5, pr: 1, fontSize: '0.8125rem', color: 'text.secondary' }}>
                             <Box sx={{ flex: 1 }}><span>{row.name}</span></Box>
-                            <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={row.val} /></Box>
+                            <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={row.val} /></Box>
                           </Box>
                         ))}
                       </Collapse>
 
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5, pl: 5, pr: 1, borderTop: (t) => `1px solid ${t.palette.divider}`, fontWeight: 700, fontSize: '0.8125rem', color: 'text.primary' }}>
                         <Box sx={{ flex: 1 }}><span>Total for Property, plant and equipment</span></Box>
-                        <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.totalPPE} showCurrency isTotal /></Box>
+                        <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.totalPPE} showCurrency isTotal /></Box>
                       </Box>
 
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.35, pl: 5, pr: 1, fontSize: '0.8125rem', color: 'text.secondary' }}>
                         <Box sx={{ flex: 1 }}><span>Security Deposit</span></Box>
-                        <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.securityDeposit} /></Box>
+                        <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.securityDeposit} /></Box>
                       </Box>
 
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5, pl: 4, pr: 1, borderTop: (t) => `1px solid ${t.palette.divider}`, fontWeight: 700, fontSize: '0.8125rem', color: 'text.primary' }}>
                         <Box sx={{ flex: 1 }}><span>Total for Long-term assets</span></Box>
-                        <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.totalLongTermAssets} showCurrency isTotal /></Box>
+                        <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.totalLongTermAssets} showCurrency isTotal /></Box>
                       </Box>
                     </Collapse>
 
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.65, pl: 2.5, pr: 1, borderTop: '1px solid #111827', borderBottom: '1px solid #111827', fontWeight: 800, fontSize: '0.85rem', color: 'text.primary' }}>
                       <Box sx={{ flex: 1 }}><span>Total for Assets</span></Box>
-                      <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.totalAssets} showCurrency isGrandTotal /></Box>
+                      <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.totalAssets} showCurrency isGrandTotal /></Box>
                     </Box>
                   </Collapse>
                 </Box>
@@ -970,13 +970,13 @@ const Legacy = () => {
                       <Collapse in={openSectionsBS.accountsPayable}>
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 0.35, pl: 6.5, pr: 1, fontSize: '0.8125rem', color: 'text.secondary' }}>
                           <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', gap: 1 }}><span>Accounts Payable</span><InsightsIcon sx={{ fontSize: 13, color: '#2563eb', opacity: 0.85 }} /></Box>
-                          <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.accountsPayable} /></Box>
+                          <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.accountsPayable} /></Box>
                         </Box>
                       </Collapse>
 
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5, pl: 5, pr: 1, borderTop: (t) => `1px solid ${t.palette.divider}`, fontWeight: 700, fontSize: '0.8125rem', color: 'text.primary' }}>
                         <Box sx={{ flex: 1 }}><span>Total for Accounts Payable</span></Box>
-                        <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.totalAccountsPayable} showCurrency isTotal /></Box>
+                        <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.totalAccountsPayable} showCurrency isTotal /></Box>
                       </Box>
 
                       <Box onClick={() => toggleSectionBS('accruedLiabilities')} sx={{ display: 'flex', alignItems: 'center', py: 0.35, pl: 4, cursor: 'pointer', fontWeight: 500, fontSize: '0.8125rem', color: 'text.secondary' }}>
@@ -987,21 +987,21 @@ const Legacy = () => {
                       <Collapse in={openSectionsBS.accruedLiabilities}>
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.35, pl: 6.5, pr: 1, fontSize: '0.8125rem', color: 'text.secondary' }}>
                           <Box sx={{ flex: 1 }}><span>EOBI Employees Contribution</span></Box>
-                          <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.eobiEmployeeContribution} /></Box>
+                          <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.eobiEmployeeContribution} /></Box>
                         </Box>
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.35, pl: 6.5, pr: 1, fontSize: '0.8125rem', color: 'text.secondary' }}>
                           <Box sx={{ flex: 1 }}><span>EOBI Employer Contribution</span></Box>
-                          <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.eobiEmployerContribution} /></Box>
+                          <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.eobiEmployerContribution} /></Box>
                         </Box>
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.35, pl: 6.5, pr: 1, fontSize: '0.8125rem', color: 'text.secondary' }}>
                           <Box sx={{ flex: 1 }}><span>WHT Employees Salary</span></Box>
-                          <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.whtEmployeeSalary} /></Box>
+                          <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.whtEmployeeSalary} /></Box>
                         </Box>
                       </Collapse>
 
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5, pl: 5, pr: 1, borderTop: (t) => `1px solid ${t.palette.divider}`, fontWeight: 700, fontSize: '0.8125rem', color: 'text.primary' }}>
                         <Box sx={{ flex: 1 }}><span>Total for Accrued liabilities</span></Box>
-                        <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.totalAccruedLiabilities} showCurrency isTotal /></Box>
+                        <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.totalAccruedLiabilities} showCurrency isTotal /></Box>
                       </Box>
 
                       <Box onClick={() => toggleSectionBS('incomeTaxPayable')} sx={{ display: 'flex', alignItems: 'center', py: 0.35, pl: 4, cursor: 'pointer', fontWeight: 500, fontSize: '0.8125rem', color: 'text.secondary' }}>
@@ -1012,13 +1012,13 @@ const Legacy = () => {
                       <Collapse in={openSectionsBS.incomeTaxPayable}>
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.35, pl: 6.5, pr: 1, fontSize: '0.8125rem', color: 'text.secondary' }}>
                           <Box sx={{ flex: 1 }}><span>WHT- Supplies - 5.5%</span></Box>
-                          <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.whtSupplies} /></Box>
+                          <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.whtSupplies} /></Box>
                         </Box>
                       </Collapse>
 
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5, pl: 5, pr: 1, borderTop: (t) => `1px solid ${t.palette.divider}`, fontWeight: 700, fontSize: '0.8125rem', color: 'text.primary' }}>
                         <Box sx={{ flex: 1 }}><span>Total for Income tax payable</span></Box>
-                        <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.totalIncomeTaxPayable} showCurrency isTotal /></Box>
+                        <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.totalIncomeTaxPayable} showCurrency isTotal /></Box>
                       </Box>
 
                       <Box onClick={() => toggleSectionBS('payableRelatedParties')} sx={{ display: 'flex', alignItems: 'center', py: 0.35, pl: 4, cursor: 'pointer', fontWeight: 500, fontSize: '0.8125rem', color: 'text.secondary' }}>
@@ -1029,22 +1029,22 @@ const Legacy = () => {
                       <Collapse in={openSectionsBS.payableRelatedParties}>
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.35, pl: 6.5, pr: 1, fontSize: '0.8125rem', color: 'text.secondary' }}>
                           <Box sx={{ flex: 1 }}><span>Sardar Group of Companies</span></Box>
-                          <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.sardarGroupPayable} /></Box>
+                          <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.sardarGroupPayable} /></Box>
                         </Box>
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.35, pl: 6.5, pr: 1, fontSize: '0.8125rem', color: 'text.secondary' }}>
                           <Box sx={{ flex: 1 }}><span>Taj Residencia</span></Box>
-                          <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.tajResidenciaPayable} /></Box>
+                          <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.tajResidenciaPayable} /></Box>
                         </Box>
                       </Collapse>
 
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5, pl: 5, pr: 1, borderTop: (t) => `1px solid ${t.palette.divider}`, fontWeight: 700, fontSize: '0.8125rem', color: 'text.primary' }}>
                         <Box sx={{ flex: 1 }}><span>Total for Payable To Related Parties</span></Box>
-                        <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.totalPayableRelatedParties} showCurrency isTotal /></Box>
+                        <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.totalPayableRelatedParties} showCurrency isTotal /></Box>
                       </Box>
 
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5, pl: 4, pr: 1, borderTop: (t) => `1px solid ${t.palette.divider}`, fontWeight: 700, fontSize: '0.8125rem', color: 'text.primary' }}>
                         <Box sx={{ flex: 1 }}><span>Total for Current Liabilities</span></Box>
-                        <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.totalCurrentLiabilities} showCurrency isTotal /></Box>
+                        <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.totalCurrentLiabilities} showCurrency isTotal /></Box>
                       </Box>
                     </Collapse>
 
@@ -1056,26 +1056,26 @@ const Legacy = () => {
                     <Collapse in={openSectionsBS.shareholdersEquity}>
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.35, pl: 5, pr: 1, fontSize: '0.8125rem', color: 'text.secondary' }}>
                         <Box sx={{ flex: 1 }}><span>Share capital</span></Box>
-                        <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.shareCapital} /></Box>
+                        <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.shareCapital} /></Box>
                       </Box>
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.35, pl: 5, pr: 1, fontSize: '0.8125rem', color: 'text.secondary' }}>
                         <Box sx={{ flex: 1 }}><span>Retained Earnings</span></Box>
-                        <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.retainedEarnings} /></Box>
+                        <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.retainedEarnings} /></Box>
                       </Box>
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.35, pl: 5, pr: 1, fontSize: '0.8125rem', color: 'text.secondary' }}>
                         <Box sx={{ flex: 1 }}><span>Net Income</span></Box>
-                        <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.netIncome} /></Box>
+                        <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.netIncome} /></Box>
                       </Box>
 
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5, pl: 4, pr: 1, borderTop: (t) => `1px solid ${t.palette.divider}`, fontWeight: 700, fontSize: '0.8125rem', color: 'text.primary' }}>
                         <Box sx={{ flex: 1 }}><span>Total for Shareholders' equity</span></Box>
-                        <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.totalShareholdersEquity} showCurrency isTotal /></Box>
+                        <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.totalShareholdersEquity} showCurrency isTotal /></Box>
                       </Box>
                     </Collapse>
 
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.65, pl: 2.5, pr: 1, borderTop: '1px solid #111827', borderBottom: '3px double #111827', fontWeight: 800, fontSize: '0.85rem', color: 'text.primary' }}>
                       <Box sx={{ flex: 1 }}><span>Total for Liabilities and Shareholder's Equity</span></Box>
-                      <Box sx={{ width: 220, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.totalLiabilitiesAndEquity} showCurrency isGrandTotal /></Box>
+                      <Box sx={{ width: { xs: 130, sm: 220 }, textAlign: 'right', pr: 1 }}><FinancialValue val={bsData.totalLiabilitiesAndEquity} showCurrency isGrandTotal /></Box>
                     </Box>
                   </Collapse>
                 </Box>

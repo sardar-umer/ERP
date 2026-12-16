@@ -2,8 +2,12 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 
 const SidebarContext = createContext();
 
-/** Phones and portrait tablets: the menu slides over the page, so it starts closed and isn't remembered */
-const isSmallScreen = () => window.matchMedia('(max-width:899.95px)').matches;
+/**
+ * Phones, and tablets either way up (touch screens under 1200px): the menu slides over the page,
+ * so it starts closed and isn't remembered. Laptops keep the fixed menu.
+ */
+export const MENU_OVER_PAGE = '(max-width:899.95px), (max-width:1199.95px) and (pointer:coarse)';
+const isSmallScreen = () => window.matchMedia(MENU_OVER_PAGE).matches;
 
 export const SidebarProvider = ({ children }) => {
   const [sidebarOpen, setSidebarOpen] = useState(() => {
