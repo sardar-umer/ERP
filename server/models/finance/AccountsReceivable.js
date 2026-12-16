@@ -518,20 +518,31 @@ accountsReceivableSchema.methods.recordPayment = async function(paymentData) {
 
 // Static methods
 accountsReceivableSchema.statics.getAgingReport = async function(preMatch = {}) {
+  // Worked out from the amounts as of now: balanceDue is never stored and the stored ageing is as old as the last save
+  const bucket = (from, to) => ({
+    $sum: { $cond: [{ $and: [{ $gt: ['$_days', from] }, ...(to === null ? [] : [{ $lte: ['$_days', to] }])] }, '$_balance', 0] }
+  });
   const pipeline = [];
   if (preMatch && Object.keys(preMatch).length) {
     pipeline.push({ $match: preMatch });
   }
   pipeline.push(
+    { $match: { status: { $ne: 'cancelled' } } },
+    {
+      $project: {
+        _balance: { $subtract: [{ $ifNull: ['$totalAmount', 0] }, { $ifNull: ['$amountPaid', 0] }] },
+        _days: { $ifNull: [{ $floor: { $divide: [{ $subtract: [new Date(), '$dueDate'] }, 1000 * 60 * 60 * 24] } }, 0] }
+      }
+    },
     {
       $group: {
         _id: null,
-        current: { $sum: '$aging.current' },
-        days_30: { $sum: '$aging.days_30' },
-        days_60: { $sum: '$aging.days_60' },
-        days_90: { $sum: '$aging.days_90' },
-        days_90_plus: { $sum: '$aging.days_90_plus' },
-        total: { $sum: '$balanceDue' }
+        current: { $sum: { $cond: [{ $lte: ['$_days', 0] }, '$_balance', 0] } },
+        days_30: bucket(0, 30),
+        days_60: bucket(30, 60),
+        days_90: bucket(60, 90),
+        days_90_plus: bucket(90, null),
+        total: { $sum: '$_balance' }
       }
     }
   );

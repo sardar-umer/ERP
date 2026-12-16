@@ -215,6 +215,8 @@ async function runBackfill({ write = false, only = null, limit = 0, userId, onPr
     result.receipts = t;
   }
 
+  // Bills and payments went in step by step: put every payment on its final bill
+  if (write) await require('./tajReceivableSettlement').settleAll({ doWrite: true });
   result.check = await TF.financeCheck();
   return result;
 }

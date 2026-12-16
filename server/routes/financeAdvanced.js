@@ -9899,9 +9899,11 @@ router.get('/reports/aged-receivables',
     const { q } = await financeScope(req);
 
     // AR invoices post to the ledger when booked (status starts at draft), so only cancelled / paid are excluded
+    // Overpaid invoices come in as credits (negative), so the report adds up to the receivable account
     const invoices = await AccountsReceivable.find(q({
-      status: { $nin: ['paid', 'cancelled'] },
-      invoiceDate: { $lte: asOf }
+      status: { $ne: 'cancelled' },
+      invoiceDate: { $lte: asOf },
+      $expr: { $gt: [{ $abs: { $subtract: [{ $ifNull: ['$totalAmount', 0] }, { $ifNull: ['$amountPaid', 0] }] } }, 0.009] }
     })).select('invoiceNumber invoiceDate dueDate customer totalAmount amountPaid status');
 
     const docs = invoices.map((inv) => {
@@ -9919,7 +9921,7 @@ router.get('/reports/aged-receivables',
         paid: inv.amountPaid,
         balance: inv.balanceDue
       };
-    }).filter((d) => d.balance > 0.009);
+    }).filter((d) => Math.abs(d.balance) > 0.009);
 
     res.json({ success: true, data: buildAgingByParty(docs, asOf) });
   })

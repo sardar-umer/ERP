@@ -199,13 +199,19 @@ const CONTROLS = [
         .select('customer.name totalAmount amountPaid').lean();
       // School fees (TIGES) are kept per student, not as invoices
       const students = await require('./schoolErpPosting').studentReceivables(toId(companyId));
+      // Taj payments whose bill was deleted lowered this account but have no invoice to sit on
+      const tajCompanyId = await require('./tajCompany').getTajResidenciaCompanyId();
+      const noBill = tajCompanyId && String(tajCompanyId) === String(companyId)
+        ? await require('./tajReceivableSettlement').paymentsWithoutBill()
+        : [];
       return {
         journalIds: ids,
         docs: [
           ...invoices.map((i) => ({ party: i.customer?.name || 'Unknown customer', amount: r2((i.totalAmount || 0) - (i.amountPaid || 0)) })),
-          ...students.map((s) => ({ party: s.name || s._id, amount: r2(s.amount) }))
+          ...students.map((s) => ({ party: s.name || s._id, amount: r2(s.amount) })),
+          ...noBill.map((p) => ({ party: `${p.resident} (${p.billNumber}, bill deleted in Taj)`, amount: r2(-p.amount) }))
         ],
-        note: `${invoices.length} posted invoice(s): invoice amount − received.${students.length ? ` ${students.length} student(s): school fees billed − received.` : ''}`
+        note: `${invoices.length} posted invoice(s): invoice amount − received.${students.length ? ` ${students.length} student(s): school fees billed − received.` : ''}${noBill.length ? ` ${noBill.length} Taj payment(s) on deleted bills, taken as credits.` : ''}`
       };
     }
   }

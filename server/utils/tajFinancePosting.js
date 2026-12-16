@@ -19,6 +19,7 @@
 const mongoose = require('mongoose');
 const FinanceHelper = require('./financeHelper');
 const { getTajResidenciaCompanyId } = require('./tajCompany');
+const { NOTE, settleForBill, appliedBy, paymentsWithoutBill } = require('./tajReceivableSettlement');
 
 const MODULE = 'taj_utilities';
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -144,8 +145,8 @@ const post = async ({ date, reference, description, referenceId, referenceType, 
 
 const party = (residentId) => (residentId ? { partyType: 'Customer', party: residentId } : {});
 
-/** Reverse a posted entry (swap every line). Returns the reversal entry. */
-const reverseEntry = async (journalEntryId, { reason, userId, date }) => {
+/** Reverse a posted entry (swap every line; partyNow: the resident who holds the money today). Returns the reversal entry. */
+const reverseEntry = async (journalEntryId, { reason, userId, date, partyNow }) => {
   const je = await M('JournalEntry').findById(journalEntryId).lean();
   if (!je || je.status !== 'posted') return null;
   return post({
@@ -160,92 +161,29 @@ const reverseEntry = async (journalEntryId, { reason, userId, date }) => {
       description: `Reversal — ${l.description || ''}`.slice(0, 300),
       debit: l.credit,
       credit: l.debit,
-      ...(l.partyType ? { partyType: l.partyType, party: l.party } : {})
+      ...(l.partyType ? { partyType: l.partyType, party: partyNow || l.party } : {})
     }))
   });
 };
 
 // ── Receivable sub-ledger (AccountsReceivable records) ──────────────────────
 
-const AR_METHOD = { cash: 'cash', 'bank transfer': 'bank_transfer', cheque: 'cheque', online: 'bank_transfer', other: 'other' };
-
-/**
- * Apply a received amount to the property's open Taj receivables of the same charge section, oldest first
- * (a bill's arrears are earlier bills' charges, so a payment on the latest bill pays the oldest first).
- * Anything left goes on the paid invoice's own receivable. Returns [{ receivable, amount }].
- */
-const applyToReceivables = async ({ invoice, amount, date, method, reference, journalEntry, userId }) => {
-  const AR = M('AccountsReceivable');
-  const PropertyInvoice = M('PropertyInvoice');
-  let left = r2(amount);
-  if (left <= 0 || !invoice) return [];
-  const types = invoice.chargeTypes || [];
-  const siblings = invoice.property
-    ? await PropertyInvoice.find({
-      property: invoice.property,
-      ...(types.length === 1 ? { chargeTypes: [types[0]] } : { chargeTypes: { $all: types, $size: types.length } }),
-      invoiceDate: { $lte: invoice.invoiceDate || new Date() }
-    }).select('_id invoiceDate').sort({ invoiceDate: 1, _id: 1 }).lean()
-    : [];
-  const ids = siblings.length ? siblings.map((s) => s._id) : [invoice._id];
-  if (!ids.some((id) => String(id) === String(invoice._id))) ids.push(invoice._id);
-  const ars = await AR.find({ referenceId: { $in: ids }, module: MODULE, status: { $ne: 'cancelled' } });
-  const order = new Map(ids.map((id, i) => [String(id), i]));
-  ars.sort((a, b) => (order.get(String(a.referenceId)) ?? 0) - (order.get(String(b.referenceId)) ?? 0));
-  const applied = [];
-  const add = async (ar, amt) => {
-    ar.payments = ar.payments || [];
-    ar.payments.push({
-      paymentDate: date || new Date(),
-      amount: r2(amt),
-      paymentMethod: AR_METHOD[String(method || '').toLowerCase()] || 'other',
-      reference: reference || '',
-      notes: 'Taj Utilities payment',
-      journalEntry,
-      createdBy: userId
-    });
-    ar.amountPaid = r2((ar.amountPaid || 0) + amt);
-    await ar.save();
-    applied.push({ receivable: ar._id, amount: r2(amt) });
-  };
-  for (const ar of ars) {
-    if (left <= 0) break;
-    const due = r2((ar.totalAmount || 0) - (ar.amountPaid || 0));
-    if (due <= 0) continue;
-    const take = Math.min(due, left);
-    await add(ar, take);
-    left = r2(left - take);
-  }
-  if (left > 0) {
-    const own = ars.find((a) => String(a.referenceId) === String(invoice._id));
-    if (own) await add(own, left);
-  }
-  return applied;
-};
-
-/** Sub-ledger update after the entry is posted: a problem here is noted, never fails the booking */
-const applySafely = async (args) => {
+/** Put the booked payments of this bill's property on its receivables: a problem here is noted, never fails the booking */
+const settleSafely = async (invoice, journalEntry) => {
   try {
-    return { applied: await applyToReceivables(args), note: '' };
+    const plan = await settleForBill(invoice);
+    return { applied: journalEntry ? appliedBy(plan, journalEntry) : [], note: '' };
   } catch (err) {
     console.error('Taj receivable sub-ledger update failed:', err.message);
     return { applied: [], note: `receivable records not updated: ${err.message}`.slice(0, 300) };
   }
 };
 
-/** Take back what a reversed payment applied to receivables */
-const unapplyReceivables = async (applied, journalEntry) => {
-  const AR = M('AccountsReceivable');
-  for (const a of applied || []) {
-    const ar = await AR.findById(a.receivable);
-    if (!ar) continue;
-    const before = (ar.payments || []).length;
-    ar.payments = (ar.payments || []).filter((p) => !(journalEntry && String(p.journalEntry) === String(journalEntry) && r2(p.amount) === r2(a.amount)));
-    if (ar.payments.length === before) continue;
-    ar.amountPaid = r2(Math.max(0, (ar.amountPaid || 0) - a.amount));
-    if (ar.amountPaid <= 0 && ['paid', 'partial'].includes(ar.status)) ar.status = 'sent';
-    await ar.save();
-  }
+/** The bills a bill payment or a receipt paid */
+const billsPaidBy = async (doc) => {
+  const ids = doc.transactionType === 'bill_payment' ? [doc.referenceId] : (doc.allocations || []).map((a) => a.invoice);
+  const wanted = ids.filter(Boolean).map((i) => i._id || i);
+  return wanted.length ? M('PropertyInvoice').find({ _id: { $in: wanted } }).select('property').lean() : [];
 };
 
 // ── Status helpers ──────────────────────────────────────────────────────────
@@ -395,12 +333,10 @@ const reversePosting = async (Model, doc, { reason, userId }) => {
     }
     return null;
   }
-  const rev = await reverseEntry(fp.journalEntry, { reason, userId });
-  try {
-    await unapplyReceivables(fp.applied, fp.journalEntry);
-  } catch (err) {
-    console.error('Taj receivable sub-ledger undo failed:', err.message);
-  }
+  // A suspense deposit given to a resident after booking: the transfer moved the advance, so it comes off that resident
+  const partyNow = doc.transactionType === 'deposit' ? (doc.resident?._id || doc.resident) : null;
+  const rev = await reverseEntry(fp.journalEntry, { reason, userId, partyNow });
+  for (const bill of await billsPaidBy(doc)) await settleSafely(bill);
   await setPosting(Model, doc._id, { ...fp, status: 'reversed', reversalEntry: rev?._id || null, reason });
   return rev;
 };
@@ -457,7 +393,7 @@ const postBillPayment = async (txOrId, { userId, invoice: invoiceDoc, surcharge 
       ]
     });
     const { applied, note } = invoice
-      ? await applySafely({ invoice, amount: amount - sur, date, method: tx.paymentMethod, reference: tx.referenceNumberExternal || invNo, journalEntry: je._id, userId: userId || tx.createdBy })
+      ? await settleSafely(invoice, je._id)
       : { applied: [], note: '' };
     return setPosting(TajTransaction, tx._id, {
       status: 'posted', journalEntry: je._id, reversalEntry: null, amount, account: ar._id,
@@ -501,12 +437,12 @@ const postReceipt = async (receiptOrId, { userId } = {}) => {
     });
     const applied = [];
     const notes = [];
-    for (const al of rc.allocations || []) {
-      const amt = r2(al.allocatedAmount);
-      if (amt <= 0 || !al.invoice) continue;
-      const inv = await M('PropertyInvoice').findById(al.invoice).lean();
-      if (!inv) continue;
-      const res = await applySafely({ invoice: inv, amount: amt, date: rc.receiptDate, method: rc.paymentMethod, reference: rc.bankReference || rc.receiptNumber, journalEntry: je._id, userId: userId || rc.createdBy });
+    const settled = new Set();
+    for (const bill of await billsPaidBy(rc)) {
+      const key = String(bill.property || bill._id);
+      if (settled.has(key)) continue;
+      settled.add(key);
+      const res = await settleSafely(bill, je._id);
       applied.push(...res.applied);
       if (res.note) notes.push(res.note);
     }
@@ -527,6 +463,15 @@ const postTransfer = async ({ fromResident, toResident, amount, date, txId, user
   const tx = txId ? await TajTransaction.findById(txId).lean() : null;
   if (tx?.financePosting?.status === 'posted') return tx.financePosting;
   try {
+    // A suspense deposit not booked yet is booked straight to its new resident: moving it too would count it twice
+    const suspenseRef = txId ? '' : (/^suspense deposit (.+)$/.exec(note || '') || [])[1];
+    if (suspenseRef) {
+      const deposit = await TajTransaction.findOne({
+        transactionType: 'deposit', resident: toResident, amount,
+        $or: [{ referenceNumberExternal: suspenseRef }, ...(mongoose.Types.ObjectId.isValid(suspenseRef) ? [{ _id: suspenseRef }] : [])]
+      }).sort({ updatedAt: -1 }).select('financePosting').lean();
+      if (deposit && deposit.financePosting?.status !== 'posted') return null;
+    }
     const adv = await residentAdvancesAccount();
     const [from, to] = await Promise.all([residentName(fromResident), residentName(toResident)]);
     const je = await post({
@@ -574,7 +519,10 @@ const paymentSurcharges = (invoice) => {
 const paymentOf = (invoice, tx) => {
   const payments = invoice?.payments || [];
   const same = (p) => r2(p.amount) === r2(tx.amount);
-  const near = (p) => p.recordedAt && Math.abs(new Date(p.recordedAt) - new Date(tx.createdAt)) < 5 * 60 * 1000;
+  const apart = (p) => (p.recordedAt ? Math.abs(new Date(p.recordedAt) - new Date(tx.createdAt)) : Infinity);
+  // Two equal payments minutes apart: the closest one is this transaction's
+  const nearest = Math.min(...payments.filter(same).map(apart));
+  const near = (p) => nearest < 5 * 60 * 1000 && apart(p) === nearest;
   const tests = [
     (p) => String(p.notes || '').includes(String(tx._id)),
     (p) => same(p) && near(p),
@@ -756,6 +704,11 @@ const openDate = async (date, companyId) => {
   }
 };
 
+const withoutTajPayments = (ar) => {
+  const payments = (ar.payments || []).filter((p) => p.notes !== NOTE);
+  return { payments, amountPaid: r2(payments.reduce((t, p) => t + (p.amount || 0), 0)), aging: { current: 0, days_30: 0, days_60: 0, days_90: 0, days_90_plus: 0 } };
+};
+
 const WHY = {
   correct: (n) => `Taj receivable corrected to the bill's own charges — ${n}`,
   gone: (n) => `Taj receivable reversed — bill ${n} no longer exists in Taj`,
@@ -805,7 +758,8 @@ const correctReceivable = async ({ ar, invoice, isBroughtForward, why = 'correct
       subtotal: total,
       lineItems,
       ...(invoice ? { referenceId: invoice._id, invoiceNumber: invoice.invoiceNumber, dueDate: invoice.dueDate || ar.dueDate } : {}),
-      ...(!invoice ? { status: 'cancelled' } : reopen ? { status: 'sent' } : {})
+      // Payments on a record whose bill is gone are settled again on the property's other bills
+      ...(!invoice ? { status: 'cancelled', ...withoutTajPayments(ar) } : reopen ? { status: 'sent' } : {})
     }
   });
   return true;
@@ -857,6 +811,9 @@ const syncBillsAfterChange = async ({ before = [], after = [], userId }) => {
     const id = String(inv._id);
     if (was.has(id) !== is.has(id) && r2(inv.totalArrears) > 0) await syncBill(inv, { isBroughtForward: is.has(id), userId });
   }
+  // The amounts owed changed, so which bill each payment settles may have too
+  for (const property of properties) await settleSafely({ property });
+  for (const inv of now.filter((i) => !i.property)) await settleSafely(inv);
 };
 
 // ── Retry ───────────────────────────────────────────────────────────────────
@@ -910,7 +867,7 @@ const financeCheck = async () => {
   let billed = 0;
   let received = 0;
   for (const inv of invoices) {
-    billed += ownCharges(inv).reduce((s, c) => s + c.amount, 0) + (bf.has(String(inv._id)) ? r2(inv.totalArrears) : 0);
+    billed += ownCharges(inv).reduce((s, c) => s + c.amount, 0) + (bf.has(String(inv._id)) ? Math.max(0, r2(inv.totalArrears)) : 0);
     const sur = paymentSurcharges(inv);
     (inv.payments || []).forEach((p, i) => { received += r2(p.amount) - sur[i]; });
   }
@@ -921,11 +878,40 @@ const financeCheck = async () => {
     TajTransaction.aggregate([{ $match: { 'financePosting.status': { $in: ['pending', 'failed'] } } }, { $group: { _id: null, n: { $sum: 1 }, s: { $sum: '$amount' } } }]),
     TajTransaction.aggregate([{ $match: { financePosting: { $exists: false }, transactionType: { $in: ['deposit', 'bill_payment'] } } }, { $group: { _id: null, n: { $sum: 1 }, s: { $sum: '$amount' } } }])
   ]);
+  // What explains a difference, so Finance does not have to look for it
+  const [records, deposited, paidByBill, gone] = await Promise.all([
+    M('AccountsReceivable').aggregate([
+      { $match: { module: MODULE, status: { $ne: 'cancelled' } } },
+      { $group: { _id: null, s: { $sum: { $subtract: ['$totalAmount', { $ifNull: ['$amountPaid', 0] }] } } } }
+    ]),
+    TajTransaction.aggregate([
+      { $match: { transactionType: { $in: ['deposit', 'bill_payment'] }, 'financePosting.status': { $ne: 'skipped' } } },
+      { $group: { _id: null, s: { $sum: { $cond: [{ $eq: ['$transactionType', 'deposit'] }, '$amount', { $multiply: ['$amount', -1] }] } } } }
+    ]),
+    TajTransaction.aggregate([
+      { $match: { transactionType: 'bill_payment', referenceId: { $ne: null } } },
+      { $group: { _id: '$referenceId', s: { $sum: '$amount' } } }
+    ]),
+    paymentsWithoutBill()
+  ]);
+  const onBill = new Map(paidByBill.map((p) => [String(p._id), p.s]));
+  const missing = invoices
+    .map((inv) => ({ number: inv.invoiceNumber, amount: r2((onBill.get(String(inv._id)) || 0) - (inv.payments || []).reduce((t, p) => t + (p.amount || 0), 0)) }))
+    .filter((x) => x.amount > 0);
+  const total = (list) => r2(list.reduce((t, x) => t + x.amount, 0));
+  const pk = (n) => r2(n).toLocaleString('en-PK');
+  const goneTotal = total(gone);
   const row = (label, finance, taj) => ({ label, finance: r2(finance), taj: r2(taj), difference: r2(finance - taj) });
   const notes = [];
   if (never[0]?.n) notes.push(`${never[0].n} older deposits / bill payments (${r2(never[0].s).toLocaleString('en-PK')}) are not booked yet — use Older records on the Banks screen`);
   if (waiting[0]?.n) notes.push(`${waiting[0].n} items (${r2(waiting[0].s).toLocaleString('en-PK')}) are waiting — map their bank and press Post pending`);
   if (unlinked[0]?.n) notes.push(`${unlinked[0].n} bill payments (${r2(unlinked[0].s).toLocaleString('en-PK')}) are not linked to a bill: they lower Finance's receivable but no Taj bill`);
+  if (gone.length) notes.push(`${gone.length} payments (${pk(goneTotal)}) were taken from residents' deposits for bills that no longer exist: ${[...new Set(gone.map((g) => g.billNumber))].join(', ')}. They lower Finance's receivable but no Taj bill`);
+  if (missing.length) notes.push(`${missing.length} bills show ${pk(total(missing))} less received than was taken from deposits for them: ${missing.slice(0, 10).map((m) => `${m.number} (${pk(m.amount)})`).join(', ')}`);
+  const recordsGap = r2((records[0]?.s || 0) - goneTotal - (ar?.balance || 0));
+  if (Math.abs(recordsGap) >= 1) notes.push(`Receivable records and the receivable account differ by ${pk(recordsGap)}`);
+  const ownGap = r2((residents[0]?.s || 0) - (deposited[0]?.s || 0));
+  if (Math.abs(ownGap) >= 1) notes.push(`Residents' balances in Taj are ${pk(Math.abs(ownGap))} ${ownGap < 0 ? 'below' : 'above'} their own deposits less payments`);
   return {
     rows: [
       row('Receivable', ar?.balance || 0, billed - received),
@@ -986,5 +972,6 @@ module.exports = {
   isRestoredDeposit,
   restorePreview,
   residentAdvancesAccount,
+  receivableAccount,
   surchargeAccount
 };

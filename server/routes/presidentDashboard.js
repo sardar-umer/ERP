@@ -131,8 +131,12 @@ const financePanel = async () => {
     ]) : [],
     AccountsPayable.find({ status: { $nin: ['cancelled', 'paid', 'draft'] }, voidedAt: null, balanceDue: { $gt: 0.005 } })
       .select('balanceDue dueDate').lean(),
-    AccountsReceivable.find({ status: { $nin: ['cancelled', 'paid', 'draft'] }, balanceDue: { $gt: 0.005 } })
-      .select('balanceDue dueDate').lean(),
+    // Receivables are in the ledger from the day they are booked (status starts at draft) and balanceDue is never stored
+    AccountsReceivable.aggregate([
+      { $match: { status: { $ne: 'cancelled' } } },
+      { $project: { dueDate: 1, balanceDue: { $subtract: [{ $ifNull: ['$totalAmount', 0] }, { $ifNull: ['$amountPaid', 0] }] } } },
+      { $match: { balanceDue: { $gt: 0.005 } } }
+    ]),
     PlacementCompany.find({}).select('name companyCode').lean()
   ]);
 
