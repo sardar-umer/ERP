@@ -2946,10 +2946,24 @@ router.put('/projects/:id/boq-headers/:boqId', asyncHandler(async (req, res) => 
 router.delete('/projects/:id/boq-headers/:boqId', asyncHandler(async (req, res) => {
   if (!isValidId(req.params.id) || !isValidId(req.params.boqId)) return badRequest(res, 'Invalid ID');
 
+  // Lines already contracted, claimed, allocated or ordered keep their BOQ document
+  const lines = await BOQItem.find({ boqHeader: req.params.boqId, project: req.params.id })
+    .select('orderedQuantity linkedPurchaseOrders allocations').lean();
+  const lineIds = lines.map((l) => l._id);
+  const inUse = lines.some((l) => Number(l.orderedQuantity) > 0 || l.linkedPurchaseOrders?.length || l.allocations?.length)
+    || (lineIds.length > 0 && (
+      await SubletContract.exists({ 'items.boqItem': { $in: lineIds } })
+      || await CheckRequest.exists({ 'items.boqItem': { $in: lineIds } })
+      || await InspectionReport.exists({ 'items.boqItem': { $in: lineIds } })
+      || await ProjectInvoice.exists({ $or: [{ 'items.boqItem': { $in: lineIds } }, { boqItemId: { $in: lineIds } }] })
+    ));
+  if (inUse) return badRequest(res, 'This BOQ document cannot be deleted: some of its lines are already in a sublet contract, check request, inspection, invoice, allocation or purchase order');
+
   const deleted = await ProjectBOQ.findOneAndDelete({ _id: req.params.boqId, project: req.params.id });
   if (!deleted) return notFound(res, 'BOQ Document');
 
   await BOQItem.deleteMany({ boqHeader: req.params.boqId, project: req.params.id });
+  await syncProjectBOQBudget(req.params.id);
 
   res.json({ success: true, message: 'BOQ Document and linked items deleted' });
 }));
@@ -3195,6 +3209,88 @@ router.post('/projects/:id/boq/bulk', asyncHandler(async (req, res) => {
   const inserted = await BOQItem.insertMany(docs);
   await syncProjectBOQBudget(req.params.id);
   res.status(201).json({ success: true, message: `${inserted.length} BOQ items added`, data: inserted });
+}));
+
+const BOQ_IMPORT_MAX_LINES = 2000;
+const BOQ_CBS_CATEGORIES = BOQItem.schema.path('cbsCategory').enumValues;
+
+/**
+ * POST /api/project-management/projects/:id/boq/import — lines read from a work-order Excel file.
+ * Saved as one BOQ document, so the whole import can be deleted again. Every line is checked before anything is saved.
+ */
+router.post('/projects/:id/boq/import', asyncHandler(async (req, res) => {
+  if (!isValidId(req.params.id)) return badRequest(res, 'Invalid project ID');
+  const project = await ConstructionProject.findById(req.params.id).select('parentProject contractBasis').lean();
+  if (!project) return notFound(res, 'Project');
+  if (project.contractBasis === 'Slab') return badRequest(res, 'This project is slab-wise, so it has no Bill of Quantities');
+
+  const title = String(req.body?.title || '').trim().slice(0, 200);
+  const { items, cbsCategory } = req.body || {};
+  if (!title) return badRequest(res, 'Enter a name for this BOQ document');
+  if (!Array.isArray(items) || !items.length) return badRequest(res, 'There are no lines to import');
+  if (items.length > BOQ_IMPORT_MAX_LINES) return badRequest(res, `A file can have at most ${BOQ_IMPORT_MAX_LINES} lines`);
+
+  const sameTitle = new RegExp(`^${escapeRegex(title)}$`, 'i');
+  if (await ProjectBOQ.exists({ project: req.params.id, title: sameTitle })) {
+    return badRequest(res, `"${title}" is already imported here. Delete that BOQ document first, or use another name`);
+  }
+
+  const text = (v) => String(v ?? '').trim();
+  const isSub = Boolean(project.parentProject);
+  const docs = [];
+  for (let i = 0; i < items.length; i += 1) {
+    const it = items[i] || {};
+    const description = text(it.description) || text(it.title);
+    const quantity = Number(it.estimatedQuantity);
+    const rate = Number(it.estimatedUnitPrice);
+    const name = text(it.title).slice(0, 80) || `Line ${i + 1}`;
+    if (!description) return badRequest(res, `Line ${i + 1} has no description`);
+    if (!text(it.unit)) return badRequest(res, `"${name}" has no unit`);
+    if (!Number.isFinite(quantity) || quantity <= 0) return badRequest(res, `"${name}" needs a quantity above zero`);
+    if (!Number.isFinite(rate) || rate < 0) return badRequest(res, `"${name}" has a wrong rate`);
+    docs.push({
+      project: req.params.id,
+      subProject: isSub ? req.params.id : null,
+      title: text(it.title),
+      description,
+      unit: text(it.unit),
+      estimatedQuantity: quantity,
+      estimatedUnitPrice: rate,
+      phase: text(it.phase) || 'General',
+      category: text(it.category),
+      cbsCategory: BOQ_CBS_CATEGORIES.includes(cbsCategory) ? cbsCategory : 'Materials',
+      itemCode: text(it.itemCode),
+      notes: text(it.notes),
+      orderIndex: i,
+      createdBy: req.user?._id
+    });
+  }
+
+  const total = round2(docs.reduce((s, d) => s + d.estimatedQuantity * d.estimatedUnitPrice, 0));
+  const header = await ProjectBOQ.create({
+    project: req.params.id,
+    title,
+    description: text(req.body.description),
+    notes: text(req.body.notes),
+    totalEstimatedCost: total,
+    netEstimatedCost: total,
+    createdBy: req.user?._id
+  });
+  try {
+    await BOQItem.insertMany(docs.map((d) => ({ ...d, boqHeader: header._id })));
+  } catch (err) {
+    // All or nothing: a half-imported BOQ would be worse than none
+    await BOQItem.deleteMany({ boqHeader: header._id });
+    await ProjectBOQ.deleteOne({ _id: header._id });
+    throw err;
+  }
+  await syncProjectBOQBudget(req.params.id);
+
+  res.status(201).json({
+    success: true,
+    message: `${docs.length} BOQ lines imported, ${fmtPkr(total)} in total`,
+    data: { header, count: docs.length, total }
+  });
 }));
 
 // PUT /api/project-management/projects/:id/boq/:itemId

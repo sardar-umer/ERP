@@ -22,7 +22,8 @@ import {
   Place as PlaceIcon, Person as PersonIcon, Event as EventIcon, Notes as NotesIcon,
   AccountBalanceWallet as WalletIcon,
   HomeWork as UnitsIcon,
-  LocalShipping as ProcurementIcon
+  LocalShipping as ProcurementIcon,
+  UploadFile as ImportIcon
 } from '@mui/icons-material';
 import { usePagination } from '../../hooks/usePagination';
 import TablePaginationWrapper from '../../components/TablePaginationWrapper';
@@ -45,6 +46,7 @@ import PermanentDeleteProjectDialog from '../../components/ProjectManagement/Per
 import ProjectWorkflowStrip from '../../components/ProjectManagement/ProjectWorkflowStrip';
 import MainProjectPage from '../../components/ProjectManagement/MainProjectPage';
 import { ProjectStatusMenu } from '../../components/ProjectManagement/ProjectQuickMenus';
+import BoqImportDialog from '../../components/ProjectManagement/BoqImportDialog';
 import ProjectBudgetPanel from '../../components/ProjectManagement/ProjectBudgetPanel';
 import MainCostReport from '../../components/ProjectManagement/MainCostReport';
 import ProjectProcurementTab from '../../components/ProjectManagement/ProjectProcurementTab';
@@ -136,6 +138,7 @@ const BOQTab = ({ projectId, project }) => {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editItem, setEditItem] = useState(null);
   const [viewItem, setViewItem] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -457,10 +460,26 @@ const BOQTab = ({ projectId, project }) => {
               </>
             )}
             <Button size="small" startIcon={<RefreshIcon />} onClick={load} variant="outlined">Refresh</Button>
+            <Button size="small" startIcon={<ImportIcon />} onClick={() => setImportOpen(true)} variant="outlined">Import from Excel</Button>
             <Button size="small" startIcon={<AddIcon />} onClick={openAdd} variant="contained">Add Line Item</Button>
           </Stack>
         }
       />
+
+      {importOpen && (
+        <BoqImportDialog
+          projectId={projectId}
+          projectName={project?.name || ''}
+          existingCount={data?.allItemsCount || 0}
+          onClose={() => setImportOpen(false)}
+          onImported={(message) => {
+            setImportOpen(false);
+            setSuccess(message);
+            setActiveBoqHeaderId('');
+            load();
+          }}
+        />
+      )}
 
       {/* BOQ Document Containers Dropdown Bar */}
       <Paper variant="outlined" sx={{ p: 2, mb: 2.5, borderRadius: 2, bgcolor: 'background.paper', boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
@@ -500,7 +519,7 @@ const BOQTab = ({ projectId, project }) => {
               </Button>
             )}
 
-            {activeBoqHeaderId && !isSubProject && (
+            {activeBoqHeaderId && boqHeaders.some((h) => h._id === activeBoqHeaderId && String(h.project) === String(projectId)) && (
               <IconButton
                 size="small"
                 color="error"
@@ -508,10 +527,14 @@ const BOQTab = ({ projectId, project }) => {
                 onClick={async () => {
                   const targetHeader = boqHeaders.find(h => h._id === activeBoqHeaderId);
                   if (window.confirm(`Delete BOQ Document "${targetHeader?.title}" and its linked line items?`)) {
-                    await deleteBOQHeader(projectId, activeBoqHeaderId);
-                    setSuccess('BOQ Document deleted');
-                    setActiveBoqHeaderId('');
-                    load();
+                    try {
+                      await deleteBOQHeader(projectId, activeBoqHeaderId);
+                      setSuccess('BOQ Document deleted');
+                      setActiveBoqHeaderId('');
+                      load();
+                    } catch (err) {
+                      setError(err.response?.data?.message || 'Failed to delete BOQ document');
+                    }
                   }
                 }}
               >
@@ -640,7 +663,12 @@ const BOQTab = ({ projectId, project }) => {
         <Skeleton height={300} />
       ) : !data?.allItemsCount ? (
         <EmptyState icon={ChartIcon} text="No BOQ items added yet"
-          action={<Button variant="outlined" startIcon={<AddIcon />} onClick={openAdd}>Add First Item</Button>} />
+          action={(
+            <Stack direction="row" gap={1} justifyContent="center">
+              <Button variant="contained" startIcon={<ImportIcon />} onClick={() => setImportOpen(true)}>Import from Excel</Button>
+              <Button variant="outlined" startIcon={<AddIcon />} onClick={openAdd}>Add First Item</Button>
+            </Stack>
+          )} />
       ) : !items.length ? (
         <EmptyState icon={ChartIcon} text="No BOQ items match your filters"
           action={<Button variant="outlined" onClick={clearFilters}>Clear Filters</Button>} />

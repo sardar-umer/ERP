@@ -91,6 +91,9 @@ export const addBOQItem = (projectId, data) =>
 export const bulkAddBOQItems = (projectId, items) =>
   api.post(`${BASE}/projects/${projectId}/boq/bulk`, { items });
 
+export const importBOQ = (projectId, data) =>
+  api.post(`${BASE}/projects/${projectId}/boq/import`, data);
+
 export const updateBOQItem = (projectId, itemId, data) =>
   api.put(`${BASE}/projects/${projectId}/boq/${itemId}`, data);
 
