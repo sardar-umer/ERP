@@ -917,7 +917,14 @@ const PresidentDashboard = () => {
   const alerts = useMemo(() => buildAlerts(data), [data]);
 
   return (
-    <Box sx={{ p: { xs: 1.5, md: 3 }, bgcolor: 'grey.100', minHeight: '100%' }}>
+    <Box
+      sx={{
+        p: { xs: 1, sm: 1.5, md: 3 }, bgcolor: 'grey.100', minHeight: '100%',
+        // Phones: room to scroll the last card clear of the floating buttons, and names wrap instead of being cut
+        pb: { xs: 18, md: 3 },
+        '& .MuiTypography-noWrap': { whiteSpace: { xs: 'normal', sm: 'nowrap' } }
+      }}
+    >
       <Hero data={data} user={user} loading={loading} onRefresh={load} />
 
       {error && <Alert severity="error" sx={{ mb: 2, borderRadius: 3 }} action={<Button color="inherit" size="small" onClick={load}>Retry</Button>}>{error}</Alert>}

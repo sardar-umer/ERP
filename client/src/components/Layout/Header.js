@@ -47,7 +47,10 @@ const SearchWrapper = styled('div')(({ theme }) => ({
   },
   marginRight: theme.spacing(2),
   marginLeft: 0,
+  minWidth: 0,
   width: '100%',
+  // No room beside the icons on a phone
+  [theme.breakpoints.down('sm')]: { display: 'none' },
   [theme.breakpoints.up('sm')]: {
     marginLeft: theme.spacing(3),
     width: 'auto',

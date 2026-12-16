@@ -115,6 +115,8 @@ const CEO_PAYROLL_TAB = 7;
 const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
+  // Phones, tablets and laptops: cards. The wide table needs a big monitor to fit its action buttons in one row
+  const isCompact = useMediaQuery(theme.breakpoints.down(1700));
   const navigate = useNavigate();
   const { user } = useAuth();
 
@@ -1561,12 +1563,12 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
     border: `1px solid ${border}`,
     bgcolor: bg,
     '&:hover': { bgcolor: hover },
-    minWidth: { xs: 42, sm: 34 },
-    minHeight: { xs: 42, sm: 34 }
+    minWidth: { xs: 42, lg: 34 },
+    minHeight: { xs: 42, lg: 34 }
   });
 
   const renderInboxItemActions = (item) => (
-    <Stack direction="row" spacing={0.8} justifyContent={{ xs: 'flex-start', sm: 'center' }} flexWrap="wrap" useFlexGap>
+    <Stack direction="row" spacing={0.8} justifyContent={isCompact ? 'flex-start' : 'center'} flexWrap={isCompact ? 'wrap' : 'nowrap'} useFlexGap>
       <Tooltip title="View">
         <IconButton
           size="small"
@@ -1755,7 +1757,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
         {/* Metric Summary Cards */}
         <Grid container spacing={{ xs: 1, sm: 2 }} sx={{ mb: { xs: 2, sm: 3 } }}>
           {/* Total Pending Value */}
-          <Grid item xs={6} sm={6} md={3}>
+          <Grid item xs={6} sm={6} lg={3}>
             <Paper
               elevation={0}
               sx={{
@@ -1811,7 +1813,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
           </Grid>
 
           {/* Purchase Orders */}
-          <Grid item xs={6} sm={6} md={3}>
+          <Grid item xs={6} sm={6} lg={3}>
             <Paper
               elevation={0}
               sx={{
@@ -1867,7 +1869,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
           </Grid>
 
           {/* Cash Approvals */}
-          <Grid item xs={6} sm={6} md={3}>
+          <Grid item xs={6} sm={6} lg={3}>
             <Paper
               elevation={0}
               sx={{
@@ -1923,7 +1925,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
           </Grid>
 
           {/* Payment Settlements */}
-          <Grid item xs={6} sm={6} md={3}>
+          <Grid item xs={6} sm={6} lg={3}>
             <Paper
               elevation={0}
               sx={{
@@ -2055,8 +2057,8 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
               There are currently no documents waiting for your approval.
             </Typography>
           </Paper>
-        ) : isMobile ? (
-          <Stack spacing={1.5}>
+        ) : isCompact ? (
+          <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))' }}>
             {filteredPayments.map((item) => {
               const typeColor = item.isPurchaseOrder ? 'secondary' : item.isCashApproval ? 'info' : 'warning';
               return (
@@ -2065,6 +2067,9 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
                   elevation={0}
                   sx={{
                     p: 1.75,
+                    minWidth: 0,
+                    display: 'flex',
+                    flexDirection: 'column',
                     borderRadius: 2.5,
                     border: `1px solid ${alpha(theme.palette.divider, 0.9)}`,
                     bgcolor: 'background.paper',
@@ -2122,11 +2127,11 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
                       {item.displayNotes}
                     </Typography>
                   ) : null}
-                  {renderInboxItemActions(item)}
+                  <Box sx={{ mt: 'auto' }}>{renderInboxItemActions(item)}</Box>
                 </Paper>
               );
             })}
-          </Stack>
+          </Box>
         ) : (
           <TableContainer
             component={Paper}

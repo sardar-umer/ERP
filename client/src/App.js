@@ -631,10 +631,10 @@ function App() {
         <SidebarProvider>
           <Layout>
             <Sidebar />
-            <Box sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1 }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 }}>
               <Header />
               <ChatFloatingButton />
-              <Box component="main" className="app-main-print" sx={{ flexGrow: 1, p: 3 }}>
+              <Box component="main" className="app-main-print" sx={{ flexGrow: 1, minWidth: 0, p: { xs: 1, sm: 2, md: 3 } }}>
                 <Suspense fallback={lazyPageFallback}>
                   <Routes>
                     {/* Dashboard */}

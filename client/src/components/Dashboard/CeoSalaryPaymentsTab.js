@@ -23,7 +23,8 @@ import {
   TableFooter,
   TableHead,
   TableRow,
-  Typography
+  Typography,
+  useMediaQuery
 } from '@mui/material';
 import { Visibility as VisibilityIcon, Refresh as RefreshIcon } from '@mui/icons-material';
 import executiveApprovalsService from '../../services/executiveApprovalsService';
@@ -63,12 +64,76 @@ const statusChip = (status) => (
 const scopeOf = (p) => (p.projectName ? `${p.companyName} — ${p.projectName}` : p.companyName);
 const totalRowSx = { fontWeight: 800, backgroundColor: 'grey.100', borderTop: 2, borderColor: 'divider' };
 
+/** One salary payment as a card (phones and tablets) */
+function PaymentCard({ p, onView }) {
+  const facts = [
+    ['Employees', p.employeeCount],
+    ['Gross', p.grossAmount ? fmt(p.grossAmount) : '—'],
+    ['BPV', p.voucherNumber || '—'],
+    ['Approved by', `${p.approvedBy || '—'} · ${fmtDate(p.approvedAt)}`]
+  ];
+  return (
+    <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
+      <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1}>
+        <Box sx={{ minWidth: 0 }}>
+          <Typography variant="body2" sx={{ fontWeight: 700, wordBreak: 'break-word' }}>{scopeOf(p)}</Typography>
+          <Typography variant="caption" color="text.secondary" display="block">{p.periodLabel}</Typography>
+          {p.payingCompanyName && p.payingCompanyName !== p.companyName ? (
+            <Typography variant="caption" color="text.secondary" display="block">Paid by {p.payingCompanyName}</Typography>
+          ) : null}
+          {p.isAdvance ? <Chip label="Advance salary" size="small" color="success" sx={{ mt: 0.5, height: 20, fontSize: '0.7rem' }} /> : null}
+        </Box>
+        <Box sx={{ textAlign: 'right', flexShrink: 0 }}>
+          <Typography variant="caption" color="text.secondary" display="block">Net Paid</Typography>
+          <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>{fmt(p.netAmount)}</Typography>
+        </Box>
+      </Stack>
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1 }}>
+        {facts.map(([label, value]) => (
+          <Box key={label} sx={{ minWidth: 0 }}>
+            <Typography variant="caption" color="text.secondary" display="block">{label}</Typography>
+            <Typography variant="body2" sx={{ wordBreak: 'break-word' }}>{value}</Typography>
+          </Box>
+        ))}
+      </Box>
+      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 'auto' }}>
+        <Box>
+          {statusChip(p.status)}
+          {p.paidAt ? <Typography variant="caption" color="text.secondary" display="block">{fmtDate(p.paidAt)}</Typography> : null}
+        </Box>
+        <Button startIcon={<VisibilityIcon />} onClick={() => onView(p)}>View</Button>
+      </Stack>
+    </Paper>
+  );
+}
+
 function PaymentsTable({ title, rows, onView, emptyText }) {
+  const isCompact = useMediaQuery((t) => t.breakpoints.down('lg'));
   const totals = rows.reduce((acc, r) => ({
     employees: acc.employees + (r.employeeCount || 0),
     gross: acc.gross + (r.grossAmount || 0),
     net: acc.net + (r.netAmount || 0)
   }), { employees: 0, gross: 0, net: 0 });
+
+  if (isCompact) {
+    return (
+      <Box sx={{ mb: 2.5 }}>
+        <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>{title}</Typography>
+        {rows.length > 1 ? (
+          <Typography variant="body2" color="text.secondary">
+            Total: {totals.employees} employees · Gross {fmt(totals.gross)} · Net <b>{fmt(totals.net)}</b>
+          </Typography>
+        ) : null}
+        {rows.length === 0 ? (
+          <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>{emptyText}</Typography>
+        ) : (
+          <Box sx={{ mt: 1, display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 300px), 1fr))' }}>
+            {rows.map((p) => <PaymentCard key={p._id} p={p} onView={onView} />)}
+          </Box>
+        )}
+      </Box>
+    );
+  }
 
   return (
     <Paper variant="outlined" sx={{ mb: 2.5, borderRadius: 2 }}>
@@ -259,6 +324,7 @@ function ManualEmployeesTable({ rows }) {
 }
 
 export default function CeoSalaryPaymentsTab() {
+  const isMobile = useMediaQuery((t) => t.breakpoints.down('sm'));
   const [months, setMonths] = useState([]);
   const [period, setPeriod] = useState(''); // "year-month", '' = latest month on first load
   const [data, setData] = useState({ payroll: [], manual: [] });
@@ -326,7 +392,7 @@ export default function CeoSalaryPaymentsTab() {
           Salaries approved by GM Finance (voucher posted). Shown for your information — no action needed.
         </Typography>
         <Stack direction="row" spacing={1} alignItems="center">
-          <FormControl size="small" sx={{ minWidth: 190 }}>
+          <FormControl size="small" sx={{ minWidth: { xs: 0, sm: 190 }, flex: { xs: 1, sm: 'none' } }}>
             <InputLabel>Month</InputLabel>
             <Select value={period} label="Month" onChange={(e) => setPeriod(e.target.value)}>
               {months.map((m) => (
@@ -383,7 +449,8 @@ export default function CeoSalaryPaymentsTab() {
         onClose={() => setView({ open: false, payment: null, detail: null, loading: false, error: '' })}
         maxWidth={false}
         fullWidth
-        PaperProps={{ sx: { width: 'min(96vw, 1400px)', maxWidth: '96vw' } }}
+        fullScreen={isMobile}
+        PaperProps={{ sx: isMobile ? {} : { width: 'min(96vw, 1400px)', maxWidth: '96vw' } }}
       >
         <DialogTitle sx={{ pb: 1 }}>
           {view.payment ? `${view.payment.kind === 'manual' ? 'Manual Salary' : view.payment.isAdvance ? 'Advance Salary' : 'Payroll'} — ${scopeOf(view.payment)} — ${view.payment.periodLabel}` : ''}

@@ -167,6 +167,9 @@ const Sidebar = () => {
   const { getModuleCount, markModuleAsRead } = useNotifications();
   const { sidebarOpen, setSidebarOpen } = useSidebar();
 
+  // Turning a tablet or shrinking the window to phone size: don't leave the menu covering the page
+  useEffect(() => { if (isMobile) setSidebarOpen(false); }, [isMobile, setSidebarOpen]);
+
   useEffect(() => {
     let cancelled = false;
     const loadChatUnread = () => {
