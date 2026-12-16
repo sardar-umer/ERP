@@ -1046,9 +1046,8 @@ const Sidebar = () => {
 
   const handleNavigation = (path) => {
     navigate(path);
-    if (isMobile) {
-      // Close drawer on mobile after navigation
-    }
+    // Phones and tablets: the menu covers the page, so close it once a page is picked
+    if (isMobile) setSidebarOpen(false);
   };
 
   const isActive = (path) => {
@@ -1596,7 +1595,7 @@ const Sidebar = () => {
       }}>
         <List>
           <ListItem disablePadding>
-            <ListItemButton onClick={() => navigate('/chat')}>
+            <ListItemButton onClick={() => handleNavigation('/chat')}>
               <ListItemIcon>
                 <Badge badgeContent={chatUnread > 0 ? chatUnread : 0} color="primary" max={99} invisible={!chatUnread}>
                   <ChatIcon />
@@ -1606,7 +1605,7 @@ const Sidebar = () => {
             </ListItemButton>
           </ListItem>
           <ListItem disablePadding>
-            <ListItemButton onClick={() => navigate('/profile')}>
+            <ListItemButton onClick={() => handleNavigation('/profile')}>
               <ListItemIcon>
                 <Settings />
               </ListItemIcon>
@@ -1614,7 +1613,7 @@ const Sidebar = () => {
             </ListItemButton>
           </ListItem>
           <ListItem disablePadding>
-            <ListItemButton onClick={logout}>
+            <ListItemButton onClick={() => { if (isMobile) setSidebarOpen(false); logout(); }}>
               <ListItemIcon>
                 <Logout />
               </ListItemIcon>
