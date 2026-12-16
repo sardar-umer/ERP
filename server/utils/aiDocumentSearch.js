@@ -775,6 +775,14 @@ const toPlainText = (text) => String(text || '')
   .replace(/\[\[(\d+)\]\]\([^)]*\)/g, '')
   .trim();
 
+// Full-page Tovus AI renders markdown: keep it, drop only the "[[1]](url)" citation marks (sources go separately)
+const toMarkdown = (text) => String(text || '').replace(/\[\[(\d+)\]\]\([^)]*\)/g, '').trim();
+
+/** The answer in the form the screen asked for: markdown + a source list, or plain text with a "Sources:" line */
+const formatAnswer = (content, sources = [], rich = false) => (rich
+  ? { message: toMarkdown(content), sources, format: 'markdown' }
+  : { message: `${toPlainText(content)}${sources.length ? `\n\nSources: ${sources.join(' , ')}` : ''}` });
+
 async function askLlmForIntent(provider, system, rawQuery) {
   const { content, error } = await callLlm(
     provider,
@@ -1570,11 +1578,20 @@ const generalAnswerUsage = new Map(); // userId -> timestamps in the last hour
 const GENERAL_SYSTEM_PROMPT = `You are Tovus AI, the assistant inside SGC ERP (Sardar Group of Companies, Pakistan).
 Answer the user's question helpfully, accurately and concisely.
 You can search the web: for anything current (exchange rates, gold/fuel prices, news, weather, tax rates, laws, schedules) search first and answer with the actual figures, saying the date and the source (e.g. "SBP interbank, 9 Dec 2026"). Prefer Pakistani official sources (SBP, FBR, PBS, government sites) for Pakistan questions.
-Write plain text only: no markdown, no tables, no ** or # symbols; short paragraphs or simple "- " lists are fine.
 Reply in the language the user writes in or asks for (Urdu in Urdu script, Roman Urdu if they write Roman Urdu).
 Use earlier messages for follow-ups like "make it shorter" or "translate it".
 If you could not find a reliable figure, say so plainly instead of guessing.
 In this mode you cannot see the company's ERP records. If the user asks about their documents, tell them to ask like "pending purchase orders" or "where is PO-202610-0022".`;
+
+const PLAIN_STYLE = 'Write plain text only: no markdown, no tables, no ** or # symbols; short paragraphs or simple "- " lists are fine.';
+const RICH_STYLE = 'Format with simple markdown where it helps: short "## " headings for long answers, "- " or "1. " lists, **bold** for key figures, a table to compare things, ``` blocks for code. Short questions get short answers without headings. No HTML, no LaTeX, and no list of sources at the end (the screen shows them).';
+
+const generalSystemPrompt = (rich, note = '') => [
+  GENERAL_SYSTEM_PROMPT,
+  rich ? RICH_STYLE : PLAIN_STYLE,
+  note,
+  `Today is ${new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Karachi', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} (Pakistan time).`
+].filter(Boolean).join('\n');
 
 const cleanHistory = (history = []) =>
   (Array.isArray(history) ? history : [])
@@ -1582,7 +1599,7 @@ const cleanHistory = (history = []) =>
     .slice(-6)
     .map((m) => ({ role: m.role, content: m.text.trim().slice(0, 1500) }));
 
-async function answerGeneralQuestion(req, rawQuery, history = []) {
+async function answerGeneralQuestion(req, rawQuery, history = [], { rich = false } = {}) {
   const providers = llmProviders();
   if (!providers.length) return null;
 
@@ -1599,10 +1616,10 @@ async function answerGeneralQuestion(req, rawQuery, history = []) {
   const messages = [
     {
       role: 'system',
-      content: `${GENERAL_SYSTEM_PROMPT}\nToday is ${new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Karachi', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} (Pakistan time).`
+      content: generalSystemPrompt(rich)
     },
     ...cleanHistory(history),
-    { role: 'user', content: String(rawQuery || '').slice(0, 500) }
+    { role: 'user', content: String(rawQuery || '').slice(0, 2000) }
   ];
   for (const provider of providers) {
     // Grok: live web search first; if that fails, Grok without search, then the next provider
@@ -1611,9 +1628,8 @@ async function answerGeneralQuestion(req, rawQuery, history = []) {
       if (!web.error && web.content) {
         recent.push(now);
         generalAnswerUsage.set(userKey, recent);
-        const sourceLine = web.sources.length ? `\n\nSources: ${web.sources.join(' , ')}` : '';
         return {
-          message: `${toPlainText(web.content)}${sourceLine}`,
+          ...formatAnswer(web.content, web.sources, rich),
           provider: web.searches ? 'Grok + web search' : 'Grok'
         };
       }
@@ -1625,7 +1641,7 @@ async function answerGeneralQuestion(req, rawQuery, history = []) {
     if (!error && content.trim()) {
       recent.push(now);
       generalAnswerUsage.set(userKey, recent);
-      return { message: toPlainText(content), provider: provider.name };
+      return { ...formatAnswer(content, [], rich), provider: provider.name };
     }
   }
   return null;
@@ -1684,7 +1700,7 @@ const ATTACH_SYSTEM_NOTE = `The user attached files. Images are shown to you dir
 Read them carefully and answer about them: describe, summarise, extract figures or tables, check totals, translate, or whatever the user asks. If the user asked nothing specific, say briefly what the files contain and what stands out.`;
 
 /** Grok reads the user's attached images / files with the question (Responses API, vision + web search) */
-async function answerWithAttachments(req, rawQuery, history = [], files = []) {
+async function answerWithAttachments(req, rawQuery, history = [], files = [], { rich = false } = {}) {
   const provider = llmProviders().find((p) => p.name === 'Grok');
   if (!provider) return { message: 'Grok is not set up on the server, so attachments cannot be read.', provider: null };
 
@@ -1707,7 +1723,7 @@ async function answerWithAttachments(req, rawQuery, history = [], files = []) {
   const input = [
     {
       role: 'system',
-      content: `${GENERAL_SYSTEM_PROMPT}\n${ATTACH_SYSTEM_NOTE}\nToday is ${new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Karachi', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} (Pakistan time).`
+      content: generalSystemPrompt(rich, ATTACH_SYSTEM_NOTE)
     },
     ...cleanHistory(history),
     { role: 'user', content }
@@ -1719,8 +1735,7 @@ async function answerWithAttachments(req, rawQuery, history = [], files = []) {
   }
   recent.push(now);
   generalAnswerUsage.set(userKey, recent);
-  const sourceLine = res.sources?.length ? `\n\nSources: ${res.sources.join(' , ')}` : '';
-  return { message: `${toPlainText(res.content)}${sourceLine}`, provider: grokLabel(model) };
+  return { ...formatAnswer(res.content, res.sources, rich), provider: grokLabel(model) };
 }
 
 /**
@@ -1746,12 +1761,14 @@ async function searchDocuments(req, rawQuery, options = {}) {
 
   // Not about ERP records (and no real document number): let Grok answer from its own knowledge
   if (intent.erp === false && !(intent.number && /\d/.test(String(intent.number)))) {
-    const general = await answerGeneralQuestion(req, rawQuery, options.history);
+    const general = await answerGeneralQuestion(req, rawQuery, options.history, { rich: options.rich });
     if (general) {
       return {
         intent: { types: [], number: null, status: null, searchText: null, source: 'general', provider: general.provider },
         results: [],
         message: general.message,
+        sources: general.sources || [],
+        format: general.format || null,
         llmUsed: Boolean(general.provider),
         general: true
       };

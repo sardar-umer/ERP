@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   Box,
   Fab,
@@ -11,120 +11,29 @@ import {
   Divider,
   Zoom,
   Collapse,
-  Stack,
   Tooltip
 } from '@mui/material';
 import {
   SmartToy as AssistantIcon,
   Close as CloseIcon,
   Send as SendIcon,
-  OpenInNew as OpenIcon,
+  OpenInFull as ExpandIcon,
   AttachFile as AttachIcon,
   InsertDriveFileOutlined as FileIcon,
   CloudUploadOutlined as DropIcon
 } from '@mui/icons-material';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import { useAuth } from '../contexts/AuthContext';
 import aiAssistantService from '../services/aiAssistantService';
+import ResultCard from './TovusAI/ResultCard';
+import AiMarkdown from './TovusAI/AiMarkdown';
+import StatusNote from './TovusAI/StatusNote';
+import GuideTip from './TovusAI/GuideTip';
+import { CrossIcon } from './TovusAI/icons';
+import { AI_FONT_SX, loadAiFont } from './TovusAI/aiFont';
+import TovusAiFullPage from './TovusAI/TovusAiFullPage';
 import { readAiAttachment, toAiPayload, AI_ACCEPT, AI_MAX_FILES } from '../utils/aiAttachments';
-
-const TYPE_LABELS = {
-  indent: 'Indent',
-  purchase_order: 'PO',
-  cash_approval: 'Cash Approval',
-  bill: 'Bill / AP',
-  voucher: 'Voucher',
-  grn: 'GRN',
-  utility_bill: 'Utility Bill'
-};
-
-const TYPE_COLORS = {
-  indent: 'info',
-  purchase_order: 'primary',
-  cash_approval: 'secondary',
-  bill: 'warning',
-  voucher: 'success',
-  grn: 'default',
-  utility_bill: 'info'
-};
-
-const formatAmount = (amount) => {
-  if (amount == null) return null;
-  try {
-    return new Intl.NumberFormat('en-PK', {
-      style: 'currency',
-      currency: 'PKR',
-      maximumFractionDigits: 0
-    }).format(amount);
-  } catch {
-    return String(amount);
-  }
-};
-
-const formatDate = (iso) => {
-  if (!iso) return null;
-  try {
-    return new Date(iso).toLocaleDateString('en-GB', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric'
-    });
-  } catch {
-    return null;
-  }
-};
-
-const ResultCard = ({ item, onOpen }) => (
-  <Paper
-    variant="outlined"
-    sx={{
-      p: 1.25,
-      mb: 1,
-      cursor: 'pointer',
-      '&:hover': { bgcolor: 'action.hover' }
-    }}
-    onClick={() => onOpen(item)}
-  >
-    <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
-      <Chip
-        size="small"
-        label={TYPE_LABELS[item.type] || item.type}
-        color={TYPE_COLORS[item.type] || 'default'}
-      />
-      <Typography variant="subtitle2" sx={{ fontWeight: 600, flex: 1 }} noWrap>
-        {item.number}
-      </Typography>
-      <IconButton size="small" aria-label="open document">
-        <OpenIcon fontSize="small" />
-      </IconButton>
-    </Stack>
-    {item.location ? (
-      <Typography
-        variant="caption"
-        sx={{
-          display: 'block',
-          fontWeight: 700,
-          color: 'primary.main',
-          mb: 0.25,
-          whiteSpace: 'normal',
-          lineHeight: 1.35
-        }}
-      >
-        Now with: {item.location}
-      </Typography>
-    ) : null}
-    <Typography variant="caption" color="text.secondary" display="block">
-      {[item.status, item.company, formatAmount(item.amount), formatDate(item.date)]
-        .filter(Boolean)
-        .join(' · ')}
-    </Typography>
-    {item.subtitle ? (
-      <Typography variant="caption" color="text.secondary" noWrap display="block">
-        {item.subtitle}
-      </Typography>
-    ) : null}
-  </Paper>
-);
 
 const getTovusWelcome = (user) => {
   const name =
@@ -135,10 +44,43 @@ const getTovusWelcome = (user) => {
   return `Hi ${name} — I’m Tovus AI. How can I help you?`;
 };
 
+// The first-time guide is shown once per person in each browser
+const guideKey = (user) => `tovus_ai_guide_seen_${user?._id || user?.id || ''}`;
+const guideSeen = (user) => {
+  try { return localStorage.getItem(guideKey(user)) === '1'; } catch { return true; }
+};
+
 const AssistantWidget = () => {
   const { isAuthenticated, user } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
+  // Full-page Tovus AI (opened from the Grok chip); same chat as the small box
+  const [fullPage, setFullPage] = useState(false);
+  // Goes up on "New chat", so an answer still on its way is not added to the new chat
+  const chatNoRef = useRef(0);
+  // Saved chats (Grok users): the list for the left panel, and which one is on screen (null = not saved yet)
+  const [chats, setChats] = useState(null);
+  const [chatsError, setChatsError] = useState(false);
+  const [chatId, setChatId] = useState(null);
+
+  const loadChats = useCallback(() => {
+    const userId = welcomedUserIdRef.current;
+    setChatsError(false);
+    return aiAssistantService.listChats()
+      .then((list) => { if (userId === welcomedUserIdRef.current) setChats(list); })
+      .catch(() => { if (userId === welcomedUserIdRef.current) setChatsError(true); });
+  }, []);
+
+  const [showGuide, setShowGuide] = useState(false);
+  const endGuide = () => {
+    setShowGuide(false);
+    try { localStorage.setItem(guideKey(user), '1'); } catch { /* private window: shown again next time */ }
+  };
+
+  useEffect(() => { if (open) loadAiFont(); }, [open]);
+
+  useEffect(() => { if (fullPage) loadChats(); }, [fullPage, loadChats]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState([]);
@@ -164,19 +106,29 @@ const AssistantWidget = () => {
     if (welcomedUserIdRef.current === userId) return;
     welcomedUserIdRef.current = userId;
     setMessages([{ role: 'assistant', text: getTovusWelcome(user), isWelcome: true }]);
+    setFullPage(false);
+    chatNoRef.current += 1;
+    setLoading(false);
+    setChatId(null);
+    setChats(null);
+    setShowGuide(!guideSeen(user));
   }, [isAuthenticated, user]);
+
+  // Moving to another page (a document card, the browser's Back) closes the full page
+  useEffect(() => { setFullPage(false); }, [pathname]);
 
   useEffect(() => {
     if (listRef.current) {
       listRef.current.scrollTop = listRef.current.scrollHeight;
     }
-  }, [messages, open]);
+  }, [messages, open, fullPage]);
 
   if (!isAuthenticated) return null;
 
   const handleOpen = (item) => {
     if (item?.path) {
       setOpen(false);
+      setFullPage(false);
       navigate(item.path);
     }
   };
@@ -247,8 +199,66 @@ const AssistantWidget = () => {
     addFiles(files);
   };
 
-  const handleSend = async () => {
-    const query = input.trim();
+  const handleNewChat = () => {
+    chatNoRef.current += 1;
+    setMessages([{ role: 'assistant', text: getTovusWelcome(user), isWelcome: true }]);
+    setInput('');
+    setAttachments([]);
+    setLoading(false);
+    setChatId(null);
+  };
+
+  // Bring a saved chat back on screen
+  const handleOpenChat = async (id) => {
+    chatNoRef.current += 1;
+    const chatNo = chatNoRef.current;
+    setMessages([]);
+    setChatId(id);
+    setLoading(true);
+    try {
+      const chat = await aiAssistantService.getChat(id);
+      if (chatNo !== chatNoRef.current) return;
+      setMessages((chat?.messages || []).map((m) => ({
+        ...m,
+        // ERP cards are kept as they were that day
+        savedAt: m.results?.length ? m.at : null
+      })));
+    } catch (err) {
+      if (chatNo !== chatNoRef.current) return;
+      setChatId(null);
+      setMessages([{ role: 'assistant', text: err?.response?.data?.message || 'This chat could not be opened. Please try again.', results: [] }]);
+      loadChats();
+    } finally {
+      if (chatNo === chatNoRef.current) setLoading(false);
+    }
+  };
+
+  const handleRenameChat = async (id, title) => {
+    setChats((prev) => prev?.map((c) => (c._id === id ? { ...c, title } : c)));
+    try {
+      await aiAssistantService.renameChat(id, title);
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'The chat could not be renamed.');
+      loadChats();
+    }
+  };
+
+  const handleDeleteChat = async (id) => {
+    try {
+      await aiAssistantService.deleteChat(id);
+    } catch (err) {
+      if (err?.response?.status !== 404) {
+        toast.error(err?.response?.data?.message || 'The chat could not be deleted.');
+        return;
+      }
+    }
+    setChats((prev) => prev?.filter((c) => c._id !== id));
+    if (id === chatId) handleNewChat();
+  };
+
+  // question: a ready question from the full page; otherwise what is typed in the box
+  const handleSend = async (question) => {
+    const query = (typeof question === 'string' ? question : input).trim();
     const files = attachments;
     if ((!query && !files.length) || loading || reading) return;
 
@@ -264,12 +274,18 @@ const AssistantWidget = () => {
       attachments: files.map((a) => ({ id: a.id, name: a.name, kind: a.kind, preview: a.preview, note: a.note }))
     }]);
     setLoading(true);
+    const chatNo = chatNoRef.current;
 
     try {
       const res = await aiAssistantService.ask(query, {
         history,
+        chatId,
         ...(files.length ? { attachments: files.map(toAiPayload) } : {})
       });
+      // the answer is saved on the server even if the user has moved to another chat
+      if (res?.data?.chat) loadChats();
+      if (chatNo !== chatNoRef.current) return;
+      if (res?.data?.chat) setChatId(res.data.chat.id);
       const results = res?.data?.results || [];
       setMessages((prev) => [
         ...prev,
@@ -277,17 +293,20 @@ const AssistantWidget = () => {
           role: 'assistant',
           text: res?.message || 'Here are the results.',
           results,
+          sources: res?.data?.sources || [],
+          markdown: res?.data?.format === 'markdown',
           engine: res?.data?.engine || null
         }
       ]);
     } catch (err) {
+      if (chatNo !== chatNoRef.current) return;
       const msg =
         err?.response?.data?.message ||
         err?.message ||
         'Search failed. Please try again.';
       setMessages((prev) => [...prev, { role: 'assistant', text: msg, results: [] }]);
     } finally {
-      setLoading(false);
+      if (chatNo === chatNoRef.current) setLoading(false);
     }
   };
 
@@ -300,32 +319,59 @@ const AssistantWidget = () => {
   // Super Admin / Developer: ask the server to try Grok (and OpenAI) with a sample question
   const handleTestAi = async () => {
     if (loading) return;
-    setMessages((prev) => [...prev, { role: 'user', text: 'Test AI connection' }]);
+    setMessages((prev) => [...prev, { role: 'user', text: 'Is the AI connected?' }]);
     setLoading(true);
+    const chatNo = chatNoRef.current;
     try {
       const res = await aiAssistantService.status();
+      if (chatNo !== chatNoRef.current) return;
       const data = res?.data || {};
-      let text;
-      if (!data.configured?.length) {
-        text = 'No AI key is set on the server (XAI_API_KEY / OPENAI_API_KEY), so search uses the keyword rules only.';
+      const name = aiInfo?.label || 'Grok';
+      const checks = data.checks || [];
+      const working = checks.find((c) => c.ok);
+      let status;
+      if (working) {
+        status = working.provider === 'Grok'
+          ? { ok: true, title: `${name} is connected`, text: 'Everything is working. Ask me anything!' }
+          : { ok: true, title: `${working.provider} is connected`, text: `${name} is not answering right now, so ${working.provider} is helping instead.` };
       } else {
-        text = [`Sample question: "${data.sampleQuery}"`, ''].concat(
-          (data.checks || []).map((c) => (c.ok
-            ? `✅ ${c.provider} (${c.model}) answered in ${(c.ms / 1000).toFixed(1)}s\nRead as: ${JSON.stringify(c.filters)}`
-            : `❌ ${c.provider} (${c.model}) failed after ${(c.ms / 1000).toFixed(1)}s: ${c.error}${c.reply ? `\nReply: ${c.reply}` : ''}`))
-        ).join('\n');
+        // the technical reason stays in the browser console for the developer
+        if (checks.length) console.warn('Tovus AI connection test:', checks.map((c) => `${c.provider}: ${c.error}`).join('; '));
+        status = checks.length
+          ? { ok: false, title: `${name} is not answering right now`, text: 'Please try again in a few minutes. Document search still works.' }
+          : { ok: false, title: `${name} is not set up yet`, text: 'Its key is missing on the server. Document search still works.' };
       }
-      setMessages((prev) => [...prev, { role: 'assistant', text, results: [] }]);
+      setMessages((prev) => [...prev, { role: 'assistant', text: status.title, status, results: [] }]);
     } catch (err) {
-      const msg = err?.response?.data?.message || err?.message || 'AI test failed.';
-      setMessages((prev) => [...prev, { role: 'assistant', text: msg, results: [] }]);
+      if (chatNo !== chatNoRef.current) return;
+      const status = { ok: false, title: 'The connection could not be checked', text: 'Please try again in a moment.' };
+      setMessages((prev) => [...prev, { role: 'assistant', text: status.title, status, results: [] }]);
     } finally {
-      setLoading(false);
+      if (chatNo === chatNoRef.current) setLoading(false);
     }
   };
 
+  const grokName = aiInfo?.label || 'Grok';
+
   return (
     <>
+      {showGuide && canUseGrok && !open ? (
+        <GuideTip
+          arrow="right"
+          title="Meet Tovus AI"
+          action="Not now"
+          onAction={endGuide}
+          sx={{
+            position: 'fixed',
+            right: 96,
+            bottom: { xs: 168, sm: 180 },
+            width: 'min(270px, calc(100vw - 112px))',
+            zIndex: (theme) => theme.zIndex.drawer + 2
+          }}
+        >
+          Find ERP documents, ask questions or read files. Click the round button to start.
+        </GuideTip>
+      ) : null}
       <Zoom in className="app-print-hide">
         <Fab
           className="app-print-hide"
@@ -353,14 +399,16 @@ const AssistantWidget = () => {
             position: 'fixed',
             right: 24,
             bottom: { xs: 240, sm: 252 },
-            width: { xs: 'calc(100vw - 32px)', sm: 380 },
-            maxWidth: 420,
-            height: 480,
+            width: { xs: 'calc(100vw - 32px)', sm: 420 },
+            maxWidth: 440,
+            height: 520,
+            '& .MuiTypography-body2, & .MuiInputBase-root, & table': { fontSize: 16 },
             maxHeight: '70vh',
             zIndex: (theme) => theme.zIndex.drawer + 3,
             display: 'flex',
             flexDirection: 'column',
             overflow: 'hidden',
+            ...AI_FONT_SX,
             '@media print': { display: 'none !important' }
           }}
           onDragEnter={onDragEnter}
@@ -368,6 +416,18 @@ const AssistantWidget = () => {
           onDragLeave={onDragLeave}
           onDrop={onDrop}
         >
+          {showGuide && canUseGrok ? (
+            <GuideTip
+              arrow="top"
+              arrowRight={64}
+              title={`Click “${grokName}” above`}
+              action="Got it"
+              onAction={endGuide}
+              sx={{ top: 64, right: 12, left: 48, zIndex: 1 }}
+            >
+              It opens the full page, where you can ask anything, attach files and find your old chats. For a quick question, just type below.
+            </GuideTip>
+          ) : null}
           {dragOver ? (
             <Box
               sx={{
@@ -419,24 +479,25 @@ const AssistantWidget = () => {
                 SGC ERP document assistant
               </Typography>
             </Box>
-            {(aiInfo?.label || canTestAi) ? (
-              <Tooltip title={canTestAi ? 'Test the connection to Grok' : 'Answers come from Grok'}>
+            {canUseGrok ? (
+              <Tooltip title="Open Tovus AI full page">
                 <Chip
                   label={aiInfo?.label || 'Grok'}
                   size="small"
-                  onClick={canTestAi ? handleTestAi : undefined}
-                  disabled={loading}
-                  sx={{ ml: 'auto', mr: 1, fontWeight: 600, bgcolor: 'rgba(255,255,255,0.2)', color: 'inherit', cursor: canTestAi ? 'pointer' : 'default' }}
+                  icon={<ExpandIcon />}
+                  onClick={() => { endGuide(); setFullPage(true); }}
+                  aria-label="Open Tovus AI full page"
+                  sx={{ ml: 'auto', mr: 1, fontWeight: 600, bgcolor: 'rgba(255,255,255,0.2)', color: 'inherit', '&:hover': { bgcolor: 'rgba(255,255,255,0.35)' }, '& .MuiChip-icon': { color: 'inherit', fontSize: 14, ml: 1 } }}
                 />
               </Tooltip>
             ) : null}
             <IconButton
               size="small"
               onClick={() => setOpen(false)}
-              sx={{ color: 'inherit' }}
+              sx={{ width: 34, height: 34, color: 'inherit', bgcolor: 'rgba(255,255,255,0.2)', '&:hover': { bgcolor: 'rgba(255,255,255,0.35)' } }}
               aria-label="close assistant"
             >
-              <CloseIcon fontSize="small" />
+              <CrossIcon sx={{ fontSize: 20 }} />
             </IconButton>
           </Box>
 
@@ -466,9 +527,9 @@ const AssistantWidget = () => {
                 >
                   {m.attachments?.length ? (
                     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mb: m.text ? 0.75 : 0 }}>
-                      {m.attachments.map((a) => (a.kind === 'image' ? (
+                      {m.attachments.map((a, i) => (a.preview ? (
                         <Box
-                          key={a.id}
+                          key={a.id || i}
                           component="img"
                           src={a.preview}
                           alt={a.name}
@@ -476,7 +537,7 @@ const AssistantWidget = () => {
                         />
                       ) : (
                         <Chip
-                          key={a.id}
+                          key={a.id || i}
                           icon={<FileIcon />}
                           label={a.name}
                           size="small"
@@ -485,7 +546,7 @@ const AssistantWidget = () => {
                       )))}
                     </Box>
                   ) : null}
-                  {m.text ? (
+                  {m.status ? <StatusNote {...m.status} /> : m.markdown ? <AiMarkdown text={m.text} sources={m.sources} dense /> : m.text ? (
                     <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
                       {m.text}
                     </Typography>
@@ -584,6 +645,32 @@ const AssistantWidget = () => {
           </Box>
         </Paper>
       </Collapse>
+
+      {canUseGrok ? (
+        <TovusAiFullPage
+          open={fullPage}
+          onClose={() => setFullPage(false)}
+          user={user}
+          label={aiInfo?.label || 'Grok'}
+          messages={messages}
+          loading={loading}
+          input={input}
+          onInput={setInput}
+          onSend={handleSend}
+          onNewChat={handleNewChat}
+          onTest={canTestAi ? handleTestAi : null}
+          onOpenDocument={handleOpen}
+          onSettings={() => handleOpen({ path: '/settings' })}
+          saved={{
+            chats, error: chatsError, activeId: chatId, onOpen: handleOpenChat,
+            onRename: handleRenameChat, onDelete: handleDeleteChat, onRetry: loadChats
+          }}
+          files={{
+            canAttach, attachments, reading, dragOver, add: addFiles, remove: removeAttachment, onPaste,
+            dropProps: { onDragEnter, onDragOver, onDragLeave, onDrop }
+          }}
+        />
+      ) : null}
     </>
   );
 };
