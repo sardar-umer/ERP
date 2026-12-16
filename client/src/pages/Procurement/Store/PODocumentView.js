@@ -375,10 +375,11 @@ const PODocumentView = ({ data, hideAuditRevision = false, extras = true, onItem
             <tr style={{ backgroundColor: '#f5f5f5', border: '1px solid #000' }}>
               <th style={{ border: '1px solid #000', padding: '10px 8px', fontWeight: 700, textAlign: 'center', width: '5%' }}>Sr no</th>
               <th style={{ border: '1px solid #000', padding: '10px 8px', fontWeight: 700, textAlign: 'left', width: '11%' }}>Product</th>
-              <th style={{ border: '1px solid #000', padding: '10px 8px', fontWeight: 700, textAlign: 'left', width: '23%' }}>Description</th>
+              <th style={{ border: '1px solid #000', padding: '10px 8px', fontWeight: 700, textAlign: 'left', width: '21%' }}>Description</th>
               <th style={{ border: '1px solid #000', padding: '10px 8px', fontWeight: 700, textAlign: 'left', width: '14%' }}>Specification</th>
               <th style={{ border: '1px solid #000', padding: '10px 8px', fontWeight: 700, textAlign: 'left', width: '10%' }}>Brand</th>
-              <th style={{ border: '1px solid #000', padding: '10px 8px', fontWeight: 700, textAlign: 'center', width: '8%' }}>Quantity Unit</th>
+              <th style={{ border: '1px solid #000', padding: '10px 8px', fontWeight: 700, textAlign: 'center', width: '8%' }}>Quantity</th>
+              <th style={{ border: '1px solid #000', padding: '10px 8px', fontWeight: 700, textAlign: 'center', width: '6%' }}>Unit</th>
               <th style={{ border: '1px solid #000', padding: '10px 8px', fontWeight: 700, textAlign: 'right', width: '8%' }}>Rate</th>
               <th style={{ border: '1px solid #000', padding: '10px 8px', fontWeight: 700, textAlign: 'right', width: '8%' }}>Discount</th>
               <th style={{ border: '1px solid #000', padding: '10px 8px', fontWeight: 700, textAlign: 'right', width: '9%' }}>Amount</th>
@@ -408,7 +409,8 @@ const PODocumentView = ({ data, hideAuditRevision = false, extras = true, onItem
                   </td>
                   <td style={{ border: '1px solid #000', padding: '8px' }}>{item.specification || indentItem(index).specification || '-'}</td>
                   <td style={{ border: '1px solid #000', padding: '8px' }}>{item.brand || indentItem(index).brand || '-'}</td>
-                  <td style={{ border: '1px solid #000', padding: '8px', textAlign: 'center' }}>{item.quantity} {item.unit || 'pcs'}</td>
+                  <td style={{ border: '1px solid #000', padding: '8px', textAlign: 'center' }}>{item.quantity}</td>
+                  <td style={{ border: '1px solid #000', padding: '8px', textAlign: 'center' }}>{item.unit || 'pcs'}</td>
                   <td style={{ border: '1px solid #000', padding: '8px', textAlign: 'right' }}>{formatNumber(item.unitPrice || 0)}</td>
                   <td style={{ border: '1px solid #000', padding: '8px', textAlign: 'right' }}>{formatNumber(item.discount || 0)}</td>
                   <td style={{ border: '1px solid #000', padding: '8px', textAlign: 'right' }}>{formatNumber(item.amount || 0)}</td>
@@ -416,7 +418,7 @@ const PODocumentView = ({ data, hideAuditRevision = false, extras = true, onItem
               ))
             ) : (
               <tr>
-                <td colSpan={9} style={{ border: '1px solid #000', padding: '10px', textAlign: 'center' }}>No items</td>
+                <td colSpan={10} style={{ border: '1px solid #000', padding: '10px', textAlign: 'center' }}>No items</td>
               </tr>
             )}
           </tbody>
