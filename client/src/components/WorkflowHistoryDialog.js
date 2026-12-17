@@ -1,4 +1,6 @@
 import React from 'react';
+import { alpha, useTheme } from '@mui/material/styles';
+import useMediaQuery from '@mui/material/useMediaQuery';
 import {
   Dialog,
   DialogTitle,
@@ -103,6 +105,8 @@ const holdSeverityStyles = {
 };
 
 const WorkflowHistoryDialog = ({ open, onClose, document, documentType = 'document' }) => {
+  const muiTheme = useTheme();
+  const isPhone = useMediaQuery(muiTheme.breakpoints.down('sm'));
   let rawHistory = document?.fullWorkflowHistory ?? document?.workflowHistory ?? [];
   
   if (documentType === 'onboarding' && rawHistory.length === 0) {
@@ -218,6 +222,7 @@ const WorkflowHistoryDialog = ({ open, onClose, document, documentType = 'docume
       onClose={onClose}
       maxWidth="md"
       fullWidth
+      fullScreen={isPhone}
       PaperProps={{
         sx: {
           '@keyframes holdPulse': {
@@ -257,7 +262,7 @@ const WorkflowHistoryDialog = ({ open, onClose, document, documentType = 'docume
                   mb: 2,
                   p: 1.5,
                   borderRadius: 1.5,
-                  backgroundColor: latestHoldStyle.bg,
+                  backgroundColor: (t) => (t.palette.mode === 'dark' ? alpha(latestHoldStyle.border, 0.14) : latestHoldStyle.bg),
                   border: `1px solid ${latestHoldStyle.border}`,
                   borderLeft: `5px solid ${latestHoldStyle.border}`,
                   animation: latestHoldSeverity === 'critical' ? 'holdPulse 1.4s ease-in-out infinite' : 'none'
@@ -265,7 +270,7 @@ const WorkflowHistoryDialog = ({ open, onClose, document, documentType = 'docume
               >
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.4 }}>
                   <WarningAmberIcon sx={{ color: latestHoldStyle.border, fontSize: 18 }} />
-                  <Typography variant="body2" sx={{ color: latestHoldStyle.text, fontWeight: 800 }}>
+                  <Typography variant="body2" sx={{ color: (t) => (t.palette.mode === 'dark' ? latestHoldStyle.border : latestHoldStyle.text), fontWeight: 800 }}>
                     Hold Alert
                   </Typography>
                   <Chip
@@ -275,18 +280,18 @@ const WorkflowHistoryDialog = ({ open, onClose, document, documentType = 'docume
                       height: 22,
                       fontWeight: 700,
                       backgroundColor: latestHoldStyle.badgeBg,
-                      color: latestHoldStyle.text,
+                      color: (t) => (t.palette.mode === 'dark' ? latestHoldStyle.border : latestHoldStyle.text),
                       border: `1px solid ${latestHoldStyle.border}`
                     }}
                   />
                 </Box>
-                <Typography variant="body2" sx={{ color: latestHoldStyle.text, fontWeight: 600 }}>
+                <Typography variant="body2" sx={{ color: (t) => (t.palette.mode === 'dark' ? latestHoldStyle.border : latestHoldStyle.text), fontWeight: 600 }}>
                   This document is pending for {latestHeldInfo.days} day{latestHeldInfo.days !== 1 ? 's' : ''}{latestHeldInfo.hours > 0 ? ` ${latestHeldInfo.hours} hour${latestHeldInfo.hours !== 1 ? 's' : ''}` : ''}.
                 </Typography>
-                <Typography variant="caption" sx={{ color: latestHoldStyle.text, display: 'block', mt: 0.5 }}>
+                <Typography variant="caption" sx={{ color: (t) => (t.palette.mode === 'dark' ? latestHoldStyle.border : latestHoldStyle.text), display: 'block', mt: 0.5 }}>
                   Current stage: {latestEntry?.toStatus || 'Pending'}{latestHandledBy ? ` • Last handled by: ${latestHandledBy}` : ''}
                 </Typography>
-                <Typography variant="caption" sx={{ color: latestHoldStyle.text, display: 'block', mt: 0.5, fontWeight: 700 }}>
+                <Typography variant="caption" sx={{ color: (t) => (t.palette.mode === 'dark' ? latestHoldStyle.border : latestHoldStyle.text), display: 'block', mt: 0.5, fontWeight: 700 }}>
                   Severity: {latestHoldSeverity === 'critical' ? 'Critical (3+ days)' : latestHoldSeverity === 'high' ? 'High (2+ days)' : 'Warning (1+ day)'}
                 </Typography>
               </Box>
@@ -306,12 +311,14 @@ const WorkflowHistoryDialog = ({ open, onClose, document, documentType = 'docume
                   p: 2,
                   border: index === activeEntryIndex && heldInfo
                     ? `1px solid ${style.border}`
-                    : '1px solid #e0e0e0',
+                    : '1px solid',
                   borderLeft: index === activeEntryIndex && heldInfo
                     ? `4px solid ${style.border}`
-                    : '1px solid #e0e0e0',
+                    : '1px solid',
+                  borderColor: index === activeEntryIndex && heldInfo ? style.border : 'divider',
                   borderRadius: 2,
-                  background: index === 0 ? '#f5f5f5' : '#ffffff',
+                  bgcolor: index === 0 ? 'grey.100' : 'background.paper',
+                  color: 'text.primary',
                   position: 'relative',
                   animation: severity === 'critical' ? 'holdPulse 1.4s ease-in-out infinite' : 'none',
                   '&::before': index < workflowHistory.length - 1 ? {
@@ -330,11 +337,11 @@ const WorkflowHistoryDialog = ({ open, onClose, document, documentType = 'docume
                     width: '48px',
                     height: '48px',
                     borderRadius: '50%',
-                    background: index === 0 ? '#1976d2' : '#9e9e9e',
+                    bgcolor: index === 0 ? 'primary.main' : 'grey.500',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    color: '#fff',
+                    color: index === 0 ? 'primary.contrastText' : '#fff',
                     fontWeight: 600,
                     fontSize: '14px'
                   }}>
@@ -356,7 +363,7 @@ const WorkflowHistoryDialog = ({ open, onClose, document, documentType = 'docume
                         variant="outlined"
                         sx={{ fontSize: '11px' }}
                       />
-                      <ArrowForwardIcon sx={{ fontSize: '16px', color: '#666' }} />
+                      <ArrowForwardIcon sx={{ fontSize: '16px', color: 'text.secondary' }} />
                       <Chip
                         label={entry.toStatus || 'N/A'}
                         size="small"
