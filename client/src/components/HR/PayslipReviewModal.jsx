@@ -18,6 +18,7 @@ import {
 } from '@mui/material';
 import { Download as DownloadIcon } from '@mui/icons-material';
 import PayrollProrationBadge from './PayrollProrationBadge';
+import { displayPayslipBasic } from '../../utils/payrollDisplay';
 
 const formatAmount = (amount) => `Rs ${(Number(amount) || 0).toLocaleString()}`;
 
@@ -109,9 +110,7 @@ const PayslipReviewModal = ({
                 </TableHead>
                 <TableBody>
                   {[
-                    ['Basic Salary', earnings?.basicSalary],
-                    ['House Rent Allowance', earnings?.houseRent],
-                    ['Medical Allowance', earnings?.medicalAllowance],
+                    ['Basic Salary', displayPayslipBasic(earnings)],
                     ['Conveyance Allowance', earnings?.conveyanceAllowance],
                     ['Food Allowance', earnings?.foodAllowance],
                     ['Mobile Allowance', earnings?.mobileAllowance],

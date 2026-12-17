@@ -560,9 +560,8 @@ const buildSalaryHtml = (values, lookups) => {
   const blocks = [
     sectionCard('Salary', [
       fieldRow('Gross Salary', formatPKR(values.salary?.gross), { money: true }),
-      fieldRow('Basic (66.66%)', formatPKR(breakdown.basic), { money: true }),
-      fieldRow('House Rent (23.34%)', formatPKR(breakdown.houseRent), { money: true }),
-      fieldRow('Medical (10%)', formatPKR(breakdown.medical), { money: true })
+      // Display only: Basic + House Rent + Medical shown as one Basic Salary (saved parts unchanged)
+      fieldRow('Basic Salary', formatPKR(breakdown.gross), { money: true })
     ]),
     sectionCard('Partial Monthly Pay', [
       fieldRow('Enabled', values.partialSalaryPay?.isActive ? 'Yes' : 'No'),

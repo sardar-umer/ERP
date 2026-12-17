@@ -44,6 +44,7 @@ import {
   buildPayslipPdfFilename
 } from '../../utils/payslipPreviewUtils';
 import { downloadPayslipPreviewPDF } from '../../services/payslipService';
+import { displayBasicSalary } from '../../utils/payrollDisplay';
 
 // Months array for month name lookup
 const months = [
@@ -370,15 +371,7 @@ const EmployeePayrollDetails = () => {
                   <TableBody>
                     <TableRow>
                       <TableCell>Basic Salary</TableCell>
-                      <TableCell align="right">{formatPKR(currentPayroll.basicSalary || 0)}</TableCell>
-                    </TableRow>
-                    <TableRow>
-                      <TableCell>House Rent Allowance</TableCell>
-                      <TableCell align="right">{formatPKR(currentPayroll.houseRentAllowance || 0)}</TableCell>
-                    </TableRow>
-                    <TableRow>
-                      <TableCell>Medical Allowance</TableCell>
-                      <TableCell align="right">{formatPKR(currentPayroll.medicalAllowance || 0)}</TableCell>
+                      <TableCell align="right">{formatPKR(displayBasicSalary(currentPayroll))}</TableCell>
                     </TableRow>
                     <TableRow>
                       <TableCell>Conveyance Allowance</TableCell>
@@ -901,7 +894,7 @@ const EmployeePayrollDetails = () => {
                           </Typography>
                         </Box>
                       </TableCell>
-                      <TableCell>{formatCurrency(payroll.basicSalary)}</TableCell>
+                      <TableCell>{formatCurrency(displayBasicSalary(payroll))}</TableCell>
                       <TableCell>{formatCurrency(payroll.grossSalary)}</TableCell>
                       <TableCell>{formatCurrency(payroll.netSalary)}</TableCell>
                       <TableCell>

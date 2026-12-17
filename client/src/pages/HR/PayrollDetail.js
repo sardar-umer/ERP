@@ -52,6 +52,7 @@ import {
   isPayrollFinalApprovedStatus,
   PAYROLL_FINANCE_APPROVED_STATUS
 } from '../../utils/payrollStatusHelpers';
+import { displayBasicSalary } from '../../utils/payrollDisplay';
 
 const PayrollDetail = () => {
   const { id } = useParams();
@@ -556,15 +557,7 @@ const PayrollDetail = () => {
                   <TableBody>
                     <TableRow>
                       <TableCell>Basic Salary</TableCell>
-                      <TableCell align="right">{formatPKR(payroll.basicSalary || 0)}</TableCell>
-                    </TableRow>
-                    <TableRow>
-                      <TableCell>House Rent Allowance</TableCell>
-                      <TableCell align="right">{formatPKR(payroll.houseRentAllowance || 0)}</TableCell>
-                    </TableRow>
-                    <TableRow>
-                      <TableCell>Medical Allowance</TableCell>
-                      <TableCell align="right">{formatPKR(payroll.medicalAllowance || 0)}</TableCell>
+                      <TableCell align="right">{formatPKR(displayBasicSalary(payroll))}</TableCell>
                     </TableRow>
                     <TableRow>
                       <TableCell>Conveyance Allowance</TableCell>

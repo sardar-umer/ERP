@@ -83,6 +83,7 @@ import {
   resolveEobiReportScopeLabel
 } from '../../utils/eobiContributionReport';
 import { Tabs, Tab } from '@mui/material';
+import { displayBasicSalary } from '../../utils/payrollDisplay';
 
 // Months array moved outside component to prevent recreation on every render
 const months = [
@@ -381,7 +382,7 @@ const Payroll = () => {
         // to whole rupees before adding (the export does the same), so the totals agree to the rupee
         acc[key].totalNetSalary +=
           Math.round((payroll.netSalary || 0) + (payroll.attendanceDeduction || 0));
-        acc[key].totalBasicSalary += payroll.basicSalary || 0;
+        acc[key].totalBasicSalary += displayBasicSalary(payroll);
         acc[key].statuses.add(payroll.status);
         if (isPayrollHeld(payroll)) {
           acc[key].heldCount += 1;
@@ -1246,7 +1247,7 @@ const Payroll = () => {
   const generalPayrollSummary = useMemo(() => {
     const totals = filteredGeneralEmployees.reduce(
       (acc, emp) => {
-        acc.totalBasicSalary += emp.basicSalary || 0;
+        acc.totalBasicSalary += displayBasicSalary(emp);
         acc.totalGrossSalary += emp.totalEarnings || 0;
         acc.totalNetSalary += emp.netSalary || 0;
         return acc;
@@ -1304,7 +1305,7 @@ const Payroll = () => {
       `${emp.firstName || ''} ${emp.lastName || ''}`.trim(),
       getGeneralEmployeeDeptName(emp),
       getGeneralEmployeeProjectName(emp),
-      emp.basicSalary ?? 0,
+      displayBasicSalary(emp),
       emp.arrears ?? 0,
       emp.totalEarnings ?? 0,
       emp.netSalary ?? 0
@@ -2223,7 +2224,7 @@ Do you want to:
                                   </Typography>
                                 </Box>
                               </TableCell>
-                              <TableCell>{formatCurrency(employee.basicSalary)}</TableCell>
+                              <TableCell>{formatCurrency(displayBasicSalary(employee))}</TableCell>
                               <TableCell>{formatCurrency(employee.totalEarnings)}</TableCell>
                               <TableCell>{formatCurrency(employee.netSalary)}</TableCell>
                               <TableCell>
@@ -2943,7 +2944,7 @@ Do you want to:
                                                 </Typography>
                                               </Box>
                                             </TableCell>
-                                            <TableCell>{formatCurrency(payroll.basicSalary)}</TableCell>
+                                            <TableCell>{formatCurrency(displayBasicSalary(payroll))}</TableCell>
                                             <TableCell>{formatCurrency(payrollExportGross(payroll))}</TableCell>
                                             <TableCell>{formatCurrency(payroll.netSalary)}</TableCell>
                                             <TableCell>

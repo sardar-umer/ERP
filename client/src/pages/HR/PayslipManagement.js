@@ -64,6 +64,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import payslipService, { formatPayslipData } from '../../services/payslipService';
 import { formatPKR } from '../../utils/currency';
+import { displayPayslipBasic } from '../../utils/payrollDisplay';
 
 const PayslipManagement = () => {
   const theme = useTheme();
@@ -504,7 +505,7 @@ const PayslipManagement = () => {
                           </TableCell>
                           <TableCell>
                             <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                              {formatPKR(payslip.basicSalary || 0)}
+                              {formatPKR(displayPayslipBasic(payslip))}
                             </Typography>
                           </TableCell>
                           <TableCell>

@@ -39,6 +39,7 @@ import { formatPKR } from '../../utils/currency';
 import { allowancesForForm, vehicleAllowanceAmount, fuelAllowanceAmount } from '../../utils/allowanceHelpers';
 import api from '../../services/authService';
 import { loanService } from '../../services/loanService';
+import { displayBasicSalary } from '../../utils/payrollDisplay';
 
 const steps = ['Basic Information', 'Salary & Allowances', 'Deductions & Overtime', 'Review & Calculate'];
 
@@ -1067,11 +1068,31 @@ const PayrollForm = () => {
                           readOnly: !isManualMode,
                           startAdornment: <span style={{ marginRight: 8 }}>PKR</span>
                         }}
-                        helperText="Basic + Medical + House Rent (Auto-calculated)"
+                        helperText="Same as Basic Salary (Auto-calculated)"
                         sx={{ '& .MuiInputBase-input': { color: 'text.secondary' } }}
                       />
                     </Grid>
 
+                    {/* Display only: Basic + House Rent + Medical shown as one Basic Salary.
+                        The three stored parts are still worked out underneath, so tax and every
+                        other figure stay the same. The three fields return when auto-calculation
+                        is switched off (manual override). */}
+                    {formik.values.autoCalculateSalary !== false ? (
+                    <Grid item xs={12} md={6}>
+                      <TextField
+                        fullWidth
+                        label="Basic Salary"
+                        value={displayBasicSalary(formik.values) || ''}
+                        InputProps={{
+                          readOnly: true,
+                          startAdornment: <span style={{ marginRight: 8 }}>PKR</span>
+                        }}
+                        helperText="Full salary (Auto-calculated)"
+                        sx={{ '& .MuiInputBase-input': { color: 'text.secondary' } }}
+                      />
+                    </Grid>
+                    ) : (
+                    <>
                     {/* Basic Salary (66.66%) - Read Only */}
                     <Grid item xs={12} md={6}>
                       <TextField
@@ -1125,6 +1146,8 @@ const PayrollForm = () => {
                         sx={{ '& .MuiInputBase-input': { color: 'text.secondary' } }}
                       />
                     </Grid>
+                    </>
+                    )}
                   </Grid>
 
                   {/* Manual Override Option */}
@@ -1862,23 +1885,13 @@ const PayrollForm = () => {
                               {formatPKR(formik.values.grossSalaryBase || 0)}
                             </Typography>
                             <Typography variant="caption" color="textSecondary">
-                              66.66% Basic + 10% Medical + 23.34% House Rent
+                              Basic Salary
                             </Typography>
                           </Box>
 
-                          {/* Basic Salary */}
+                          {/* Basic Salary (display only: Basic + House Rent + Medical) */}
                           <Typography variant="body2" sx={{ mb: 1 }}>
-                            <strong>Basic Salary (66.66%):</strong> {formatPKR(formik.values.basicSalary || 0)}
-                          </Typography>
-
-                          {/* House Rent Allowance */}
-                          <Typography variant="body2" sx={{ mb: 1 }}>
-                            <strong>House Rent Allowance (23.34%):</strong> {formatPKR(formik.values.houseRentAllowance || 0)}
-                          </Typography>
-
-                          {/* Medical Allowance */}
-                          <Typography variant="body2" sx={{ mb: 1 }}>
-                            <strong>Medical Allowance (10%):</strong> {formatPKR(formik.values.medicalAllowance || 0)}
+                            <strong>Basic Salary:</strong> {formatPKR(displayBasicSalary(formik.values))}
                           </Typography>
 
                           <Divider sx={{ my: 2 }} />

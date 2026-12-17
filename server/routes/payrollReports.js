@@ -975,9 +975,7 @@ function convertToCSV(reportData, options = {}) {
     'Confirmation Date',
     'Arrears',
     'Gross Salary',
-    'Basic Salary',
-    'House Rent',
-    'Medical',
+    'Basic Salary', // Basic + House Rent + Medical shown as one column (saved parts unchanged)
     'Conveyance Allowance',
     'House Allowance',
     'Food Allowance',
@@ -1034,9 +1032,8 @@ function convertToCSV(reportData, options = {}) {
       row.confirmationDate ? new Date(row.confirmationDate).toLocaleDateString('en-GB') : 'N/A', // Confirmation Date
       Math.round(row.arrears || 0), // Arrears
       Math.round(row.grossSalary || 0), // Gross Salary (from actual payroll)
-      Math.round(row.basicSalary || 0), // Basic Salary
-      Math.round(row.houseRent || 0), // House Rent
-      Math.round(row.medical || 0), // Medical
+      // Basic Salary: display only, Basic + House Rent + Medical as one figure
+      Math.round((row.basicSalary || 0) + (row.houseRent || 0) + (row.medical || 0)),
       Math.round(row.conveyanceAllowance || 0), // Conveyance Allowance
       Math.round(row.houseAllowance || 0), // House Allowance
       Math.round(row.foodAllowance || 0), // Food Allowance

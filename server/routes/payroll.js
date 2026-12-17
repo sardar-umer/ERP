@@ -490,14 +490,12 @@ async function generatePayslipPDF(payslip, res) {
     const earnings = [];
 
     // Add basic salary components
-    if (payslip.earnings.basicSalary > 0) {
-      earnings.push(['Basic Salary', payslip.earnings.basicSalary]);
-    }
-    if (payslip.earnings.houseRent > 0) {
-      earnings.push(['House Rent Allowance', payslip.earnings.houseRent]);
-    }
-    if (payslip.earnings.medicalAllowance > 0) {
-      earnings.push(['Medical Allowance', payslip.earnings.medicalAllowance]);
+    // Display only: Basic + House Rent + Medical shown as one Basic Salary line (stored figures unchanged)
+    const shownBasic = (Number(payslip.earnings.basicSalary) || 0) +
+      (Number(payslip.earnings.houseRent) || 0) +
+      (Number(payslip.earnings.medicalAllowance) || 0);
+    if (shownBasic > 0) {
+      earnings.push(['Basic Salary', shownBasic]);
     }
     if (payslip.earnings.conveyanceAllowance > 0) {
       earnings.push(['Conveyance Allowance', payslip.earnings.conveyanceAllowance]);
@@ -856,7 +854,7 @@ router.get('/monthly',
 
     // Select only essential fields for list view to improve performance
     const query = Payroll.find(matchStage)
-      .select('month year basicSalary grossSalary totalEarnings salaryPercentageCut netSalary status employee createdAt remarks isCashSalary proration salaryHold isAdvancePayroll advancePayrollReason advancePayrollDate advanceSplit advancePayment oneTimeAllowance')
+      .select('month year basicSalary houseRentAllowance medicalAllowance grossSalary totalEarnings salaryPercentageCut netSalary status employee createdAt remarks isCashSalary proration salaryHold isAdvancePayroll advancePayrollReason advancePayrollDate advanceSplit advancePayment oneTimeAllowance')
       .populate({
         path: 'employee',
         select: 'firstName lastName employeeId placementProject placementDepartment cashSalary',
@@ -1405,6 +1403,8 @@ router.get('/current-overview',
           lastName: employee.lastName,
           employeeId: employee.employeeId,
           basicSalary: Math.round(figures.basic),
+          // Display only: Basic + House Rent + Medical shown as one Basic Salary figure on screen
+          shownBasicSalary: Math.round(figures.basic + figures.medical + figures.houseRent),
           grossSalary: Math.round(figures.grossSalary ?? gross),
           additionalAllowances: Math.round(figures.additionalAllowances),
           proration: figures.proration?.isProrated ? figures.proration : undefined,
@@ -3507,15 +3507,8 @@ router.get('/:id/download',
     doc.fontSize(10)
       .font('Helvetica')
       .text('Basic Salary', 50, currentTableY)
-      .text(formatCurrency(payroll.basicSalary), 200, currentTableY);
-
-    currentTableY += 25;
-    doc.text('House Rent Allowance', 50, currentTableY)
-      .text(formatCurrency(payroll.houseRentAllowance), 200, currentTableY);
-
-    currentTableY += 25;
-    doc.text('Medical Allowance', 50, currentTableY)
-      .text(formatCurrency(payroll.medicalAllowance), 200, currentTableY);
+      // Display only: Basic + House Rent + Medical shown as one line (stored figures unchanged)
+      .text(formatCurrency((payroll.basicSalary || 0) + (payroll.houseRentAllowance || 0) + (payroll.medicalAllowance || 0)), 200, currentTableY);
 
     currentTableY += 25;
     doc.text('Conveyance Allowance', 50, currentTableY)

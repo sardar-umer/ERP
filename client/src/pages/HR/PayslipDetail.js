@@ -381,15 +381,7 @@ const PayslipDetail = () => {
                   <TableBody>
                     <TableRow>
                       <TableCell>Basic Salary</TableCell>
-                      <TableCell align="right">{payslip.formattedEarnings.basicSalary}</TableCell>
-                    </TableRow>
-                    <TableRow>
-                      <TableCell>House Rent</TableCell>
-                      <TableCell align="right">{payslip.formattedEarnings.houseRent}</TableCell>
-                    </TableRow>
-                    <TableRow>
-                      <TableCell>Medical Allowance</TableCell>
-                      <TableCell align="right">{payslip.formattedEarnings.medicalAllowance}</TableCell>
+                      <TableCell align="right">{payslip.formattedEarnings.shownBasicSalary}</TableCell>
                     </TableRow>
                     <TableRow>
                       <TableCell>Conveyance Allowance</TableCell>

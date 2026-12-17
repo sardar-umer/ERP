@@ -1,5 +1,6 @@
 import api from './api';
 import { formatPKR } from '../utils/currency';
+import { displayPayslipBasic } from '../utils/payrollDisplay';
 
 // Format currency helper
 const formatCurrency = (amount) => {
@@ -193,6 +194,8 @@ export const formatPayslipData = (payslip) => {
     ...payslip,
     formattedEarnings: {
       basicSalary: formatCurrency(payslip.earnings?.basicSalary),
+      // Display only: Basic + House Rent + Medical as one line
+      shownBasicSalary: formatCurrency(displayPayslipBasic(payslip.earnings)),
       houseRent: formatCurrency(payslip.earnings?.houseRent),
       medicalAllowance: formatCurrency(payslip.earnings?.medicalAllowance),
       conveyanceAllowance: formatCurrency(payslip.earnings?.conveyanceAllowance),

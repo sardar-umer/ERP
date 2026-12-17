@@ -1,4 +1,5 @@
 import { vehicleAllowanceAmount, fuelAllowanceAmount } from './allowanceHelpers';
+import { displayPayslipBasic } from './payrollDisplay';
 
 const MONTH_NAMES = [
   '',
@@ -209,9 +210,10 @@ export const previewToPayslipPdfPayload = (preview = {}) => {
     month: period?.month,
     year: period?.year,
     earnings: {
-      basicSalary: earnings?.basicSalary || 0,
-      houseRent: earnings?.houseRent || 0,
-      medicalAllowance: earnings?.medicalAllowance || 0,
+      // PDF display only: Basic + House Rent + Medical printed as one Basic Salary line
+      basicSalary: displayPayslipBasic(earnings),
+      houseRent: 0,
+      medicalAllowance: 0,
       conveyanceAllowance: earnings?.conveyanceAllowance || 0,
       vehicleAllowance: earnings?.vehicleAllowance || 0,
       fuelAllowance: earnings?.fuelAllowance || 0,

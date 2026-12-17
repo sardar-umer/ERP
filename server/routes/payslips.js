@@ -774,7 +774,8 @@ router.get('/:id/download',
     doc.fontSize(10)
        .font('Helvetica')
        .text('Basic', 50, currentTableY)
-       .text(formatCurrency(payslip.earnings.basicSalary), 200, currentTableY);
+       // Display only: Basic + House Rent + Medical shown as one line (stored figures unchanged)
+       .text(formatCurrency((payslip.earnings.basicSalary || 0) + (payslip.earnings.houseRent || 0) + (payslip.earnings.medicalAllowance || 0)), 200, currentTableY);
 
     // Deductions rows - OPTIMIZED FOR SINGLE PAGE
     doc.text('Income Tax', 350, currentTableY)
