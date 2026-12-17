@@ -2692,7 +2692,14 @@ Do you want to:
                             </TableCell>
                             <TableCell>{formatCurrency(monthly.totalBasicSalary)}</TableCell>
                             <TableCell>{formatCurrency(monthly.totalGrossSalary)}</TableCell>
-                            <TableCell>{formatCurrency(monthly.totalNetSalary)}</TableCell>
+                            <TableCell>
+                              {/* Advance batch row: Net Pay = what the advance pays now (95% of salary + arrears / festival in full) */}
+                              {monthly.advanceBatch ? (
+                                <Tooltip title={`Full net ${formatCurrency(monthly.totalNetSalary)} — held ${formatCurrency(monthly.advanceHeldAmount)} (fuel + 5%) is paid with the monthly payroll`}>
+                                  <span>{formatCurrency(monthly.advancePaidAmount)}</span>
+                                </Tooltip>
+                              ) : formatCurrency(monthly.totalNetSalary)}
+                            </TableCell>
                             <TableCell>
                               <Chip
                                 label={getMonthStatusLabel(monthly.statuses)}
@@ -3001,24 +3008,27 @@ Do you want to:
                                             <TableCell>{formatCurrency(displayBasicSalary(payroll))}</TableCell>
                                             <TableCell>{formatCurrency(payrollExportGross(payroll))}</TableCell>
                                             <TableCell>
-                                              {formatCurrency(payroll.netSalary)}
-                                              {payroll.isAdvancePayroll && (() => {
-                                                // What is paid now vs held: net alone hides the 95% split
+                                              {payroll.isAdvancePayroll ? (() => {
+                                                // Net Pay of an advance = what is paid now: 95% of the salary part
+                                                // + arrears and festival allowance in full; the rest is held
                                                 const sp = advanceSplitOf(payroll);
-                                                const inFull = [
-                                                  Number(sp.oneTimeAllowance) > 0 ? 'festival' : '',
-                                                  Number(sp.arrears) > 0 ? 'arrears' : ''
+                                                const salary95 = Math.floor(((Number(sp.baseAmount) || 0) * 95) / 100);
+                                                const parts = [
+                                                  `95% ${formatCurrency(salary95)}`,
+                                                  Number(sp.arrears) > 0 ? `arrears ${formatCurrency(sp.arrears)}` : '',
+                                                  Number(sp.oneTimeAllowance) > 0 ? `festival ${formatCurrency(sp.oneTimeAllowance)}` : ''
                                                 ].filter(Boolean);
                                                 return (
-                                                  <Typography variant="caption" display="block" sx={{ color: 'success.main', fontWeight: 600, lineHeight: 1.3, mt: 0.25 }}>
-                                                    Advance {formatCurrency(sp.advanceAmount)}
-                                                    {inFull.length ? ` (95% + ${inFull.join(' + ')} in full)` : ' (95%)'}
-                                                    <Box component="span" sx={{ display: 'block', color: 'text.secondary', fontWeight: 400 }}>
-                                                      Held {formatCurrency(sp.heldAmount)} · paid with monthly payroll
+                                                  <Tooltip title={`Full net ${formatCurrency(payroll.netSalary)}; held ${formatCurrency(sp.heldAmount)} is paid with the monthly payroll`}>
+                                                    <Box component="span">
+                                                      {formatCurrency(sp.advanceAmount)}
+                                                      <Typography variant="caption" display="block" color="text.secondary" sx={{ lineHeight: 1.3 }}>
+                                                        {parts.join(' + ')} · held {formatCurrency(sp.heldAmount)}
+                                                      </Typography>
                                                     </Box>
-                                                  </Typography>
+                                                  </Tooltip>
                                                 );
-                                              })()}
+                                              })() : formatCurrency(payroll.netSalary)}
                                             </TableCell>
                                             <TableCell>
                                               <Chip
