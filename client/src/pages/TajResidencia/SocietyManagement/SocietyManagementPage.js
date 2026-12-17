@@ -1,0 +1,112 @@
+import React from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import {
+  Alert, Box, Breadcrumbs, Card, CardActionArea, CardContent, Chip, Grid, Link, Paper, Stack, Typography
+} from '@mui/material';
+import { Apartment as SocietyIcon, ChevronRight as OpenIcon } from '@mui/icons-material';
+import {
+  SOCIETY_BASE_PATH,
+  SOCIETY_MENU,
+  findSocietyPage,
+  flattenSocietyMenu
+} from '../../../config/societyManagementMenu';
+
+const STATUS = {
+  ready: { label: 'Taj ERP API ready', color: 'success' },
+  needs_sp: { label: 'Waiting for Taj ERP API', color: 'warning' }
+};
+
+/** One page for every Society Management menu: the section overview, or a page that is being moved over. */
+export default function SocietyManagementPage() {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const page = findSocietyPage(pathname);
+  const isHome = !page && pathname.replace(/\/+$/, '') === SOCIETY_BASE_PATH;
+
+  // Section pages (Society Management itself, or a menu with submenus): list what is under it
+  const children = isHome
+    ? flattenSocietyMenu(SOCIETY_MENU).filter((p) => p.trail.length === 1)
+    : page?.children?.length
+      ? flattenSocietyMenu().filter((p) => p.path.startsWith(`${page.path}/`) && p.trail.length === page.trail.length + 1)
+      : [];
+
+  const title = isHome ? 'Society Management' : page?.name || 'Society Management';
+  const trail = isHome ? [] : page?.trail || [];
+
+  return (
+    <Box sx={{ p: { xs: 2, md: 3 } }}>
+      <Breadcrumbs sx={{ mb: 1 }}>
+        <Link underline="hover" color="inherit" sx={{ cursor: 'pointer' }} onClick={() => navigate('/taj-residencia')}>
+          Taj Residencia
+        </Link>
+        <Link underline="hover" color="inherit" sx={{ cursor: 'pointer' }} onClick={() => navigate(SOCIETY_BASE_PATH)}>
+          Society Management
+        </Link>
+        {trail.slice(0, -1).map((t) => <Typography key={t} color="text.secondary">{t}</Typography>)}
+        {trail.length ? <Typography color="text.primary">{trail[trail.length - 1]}</Typography> : null}
+      </Breadcrumbs>
+
+      <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
+        <SocietyIcon color="primary" />
+        <Typography variant="h5" fontWeight={700}>{title}</Typography>
+        {page?.apiStatus ? (
+          <Chip size="small" label={STATUS[page.apiStatus]?.label || page.apiStatus} color={STATUS[page.apiStatus]?.color || 'default'} />
+        ) : null}
+      </Stack>
+
+      {!page && !isHome ? (
+        <Alert severity="warning">This Society Management page does not exist.</Alert>
+      ) : null}
+
+      {isHome ? (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          Society Management is being moved here from the Taj ERP. Data comes through the Taj ERP API first;
+          after that, everything runs in Tovus.
+        </Alert>
+      ) : null}
+
+      {children.length ? (
+        <Grid container spacing={2}>
+          {children.map((c) => (
+            <Grid item xs={12} sm={6} md={4} key={c.path}>
+              <Card variant="outlined">
+                <CardActionArea onClick={() => navigate(c.path)}>
+                  <CardContent>
+                    <Stack direction="row" alignItems="center" justifyContent="space-between">
+                      <Typography fontWeight={600}>{c.name}</Typography>
+                      <OpenIcon color="action" />
+                    </Stack>
+                    {c.children?.length ? (
+                      <Typography variant="caption" color="text.secondary">{c.children.length} pages</Typography>
+                    ) : c.apiStatus ? (
+                      <Chip size="small" sx={{ mt: 1 }} label={STATUS[c.apiStatus]?.label} color={STATUS[c.apiStatus]?.color} variant="outlined" />
+                    ) : null}
+                  </CardContent>
+                </CardActionArea>
+              </Card>
+            </Grid>
+          ))}
+        </Grid>
+      ) : null}
+
+      {page && !page.children?.length ? (
+        <Paper variant="outlined" sx={{ p: 3 }}>
+          <Typography fontWeight={600} gutterBottom>Being moved from the Taj ERP</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            {page.apiStatus === 'ready'
+              ? 'The Taj ERP already provides this data through its API. This page fills in once the data link and table plan are approved.'
+              : 'The Taj ERP developer still has to provide an API for this page. It fills in once that is ready.'}
+          </Typography>
+          <Stack spacing={0.5}>
+            <Typography variant="body2"><b>Taj ERP page:</b> {page.legacyUrl} (page {page.pageId})</Typography>
+            {page.procedure ? (
+              <Typography variant="body2">
+                <b>Data source:</b> {page.procedure}{page.extraProcedures?.length ? `, ${page.extraProcedures.join(', ')}` : ''}
+              </Typography>
+            ) : null}
+          </Stack>
+        </Paper>
+      ) : null}
+    </Box>
+  );
+}

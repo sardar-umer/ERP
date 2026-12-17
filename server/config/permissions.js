@@ -147,6 +147,7 @@ const SUBMODULES = {
   ],
   [MODULES.TAJ_RESIDENCIA]: [
     'complains_tickets',
+    'society_management',
     'land_acquisition',
     'land_acquisition_maps',
     'land_acquisition_moza',

@@ -449,7 +449,7 @@ router.get('/monthly',
 
     // Select only essential fields for list view to improve performance
     const query = Payroll.find(matchStage)
-      .select('month year basicSalary houseRentAllowance medicalAllowance grossSalary totalEarnings salaryPercentageCut netSalary status employee createdAt remarks isCashSalary proration salaryHold isAdvancePayroll advancePayrollReason advancePayrollDate advanceSplit advancePayment oneTimeAllowance')
+      .select('month year basicSalary houseRentAllowance medicalAllowance grossSalary totalEarnings salaryPercentageCut netSalary status employee createdAt remarks isCashSalary proration salaryHold isAdvancePayroll advancePayrollReason advancePayrollDate advanceBatch advanceBatchNumber advanceSplit advancePayment oneTimeAllowance')
       .populate({
         path: 'employee',
         select: 'firstName lastName employeeId placementProject placementDepartment cashSalary',
@@ -772,6 +772,69 @@ router.patch('/monthly-approval/:month/:year/authority-approve',
       payrollsUpdated: bulkResult.modified,
       comparisonReportUpdated: comparisonResult.modified > 0
     });
+  })
+);
+
+// ---------- Advance salary batches (each advance run has its own approval; see utils/payrollAdvanceBatch) ----------
+const advanceBatchFlow = require('../utils/payrollAdvanceBatch');
+const advanceBatchHandler = (fn) => asyncHandler(async (req, res) => {
+  try {
+    await fn(req, res);
+  } catch (err) {
+    if (err.statusCode && err.statusCode < 500) {
+      return res.status(err.statusCode).json({ success: false, message: err.message });
+    }
+    throw err;
+  }
+});
+
+// @route   GET /api/payroll/advance-batches?month=&year=
+router.get('/advance-batches',
+  authorize('super_admin', 'admin', 'hr_manager'),
+  advanceBatchHandler(async (req, res) => {
+    const data = await advanceBatchFlow.listAdvanceBatches({ month: req.query.month, year: req.query.year });
+    res.json({ success: true, data });
+  })
+);
+
+// @route   GET /api/payroll/advance-batches/month-owners/:month/:year — who already has a payroll that month
+router.get('/advance-batches/month-owners/:month/:year',
+  authorize('super_admin', 'admin', 'hr_manager'),
+  advanceBatchHandler(async (req, res) => {
+    const data = await advanceBatchFlow.monthPayrollOwners(req.params.month, req.params.year);
+    res.json({ success: true, data });
+  })
+);
+
+// @route   GET /api/payroll/advance-batches/:id
+router.get('/advance-batches/:id',
+  authorize('super_admin', 'admin', 'hr_manager'),
+  advanceBatchHandler(async (req, res) => {
+    const data = await advanceBatchFlow.getAdvanceBatch(req.params.id);
+    res.json({ success: true, data });
+  })
+);
+
+// @route   PUT /api/payroll/advance-batches/:id/authorities { financeApprovalAuthorities: { financeControllerUser } }
+router.put('/advance-batches/:id/authorities',
+  authorize('super_admin', 'admin', 'hr_manager'),
+  advanceBatchHandler(async (req, res) => {
+    const fa = req.body?.financeApprovalAuthorities || {};
+    const data = await advanceBatchFlow.setAdvanceBatchAuthorities(
+      req.params.id,
+      fa.financeControllerUser || fa.gmHrUser || req.body?.gmHrUserId,
+      req.user
+    );
+    res.json({ success: true, message: 'Advance batch approval authorities saved', data });
+  })
+);
+
+// @route   PATCH /api/payroll/advance-batches/:id/authority-approve
+router.patch('/advance-batches/:id/authority-approve',
+  authorize('super_admin', 'admin', 'hr_manager'),
+  advanceBatchHandler(async (req, res) => {
+    const result = await advanceBatchFlow.approveAdvanceBatch(req.params.id, req.user, req.body?.comments);
+    res.json({ success: true, message: result.message, data: result.batch, payrollsUpdated: result.payrollsUpdated });
   })
 );
 
@@ -1222,7 +1285,8 @@ router.post(
     const year = parseInt(req.body.year, 10);
     const { department, project } = req.body;
 
-    const payrollQuery = { month, year, status: 'Draft' };
+    // Advance batch payrolls are approved through their own batch approval, never with the month
+    const payrollQuery = { month, year, status: 'Draft', advanceBatch: null };
 
     if (department || project) {
       const employeeFilter = { isDeleted: { $ne: true } };
@@ -1482,6 +1546,14 @@ router.post('/', [
   const selectedEmployeeIds = Array.isArray(req.body.employeeIds) ? [...new Set(req.body.employeeIds.map(String))] : null;
   if (isAdvance && (!selectedEmployeeIds || selectedEmployeeIds.length === 0)) {
     return res.status(400).json({ success: false, message: 'Select at least one employee for advance salary' });
+  }
+  // Each advance run is its own batch with its own approval: GM HR is chosen when it is made
+  const advanceGmHrUserId = isAdvance ? String(req.body.gmHrUserId || '').trim() : '';
+  if (isAdvance && !advanceGmHrUserId) {
+    return res.status(400).json({ success: false, message: 'Select GM HR to approve this advance batch' });
+  }
+  if (isAdvance && advanceGmHrUserId === String(req.user.id || req.user._id)) {
+    return res.status(400).json({ success: false, message: 'GM HR must be a different user from you (Deputy Manager Payroll HR)' });
   }
 
   try {
@@ -2040,7 +2112,27 @@ router.post('/', [
 
     // 🚀 BULK DATABASE INSERT (Major performance boost)
     console.log(`💾 Performing bulk insert of ${createdPayrolls.length} payroll records...`);
-    const insertedPayrolls = await Payroll.insertMany(createdPayrolls, { ordered: false });
+    // Advance: number the batch now that there is something in it, and stamp it on every payroll
+    let advanceBatch = null;
+    if (isAdvance) {
+      advanceBatch = await advanceBatchFlow.createAdvanceBatch({
+        month,
+        year,
+        reason: advanceReason,
+        user: req.user,
+        gmHrUserId: advanceGmHrUserId
+      });
+      createdPayrolls.forEach((p) => {
+        p.advanceBatch = advanceBatch._id;
+        p.advanceBatchNumber = advanceBatch.batchNumber;
+      });
+    }
+    let insertedPayrolls;
+    try {
+      insertedPayrolls = await Payroll.insertMany(createdPayrolls, { ordered: false });
+    } finally {
+      if (advanceBatch) advanceBatch = await advanceBatchFlow.finishAdvanceBatch(advanceBatch);
+    }
     console.log(`✅ Bulk insert completed: ${insertedPayrolls.length} payroll records created`);
 
     // 🔧 UPDATE ARREARS STATUS TO 'PAID' FOR ALL CREATED PAYROLLS
@@ -2096,9 +2188,10 @@ router.post('/', [
     res.status(201).json({
       success: true,
       message: isAdvance
-        ? `Advance salary made for ${populatedPayrolls.length} employee(s) for ${month}/${year}`
+        ? `Advance salary ${advanceBatch?.batchNumber || ''} made for ${populatedPayrolls.length} employee(s) for ${month}/${year}`.replace('  ', ' ')
         : `Successfully generated ${populatedPayrolls.length} payrolls for ${month}/${year}`,
       data: {
+        advanceBatch: advanceBatch ? { _id: advanceBatch._id, batchNumber: advanceBatch.batchNumber } : null,
         payrolls: populatedPayrolls,
         summary: {
           totalEmployees: activeEmployees.length,
@@ -2743,7 +2836,11 @@ router.patch('/:id/approve',
       });
     }
 
-    await assertMonthlyPayrollAuthoritiesApproved(payroll.month, payroll.year);
+    if (payroll.advanceBatch) {
+      await require('../utils/payrollAdvanceBatch').assertAdvanceBatchApproved(payroll.advanceBatch);
+    } else {
+      await assertMonthlyPayrollAuthoritiesApproved(payroll.month, payroll.year);
+    }
 
     await payroll.approve(req.user.id);
 

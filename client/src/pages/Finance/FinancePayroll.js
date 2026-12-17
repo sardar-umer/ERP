@@ -175,9 +175,13 @@ export default function FinancePayroll() {
   const [companyFilter, setCompanyFilter] = useState('');
   const [projectFilter, setProjectFilter] = useState('');
   // Advance salary payrolls (made early for selected employees) are paid in their own payment, apart from the month's
-  // regular payroll: 'regular' | 'advance' scopes the employee list, payments and bank letters below
+  // regular payroll: the kind picked scopes the employee list, payments and bank letters below
+  // 'regular' | 'adv:<batchId>' — each advance salary batch (ADV-YYYY-MM-NN) is paid on its own; 'adv:none' = advances
+  // made before batches existed
   const [paymentKind, setPaymentKind] = useState('regular');
-  const isAdvanceMode = paymentKind === 'advance';
+  const isAdvanceMode = paymentKind !== 'regular';
+  const advanceBatchKey = isAdvanceMode ? paymentKind.slice(4) : '';
+  const advanceBatchId = advanceBatchKey && advanceBatchKey !== 'none' ? advanceBatchKey : null;
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
   const { selectedCompanyId, companies: financeCompanies } = useFinanceCompany();
   const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
@@ -252,15 +256,26 @@ export default function FinancePayroll() {
     setPaymentKind('regular');
   }, [selected?.month, selected?.year]);
 
-  const periodHasAdvance = useMemo(
-    () => (detail?.payrolls || []).some((row) => row.isAdvancePayroll)
-      || (detail?.companyPayments || []).some((row) => row.isAdvance),
-    [detail]
-  );
+  // The month's advance salary batches, each paid on its own
+  const advanceBatchOptions = useMemo(() => {
+    const map = new Map();
+    const add = (id, number) => {
+      const key = id ? String(id) : 'none';
+      if (!map.has(key)) map.set(key, { key, label: number || (id ? 'Advance batch' : 'Earlier advances') });
+    };
+    (detail?.payrolls || []).filter((row) => row.isAdvancePayroll).forEach((row) => add(row.advanceBatch, row.advanceBatchNumber));
+    (detail?.companyPayments || []).filter((row) => row.isAdvance).forEach((row) => add(row.advanceBatch, row.advanceBatchNumber));
+    return [...map.values()].sort((a, b) => (a.key === 'none' ? -1 : b.key === 'none' ? 1 : a.label.localeCompare(b.label)));
+  }, [detail]);
+  const periodHasAdvance = advanceBatchOptions.length > 0;
+  const advanceBatchLabel = advanceBatchOptions.find((o) => o.key === advanceBatchKey)?.label || '';
   // Regular view also lists advance salaries whose held balance (fuel + 5%) it pays, or paid
   const isKindRow = useCallback((row) => (isAdvanceMode
-    ? Boolean(row.isAdvancePayroll)
-    : (!row.isAdvancePayroll || row.advanceBalancePending || Boolean(row.balancePaidAt))), [isAdvanceMode]);
+    ? Boolean(row.isAdvancePayroll) && (row.advanceBatch || 'none') === advanceBatchKey
+    : (!row.isAdvancePayroll || row.advanceBalancePending || Boolean(row.balancePaidAt))), [isAdvanceMode, advanceBatchKey]);
+  // A payment (or bank letter's payment) of the kind shown: regular, or this advance batch only
+  const isKindPayment = useCallback((app) => Boolean(app?.isAdvance) === isAdvanceMode
+    && (!isAdvanceMode || (app?.advanceBatch ? String(app.advanceBatch) : 'none') === advanceBatchKey), [isAdvanceMode, advanceBatchKey]);
 
   const payFromCompanyId = useMemo(() => {
     if (!companyFilter) return selectedCompanyId;
@@ -334,9 +349,9 @@ export default function FinancePayroll() {
     if (!companyFilter || !detail?.companyPayments?.length) return null;
     return detail.companyPayments.find(
       (row) => row.companyName === companyFilter && String(row.projectId || '') === String(scopeProjectId || '')
-        && Boolean(row.isAdvance) === isAdvanceMode
+        && isKindPayment(row)
     ) || null;
-  }, [detail, companyFilter, scopeProjectId, isAdvanceMode]);
+  }, [detail, companyFilter, scopeProjectId, isKindPayment]);
 
   // Pending payrolls of this company / project that are not already in another open payment
   const ownOpenPaymentIds = useMemo(() => new Set([
@@ -377,12 +392,12 @@ export default function FinancePayroll() {
   const companyProjectPayments = useMemo(() => {
     if (!companyFilter) return [];
     return (detail?.companyPayments || []).filter((row) => row.companyName === companyFilter && row.projectId
-      && Boolean(row.isAdvance) === isAdvanceMode);
-  }, [detail, companyFilter, isAdvanceMode]);
+      && isKindPayment(row));
+  }, [detail, companyFilter, isKindPayment]);
   const companyHasCompanyLevelPayment = useMemo(
     () => Boolean(companyFilter) && (detail?.companyPayments || []).some((row) => row.companyName === companyFilter && !row.projectId
-      && Boolean(row.isAdvance) === isAdvanceMode),
-    [detail, companyFilter, isAdvanceMode]
+      && isKindPayment(row)),
+    [detail, companyFilter, isKindPayment]
   );
   // A company paid through exactly one project payment: open that project, so its bank letter / Excel work
   useEffect(() => {
@@ -396,11 +411,11 @@ export default function FinancePayroll() {
   const canGenerateBankLetter = Boolean(companyFilter && approvedCompanyPayment);
 
   const companyBankLetters = useMemo(() => {
-    const letters = (detail?.bankLetters || []).filter((row) => Boolean(row.paymentApplicationId?.isAdvance) === isAdvanceMode);
+    const letters = (detail?.bankLetters || []).filter((row) => isKindPayment(row.paymentApplicationId));
     if (!companyFilter) return letters;
     return letters.filter((row) => row.companyName === companyFilter
       && (!scopeProjectId || String(row.projectId || '') === String(scopeProjectId)));
-  }, [detail, companyFilter, scopeProjectId, isAdvanceMode]);
+  }, [detail, companyFilter, scopeProjectId, isKindPayment]);
 
   const companyHasPendingPayment = Boolean(selectedCompanyPaymentMeta?.pendingPayment);
   const companyHasDraftPayment = Boolean(companyDraftPayment);
@@ -474,7 +489,7 @@ export default function FinancePayroll() {
       amount: pendingAmount,
       grossAmount: pendingGross,
       paymentMethod: 'bank_transfer',
-      reference: selected?.periodLabel ? `${isAdvanceMode ? 'ADV-' : ''}PAYROLL-${selected.month}-${selected.year}-${scopeLabel.replace(/[\s—]+/g, '-').replace(/-+/g, '-').toUpperCase()}` : '',
+      reference: selected?.periodLabel ? `${isAdvanceMode ? `${advanceBatchLabel && advanceBatchKey !== 'none' ? advanceBatchLabel : 'ADV'}-` : ''}PAYROLL-${selected.month}-${selected.year}-${scopeLabel.replace(/[\s—]+/g, '-').replace(/-+/g, '-').toUpperCase()}` : '',
       narration: '',
       paymentDate: new Date().toISOString().split('T')[0],
       bankAccountId: '',
@@ -533,6 +548,7 @@ export default function FinancePayroll() {
     costCenterId: paymentData.costCenterId || null,
     payingCompanyId: payingCompanyId || null,
     advance: isAdvanceMode,
+    advanceBatchId,
     draftId: activeDraftId || null
   });
 
@@ -726,10 +742,10 @@ export default function FinancePayroll() {
     }
     const res = await api.post(
       `/finance/payroll-queue/${selected.month}/${selected.year}/bank-letter/generate`,
-      { companyName: companyFilter, projectId: scopeProjectId || null, advance: isAdvanceMode, format }
+      { companyName: companyFilter, projectId: scopeProjectId || null, advance: isAdvanceMode, advanceBatchId, format }
     );
     return res.data?.data || {};
-  }, [selected, companyFilter, scopeProjectId, isAdvanceMode]);
+  }, [selected, companyFilter, scopeProjectId, isAdvanceMode, advanceBatchId]);
 
   const previewBankLetterFromPayment = useCallback(async (paymentApplicationId) => {
     const res = await api.get(`/finance/payroll-period-payments/${paymentApplicationId}/bank-letter/preview`);
@@ -1201,12 +1217,14 @@ export default function FinancePayroll() {
                     onChange={(e, value) => { if (value) { setPaymentKind(value); setProjectFilter(''); } }}
                   >
                     <ToggleButton value="regular">Regular payroll</ToggleButton>
-                    <ToggleButton value="advance">Advance salary</ToggleButton>
+                    {advanceBatchOptions.map((o) => (
+                      <ToggleButton key={o.key} value={`adv:${o.key}`}>Advance {o.label}</ToggleButton>
+                    ))}
                   </ToggleButtonGroup>
                   <Typography variant="body2" color="text.secondary">
                     {isAdvanceMode
-                      ? 'Advance salary: payrolls HR made early for selected employees. Paid in its own BPV and bank letter, apart from the month\'s regular payroll.'
-                      : 'Regular payroll of the month. Advance salary employees are paid separately — switch to Advance salary.'}
+                      ? `Advance salary ${advanceBatchLabel}: paid in its own BPV, GM Finance approval and bank letter, apart from other advance batches and the month's regular payroll.`
+                      : 'Regular payroll of the month, plus the held balance (fuel + 5%) of every advance batch. Each advance batch is paid separately — pick it above.'}
                   </Typography>
                 </Stack>
               ) : null}

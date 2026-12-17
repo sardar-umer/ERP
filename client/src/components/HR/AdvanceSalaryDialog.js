@@ -1,6 +1,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import {
   Alert,
+  Autocomplete,
   Box,
   Button,
   Checkbox,
@@ -25,6 +26,8 @@ import {
   Typography
 } from '@mui/material';
 import api from '../../services/authService';
+import { fetchPayrollAuthorityCandidates, userOptionLabel } from '../../services/payrollApprovalAuthorityService';
+import { useAuth } from '../../contexts/AuthContext';
 
 const MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -62,6 +65,14 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
   const [result, setResult] = useState(null);
   const [loadedEmployees, setLoadedEmployees] = useState(null);
   const [loadingEmployees, setLoadingEmployees] = useState(false);
+  // Each advance run is its own batch with its own approval: GM HR picked here
+  const { user } = useAuth();
+  const myUserId = String(user?.id || user?._id || '');
+  const [gmHrUser, setGmHrUser] = useState(null);
+  const [gmHrOptions, setGmHrOptions] = useState([]);
+  const [gmHrLoading, setGmHrLoading] = useState(false);
+  // Employees who already have a payroll for the chosen month (an earlier advance batch or the regular run)
+  const [monthOwners, setMonthOwners] = useState({});
 
   // Load a fresh employee list each time the dialog opens (the shared list may not be loaded on this page)
   useEffect(() => {
@@ -77,12 +88,47 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
     setResult(null);
     let cancelled = false;
     setLoadingEmployees(true);
+    setGmHrUser(null);
+    setGmHrLoading(true);
+    fetchPayrollAuthorityCandidates('')
+      .then((list) => { if (!cancelled) setGmHrOptions(list); })
+      .finally(() => { if (!cancelled) setGmHrLoading(false); });
     api.get('/hr/employees', { params: { getAll: true } })
       .then((res) => { if (!cancelled) setLoadedEmployees(res.data?.data || []); })
       .catch(() => { if (!cancelled) setError('Could not load employees'); })
       .finally(() => { if (!cancelled) setLoadingEmployees(false); });
     return () => { cancelled = true; };
   }, [open]);
+
+  // Who already has a payroll this month: one advance per employee per month
+  useEffect(() => {
+    if (!open) return undefined;
+    let cancelled = false;
+    api.get(`/payroll/advance-batches/month-owners/${month}/${year}`)
+      .then((res) => {
+        if (cancelled) return;
+        const map = {};
+        (res.data?.data || []).forEach((r) => { map[r.employee] = r; });
+        setMonthOwners(map);
+      })
+      .catch(() => { if (!cancelled) setMonthOwners({}); });
+    return () => { cancelled = true; };
+  }, [open, month, year]);
+
+  // A month change can make some picked employees unavailable: drop them
+  useEffect(() => {
+    setSelected((prev) => {
+      const next = new Set([...prev].filter((id) => !monthOwners[id]));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [monthOwners]);
+
+  const takenNote = (id) => {
+    const r = monthOwners[id];
+    if (!r) return '';
+    if (r.isAdvancePayroll) return r.advanceBatchNumber ? `Already in advance ${r.advanceBatchNumber}` : 'Already got advance this month';
+    return `Payroll already made (${r.status})`;
+  };
 
   const sourceEmployees = loadedEmployees || employees;
   const eligible = useMemo(
@@ -114,16 +160,18 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
     });
   }, [eligible, search, department, project, religion]);
 
-  const allVisibleSelected = visible.length > 0 && visible.every((e) => selected.has(e._id));
+  const selectable = visible.filter((e) => !monthOwners[e._id]);
+  const allVisibleSelected = selectable.length > 0 && selectable.every((e) => selected.has(e._id));
   const toggle = (id) => setSelected((prev) => {
+    if (monthOwners[id]) return prev;
     const next = new Set(prev);
     if (next.has(id)) next.delete(id); else next.add(id);
     return next;
   });
   const toggleAllVisible = () => setSelected((prev) => {
     const next = new Set(prev);
-    if (allVisibleSelected) visible.forEach((e) => next.delete(e._id));
-    else visible.forEach((e) => next.add(e._id));
+    if (allVisibleSelected) selectable.forEach((e) => next.delete(e._id));
+    else selectable.forEach((e) => next.add(e._id));
     return next;
   });
 
@@ -140,10 +188,11 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
 
   const handleCreate = async () => {
     if (selected.size === 0) return;
+    if (!gmHrUser) { setError('Select GM HR to approve this advance batch'); return; }
     const specialLine = specialCount > 0
       ? `\n\nFestival allowance (tax free): Rs ${fmt(specialTotal)} for ${specialCount} employee(s), paid in full with the advance.`
       : '';
-    if (!window.confirm(`Make advance salary for ${selected.size} employee(s) for ${period}?\n\n95% of their ${period} net salary (after removing fuel allowance) will be paid early.\nFuel allowance + 5% stays held and is paid with the regular ${period} payroll.${specialLine}`)) return;
+    if (!window.confirm(`Make a new advance salary batch for ${selected.size} employee(s) for ${period}?\n\nIt gets its own batch number and its own approval (you, then GM HR ${userOptionLabel(gmHrUser)}) and goes to Finance separately from other batches.\n\n95% of their ${period} net salary (after removing fuel allowance) will be paid early.\nFuel allowance + 5% stays held and is paid with the regular ${period} payroll.${specialLine}`)) return;
     setSaving(true);
     setError('');
     try {
@@ -153,6 +202,7 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
         advance: true,
         employeeIds: [...selected],
         advanceReason: reason.trim(),
+        gmHrUserId: gmHrUser?._id || gmHrUser?.id,
         ...(specialInUse ? {
           oneTimeAllowances: [...selected].map((id) => ({ employeeId: id, amount: specialFor(id) })),
           oneTimeAllowanceReason: (specialReason.trim() || reason.trim())
@@ -161,6 +211,7 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
       const data = res.data?.data || {};
       setResult({
         message: res.data?.message,
+        batchNumber: data.advanceBatch?.batchNumber || '',
         created: data.summary?.payrollsCreated || 0,
         payrolls: data.payrolls || [],
         skipped: data.skippedEmployees || [],
@@ -185,7 +236,8 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
             </Alert>
             {result.created > 0 && (
               <Typography variant="body2" sx={{ mb: 2 }}>
-                The payrolls are in Draft with an <strong>Advance</strong> tag. Approve them as usual.
+                The payrolls are in Draft in batch <strong>{result.batchNumber || 'Advance'}</strong>. Approve the batch
+                under its month on the payroll page (Advance salary batches): you first, then GM HR. It goes to Finance on its own.
               </Typography>
             )}
             {result.payrolls.length > 0 && (
@@ -280,6 +332,30 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
               />
             </Grid>
             <Grid item xs={12} sm={6}>
+              <Autocomplete
+                options={gmHrOptions.filter((u) => String(u._id || u.id) !== myUserId)}
+                value={gmHrUser}
+                onChange={(_e, v) => setGmHrUser(v)}
+                loading={gmHrLoading}
+                onInputChange={(_e, text, why) => {
+                  if (why !== 'input') return;
+                  fetchPayrollAuthorityCandidates(text).then(setGmHrOptions);
+                }}
+                filterOptions={(opts) => opts}
+                getOptionLabel={(u) => userOptionLabel(u) || ''}
+                isOptionEqualToValue={(a, b) => String(a?._id || a?.id) === String(b?._id || b?.id)}
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    size="small"
+                    required
+                    label="GM HR (approves this batch)"
+                    helperText="You approve first as Deputy Manager Payroll HR, then GM HR"
+                  />
+                )}
+              />
+            </Grid>
+            <Grid item xs={12} sm={6}>
               <TextField
                 fullWidth size="small" label="Reason / occasion" placeholder="e.g. Eid ul Adha"
                 value={reason} onChange={(e) => setReason(e.target.value)} inputProps={{ maxLength: 300 }}
@@ -369,12 +445,22 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
                   </TableHead>
                   <TableBody>
                     {visible.map((e) => (
-                      <TableRow key={e._id} hover onClick={() => toggle(e._id)} sx={{ cursor: 'pointer' }}>
+                      <TableRow
+                        key={e._id}
+                        hover={!monthOwners[e._id]}
+                        onClick={() => toggle(e._id)}
+                        sx={{ cursor: monthOwners[e._id] ? 'not-allowed' : 'pointer', opacity: monthOwners[e._id] ? 0.55 : 1 }}
+                      >
                         <TableCell padding="checkbox">
-                          <Checkbox checked={selected.has(e._id)} />
+                          <Checkbox checked={selected.has(e._id)} disabled={Boolean(monthOwners[e._id])} />
                         </TableCell>
                         <TableCell>{e.employeeId}</TableCell>
-                        <TableCell>{`${e.firstName || ''} ${e.lastName || ''}`.trim()}</TableCell>
+                        <TableCell>
+                          {`${e.firstName || ''} ${e.lastName || ''}`.trim()}
+                          {monthOwners[e._id] ? (
+                            <Typography variant="caption" color="warning.main" display="block">{takenNote(e._id)}</Typography>
+                          ) : null}
+                        </TableCell>
                         <TableCell>{nameOf(e.placementDepartment)}</TableCell>
                         <TableCell>{nameOf(e.placementProject)}</TableCell>
                         <TableCell>{e.religion || ''}</TableCell>
@@ -420,7 +506,7 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
             <Button
               variant="contained"
               onClick={handleCreate}
-              disabled={saving || selected.size === 0}
+              disabled={saving || selected.size === 0 || !gmHrUser}
               startIcon={saving ? <CircularProgress size={18} /> : null}
             >
               Make Advance Salary ({selected.size})

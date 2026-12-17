@@ -98,7 +98,7 @@ async function listEobiPayables({ year = null } = {}) {
   const periodQ = year ? { year: parseInt(year, 10) } : {};
   const [salaryApps, eobiApps, taken] = await Promise.all([
     PayrollPeriodPaymentApplication.find({ ...periodQ, workflowStatus: { $in: ['draft', 'pending_authority', 'fully_approved'] } })
-      .select('month year companyId companyName projectName isAdvance workflowStatus paymentMeta.breakdown payrollIds heldPayrollIds employeeCount journalEntryId')
+      .select('month year companyId companyName projectName isAdvance advanceBatchNumber workflowStatus paymentMeta.breakdown payrollIds heldPayrollIds employeeCount journalEntryId')
       .populate('journalEntryId', 'entryNumber')
       .lean(),
     EobiPaymentApplication.find({ ...periodQ })
@@ -143,7 +143,7 @@ async function listEobiPayables({ year = null } = {}) {
     row.owed.total += eobi.employeeShare + eobi.employerShare;
     row.owed.salaryPayments.push({
       _id: app._id,
-      label: [app.projectName, app.isAdvance ? 'Advance salary' : 'Salary'].filter(Boolean).join(' — '),
+      label: [app.projectName, app.isAdvance ? `Advance salary${app.advanceBatchNumber ? ` ${app.advanceBatchNumber}` : ''}` : 'Salary'].filter(Boolean).join(' — '),
       voucherNumber: app.journalEntryId?.entryNumber || '',
       employeeShare: eobi.employeeShare,
       employerShare: eobi.employerShare

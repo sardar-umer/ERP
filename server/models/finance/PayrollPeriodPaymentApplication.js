@@ -12,6 +12,10 @@ const payrollPeriodPaymentApplicationSchema = new mongoose.Schema({
   /** Advance salary payment: only advance payrolls of the month (made early for selected employees). Kept apart
    * from the month's regular payment of the same company — neither blocks nor includes the other. */
   isAdvance: { type: Boolean, default: false, index: true },
+  /** Advance salary batch (ADV-YYYY-MM-NN) this payment pays: each batch is paid on its own, never mixed with another.
+   * null on an advance payment = advances made before batches existed (paid together as before) */
+  advanceBatch: { type: mongoose.Schema.Types.ObjectId, ref: 'PayrollAdvanceBatch', default: null, index: true },
+  advanceBatchNumber: { type: String, trim: true, default: '' },
   amount: { type: Number, required: true, min: 0.01 },
   employeeCount: { type: Number, default: 0 },
   payrollIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Payroll' }],

@@ -77,6 +77,7 @@ import {
 import PayrollProrationBadge from '../../components/HR/PayrollProrationBadge';
 import SalaryAdvanceManagement from '../../components/HR/SalaryAdvanceManagement';
 import AdvanceSalaryDialog from '../../components/HR/AdvanceSalaryDialog';
+import AdvanceBatchesSection from '../../components/HR/AdvanceBatchesSection';
 import ManualSalarySheet from '../../components/HR/ManualSalarySheet';
 import {
   generateEobiContributionPdf,
@@ -1563,8 +1564,9 @@ Do you want to:
     return 'Mixed';
   };
 
+  // Month approval covers only payrolls outside advance batches (each batch has its own approval)
   const countDraftPayrolls = (payrollList) =>
-    (payrollList || []).filter((p) => String(p?.status || '').toLowerCase() === 'draft').length;
+    (payrollList || []).filter((p) => String(p?.status || '').toLowerCase() === 'draft' && !p?.advanceBatch).length;
 
   const canApproveDraftsForMonth = (month, year) =>
     monthlyApprovals[`${month}-${year}`]?.authorityStatus === 'approved';
@@ -1590,7 +1592,7 @@ Do you want to:
 
     const draftCount =
       monthlyPayrolls.find((m) => m.month === monthNum && m.year === yearNum)?.payrolls?.filter(
-        (p) => String(p?.status || '').toLowerCase() === 'draft'
+        (p) => String(p?.status || '').toLowerCase() === 'draft' && !p?.advanceBatch
       ).length ?? null;
 
     const confirmMsg =
@@ -2773,6 +2775,11 @@ Do you want to:
                                       }
                                     }}
                                   />
+                                  <AdvanceBatchesSection
+                                    month={monthly.month}
+                                    year={monthly.year}
+                                    onChanged={fetchMonthlyPayrolls}
+                                  />
                                   <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, mb: 1 }}>
                                     <Typography variant="h6" component="div">
                                       Employee Details - {monthly.monthName} {monthly.year}
@@ -2929,9 +2936,9 @@ Do you want to:
                                                     <Chip label="Manual" size="small" color="secondary" variant="outlined" sx={{ height: 20, fontSize: '0.7rem' }} />
                                                   )}
                                                   {payroll.isAdvancePayroll && (
-                                                    <Tooltip title={`Advance salary${payroll.advancePayrollDate ? ` made ${new Date(payroll.advancePayrollDate).toLocaleDateString('en-GB')}` : ''}${payroll.advancePayrollReason ? ` — ${payroll.advancePayrollReason}` : ''}`}>
+                                                    <Tooltip title={`Advance salary${payroll.advanceBatchNumber ? ` ${payroll.advanceBatchNumber}` : ''}${payroll.advancePayrollDate ? ` made ${new Date(payroll.advancePayrollDate).toLocaleDateString('en-GB')}` : ''}${payroll.advancePayrollReason ? ` — ${payroll.advancePayrollReason}` : ''}`}>
                                                       <Chip
-                                                        label={(payroll.advancePayment?.advancePaidAt && !payroll.advancePayment?.balancePaidAt && payroll.status !== 'Paid') ? 'Advance paid · balance pending' : 'Advance'}
+                                                        label={(payroll.advancePayment?.advancePaidAt && !payroll.advancePayment?.balancePaidAt && payroll.status !== 'Paid') ? 'Advance paid · balance pending' : (payroll.advanceBatchNumber ? `Advance ${payroll.advanceBatchNumber}` : 'Advance')}
                                                         size="small"
                                                         color={(payroll.advancePayment?.advancePaidAt && !payroll.advancePayment?.balancePaidAt && payroll.status !== 'Paid') ? 'warning' : 'success'}
                                                         sx={{ height: 20, fontSize: '0.7rem' }}

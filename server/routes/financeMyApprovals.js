@@ -107,7 +107,7 @@ const TYPES = [
     approve: (id) => `/finance/payroll-period-payments/${id}/finance-approve`,
     reject: (id) => `/finance/payroll-period-payments/${id}/finance-reject`,
     describe: (d) => ({
-      number: `${d.periodLabel || `${MONTHS[d.month] || d.month} ${d.year}`}${d.isAdvance ? ' — Advance salary' : ''}`,
+      number: `${d.periodLabel || `${MONTHS[d.month] || d.month} ${d.year}`}${d.isAdvance ? ` — Advance salary${d.advanceBatchNumber ? ` ${d.advanceBatchNumber}` : ''}` : ''}`,
       party: d.companyName || '',
       amount: d.amount,
       detail: [d.isAdvance ? 'Advance salary (paid early)' : '', d.employeeCount ? `${d.employeeCount} employees` : '']

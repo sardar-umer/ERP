@@ -33,6 +33,7 @@ const mapApp = (app, kind) => ({
   year: app.year,
   periodLabel: app.periodLabel || `${MONTH_NAMES[app.month]} ${app.year}`,
   isAdvance: Boolean(app.isAdvance),
+  advanceBatchNumber: app.advanceBatchNumber || '',
   companyName: app.companyName || '—',
   projectName: app.projectName || '',
   payingCompanyName: app.payingCompanyName || '',

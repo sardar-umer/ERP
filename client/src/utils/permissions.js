@@ -1,3 +1,4 @@
+import { SOCIETY_BASE_PATH, societySidebarItems, societyPermissionPaths } from '../config/societyManagementMenu';
 // Import centralized permissions from server config
 // Note: In production, this should be shared via a common package or API endpoint
 
@@ -365,6 +366,7 @@ export const SUBMODULES = {
   ],
   [MODULE_KEYS.TAJ_RESIDENCIA]: [
     'complains_tickets',
+    'society_management',
     'land_acquisition',
     'land_acquisition_maps',
     'land_acquisition_moza',
@@ -1030,6 +1032,11 @@ export const MODULES = {
       {
         name: 'Complains & Tickets',
         path: '/taj-residencia/complains-tickets'
+      },
+      {
+        name: 'Society Management',
+        path: SOCIETY_BASE_PATH,
+        subItems: societySidebarItems()
       },
       {
         name: 'Land Acquisition',
@@ -1846,6 +1853,7 @@ export const isRouteAccessible = (userRole, path, userSubRoles = [], userRoleRef
       
       // Taj Residencia Module
       '/taj-residencia/complains-tickets': 'complains_tickets',
+      ...societyPermissionPaths(),
       '/taj-residencia/land-acquisition/moza': 'land_acquisition_moza',
       '/taj-residencia/land-acquisition/registry': 'land_acquisition_registry',
       '/taj-residencia/land-acquisition/possession': 'land_acquisition_possession',

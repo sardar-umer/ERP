@@ -142,7 +142,8 @@ const listCompanyPaymentStatus = async (month, year) => {
   // One entry per company + project (projectId '' = company-level payment) + advance salary or regular payment
   const byCompany = new Map();
   apps.forEach((app) => {
-    const key = `${normalizeCompanyName(app.companyName)}|${app.projectId ? String(app.projectId) : ''}|${app.isAdvance ? '1' : ''}`;
+    // Each advance salary batch is its own payment line (no batch = advances made before batches existed)
+    const key = `${normalizeCompanyName(app.companyName)}|${app.projectId ? String(app.projectId) : ''}|${app.isAdvance ? '1' : ''}|${app.isAdvance && app.advanceBatch ? String(app.advanceBatch) : ''}`;
     if (!byCompany.has(key)) byCompany.set(key, []);
     byCompany.get(key).push(app);
   });
@@ -151,6 +152,8 @@ const listCompanyPaymentStatus = async (month, year) => {
     companyName: key.split('|')[0],
     projectId: key.split('|')[1] || '',
     isAdvance: key.split('|')[2] === '1',
+    advanceBatch: key.split('|')[3] || '',
+    advanceBatchNumber: companyApps[0]?.advanceBatchNumber || '',
     projectName: companyApps[0]?.projectName || '',
     draftPayment: companyApps.find((app) => app.workflowStatus === 'draft') || null,
     pendingPayment: companyApps.find((app) => app.workflowStatus === 'pending_authority') || null,
@@ -358,7 +361,7 @@ const getFinancePayrollPeriodDetail = async (month, year) => {
       .sort({ generatedAt: -1 })
       .populate('generatedBy', 'firstName lastName email')
       .populate('journalEntryId', 'entryNumber reference status')
-      .populate('paymentApplicationId', 'workflowStatus amount finalizedAt isAdvance')
+      .populate('paymentApplicationId', 'workflowStatus amount finalizedAt isAdvance advanceBatch advanceBatchNumber')
       .lean()
   ]);
 
@@ -366,6 +369,7 @@ const getFinancePayrollPeriodDetail = async (month, year) => {
   [...draftPayments, ...pendingPayments].forEach((app) => [...(app.payrollIds || []), ...(app.advanceBalancePayrollIds || [])].forEach((id) => openPaymentByPayroll.set(String(id), {
     _id: app._id,
     isAdvance: Boolean(app.isAdvance),
+    advanceBatch: app.advanceBatch ? String(app.advanceBatch) : '',
     workflowStatus: app.workflowStatus,
     projectId: app.projectId ? String(app.projectId) : '',
     projectName: app.projectName || ''
@@ -400,6 +404,8 @@ const getFinancePayrollPeriodDetail = async (month, year) => {
       isAdvancePayroll: Boolean(row.isAdvancePayroll),
       advancePayrollReason: row.advancePayrollReason || '',
       advancePayrollDate: row.advancePayrollDate || null,
+      advanceBatch: row.advanceBatch ? String(row.advanceBatch) : '',
+      advanceBatchNumber: row.advanceBatchNumber || '',
       advanceSplit: row.isAdvancePayroll ? advanceSplitOf(row) : null,
       advanceBalancePending: isAdvanceBalancePending(row),
       advancePaidAt: row.advancePayment?.advancePaidAt || null,

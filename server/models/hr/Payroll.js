@@ -105,6 +105,19 @@ const payrollSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User'
   },
+  // Advance batch (ADV-2026-12-01): its own HR approval and Finance payment, never mixed with other batches
+  // or the month's regular approval. Older advances have none (they follow the monthly approval).
+  advanceBatch: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'PayrollAdvanceBatch',
+    default: null,
+    index: true
+  },
+  advanceBatchNumber: {
+    type: String,
+    trim: true,
+    default: ''
+  },
   // Advance split (HR rule): 95% of (net − fuel) paid early; fuel + 5% held for the regular monthly payroll.
   // Kept in step with net salary while the payroll is Draft (utils/advanceSalarySplit).
   advanceSplit: {

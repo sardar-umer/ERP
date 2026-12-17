@@ -36,8 +36,12 @@ const MonthlyPayrollApprovalSection = ({
   loading = false,
   onRefresh,
   onUpdated,
-  coversComparisonReport = false
+  coversComparisonReport = false,
+  // Advance salary batch: its own approval at /payroll/advance-batches/:id (same chain, only that batch's payrolls)
+  apiBase = null,
+  scopeLabel = 'this month'
 }) => {
+  const base = apiBase || `/payroll/monthly-approval/${month}/${year}`;
   const { user } = useAuth();
   const [approverOptions, setApproverOptions] = useState([]);
   const [approverLoading, setApproverLoading] = useState(false);
@@ -111,7 +115,7 @@ const MonthlyPayrollApprovalSection = ({
     try {
       setSaving(true);
       setLocalError('');
-      const response = await api.put(`/payroll/monthly-approval/${month}/${year}/authorities`, {
+      const response = await api.put(`${base}/authorities`, {
         financeApprovalAuthorities: payload
       });
       onUpdated?.(response.data?.data);
@@ -127,7 +131,7 @@ const MonthlyPayrollApprovalSection = ({
     try {
       setApproving(true);
       setLocalError('');
-      const response = await api.patch(`/payroll/monthly-approval/${month}/${year}/authority-approve`, {});
+      const response = await api.patch(`${base}/authority-approve`, {});
       onUpdated?.(response.data?.data);
       onRefresh?.();
     } catch (err) {
@@ -158,7 +162,7 @@ const MonthlyPayrollApprovalSection = ({
 
       {draftCount > 0 && !allApproved && (
         <Alert severity="warning" sx={{ mb: 2 }}>
-          {draftCount} draft payroll(s) for this month will move forward when each approval authority records their sign-off (Deputy Manager Payroll HR → GM HR). GM HR's approval sends the month to Finance.
+          {draftCount} draft payroll(s) for {scopeLabel} will move forward when each approval authority records their sign-off (Deputy Manager Payroll HR → GM HR). GM HR's approval sends {scopeLabel} to Finance.
           {coversComparisonReport ? ' The monthly payroll comparison report is approved through the same authority chain.' : ''}
         </Alert>
       )}

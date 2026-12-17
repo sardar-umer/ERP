@@ -31,7 +31,12 @@ const eligibleStatusesForAuthoritySlot = (slotKey) => {
   return statuses;
 };
 
-const applyBulkPayrollStatusForAuthoritySlot = async (month, year, slotKey, actorId) => {
+/**
+ * Move the payrolls waiting for this authority to its status.
+ * Without `advanceBatchId`: the month's regular approval — payrolls of an advance batch are left alone
+ * (each batch has its own approval). With `advanceBatchId`: only that batch's payrolls.
+ */
+const applyBulkPayrollStatusForAuthoritySlot = async (month, year, slotKey, actorId, { advanceBatchId = null } = {}) => {
   const newStatus = PAYROLL_STATUS_BY_AUTHORITY_SLOT[slotKey];
   if (!newStatus) {
     return { matched: 0, modified: 0, payrollIds: [] };
@@ -41,7 +46,8 @@ const applyBulkPayrollStatusForAuthoritySlot = async (month, year, slotKey, acto
   const payrolls = await Payroll.find({
     month,
     year,
-    status: { $in: eligibleStatuses }
+    status: { $in: eligibleStatuses },
+    advanceBatch: advanceBatchId || null
   }).select('_id arrears employee');
 
   if (!payrolls.length) {

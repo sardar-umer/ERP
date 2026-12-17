@@ -226,6 +226,7 @@ const PasswordForm = lazyWithReload(() => import('./pages/IT/PasswordForm'));
 const ITReports = lazyWithReload(() => import('./pages/IT/Reports'));
 const TajResidenciaDashboard = lazyWithReload(() => import('./pages/TajResidencia/TajResidenciaDashboard'));
 const ComplainsTickets = lazyWithReload(() => import('./pages/TajResidencia/ComplainsTickets'));
+const SocietyManagementPage = lazyWithReload(() => import('./pages/TajResidencia/SocietyManagement/SocietyManagementPage'));
 const LandAcquisition = lazyWithReload(() => import('./pages/TajResidencia/LandAcquisition'));
 const LandParties = lazyWithReload(() => import('./pages/TajResidencia/LandParties'));
 const LandPurchaseViewer = lazyWithReload(() => import('./pages/TajResidencia/LandPurchaseViewer'));
@@ -2265,6 +2266,12 @@ function App() {
                     <Route
                       path="/taj-residencia/complains-tickets"
                       element={<ProtectedRoute requiredRole={["super_admin", "taj_residencia_manager"]}><ComplainsTickets /></ProtectedRoute>}
+                    />
+
+                    {/* Society Management: every menu page (config/societyManagementMenu.js) */}
+                    <Route
+                      path="/taj-residencia/society-management/*"
+                      element={<ProtectedRoute requiredRole={["super_admin", "taj_residencia_manager"]}><SocietyManagementPage /></ProtectedRoute>}
                     />
 
                     <Route

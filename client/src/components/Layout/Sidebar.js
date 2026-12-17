@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { societyPermissionPaths } from '../../config/societyManagementMenu';
 import ChatService from '../../services/chatService';
 import {
   Drawer,
@@ -473,6 +474,7 @@ const Sidebar = () => {
       
       // Taj Residencia Module
       '/taj-residencia/complains-tickets': 'complains_tickets',
+      ...societyPermissionPaths(),
       '/taj-residencia/land-acquisition/moza': 'land_acquisition_moza',
       '/taj-residencia/land-acquisition/registry': 'land_acquisition_registry',
       '/taj-residencia/land-acquisition/possession': 'land_acquisition_possession',
