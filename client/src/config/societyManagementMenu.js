@@ -6,11 +6,24 @@
  * apiStatus: 'ready' = data available from the Taj ERP API now; 'needs_sp' = Taj ERP still has to expose it.
  * procedure: the Taj ERP stored procedure that returns its data (when ready).
  *
- * NOTE: partial list — the rest follows when the Taj ERP developer sends the full menu document.
+ * Source: Taj ERP developer's menu manifest (17 Dec 2026). That file was cut off inside Transfer → Audit Supervisor:
+ * menus after Transfer follow when the complete file arrives.
+ * parameters: the procedure's default parameters (as sent). Never send a 'db' field: the Taj API routes it itself.
  */
 
 export const SOCIETY_BASE_PATH = '/taj-residencia/society-management';
 export const SOCIETY_PERMISSION = 'society_management';
+
+// SP_CRM_GetTransferListingGlobal: each Transfer step lists the requests that reached it (earlier approvals done)
+const TRANSFER_FILTER = {
+  OrderCode: '',
+  CustomerName: '',
+  TransferTypeID: 0,
+  FromCreatedDate: null,
+  ToCreatedDate: null,
+  RecordsToShow: 100,
+  IsActive: true
+};
 
 export const SOCIETY_MENU = [
   {
@@ -47,15 +60,178 @@ export const SOCIETY_MENU = [
     pageId: 146,
     legacyUrl: '/SocietyManagement/Customer/Index',
     apiStatus: 'ready',
-    procedure: 'SP_CRM_GetCustomerListing'
+    procedure: 'SP_CRM_GetCustomerListing',
+    parameters: {
+      CustomerCode: '',
+      CustomerName: '',
+      CustomerCNIC: '',
+      CustomerMobileNumber: '',
+      RowsToFetch: 100,
+      CustomerEmail: '',
+      LoginFilter: '',
+      TagToFetch: '1'
+    }
   },
   {
     key: 'sales-orders',
     name: 'Sales Order',
     pageId: 52,
     legacyUrl: '/SocietyManagement/SalesOrder/Index',
-    apiStatus: 'ready'
+    apiStatus: 'ready',
+    procedure: 'SP_CRM_GetOrdersList',
+    parameters: { OrderCode: '', CustomerName: '', CNIC: '', CustomerID: 0, PlotCode: '', StatusID: 0, AgentID: 0, NoOfReccords: 100, MyUserID: 1 },
+    extraProcedures: ['SP_CRM_GetOrderDetails', 'SP_CRM_GetOrderInstallment', 'SP_CRM_GetInstallmentPayments', 'SP_CRM_GetOrderStatusListing']
+  },
+  {
+    key: 'audit',
+    name: 'Audit Master',
+    pageId: 155,
+    legacyUrl: '#',
+    children: [
+      { key: 'sales-orders', name: 'Sales Order', pageId: 156, legacyUrl: '/SocietyManagement/Audit/SalesOrder', apiStatus: 'needs_sp' }
+    ]
+  },
+  {
+    key: 'recovery',
+    name: 'Recovery Management',
+    pageId: 53,
+    legacyUrl: '#',
+    children: [
+      {
+        key: 'assignments',
+        name: 'Recovery Assignments',
+        pageId: 198,
+        legacyUrl: '/SocietyManagement/RecoveryManagement/Assignments',
+        apiStatus: 'ready',
+        procedure: 'SP_CRM_GetOrdersListForRecovery',
+        extraProcedures: ['SP_CRM_RecoveryAgentList']
+      },
+      { key: 'listings', name: 'Listings', pageId: 199, legacyUrl: '/SocietyManagement/RecoveryManagement/Listings', apiStatus: 'ready', procedure: 'SP_GET_REOVEY_LISTING' },
+      { key: 'completed', name: 'Completed Tasks', pageId: 200, legacyUrl: '/SocietyManagement/RecoveryManagement/Completed', apiStatus: 'ready', procedure: 'SP_CRM_GetRecoveryActivity' },
+      {
+        key: 'dashboard',
+        name: 'Dashboard',
+        pageId: 54,
+        legacyUrl: '/SocietyManagement/RecoveryManagement/Dashboard',
+        apiStatus: 'ready',
+        procedure: 'SP_CRM_RecoveryDashboardGetActivity',
+        extraProcedures: ['SP_CRM_RecoveryGetBarChartStats', 'sp_CRM_RecoveryAgentActivityCount']
+      },
+      {
+        key: 'logs-upload',
+        name: 'Recovery Logs Upload',
+        pageId: 55,
+        legacyUrl: '/SocietyManagement/RecoveryManagement/Index',
+        apiStatus: 'ready',
+        // File upload, not a procedure
+        upload: '/api/v1/files/default.aspx?action=upload'
+      },
+      {
+        key: 'letters',
+        name: 'Recovery Letters',
+        pageId: 204,
+        legacyUrl: '/SocietyManagement/RecoveryManagement/Latters',
+        apiStatus: 'ready',
+        procedure: 'SP_RPT_CustomerAccountStatement_For_Recovery',
+        parameters: { OrderCode: 0 }
+      }
+    ]
+  },
+  { key: 'surcharge', name: 'Surcharge', pageId: 201, legacyUrl: '/SocietyManagement/Surcharge/Index', apiStatus: 'needs_sp' },
+  {
+    key: 'ops',
+    name: 'Ops',
+    pageId: 157,
+    legacyUrl: '#',
+    children: [
+      { key: 'order-master', name: 'Order Master', pageId: 386, legacyUrl: '/SocietyManagement/OrderEdit/Index', apiStatus: 'needs_sp' },
+      { key: 'sales-ops', name: 'Sales Ops', pageId: 387, legacyUrl: '/SocietyManagement/SalesOps/Index', apiStatus: 'needs_sp' }
+    ]
+  },
+  { key: 'lien', name: 'Lien Marking', pageId: 202, legacyUrl: '/SocietyManagement/Lien/Index', apiStatus: 'ready', procedure: 'SP_CRM_GetLienOrdersList' },
+  {
+    key: 'transfer',
+    name: 'Transfer',
+    pageId: 56,
+    legacyUrl: '#',
+    children: [
+      {
+        key: 'create',
+        name: 'Create',
+        pageId: 57,
+        legacyUrl: '/SocietyManagement/Transfer/Index',
+        apiStatus: 'ready',
+        procedure: 'SP_CRM_GetTransferListingGlobal',
+        parameters: { ...TRANSFER_FILTER, IsApprovedByRequestCreator: false, IsApprovedByTransferSupervisor: false, IsApprovedByAccount: false, IsApprovedByAccountSupervisor: false },
+        extraProcedures: ['SP_CRM_SearchOrderForTransferRequest', 'SP_GetTransferRequestDetails', 'SP_CRM_GetTransferTypeDetails']
+      },
+      {
+        key: 'supervisor',
+        name: 'Transfer Supervisor',
+        pageId: 58,
+        legacyUrl: '/SocietyManagement/Transfer/TranferRequestApproval',
+        apiStatus: 'ready',
+        procedure: 'SP_CRM_GetTransferListingGlobal',
+        parameters: { ...TRANSFER_FILTER, IsApprovedByRequestCreator: true, IsApprovedByTransferSupervisor: false, IsApprovedByAccount: false, IsApprovedByAccountSupervisor: false }
+      },
+      { key: 'check-list', name: 'Check List', pageId: 113, legacyUrl: '/SocietyManagement/Transfer/TransferCheckList', apiStatus: 'ready', procedure: 'SP_CRM_GetMarkedCheckList' },
+      {
+        key: 'finance',
+        name: 'Finance',
+        pageId: 59,
+        legacyUrl: '/SocietyManagement/Transfer/TransferListing',
+        apiStatus: 'ready',
+        procedure: 'SP_CRM_GetTransferListingGlobal',
+        parameters: { ...TRANSFER_FILTER, IsApprovedByRequestCreator: true, IsApprovedByTransferSupervisor: true, IsApprovedByAccount: false, IsApprovedByAccountSupervisor: false }
+      },
+      {
+        key: 'finance-supervisor',
+        name: 'Finance Supervisor',
+        pageId: 60,
+        legacyUrl: '/SocietyManagement/Transfer/TransferAccountApproval',
+        apiStatus: 'ready',
+        procedure: 'SP_CRM_GetTransferListingGlobal',
+        parameters: { ...TRANSFER_FILTER, IsApprovedByRequestCreator: true, IsApprovedByTransferSupervisor: true, IsApprovedByAccount: true, IsApprovedByAccountSupervisor: false }
+      },
+      {
+        key: 'fee',
+        name: 'Transfer Fee',
+        pageId: 114,
+        legacyUrl: '/SocietyManagement/Transfer/TransferFee',
+        apiStatus: 'ready',
+        procedure: 'SP_CRM_GetTransferFeeListing',
+        parameters: { ProductName: '', ItemTypeID: 0 }
+      },
+      {
+        key: 'legal-supervisor',
+        name: 'Legal Supervisor',
+        pageId: 337,
+        legacyUrl: '/SocietyManagement/Transfer/TransferLegalApproval',
+        apiStatus: 'ready',
+        procedure: 'SP_CRM_GetTransferListingGlobal',
+        parameters: { ...TRANSFER_FILTER, IsApprovedByRequestCreator: true, IsApprovedByTransferSupervisor: true, IsApprovedByAccount: true, IsApprovedByAccountSupervisor: true }
+      },
+      {
+        key: 'tax-supervisor',
+        name: 'Tax Supervisor',
+        pageId: 338,
+        legacyUrl: '/SocietyManagement/Transfer/TransferTaxApproval',
+        apiStatus: 'ready',
+        procedure: 'SP_CRM_GetTransferListingGlobal',
+        parameters: { RecordsToShow: 100, IsActive: true }
+      },
+      {
+        key: 'audit-supervisor',
+        name: 'Audit Supervisor',
+        pageId: 339,
+        legacyUrl: '/SocietyManagement/Transfer/TransferAuditApproval',
+        apiStatus: 'ready',
+        procedure: 'SP_CRM_GetTransferListingGlobal'
+        // Its filters were cut off in the file the Taj ERP developer sent
+      }
+    ]
   }
+  // The file ends here (cut off inside Transfer → Audit Supervisor): menus after Transfer follow in the full file
 ];
 
 /** Every page with its full path, e.g. { path: '/taj-residencia/society-management/app/signup-requests', ... } */

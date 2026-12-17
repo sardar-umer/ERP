@@ -10734,9 +10734,126 @@ router.get('/dashboard/actions',
       ? Math.floor((Date.now() - Math.min(...list.map((x) => new Date(x[f] || x.createdAt || Date.now()).getTime()))) / 86400000)
       : null);
 
+    // Books balance: every posted voucher line of the scope (one company, or all companies each on its own)
+    const [balanceByCompany, unbalancedEntries] = await Promise.all([
+      JournalEntry.aggregate([
+        { $match: jeMatch({ status: 'posted' }) },
+        { $project: { companyId: 1, lines: { debit: 1, credit: 1 } } },
+        { $unwind: '$lines' },
+        { $group: { _id: '$companyId', debit: { $sum: { $ifNull: ['$lines.debit', 0] } }, credit: { $sum: { $ifNull: ['$lines.credit', 0] } } } }
+      ]),
+      JournalEntry.aggregate([
+        { $match: jeMatch({ status: 'posted' }) },
+        { $project: { entryNumber: 1, diff: { $subtract: [{ $sum: '$lines.debit' }, { $sum: '$lines.credit' }] } } },
+        { $match: { $or: [{ diff: { $gt: 0.01 } }, { diff: { $lt: -0.01 } }] } },
+        { $limit: 20 }
+      ])
+    ]);
+    const outCompanies = balanceByCompany.filter((row) => Math.abs(r2(row.debit - row.credit)) >= 0.01);
+    const companyNames = outCompanies.length
+      ? new Map((await mongoose.model('PlacementCompany').find({ _id: { $in: outCompanies.map((row) => row._id).filter(Boolean) } }).select('name').lean())
+        .map((c) => [String(c._id), c.name]))
+      : new Map();
+    const books = {
+      isBalanced: !outCompanies.length && !unbalancedEntries.length,
+      totalDebits: r2(balanceByCompany.reduce((t, row) => t + row.debit, 0)),
+      totalCredits: r2(balanceByCompany.reduce((t, row) => t + row.credit, 0)),
+      difference: r2(outCompanies.reduce((t, row) => t + (row.debit - row.credit), 0)),
+      companiesOutOfBalance: outCompanies.map((row) => ({
+        companyId: row._id,
+        companyName: row._id ? (companyNames.get(String(row._id)) || 'Unknown company') : 'No company',
+        difference: r2(row.debit - row.credit)
+      })),
+      unbalancedEntries: unbalancedEntries.map((e) => ({ _id: e._id, entryNumber: e.entryNumber, difference: r2(e.diff) }))
+    };
+
+    // Bank reconciliation, per bank account in use, up to last month-end. Reconciled = a signed reconciliation
+    // statement to that date, or (the older way) every ledger line up to that date ticked as cleared.
+    const now = new Date();
+    const lastMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
+    const bankAccounts = (await Account.find(q({
+      type: 'Asset',
+      isActive: { $ne: false },
+      $or: [
+        { detailType: { $in: ['Bank', 'Cash and Cash Equivalents', 'Cash on hand'] } },
+        { category: { $regex: /^cash/i } }
+      ]
+    })).select('name accountNumber detailType category').lean())
+      .filter((a) => /bank/i.test(`${a.detailType} ${a.name}`));
+    const bankIds = bankAccounts.map((a) => a._id);
+    const BankReconciliationStatement = require('../models/finance/BankReconciliationStatement');
+    const BankStatementLine = require('../models/finance/BankStatementLine');
+    const GeneralLedger = require('../models/finance/GeneralLedger');
+    const [ledgerByBank, lastSigned, unmatchedLines] = bankIds.length
+      ? await Promise.all([
+        GeneralLedger.aggregate([
+          { $match: { account: { $in: bankIds }, status: 'posted' } },
+          {
+            $group: {
+              _id: '$account',
+              lines: { $sum: 1 },
+              lastClearedAt: { $max: '$clearedAt' },
+              unclearedToMonthEnd: {
+                $sum: {
+                  $cond: [{
+                    $and: [
+                      { $lte: ['$date', lastMonthEnd] },
+                      { $ne: ['$isReconciled', true] },
+                      { $ne: ['$clearanceStatus', 'cleared'] }
+                    ]
+                  }, 1, 0]
+                }
+              }
+            }
+          }
+        ]),
+        BankReconciliationStatement.aggregate([
+          { $match: { account: { $in: bankIds }, workflowStatus: 'approved' } },
+          { $group: { _id: '$account', asOfDate: { $max: '$asOfDate' } } }
+        ]),
+        BankStatementLine.aggregate([
+          { $match: { account: { $in: bankIds }, status: 'unmatched' } },
+          { $group: { _id: '$account', count: { $sum: 1 } } }
+        ])
+      ])
+      : [[], [], []];
+    const ledgerOf = new Map(ledgerByBank.map((row) => [String(row._id), row]));
+    const signedAt = new Map(lastSigned.map((row) => [String(row._id), row.asOfDate]));
+    const unmatchedBy = new Map(unmatchedLines.map((row) => [String(row._id), row.count]));
+    const monthEndDay = new Date(lastMonthEnd.getFullYear(), lastMonthEnd.getMonth(), lastMonthEnd.getDate());
+    const inUse = bankAccounts.filter((a) => ledgerOf.get(String(a._id))?.lines);
+    const behind = inUse
+      .map((a) => {
+        const led = ledgerOf.get(String(a._id));
+        const signed = signedAt.get(String(a._id)) || null;
+        const signedToMonthEnd = signed && new Date(signed) >= monthEndDay;
+        return {
+          _id: a._id,
+          name: a.name,
+          accountNumber: a.accountNumber,
+          lastSignedTo: signed,
+          lastClearedAt: led.lastClearedAt || null,
+          unclearedLines: led.unclearedToMonthEnd,
+          unmatchedLines: unmatchedBy.get(String(a._id)) || 0,
+          upToDate: Boolean(signedToMonthEnd || !led.unclearedToMonthEnd)
+        };
+      })
+      .filter((a) => !a.upToDate);
+    const bankReconciliation = {
+      lastMonthEnd,
+      bankAccounts: inUse.length,
+      upToDate: inUse.length - behind.length,
+      notReconciled: behind.sort((x, y) => y.unclearedLines - x.unclearedLines),
+      neverReconciled: behind.filter((a) => !a.lastSignedTo && !a.lastClearedAt).length,
+      unclearedLines: behind.reduce((t, a) => t + a.unclearedLines, 0),
+      unmatchedLines: [...unmatchedBy.values()].reduce((t, n) => t + n, 0)
+    };
+
     res.json({
       success: true,
       data: {
+        books,
+        bankReconciliation,
         billsAwaitingApproval: {
           count: billsSubmitted.length,
           amount: r2(billsSubmitted.reduce((t, b) => t + (Number(b.totalAmount) || 0), 0)),

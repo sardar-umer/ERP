@@ -192,10 +192,16 @@ const SEVERITY = {
 };
 
 /** Everything waiting on Finance, most urgent first; each row links to where it is fixed */
-const NeedsAction = ({ actions, ar, ap, bankData, tlData, onGo }) => {
+const NeedsAction = ({ actions, ar, ap, onGo }) => {
   const items = [];
-  if (tlData?.totals && tlData.totals.isBalanced === false) {
-    items.push({ sev: 'high', title: 'Books are out of balance', text: `Trial balance debits and credits differ${tlData.totals.difference ? ` by ${full(tlData.totals.difference)}` : ''}`, path: '/finance/trial-balance' });
+  // Every posted voucher line of the company (or of each company, for All companies)
+  const books = actions?.books;
+  if (books && books.isBalanced === false) {
+    const parts = [
+      ...(books.companiesOutOfBalance || []).map((c) => `${c.companyName} off by ${full(c.difference)}`),
+      (books.unbalancedEntries || []).length ? `${books.unbalancedEntries.length} voucher(s) with debits ≠ credits (${books.unbalancedEntries.slice(0, 3).map((e) => e.entryNumber).join(', ')})` : ''
+    ].filter(Boolean);
+    items.push({ sev: 'high', title: 'Books are out of balance', text: parts.join(' · ') || 'Debits and credits differ', path: '/finance/trial-balance' });
   }
   const pe = actions?.postingExceptions;
   if (pe?.count) {
@@ -219,8 +225,17 @@ const NeedsAction = ({ actions, ar, ap, bankData, tlData, onGo }) => {
   if (dj?.count) {
     items.push({ sev: 'medium', title: `${dj.count} journal${dj.count === 1 ? '' : 's'} / voucher${dj.count === 1 ? '' : 's'} still in draft`, text: `${full(dj.amount)} not yet in the ledger${dj.oldestDays ? ` · oldest ${dj.oldestDays} day${dj.oldestDays === 1 ? '' : 's'}` : ''}`, path: '/finance/journal-entries' });
   }
-  if (bankData && Math.abs(bankData.difference || 0) >= 0.01) {
-    items.push({ sev: 'medium', title: 'Bank not reconciled', text: `Difference ${full(bankData.difference)}${bankData.unreconciledCount ? ` · ${bankData.unreconciledCount} unreconciled line(s)` : ''}`, path: '/finance/bank-reconciliation' });
+  // Each bank account in use needs a signed reconciliation up to last month-end
+  const br = actions?.bankReconciliation;
+  if (br?.notReconciled?.length) {
+    const monthEnd = new Date(br.lastMonthEnd).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    const names = br.notReconciled.slice(0, 3).map((a) => a.name).join(', ');
+    items.push({
+      sev: 'medium',
+      title: `${br.notReconciled.length} of ${br.bankAccounts} bank account${br.bankAccounts === 1 ? '' : 's'} not reconciled to ${monthEnd}`,
+      text: `${names}${br.notReconciled.length > 3 ? ` and ${br.notReconciled.length - 3} more` : ''} · ${br.unclearedLines} line(s) up to month-end not cleared${br.neverReconciled ? ` · ${br.neverReconciled} never reconciled` : ''}${br.unmatchedLines ? ` · ${br.unmatchedLines} imported bank line(s) unmatched` : ''}`,
+      path: '/finance/bank-reconciliation'
+    });
   }
 
   const loading = !actions || !ar || !ap;
@@ -260,9 +275,10 @@ const NeedsAction = ({ actions, ar, ap, bankData, tlData, onGo }) => {
 
 /**
  * Collections & payments (ageing, top customers / vendors, due this week) and the Needs action
- * list. ar / ap / bankData / tlData are the reports the dashboard already loads.
+ * list. ar / ap are the ageing reports the dashboard already loads; onActions gets the actions (books balance,
+ * bank reconciliation, …) for the dashboard header.
  */
-export default function FinanceWorkQueue({ ar, ap, bankData, tlData, reloadKey }) {
+export default function FinanceWorkQueue({ ar, ap, reloadKey, onActions }) {
   const navigate = useNavigate();
   const [actions, setActions] = useState(null);
 
@@ -270,10 +286,12 @@ export default function FinanceWorkQueue({ ar, ap, bankData, tlData, reloadKey }
     try {
       const res = await api.get('/finance/dashboard/actions');
       setActions(res.data?.data || {});
+      onActions?.(res.data?.data || null);
     } catch {
       setActions({});
+      onActions?.(null);
     }
-  }, []);
+  }, [onActions]);
   useEffect(() => { load(); }, [load, reloadKey]);
 
   return (
@@ -290,7 +308,7 @@ export default function FinanceWorkQueue({ ar, ap, bankData, tlData, reloadKey }
           onOpen={() => navigate('/finance/aged-payables')} onAll={() => navigate('/finance/aged-payables')}
         />
         <DueThisWeek ar={ar} ap={ap} onOpen={(r) => navigate(r.dir === 'in' ? '/finance/aged-receivables' : '/finance/aged-payables')} />
-        <NeedsAction actions={actions} ar={ar} ap={ap} bankData={bankData} tlData={tlData} onGo={(p) => navigate(p)} />
+        <NeedsAction actions={actions} ar={ar} ap={ap} onGo={(p) => navigate(p)} />
       </Box>
     </Box>
   );

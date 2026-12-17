@@ -1,4 +1,5 @@
 const axios = require('axios');
+const { TAJ_ERP_API_KEY } = require('./tajErpApi');
 
 const erpCache = new Map();
 const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
@@ -28,7 +29,7 @@ async function fetchStatementFromERP(orderCode) {
       },
       {
         headers: {
-          'X-API-Key': 'tovus_sec_key_2026_dfdsalsdfjhf23423h324h234kj234lkjhH434',
+          'X-API-Key': TAJ_ERP_API_KEY,
           'Content-Type': 'application/json'
         },
         timeout: 10000 // 10 seconds timeout

@@ -10,6 +10,12 @@ import {
   findSocietyPage,
   flattenSocietyMenu
 } from '../../../config/societyManagementMenu';
+import SocietyDashboard from './SocietyDashboard';
+
+// Pages already built in Tovus (the rest show where they come from until they are moved over)
+const BUILT_PAGES = {
+  [`${SOCIETY_BASE_PATH}/dashboard`]: SocietyDashboard
+};
 
 const STATUS = {
   ready: { label: 'Taj ERP API ready', color: 'success' },
@@ -30,6 +36,7 @@ export default function SocietyManagementPage() {
       ? flattenSocietyMenu().filter((p) => p.path.startsWith(`${page.path}/`) && p.trail.length === page.trail.length + 1)
       : [];
 
+  const BuiltPage = page ? BUILT_PAGES[page.path] : null;
   const title = isHome ? 'Society Management' : page?.name || 'Society Management';
   const trail = isHome ? [] : page?.trail || [];
 
@@ -49,7 +56,7 @@ export default function SocietyManagementPage() {
       <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
         <SocietyIcon color="primary" />
         <Typography variant="h5" fontWeight={700}>{title}</Typography>
-        {page?.apiStatus ? (
+        {page?.apiStatus && !BuiltPage ? (
           <Chip size="small" label={STATUS[page.apiStatus]?.label || page.apiStatus} color={STATUS[page.apiStatus]?.color || 'default'} />
         ) : null}
       </Stack>
@@ -89,7 +96,9 @@ export default function SocietyManagementPage() {
         </Grid>
       ) : null}
 
-      {page && !page.children?.length ? (
+      {BuiltPage ? <BuiltPage /> : null}
+
+      {page && !page.children?.length && !BuiltPage ? (
         <Paper variant="outlined" sx={{ p: 3 }}>
           <Typography fontWeight={600} gutterBottom>Being moved from the Taj ERP</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>

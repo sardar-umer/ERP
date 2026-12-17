@@ -122,6 +122,7 @@ const landAcquisitionPossessionRoutes = require('./routes/landAcquisitionPossess
 const landAcquisitionMapRoutes = require('./routes/landAcquisitionMap');
 const landAcquisitionPartiesRoutes = require('./routes/landAcquisitionParties');
 const landAcquisitionPurchaseRoutes = require('./routes/landAcquisitionPurchase');
+const tajSocietyManagementRoutes = require('./routes/tajSocietyManagement');
 const landAcquisitionTransferRoutes = require('./routes/landAcquisitionTransfer');
 const landAcquisitionExchangeRoutes = require('./routes/landAcquisitionExchange');
 const tajRentalManagementRoutes = require('./routes/tajRentalManagement');
@@ -743,6 +744,7 @@ app.use('/api/taj-residencia/land-acquisition', authMiddleware, landAcquisitionP
 app.use('/api/taj-residencia/land-acquisition', authMiddleware, landAcquisitionMapRoutes);
 app.use('/api/taj-residencia/land-acquisition', authMiddleware, landAcquisitionPartiesRoutes);
 app.use('/api/taj-residencia/land-acquisition', authMiddleware, landAcquisitionPurchaseRoutes);
+app.use('/api/taj-residencia/society-management', authMiddleware, tajSocietyManagementRoutes);
 app.use('/api/taj-residencia/land-acquisition', authMiddleware, landAcquisitionTransferRoutes);
 app.use('/api/taj-residencia/land-acquisition', authMiddleware, require('./routes/landAcquisitionPurchaseDetailReport'));
 app.use('/api/taj-residencia/land-acquisition', authMiddleware, landAcquisitionExchangeRoutes);

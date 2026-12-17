@@ -98,10 +98,11 @@ export default function FinanceDashboard() {
 
   const [arData,   setArData]   = useState(null);
   const [apData,   setApData]   = useState(null);
-  const [bankData, setBankData] = useState(null);
   const [taxes,    setTaxes]    = useState([]);
   const [period,   setPeriod]   = useState(null);
-  const [tlData,   setTlData]   = useState(null);
+  // Books balance from the dashboard actions (every posted voucher line of the company, or of each company)
+  const [books,    setBooks]    = useState(null);
+  const handleActions = useCallback((data) => setBooks(data?.books || null), []);
   const [loading,  setLoading]  = useState(true);
 
   const today = new Date().toISOString().split('T')[0];
@@ -111,24 +112,20 @@ export default function FinanceDashboard() {
     const results = await Promise.allSettled([
       api.get('/finance/reports/aged-receivables',    { params: { asOfDate: today } }),
       api.get('/finance/reports/aged-payables',       { params: { asOfDate: today } }),
-      api.get('/finance/reports/bank-reconciliation', { params: { asOfDate: today } }),
       api.get('/finance/taxes', { params: { active: true } }),
       api.get('/finance/fiscal-periods'),
-      api.get('/finance/reports/trial-balance-v2',    { params: { asOfDate: today } }),
     ]);
     if (results[0].status === 'fulfilled') setArData(results[0].value.data.data);
     if (results[1].status === 'fulfilled') setApData(results[1].value.data.data);
-    if (results[2].status === 'fulfilled') setBankData(results[2].value.data.data);
-    if (results[3].status === 'fulfilled') setTaxes(results[3].value.data.data || []);
-    if (results[4].status === 'fulfilled') {
-      const periods = results[4].value.data.data || [];
+    if (results[2].status === 'fulfilled') setTaxes(results[2].value.data.data || []);
+    if (results[3].status === 'fulfilled') {
+      const periods = results[3].value.data.data || [];
       const now = new Date();
       setPeriod(
         periods.find(p => p.status === 'open' && new Date(p.startDate) <= now && new Date(p.endDate) >= now)
         || periods.find(p => p.status === 'open') || null
       );
     }
-    if (results[5].status === 'fulfilled') setTlData(results[5].value.data.data);
     setLoading(false);
   }, [today]);
 
@@ -149,14 +146,14 @@ export default function FinanceDashboard() {
   const arTotal    = arChart.reduce((s, d) => s + d.value, 0);
   const apTotal    = apChart.reduce((s, d) => s + d.value, 0);
 
-  const isBalanced = tlData?.totals?.isBalanced;
+  const isBalanced = books ? books.isBalanced : undefined;
 
   const gstTaxes   = taxes.filter(t => t.taxType === 'gst');
   const whtTaxes   = taxes.filter(t => t.taxType === 'wht');
 
 
   // Full-page spinner only on first load; a company switch keeps the page and refreshes in place
-  if (loading && !arData && !apData && !tlData) {
+  if (loading && !arData && !apData) {
     return (
       <Box display="flex" justifyContent="center" alignItems="center" minHeight={400}>
         <CircularProgress />
@@ -221,9 +218,8 @@ export default function FinanceDashboard() {
       <FinanceWorkQueue
         ar={arData}
         ap={apData}
-        bankData={bankData}
-        tlData={tlData}
         reloadKey={scopeKey}
+        onActions={handleActions}
       />
 
       {/* ── Section Navigation (Odoo-style top nav as cards with dropdown) ── */}
