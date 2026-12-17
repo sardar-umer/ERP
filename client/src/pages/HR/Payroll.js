@@ -1376,6 +1376,19 @@ const Payroll = () => {
     }
   };
 
+  // Advance batch still in Draft: take the employee out of it (the server refuses once anyone approved the batch)
+  const handleRemoveFromBatch = async (payroll) => {
+    const name = `${payroll.employee?.firstName || ''} ${payroll.employee?.lastName || ''}`.trim();
+    if (!window.confirm(`Remove ${name || 'this employee'} from ${payroll.advanceBatchNumber}? Their advance salary payroll is deleted; you can add them again while the batch is in Draft.`)) return;
+    try {
+      const res = await api.delete(`/payroll/${payroll._id}`);
+      alert(res.data?.message || 'Removed from the batch');
+      fetchMonthlyPayrolls();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not remove from the batch');
+    }
+  };
+
   const handleDeleteMonthlySummary = async (month, year, monthName) => {
     if (window.confirm(`Are you sure you want to delete all payrolls for ${monthName} ${year}?`)) {
       try {
@@ -2998,11 +3011,11 @@ Do you want to:
                                                     <EditIcon />
                                                   </IconButton>
                                                 </Tooltip>
-                                                <Tooltip title="Delete Payroll">
+                                                <Tooltip title={payroll.advanceBatch ? `Remove from ${payroll.advanceBatchNumber} (only while the batch is in Draft)` : 'Delete Payroll'}>
                                                   <IconButton
                                                     size="small"
                                                     color="error"
-                                                    onClick={() => handleDelete(payroll._id)}
+                                                    onClick={() => (payroll.advanceBatch ? handleRemoveFromBatch(payroll) : handleDelete(payroll._id))}
                                                   >
                                                     <DeleteIcon />
                                                   </IconButton>

@@ -46,7 +46,8 @@ const isEligible = (e) =>
  * Optional one-time special allowance (tax free, this month only, e.g. Christmas): same amount for all
  * selected by default, changeable per employee; paid 100% with the advance.
  */
-const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
+// addToBatch { _id, batchNumber, month, year }: add employees to that advance batch (still in Draft) instead of a new one
+const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone, addToBatch = null }) => {
   const now = new Date();
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [year, setYear] = useState(now.getFullYear());
@@ -78,6 +79,10 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
   useEffect(() => {
     if (!open) return undefined;
     setSelected(new Set());
+    if (addToBatch) {
+      setMonth(Number(addToBatch.month));
+      setYear(Number(addToBatch.year));
+    }
     setSearch('');
     setReason('');
     setReligion('');
@@ -188,11 +193,13 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
 
   const handleCreate = async () => {
     if (selected.size === 0) return;
-    if (!gmHrUser) { setError('Select GM HR to approve this advance batch'); return; }
+    if (!addToBatch && !gmHrUser) { setError('Select GM HR to approve this advance batch'); return; }
     const specialLine = specialCount > 0
       ? `\n\nFestival allowance (tax free): Rs ${fmt(specialTotal)} for ${specialCount} employee(s), paid in full with the advance.`
       : '';
-    if (!window.confirm(`Make a new advance salary batch for ${selected.size} employee(s) for ${period}?\n\nIt gets its own batch number and its own approval (you, then GM HR ${userOptionLabel(gmHrUser)}) and goes to Finance separately from other batches.\n\n95% of their ${period} net salary (after removing fuel allowance) will be paid early.\nFuel allowance + 5% stays held and is paid with the regular ${period} payroll.${specialLine}`)) return;
+    if (!window.confirm(`${addToBatch
+      ? `Add ${selected.size} employee(s) to ${addToBatch.batchNumber} (${period})?\n\nThey go through that batch's approval and Finance payment.`
+      : `Make a new advance salary batch for ${selected.size} employee(s) for ${period}?\n\nIt gets its own batch number and its own approval (you, then GM HR ${userOptionLabel(gmHrUser)}) and goes to Finance separately from other batches.`}\n\n95% of their ${period} net salary (after removing fuel allowance) will be paid early.\nFuel allowance + 5% stays held and is paid with the regular ${period} payroll.${specialLine}`)) return;
     setSaving(true);
     setError('');
     try {
@@ -202,7 +209,7 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
         advance: true,
         employeeIds: [...selected],
         advanceReason: reason.trim(),
-        gmHrUserId: gmHrUser?._id || gmHrUser?.id,
+        ...(addToBatch ? { advanceBatchId: addToBatch._id } : { gmHrUserId: gmHrUser?._id || gmHrUser?.id }),
         ...(specialInUse ? {
           oneTimeAllowances: [...selected].map((id) => ({ employeeId: id, amount: specialFor(id) })),
           oneTimeAllowanceReason: (specialReason.trim() || reason.trim())
@@ -227,7 +234,7 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
 
   return (
     <Dialog open={open} onClose={saving ? undefined : onClose} maxWidth="md" fullWidth>
-      <DialogTitle>Advance Salary</DialogTitle>
+      <DialogTitle>{addToBatch ? `Add employees to ${addToBatch.batchNumber}` : 'Advance Salary'}</DialogTitle>
       <DialogContent dividers>
         {result ? (
           <Box>
@@ -319,7 +326,7 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
             <Grid item xs={6} sm={3}>
               <FormControl fullWidth size="small">
                 <InputLabel>Month</InputLabel>
-                <Select value={month} label="Month" onChange={(e) => setMonth(Number(e.target.value))}>
+                <Select value={month} label="Month" disabled={Boolean(addToBatch)} onChange={(e) => setMonth(Number(e.target.value))}>
                   {MONTHS.map((m, i) => <MenuItem key={m} value={i + 1}>{m}</MenuItem>)}
                 </Select>
               </FormControl>
@@ -328,9 +335,11 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
               <TextField
                 fullWidth size="small" type="number" label="Year" value={year}
                 onChange={(e) => setYear(parseInt(e.target.value, 10) || now.getFullYear())}
+                disabled={Boolean(addToBatch)}
                 inputProps={{ min: 2020, max: 2100 }}
               />
             </Grid>
+            {!addToBatch && (
             <Grid item xs={12} sm={6}>
               <Autocomplete
                 options={gmHrOptions.filter((u) => String(u._id || u.id) !== myUserId)}
@@ -355,12 +364,15 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
                 )}
               />
             </Grid>
+            )}
+            {!addToBatch && (
             <Grid item xs={12} sm={6}>
               <TextField
                 fullWidth size="small" label="Reason / occasion" placeholder="e.g. Eid ul Adha"
                 value={reason} onChange={(e) => setReason(e.target.value)} inputProps={{ maxLength: 300 }}
               />
             </Grid>
+            )}
             <Grid item xs={12} sm={6}>
               <TextField
                 fullWidth size="small" type="number" label="Festival allowance (each, Rs)"
@@ -506,10 +518,10 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone }) => {
             <Button
               variant="contained"
               onClick={handleCreate}
-              disabled={saving || selected.size === 0 || !gmHrUser}
+              disabled={saving || selected.size === 0 || (!addToBatch && !gmHrUser)}
               startIcon={saving ? <CircularProgress size={18} /> : null}
             >
-              Make Advance Salary ({selected.size})
+              {addToBatch ? `Add to ${addToBatch.batchNumber} (${selected.size})` : `Make Advance Salary (${selected.size})`}
             </Button>
           </>
         )}

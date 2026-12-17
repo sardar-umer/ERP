@@ -1547,12 +1547,23 @@ router.post('/', [
   if (isAdvance && (!selectedEmployeeIds || selectedEmployeeIds.length === 0)) {
     return res.status(400).json({ success: false, message: 'Select at least one employee for advance salary' });
   }
-  // Each advance run is its own batch with its own approval: GM HR is chosen when it is made
-  const advanceGmHrUserId = isAdvance ? String(req.body.gmHrUserId || '').trim() : '';
-  if (isAdvance && !advanceGmHrUserId) {
+  // Each advance run is its own batch with its own approval: GM HR is chosen when it is made.
+  // Adding employees to a batch still in Draft: advanceBatchId names it, its own approvers stay.
+  const addToBatchId = isAdvance && mongoose.Types.ObjectId.isValid(String(req.body.advanceBatchId || ''))
+    ? String(req.body.advanceBatchId) : null;
+  let addToBatch = null;
+  if (addToBatchId) {
+    try {
+      addToBatch = await advanceBatchFlow.assertAdvanceBatchEditable(addToBatchId, { month, year });
+    } catch (err) {
+      return res.status(err.statusCode || 400).json({ success: false, message: err.message });
+    }
+  }
+  const advanceGmHrUserId = isAdvance && !addToBatch ? String(req.body.gmHrUserId || '').trim() : '';
+  if (isAdvance && !addToBatch && !advanceGmHrUserId) {
     return res.status(400).json({ success: false, message: 'Select GM HR to approve this advance batch' });
   }
-  if (isAdvance && advanceGmHrUserId === String(req.user.id || req.user._id)) {
+  if (isAdvance && !addToBatch && advanceGmHrUserId === String(req.user.id || req.user._id)) {
     return res.status(400).json({ success: false, message: 'GM HR must be a different user from you (Deputy Manager Payroll HR)' });
   }
 
@@ -2114,7 +2125,13 @@ router.post('/', [
     console.log(`💾 Performing bulk insert of ${createdPayrolls.length} payroll records...`);
     // Advance: number the batch now that there is something in it, and stamp it on every payroll
     let advanceBatch = null;
-    if (isAdvance) {
+    if (isAdvance && addToBatch) {
+      advanceBatch = addToBatch;
+      createdPayrolls.forEach((p) => {
+        p.advanceBatch = advanceBatch._id;
+        p.advanceBatchNumber = advanceBatch.batchNumber;
+      });
+    } else if (isAdvance) {
       advanceBatch = await advanceBatchFlow.createAdvanceBatch({
         month,
         year,
@@ -3013,7 +3030,19 @@ router.delete('/:id',
       });
     }
 
+    // An advance batch loses an employee only while it is still in Draft (no approval recorded)
+    let advanceBatch = null;
+    if (payroll.advanceBatch) {
+      try {
+        advanceBatch = await advanceBatchFlow.assertAdvanceBatchEditable(payroll.advanceBatch);
+      } catch (err) {
+        return res.status(err.statusCode || 400).json({ success: false, message: err.message });
+      }
+    }
+
     await Payroll.findByIdAndDelete(req.params.id);
+    // Batch count kept right; a batch left empty is removed
+    const batchLeft = advanceBatch ? await advanceBatchFlow.finishAdvanceBatch(advanceBatch) : null;
 
     // Generation marked this month's arrears Paid; put them back so regenerating pays them again
     let arrearsRestored = false;
@@ -3023,9 +3052,11 @@ router.delete('/:id',
 
     res.json({
       success: true,
-      message: arrearsRestored
-        ? 'Payroll deleted — its arrears are pending again and will be included when the month is regenerated'
-        : 'Payroll deleted successfully'
+      message: advanceBatch
+        ? (batchLeft ? `Removed from ${advanceBatch.batchNumber}` : `Removed — ${advanceBatch.batchNumber} had no one left and was deleted`)
+        : arrearsRestored
+          ? 'Payroll deleted — its arrears are pending again and will be included when the month is regenerated'
+          : 'Payroll deleted successfully'
     });
   })
 );

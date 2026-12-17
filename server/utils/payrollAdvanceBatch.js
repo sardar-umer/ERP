@@ -250,7 +250,28 @@ const monthPayrollOwners = async (month, year) => {
   }));
 };
 
+/**
+ * A batch can take more employees or lose some only while it is still in Draft: no approval recorded yet and every
+ * payroll in it still Draft. month / year, when given, must be the batch's own.
+ */
+const assertAdvanceBatchEditable = async (batchId, { month = null, year = null } = {}) => {
+  const batch = await PayrollAdvanceBatch.findById(batchId);
+  if (!batch) throw httpError(404, 'Advance batch not found');
+  if ((month && Number(month) !== batch.month) || (year && Number(year) !== batch.year)) {
+    throw httpError(400, `${batch.batchNumber} is for ${batch.month}/${batch.year}`);
+  }
+  if (batch.authorityStatus !== 'pending' || (batch.financeAuthorityApprovals || []).length) {
+    throw httpError(400, `${batch.batchNumber} already has an approval — employees can only be added or removed while it is in Draft`);
+  }
+  const notDraft = await Payroll.countDocuments({ advanceBatch: batch._id, status: { $ne: 'Draft' } });
+  if (notDraft) {
+    throw httpError(400, `${batch.batchNumber} is no longer in Draft — employees can only be added or removed while it is in Draft`);
+  }
+  return batch;
+};
+
 module.exports = {
+  assertAdvanceBatchEditable,
   batchNumberFor,
   createAdvanceBatch,
   finishAdvanceBatch,

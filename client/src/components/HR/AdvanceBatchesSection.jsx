@@ -1,7 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Box, Chip, CircularProgress, Stack, Typography } from '@mui/material';
+import { Box, Button, Chip, CircularProgress, Stack, Typography } from '@mui/material';
+import { PersonAdd as PersonAddIcon } from '@mui/icons-material';
 import api from '../../services/authService';
 import MonthlyPayrollApprovalSection from './MonthlyPayrollApprovalSection';
+import AdvanceSalaryDialog from './AdvanceSalaryDialog';
+
+/** Employees can be added to / removed from a batch only while it is in Draft: no approval yet, every payroll Draft */
+export const isAdvanceBatchEditable = (b) => Boolean(b) && b.authorityStatus === 'pending'
+  && !(b.financeAuthorityApprovals || []).length
+  && Number(b.draftCount) === Number(b.payrollCount);
 
 const fmt = (n) => Math.round(Number(n) || 0).toLocaleString('en-PK');
 
@@ -13,6 +20,7 @@ const fmt = (n) => Math.round(Number(n) || 0).toLocaleString('en-PK');
 const AdvanceBatchesSection = ({ month, year, batchId = null, onChanged }) => {
   const [batches, setBatches] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [addTo, setAddTo] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -57,6 +65,11 @@ const AdvanceBatchesSection = ({ month, year, batchId = null, onChanged }) => {
             {Object.entries(b.statusCounts || {}).map(([status, count]) => (
               <Chip key={status} size="small" variant="outlined" label={`${status}: ${count}`} />
             ))}
+            {isAdvanceBatchEditable(b) && (
+              <Button size="small" variant="outlined" startIcon={<PersonAddIcon />} onClick={() => setAddTo(b)}>
+                Add employees
+              </Button>
+            )}
           </Stack>
           <MonthlyPayrollApprovalSection
             month={month}
@@ -76,6 +89,15 @@ const AdvanceBatchesSection = ({ month, year, batchId = null, onChanged }) => {
           />
         </Box>
       ))}
+      <AdvanceSalaryDialog
+        open={Boolean(addTo)}
+        addToBatch={addTo}
+        onClose={() => setAddTo(null)}
+        onDone={async () => {
+          await load();
+          onChanged?.();
+        }}
+      />
     </Box>
   );
 };
