@@ -18,6 +18,27 @@ router.get('/',
       const { ensureFinanceCopiesForCompany } = require('../utils/costCenterLink');
       await ensureFinanceCopiesForCompany(companyId);
     }
+    // ?ownOnly=true: only copies of Store cost centers that have this company ticked, or are shared (no company
+    // ticked); older Finance-only cost centers are left out
+    if (companyId && String(req.query.ownOnly) === 'true') {
+      const StoreCostCenter = require('mongoose').model('CostCenter');
+      const own = await StoreCostCenter.find({
+        isActive: true,
+        $or: [
+          { companies: companyId },
+          { company: companyId },
+          { $and: [
+            { $or: [{ companies: { $size: 0 } }, { companies: { $exists: false } }] },
+            { $or: [{ company: null }, { company: { $exists: false } }] }
+          ] }
+        ]
+      }).select('financeLinks').lean();
+      const ids = own.flatMap((cc) => (cc.financeLinks || [])
+        .filter((l) => String(l.companyId) === String(companyId) && l.financeCostCenter)
+        .map((l) => l.financeCostCenter));
+      const costCenters = await CostCenter.find({ _id: { $in: ids }, companyId }).sort({ code: 1 });
+      return res.json({ success: true, data: costCenters });
+    }
     const costCenters = await CostCenter.find(q({})).sort({ code: 1 });
     
     res.json({

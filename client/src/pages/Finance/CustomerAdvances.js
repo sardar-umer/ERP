@@ -39,6 +39,7 @@ import {
 import { toast } from 'react-hot-toast';
 import api from '../../services/api';
 import CostCenterPicker from '../../components/CostCenter/CostCenterPicker';
+import CostCenterFormDialog from '../../components/CostCenter/CostCenterFormDialog';
 import ApplyCustomerAdvanceDialog from '../../components/Finance/ApplyCustomerAdvanceDialog';
 import FinanceCompanyPageHeader from '../../components/Finance/FinanceCompanyPageHeader';
 import { useFinanceCompany } from '../../context/FinanceCompanyContext';
@@ -104,6 +105,25 @@ export default function CustomerAdvances() {
   const [cancelReason, setCancelReason] = useState('');
   const [cancelling, setCancelling] = useState(false);
 
+  // "+ Add new cost center": opens Procurement's cost center form with this company ticked.
+  // Store makes this company's Finance copy (same code), which is what the advance voucher uses.
+  const [addingCostCenter, setAddingCostCenter] = useState(false);
+  const handleCostCenterCreated = async (created) => {
+    setAddingCostCenter(false);
+    try {
+      const res = await api.get('/finance/cost-centers', { params: { companyId: selectedCompanyId, ownOnly: true } });
+      const list = res.data?.data || [];
+      setCostCenters(list);
+      const code = String(created?.code || '').toUpperCase();
+      const match = list.find((cc) => code && String(cc.code || '').toUpperCase() === code)
+        || list.find((cc) => String(cc.name || '').trim().toLowerCase() === String(created?.name || '').trim().toLowerCase());
+      if (match) setForm((f) => ({ ...f, costCenter: match._id }));
+      toast.success(`Cost center "${created?.name || ''}"${code ? ` (${code})` : ''} created${match ? ' and selected' : ''}`);
+    } catch (err) {
+      toast.error('Cost center created, but the list could not be refreshed — reopen the form');
+    }
+  };
+
   const [applyRow, setApplyRow] = useState(null);
   const [undo, setUndo] = useState(null); // { advance, allocation }
   const [undoReason, setUndoReason] = useState('');
@@ -133,7 +153,7 @@ export default function CustomerAdvances() {
     const [cust, banks, ccs] = await Promise.allSettled([
       api.get('/finance/customers', { params: { limit: 500, status: 'active' } }),
       fetchPayFromAccounts(api, { companyId }),
-      api.get('/finance/cost-centers', { params: { companyId } })
+      api.get('/finance/cost-centers', { params: { companyId, ownOnly: true } })
     ]);
     setCustomers(cust.status === 'fulfilled' ? (cust.value.data?.data?.customers || []) : []);
     setBankAccounts(banks.status === 'fulfilled' ? (banks.value || []) : []);
@@ -332,7 +352,7 @@ export default function CustomerAdvances() {
       </Paper>
 
       {/* Receive advance */}
-      <Dialog open={open} onClose={() => !saving && setOpen(false)} maxWidth="sm" fullWidth>
+      <Dialog open={open} onClose={() => !saving && setOpen(false)} maxWidth="md" fullWidth>
         <DialogTitle>Receive Customer Advance{selectedCompany?.name ? ` — ${selectedCompany.name}` : ''}</DialogTitle>
         <DialogContent dividers>
           {formError ? <Alert severity="error" sx={{ mb: 2 }}>{formError}</Alert> : null}
@@ -410,6 +430,7 @@ export default function CustomerAdvances() {
                 value={form.costCenter}
                 emptyLabel="-- None --"
                 onChange={(id) => setForm((f) => ({ ...f, costCenter: id }))}
+                onCreateNew={() => setAddingCostCenter(true)}
               />
             </Grid>
             <Grid item xs={12}>
@@ -439,6 +460,15 @@ export default function CustomerAdvances() {
           </Button>
         </DialogActions>
       </Dialog>
+
+      {/* Add cost center — Procurement's form, this company pre-ticked */}
+      <CostCenterFormDialog
+        open={addingCostCenter}
+        mode="create"
+        prefill={selectedCompanyId && !isAllCompanies ? { companies: [String(selectedCompanyId)] } : null}
+        onClose={() => setAddingCostCenter(false)}
+        onSaved={handleCostCenterCreated}
+      />
 
       <ApplyCustomerAdvanceDialog
         open={Boolean(applyRow)}

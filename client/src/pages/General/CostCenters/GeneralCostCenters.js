@@ -4,7 +4,7 @@ import {
   TableHead, TableRow, TablePagination, IconButton, Dialog, DialogTitle,
   DialogContent, DialogActions, TextField, MenuItem, Alert, CircularProgress,
   Avatar, useTheme, alpha, Chip, Grid, Stack, Tooltip,
-  ToggleButton, ToggleButtonGroup, Divider, FormControlLabel, Checkbox
+  ToggleButton, ToggleButtonGroup, Divider
 } from '@mui/material';
 import {
   AccountTree as CostCenterIcon,
@@ -24,6 +24,7 @@ import {
   Star as DefaultIcon
 } from '@mui/icons-material';
 import api from '../../../services/api';
+import CostCenterFormDialog from '../../../components/CostCenter/CostCenterFormDialog';
 import { formatPKR } from '../../../utils/currency';
 
 const COVERAGE_STATUS = {
@@ -46,7 +47,6 @@ const ccCompanyList = (cc) => {
   const list = (cc?.companies && cc.companies.length) ? cc.companies : (cc?.company ? [cc.company] : []);
   return list.filter(Boolean);
 };
-const ccCompanyIds = (cc) => ccCompanyList(cc).map((c) => String(c?._id || c));
 const ccCompanyNames = (cc) => ccCompanyList(cc).map((c) => c?.name || c?.companyCode).filter(Boolean);
 
 const formatDate = (value) => (value
@@ -80,7 +80,7 @@ export default function GeneralCostCenters() {
 
   // Dialog states
   const [viewDialog, setViewDialog] = useState({ open: false, data: null });
-  const [formDialog, setFormDialog] = useState({ open: false, mode: 'create', data: null, parentId: null });
+  const [formDialog, setFormDialog] = useState({ open: false, mode: 'create', data: null, parent: null, prefill: null });
   const [deleteDialog, setDeleteDialog] = useState({ open: false, data: null });
 
   // Mandatory cost center: go-live date + department → default cost center coverage
@@ -92,25 +92,6 @@ export default function GeneralCostCenters() {
   const [coverageBusy, setCoverageBusy] = useState('');
 
   // Form State
-  const [formData, setFormData] = useState({
-    code: '',
-    name: '',
-    parent: '',
-    companies: [],
-    project: '',
-    department: '',
-    departmentName: '',
-    location: '',
-    manager: '',
-    managerName: '',
-    budget: 0,
-    budgetPeriod: 'Annual',
-    isActive: true,
-    isDepartmentDefault: false,
-    description: '',
-    notes: ''
-  });
-
   const loadPolicy = useCallback(async () => {
     try {
       const res = await api.get('/procurement/cost-centers/policy');
@@ -264,116 +245,22 @@ export default function GeneralCostCenters() {
     setExpandedNodes({});
   };
 
-  // Auto-fetch next incremental code
-  const fetchNextCode = async (parentId = '') => {
-    try {
-      const res = await api.get('/procurement/cost-centers/next-code', {
-        params: { parentId: parentId || undefined }
-      });
-      if (res.data?.success && res.data?.data?.code) {
-        return res.data.data.code;
-      }
-    } catch (err) {
-      console.error('Error generating next code:', err);
-    }
-    return '';
+  // Create / edit form (shared CostCenterFormDialog)
+  const handleOpenCreate = (parentCostCenter = null, prefill = null) => {
+    setFormDialog({ open: true, mode: 'create', data: null, parent: parentCostCenter, prefill });
   };
 
-  // Open Create Dialog (optionally pre-fill parent)
-  const handleOpenCreate = async (parentCostCenter = null) => {
-    const parentId = parentCostCenter ? (parentCostCenter._id || parentCostCenter) : '';
-    const nextCode = await fetchNextCode(parentId);
-
-    setFormData({
-      code: nextCode || '',
-      name: '',
-      parent: parentId,
-      companies: parentCostCenter ? ccCompanyIds(parentCostCenter) : [],
-      project: parentCostCenter?.project?._id || parentCostCenter?.project || '',
-      department: parentCostCenter?.department?._id || parentCostCenter?.department || '',
-      departmentName: parentCostCenter?.departmentName || '',
-      location: parentCostCenter?.location || '',
-      manager: parentCostCenter?.manager?._id || parentCostCenter?.manager || '',
-      managerName: parentCostCenter?.managerName || '',
-      budget: 0,
-      budgetPeriod: 'Annual',
-      isActive: true,
-      isDepartmentDefault: false,
-      description: '',
-      notes: ''
-    });
-    setFormDialog({
-      open: true,
-      mode: 'create',
-      data: null,
-      parentId: parentId || null
-    });
-  };
-
-  // Handle Parent Selection in Form (auto updates code if create mode)
-  const handleParentSelectChange = async (selectedParentId) => {
-    let nextCode = formData.code;
-    const parentCC = costCenters.find((c) => String(c._id) === String(selectedParentId));
-    
-    if (formDialog.mode === 'create') {
-      nextCode = await fetchNextCode(selectedParentId);
-    }
-
-    setFormData((prev) => ({
-      ...prev,
-      parent: selectedParentId,
-      code: nextCode || prev.code,
-      companies: parentCC ? ccCompanyIds(parentCC) : prev.companies,
-      project: parentCC?.project?._id || parentCC?.project || prev.project,
-      department: parentCC?.department?._id || parentCC?.department || prev.department,
-      departmentName: parentCC?.departmentName || prev.departmentName,
-      location: parentCC?.location || prev.location
-    }));
-  };
-
-  // Open Edit Dialog
   const handleOpenEdit = (cc) => {
-    setFormData({
-      code: cc.code,
-      name: cc.name,
-      parent: cc.parent?._id || cc.parent || '',
-      companies: ccCompanyIds(cc),
-      project: cc.project?._id || cc.project || '',
-      department: cc.department?._id || cc.department || '',
-      departmentName: cc.department?.name || cc.departmentName || '',
-      location: cc.location || '',
-      manager: cc.manager?._id || cc.manager || '',
-      managerName: cc.managerName || '',
-      budget: cc.budget || 0,
-      budgetPeriod: cc.budgetPeriod || 'Annual',
-      isActive: cc.isActive !== undefined ? cc.isActive : true,
-      isDepartmentDefault: !!cc.isDepartmentDefault,
-      description: cc.description || '',
-      notes: cc.notes || ''
-    });
-    setFormDialog({ open: true, mode: 'edit', data: cc });
+    setFormDialog({ open: true, mode: 'edit', data: cc, parent: null, prefill: null });
   };
 
-  // Form Submit
-  const handleFormSubmit = async () => {
-    try {
-      setLoading(true);
-      setError('');
-      if (formDialog.mode === 'create') {
-        await api.post('/procurement/cost-centers', formData);
-        setSuccess('Cost center created successfully');
-      } else {
-        await api.put(`/procurement/cost-centers/${formDialog.data._id}`, formData);
-        setSuccess('Cost center updated successfully');
-      }
-      setFormDialog({ open: false, mode: 'create', data: null, parentId: null });
-      loadCostCenters();
-      loadCoverage();
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to save cost center');
-    } finally {
-      setLoading(false);
-    }
+  const closeFormDialog = () => setFormDialog({ open: false, mode: 'create', data: null, parent: null, prefill: null });
+
+  const handleFormSaved = (_saved, mode) => {
+    setSuccess(mode === 'create' ? 'Cost center created successfully' : 'Cost center updated successfully');
+    closeFormDialog();
+    loadCostCenters();
+    loadCoverage();
   };
 
   // Delete Confirm
@@ -815,251 +702,19 @@ export default function GeneralCostCenters() {
       )}
 
       {/* CREATE / EDIT DIALOG */}
-      <Dialog
+      <CostCenterFormDialog
         open={formDialog.open}
-        onClose={() => setFormDialog({ open: false, mode: 'create', data: null, parentId: null })}
-        maxWidth="md"
-        fullWidth
-      >
-        <DialogTitle sx={{ fontWeight: 700, borderBottom: (t) => `1px solid ${t.palette.divider}` }}>
-          {formDialog.mode === 'create'
-            ? (formData.parent ? 'Add Sub-Cost Center' : 'Create Cost Center')
-            : `Edit Cost Center (${formDialog.data?.code})`}
-        </DialogTitle>
-        <DialogContent sx={{ pt: 2.5 }}>
-          <Grid container spacing={2}>
-            {/* Code */}
-            <Grid item xs={12} sm={4}>
-              <TextField
-                fullWidth
-                size="small"
-                label="Code *"
-                value={formData.code}
-                onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })}
-                disabled={formDialog.mode === 'edit'}
-                placeholder="e.g. TV-001 or VILLA-5"
-                required
-              />
-            </Grid>
-
-            {/* Name */}
-            <Grid item xs={12} sm={8}>
-              <TextField
-                fullWidth
-                size="small"
-                label="Cost Center Name *"
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                placeholder="e.g. Taj Villas or Villa No 5"
-                required
-              />
-            </Grid>
-
-            {/* Parent Cost Center */}
-            <Grid item xs={12}>
-              <TextField
-                fullWidth
-                select
-                size="small"
-                label="Parent Cost Center (Optional for Sub-centers)"
-                value={formData.parent}
-                onChange={(e) => handleParentSelectChange(e.target.value)}
-                helperText="Select a parent cost center to nest under it (e.g. Taj Villas → Villa No 5)"
-              >
-                <MenuItem value="">None (Top-Level Head / Root Cost Center)</MenuItem>
-                {costCenters
-                  .filter((c) => formDialog.mode !== 'edit' || c._id !== formDialog.data?._id)
-                  .map((c) => (
-                    <MenuItem key={c._id} value={c._id}>
-                      {c.level > 0 ? ' '.repeat(c.level * 3) + '↳ ' : ''}{c.code} — {c.name}
-                    </MenuItem>
-                  ))}
-              </TextField>
-            </Grid>
-
-            {/* Company & Project */}
-            <Grid item xs={12} sm={6}>
-              <TextField
-                fullWidth
-                select
-                size="small"
-                label="Companies"
-                value={formData.companies || []}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setFormData({ ...formData, companies: typeof v === 'string' ? v.split(',') : v });
-                }}
-                SelectProps={{
-                  multiple: true,
-                  displayEmpty: true,
-                  renderValue: (selected) => (selected.length
-                    ? companies.filter((c) => selected.includes(c._id)).map((c) => c.name).join(', ')
-                    : <em>All companies (shared)</em>)
-                }}
-                InputLabelProps={{ shrink: true }}
-                helperText="Pick one or more; leave empty to share with every company"
-              >
-                {companies.map((comp) => (
-                  <MenuItem key={comp._id} value={comp._id}>
-                    <Checkbox size="small" checked={(formData.companies || []).includes(comp._id)} sx={{ p: 0.5, mr: 1 }} />
-                    {comp.name} {comp.code ? `(${comp.code})` : ''}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Grid>
-
-            <Grid item xs={12} sm={6}>
-              <TextField
-                fullWidth
-                select
-                size="small"
-                label="Project"
-                value={formData.project}
-                onChange={(e) => setFormData({ ...formData, project: e.target.value })}
-              >
-                <MenuItem value="">None</MenuItem>
-                {projects.map((proj) => (
-                  <MenuItem key={proj._id} value={proj._id}>
-                    {proj.name} {proj.code ? `(${proj.code})` : ''}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Grid>
-
-            {/* Department & Location */}
-            <Grid item xs={12} sm={6}>
-              <TextField
-                fullWidth
-                select
-                size="small"
-                label="Department"
-                value={formData.department}
-                onChange={(e) => {
-                  const dept = departments.find((d) => (d._id || d.id) === e.target.value);
-                  setFormData({
-                    ...formData,
-                    department: e.target.value,
-                    departmentName: dept?.name || '',
-                    isDepartmentDefault: e.target.value ? formData.isDepartmentDefault : false
-                  });
-                }}
-              >
-                <MenuItem value="">None</MenuItem>
-                {departments.map((dept) => (
-                  <MenuItem key={dept._id || dept.id} value={dept._id || dept.id}>
-                    {dept.name}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Grid>
-
-            <Grid item xs={12} sm={6}>
-              <TextField
-                fullWidth
-                size="small"
-                label="Location"
-                value={formData.location}
-                onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                placeholder="e.g. Sector A, Floor 2"
-              />
-            </Grid>
-
-            <Grid item xs={12}>
-              <FormControlLabel
-                control={(
-                  <Checkbox
-                    size="small"
-                    checked={!!formData.isDepartmentDefault}
-                    disabled={!formData.department || formData.isActive === false}
-                    onChange={(e) => setFormData({ ...formData, isDepartmentDefault: e.target.checked })}
-                  />
-                )}
-                label={(
-                  <Box>
-                    <Typography variant="body2" fontWeight={600}>Default cost center for this department</Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      Indents, POs, cash approvals and bills raised by this department will pre-fill with it. Only one per department.
-                    </Typography>
-                  </Box>
-                )}
-              />
-            </Grid>
-
-            {/* Budget & Status */}
-            <Grid item xs={12} sm={4}>
-              <TextField
-                fullWidth
-                type="number"
-                size="small"
-                label="Budget (PKR)"
-                value={formData.budget}
-                onChange={(e) => setFormData({ ...formData, budget: parseFloat(e.target.value) || 0 })}
-                inputProps={{ min: 0 }}
-              />
-            </Grid>
-
-            <Grid item xs={12} sm={4}>
-              <TextField
-                fullWidth
-                select
-                size="small"
-                label="Budget Period"
-                value={formData.budgetPeriod}
-                onChange={(e) => setFormData({ ...formData, budgetPeriod: e.target.value })}
-              >
-                <MenuItem value="Monthly">Monthly</MenuItem>
-                <MenuItem value="Quarterly">Quarterly</MenuItem>
-                <MenuItem value="Annual">Annual</MenuItem>
-              </TextField>
-            </Grid>
-
-            <Grid item xs={12} sm={4}>
-              <TextField
-                fullWidth
-                select
-                size="small"
-                label="Status"
-                value={formData.isActive}
-                onChange={(e) => setFormData({ ...formData, isActive: e.target.value === 'true' || e.target.value === true })}
-              >
-                <MenuItem value={true}>Active</MenuItem>
-                <MenuItem value={false}>Inactive</MenuItem>
-              </TextField>
-            </Grid>
-
-            {/* Description & Notes */}
-            <Grid item xs={12}>
-              <TextField
-                fullWidth
-                multiline
-                rows={2}
-                size="small"
-                label="Description"
-                value={formData.description}
-                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              />
-            </Grid>
-
-            <Grid item xs={12}>
-              <TextField
-                fullWidth
-                multiline
-                rows={2}
-                size="small"
-                label="Notes"
-                value={formData.notes}
-                onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-              />
-            </Grid>
-          </Grid>
-        </DialogContent>
-        <DialogActions sx={{ p: 2, borderTop: (t) => `1px solid ${t.palette.divider}` }}>
-          <Button onClick={() => setFormDialog({ open: false, mode: 'create', data: null, parentId: null })}>Cancel</Button>
-          <Button variant="contained" onClick={handleFormSubmit} disabled={loading || !formData.code || !formData.name}>
-            {formDialog.mode === 'create' ? 'Create Cost Center' : 'Save Changes'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+        mode={formDialog.mode}
+        costCenter={formDialog.data}
+        parent={formDialog.parent}
+        prefill={formDialog.prefill}
+        costCenters={costCenters}
+        companies={companies}
+        projects={projects}
+        departments={departments}
+        onClose={closeFormDialog}
+        onSaved={handleFormSaved}
+      />
 
       {/* DEPARTMENT COVERAGE DIALOG */}
       <Dialog open={coverageOpen} onClose={() => setCoverageOpen(false)} maxWidth="md" fullWidth>
@@ -1100,14 +755,12 @@ export default function GeneralCostCenters() {
                               startIcon={<AddIcon />}
                               onClick={async () => {
                                 setCoverageOpen(false);
-                                await handleOpenCreate(null);
-                                setFormData((prev) => ({
-                                  ...prev,
+                                handleOpenCreate(null, {
                                   name: row.department.name,
                                   department: row.department._id,
                                   departmentName: row.department.name,
                                   isDepartmentDefault: true
-                                }));
+                                });
                               }}
                             >
                               Create cost center

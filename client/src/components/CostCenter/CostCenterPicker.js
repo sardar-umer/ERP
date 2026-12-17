@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Autocomplete, TextField, Box, Typography } from '@mui/material';
 import { Add as AddIcon } from '@mui/icons-material';
 
@@ -10,7 +10,8 @@ import { Add as AddIcon } from '@mui/icons-material';
  * - `value` / `onChange(id, costCenter)`: the id ('' when none)
  * - `emptyLabel`: text for "no cost center" (e.g. "None", "All cost centers"); shown as the first choice
  * - `extraOptions`: other special choices, e.g. [{ value: 'untagged', label: 'Not tagged only' }]
- * - `onCreateNew` / `createLabel`: adds an "Add new cost center" choice at the end of the list
+ * - `onCreateNew` / `createLabel`: adds an "Add new cost center" choice at the top of the list;
+ *   picking it closes the list and calls onCreateNew (the page opens its own add dialog)
  */
 
 const CREATE = '__create_new__';
@@ -42,9 +43,10 @@ export default function CostCenterPicker({
       ...extraOptions.map((x) => ({ _id: x.value, special: true, label: x.label }))
     ];
     const ccs = (options || []).filter(Boolean).map((cc) => ({ ...cc, _id: String(cc._id) }));
-    return [...special, ...ccs, ...(onCreateNew ? [{ _id: CREATE, special: true, create: true }] : [])];
+    return [...(onCreateNew ? [{ _id: CREATE, special: true, create: true }] : []), ...special, ...ccs];
   }, [options, emptyLabel, extraOptions, onCreateNew]);
 
+  const [open, setOpen] = useState(false);
   const current = String(value || '');
   const selected = useMemo(() => {
     if (!current) return null;
@@ -67,6 +69,9 @@ export default function CostCenterPicker({
       disabled={disabled}
       autoHighlight
       openOnFocus
+      open={open}
+      onOpen={() => setOpen(true)}
+      onClose={() => setOpen(false)}
       isOptionEqualToValue={(o, v) => o._id === v?._id}
       getOptionLabel={labelOf}
       filterOptions={(opts, state) => {
@@ -104,7 +109,13 @@ export default function CostCenterPicker({
         );
       }}
       onChange={(_, o) => {
-        if (o?.create) { onCreateNew?.(); return; }
+        if (o?.create) {
+          // Close the list and leave the box, so it does not pop open again behind the add dialog
+          setOpen(false);
+          if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+          setTimeout(() => onCreateNew?.(), 0);
+          return;
+        }
         if (!o || o._id === EMPTY) { onChange?.('', null); return; }
         onChange?.(o._id, o.special ? null : o);
       }}
