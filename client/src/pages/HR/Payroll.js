@@ -3000,7 +3000,26 @@ Do you want to:
                                             </TableCell>
                                             <TableCell>{formatCurrency(displayBasicSalary(payroll))}</TableCell>
                                             <TableCell>{formatCurrency(payrollExportGross(payroll))}</TableCell>
-                                            <TableCell>{formatCurrency(payroll.netSalary)}</TableCell>
+                                            <TableCell>
+                                              {formatCurrency(payroll.netSalary)}
+                                              {payroll.isAdvancePayroll && (() => {
+                                                // What is paid now vs held: net alone hides the 95% split
+                                                const sp = advanceSplitOf(payroll);
+                                                const inFull = [
+                                                  Number(sp.oneTimeAllowance) > 0 ? 'festival' : '',
+                                                  Number(sp.arrears) > 0 ? 'arrears' : ''
+                                                ].filter(Boolean);
+                                                return (
+                                                  <Typography variant="caption" display="block" sx={{ color: 'success.main', fontWeight: 600, lineHeight: 1.3, mt: 0.25 }}>
+                                                    Advance {formatCurrency(sp.advanceAmount)}
+                                                    {inFull.length ? ` (95% + ${inFull.join(' + ')} in full)` : ' (95%)'}
+                                                    <Box component="span" sx={{ display: 'block', color: 'text.secondary', fontWeight: 400 }}>
+                                                      Held {formatCurrency(sp.heldAmount)} · paid with monthly payroll
+                                                    </Box>
+                                                  </Typography>
+                                                );
+                                              })()}
+                                            </TableCell>
                                             <TableCell>
                                               <Chip
                                                 label={getStatusLabel(getPayrollDisplayStatus(payroll))}
