@@ -353,9 +353,14 @@ const Payroll = () => {
           return acc;
         }
 
-        const key = `${payroll.month}-${payroll.year}`;
+        // Each advance salary batch (ADV-YYYY-MM-NN) is its own row with its own status; the month row has the rest
+        const batchId = payroll.advanceBatch ? String(payroll.advanceBatch?._id || payroll.advanceBatch) : '';
+        const key = batchId ? `${payroll.month}-${payroll.year}-${batchId}` : `${payroll.month}-${payroll.year}`;
         if (!acc[key]) {
           acc[key] = {
+            rowKey: key,
+            advanceBatch: batchId,
+            advanceBatchNumber: batchId ? (payroll.advanceBatchNumber || 'Advance batch') : '',
             month: payroll.month,
             year: payroll.year,
             monthName: months.find(m => m.value === payroll.month?.toString().padStart(2, '0'))?.label || `Month ${payroll.month}`,
@@ -405,7 +410,10 @@ const Payroll = () => {
 
       const monthlyArray = Object.values(grouped).sort((a, b) => {
         if (a.year !== b.year) return b.year - a.year;
-        return b.month - a.month;
+        if (a.month !== b.month) return b.month - a.month;
+        // Month row first, then its advance batches in order
+        if (!a.advanceBatch !== !b.advanceBatch) return a.advanceBatch ? 1 : -1;
+        return String(a.advanceBatchNumber).localeCompare(String(b.advanceBatchNumber));
       });
 
       // Sort employees within each monthly group by Employee ID in ascending order
@@ -537,7 +545,7 @@ const Payroll = () => {
   };
 
   const getPaginatedEmployeeDetails = (monthly) => {
-    const monthKey = `${monthly.month}-${monthly.year}`;
+    const monthKey = monthly.rowKey || `${monthly.month}-${monthly.year}`;
     const currentPage = employeeDetailsPage[monthKey] || 0;
     const currentRowsPerPage = employeeDetailsRowsPerPage[monthKey] || 10;
     const searchQuery = String(employeeDetailsSearch[monthKey] || '').trim().toLowerCase();
@@ -2595,11 +2603,14 @@ Do you want to:
                     </TableRow>
                   ) : paginatedMonthlyPayrolls.length > 0 ? (
                     paginatedMonthlyPayrolls.map((monthly) => {
-                      const monthKey = `${monthly.month}-${monthly.year}`;
+                      // Row key: the month, or the month + advance batch (each batch is its own row)
+                      const monthKey = monthly.rowKey || `${monthly.month}-${monthly.year}`;
+                      const periodKey = `${monthly.month}-${monthly.year}`;
+                      const isBatchRow = Boolean(monthly.advanceBatch);
                       const isExpanded = expandedMonths.has(monthKey);
                       const draftCount = countDraftPayrolls(monthly.payrolls);
-                      const approvalDoc = monthlyApprovals[monthKey];
-                      const approvalLoading = monthlyApprovalLoadingKeys.has(monthKey);
+                      const approvalDoc = monthlyApprovals[periodKey];
+                      const approvalLoading = monthlyApprovalLoadingKeys.has(periodKey);
                       const canApproveDrafts = canApproveDraftsForMonth(monthly.month, monthly.year);
                       // eslint-disable-next-line no-unused-vars
                       const bulkApproveTooltip = (draftCount > 0 && !canApproveDrafts)
@@ -2613,6 +2624,7 @@ Do you want to:
                               <Box>
                                 <Typography variant="subtitle2">
                                   {monthly.monthName} {monthly.year}
+                                  {isBatchRow ? ` — ${monthly.advanceBatchNumber}` : ''}
                                 </Typography>
                                 {/* Payroll, Advance Salary (made early for selected employees), or both in the month */}
                                 <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', mt: 0.25 }}>
@@ -2740,6 +2752,7 @@ Do you want to:
                                     {isExpanded ? <ExpandMoreIcon /> : <ViewIcon />}
                                   </IconButton>
                                 </Tooltip>
+                                {!isBatchRow && (
                                 <Tooltip title="Delete Monthly Summary">
                                   <IconButton
                                     size="small"
@@ -2749,6 +2762,7 @@ Do you want to:
                                     <DeleteIcon fontSize="small" />
                                   </IconButton>
                                 </Tooltip>
+                                )}
                               </Box>
                             </TableCell>
                           </TableRow>
@@ -2758,6 +2772,14 @@ Do you want to:
                             <TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={7}>
                               <Collapse in={isExpanded} timeout="auto" unmountOnExit>
                                 <Box sx={{ margin: 1 }}>
+                                  {isBatchRow ? (
+                                    <AdvanceBatchesSection
+                                      month={monthly.month}
+                                      year={monthly.year}
+                                      batchId={monthly.advanceBatch}
+                                      onChanged={fetchMonthlyPayrolls}
+                                    />
+                                  ) : (
                                   <MonthlyPayrollApprovalSection
                                     month={monthly.month}
                                     year={monthly.year}
@@ -2771,18 +2793,14 @@ Do you want to:
                                     }}
                                     onUpdated={(doc) => {
                                       if (doc) {
-                                        setMonthlyApprovals((prev) => ({ ...prev, [monthKey]: doc }));
+                                        setMonthlyApprovals((prev) => ({ ...prev, [periodKey]: doc }));
                                       }
                                     }}
                                   />
-                                  <AdvanceBatchesSection
-                                    month={monthly.month}
-                                    year={monthly.year}
-                                    onChanged={fetchMonthlyPayrolls}
-                                  />
+                                  )}
                                   <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, mb: 1 }}>
                                     <Typography variant="h6" component="div">
-                                      Employee Details - {monthly.monthName} {monthly.year}
+                                      Employee Details - {monthly.monthName} {monthly.year}{isBatchRow ? ` — ${monthly.advanceBatchNumber}` : ''}
                                       <Chip
                                         label="↑ Sorted by Employee ID"
                                         size="small"

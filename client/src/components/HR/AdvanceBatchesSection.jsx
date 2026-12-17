@@ -9,7 +9,8 @@ const fmt = (n) => Math.round(Number(n) || 0).toLocaleString('en-PK');
  * Advance salary batches of one month (ADV-2026-12-01, -02, …). Each batch has its own approval
  * (Deputy Manager Payroll HR → GM HR) that moves only its own payrolls; the month's approval above never touches them.
  */
-const AdvanceBatchesSection = ({ month, year, onChanged }) => {
+// batchId: show only that batch (its own row on the payroll page)
+const AdvanceBatchesSection = ({ month, year, batchId = null, onChanged }) => {
   const [batches, setBatches] = useState([]);
   const [loading, setLoading] = useState(false);
 
@@ -17,13 +18,14 @@ const AdvanceBatchesSection = ({ month, year, onChanged }) => {
     setLoading(true);
     try {
       const res = await api.get('/payroll/advance-batches', { params: { month, year } });
-      setBatches(res.data?.data || []);
+      const list = res.data?.data || [];
+      setBatches(batchId ? list.filter((b) => String(b._id) === String(batchId)) : list);
     } catch {
       setBatches([]);
     } finally {
       setLoading(false);
     }
-  }, [month, year]);
+  }, [month, year, batchId]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -34,11 +36,15 @@ const AdvanceBatchesSection = ({ month, year, onChanged }) => {
 
   return (
     <Box sx={{ mb: 2 }}>
-      <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1 }}>
-        Advance salary batches ({batches.length})
-      </Typography>
+      {!batchId && (
+        <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1 }}>
+          Advance salary batches ({batches.length})
+        </Typography>
+      )}
       <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1.5 }}>
-        Each batch is approved on its own and goes to Finance separately. The month approval above does not include them.
+        {batchId
+          ? 'This advance batch is approved on its own and goes to Finance separately from the month payroll and other batches.'
+          : 'Each batch is approved on its own and goes to Finance separately. The month approval above does not include them.'}
       </Typography>
       {batches.map((b) => (
         <Box key={b._id} sx={{ mb: 1 }}>
