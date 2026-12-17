@@ -3,7 +3,7 @@ import { Box } from '@mui/material';
 
 const NoChromeLayout = ({ children }) => {
   return (
-    <Box sx={{ minHeight: '100vh', bgcolor: '#f4f7fb' }}>
+    <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', color: 'text.primary' }}>
       {children}
     </Box>
   );

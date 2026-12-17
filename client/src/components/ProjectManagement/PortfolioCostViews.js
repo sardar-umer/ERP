@@ -27,7 +27,7 @@ const Title = ({ children, note }) => (
 export const FlowBars = ({ steps, base }) => {
   const max = base || Math.max(1, ...steps.map((s) => s.value || 0));
   return (
-    <Box sx={{ p: 2, borderRadius: 3, border: `1px solid ${LINE}`, bgcolor: '#fcfdff' }}>
+    <Box sx={{ p: 2, borderRadius: 3, border: `1px solid ${LINE}`, bgcolor: 'background.paper' }}>
       <Stack gap={1.25}>
         {steps.map((s, i) => (
           <Box key={s.label} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '130px minmax(0,1fr) 150px' }, gap: { xs: 0.5, sm: 1.5 }, alignItems: 'center' }}>
@@ -302,7 +302,7 @@ const Statement = ({ d }) => {
     { label: 'Balance to pay', value: d.balance, strong: true, tone: d.balance > 0 ? '#b45309' : '#15803d', line: true }
   ].filter(Boolean);
   return (
-    <Box sx={{ p: 2, borderRadius: 3, border: `1px solid ${LINE}`, bgcolor: '#fcfdff' }}>
+    <Box sx={{ p: 2, borderRadius: 3, border: `1px solid ${LINE}`, bgcolor: 'background.paper' }}>
       {rows.map((r) => (
         <Stack key={r.label} direction="row" justifyContent="space-between" sx={{ py: 0.75, borderTop: r.line ? `1px dashed ${LINE}` : 'none', mt: r.line ? 0.5 : 0 }}>
           <Typography sx={{ fontSize: 14, fontWeight: r.strong ? 900 : 600, color: INK }}>{r.label}</Typography>

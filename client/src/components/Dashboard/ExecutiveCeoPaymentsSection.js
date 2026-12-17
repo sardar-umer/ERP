@@ -2425,7 +2425,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
                   : 'inherit',
                 ...(!(viewDialog.isPurchaseOrder || viewDialog.isCashApproval) && {
                   '& > *': {
-                    background: '#ffffff',
+                    bgcolor: 'background.paper',
                     borderRadius: 2,
                     border: '1px solid',
                     borderColor: 'divider',

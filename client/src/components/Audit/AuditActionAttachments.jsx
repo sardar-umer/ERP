@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { alpha } from '@mui/material/styles';
 import {
   Box,
   Button,
@@ -181,7 +182,7 @@ export function AuditActionAttachmentsPanel({ documentId, title = 'Audit attachm
         borderRadius: 1,
         border: '1px solid',
         borderColor: 'error.light',
-        bgcolor: '#fff8f8',
+        bgcolor: (t) => alpha(t.palette.error.main, 0.05),
         ...sx
       }}
     >

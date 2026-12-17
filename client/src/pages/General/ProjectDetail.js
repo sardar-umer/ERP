@@ -1608,7 +1608,7 @@ const SubProjectOverview = ({ project, onGoToTab }) => {
       onClick={tab ? () => onGoToTab?.(tab) : undefined}
       sx={{
         p: 1.75, borderRadius: 2.5, bgcolor: 'grey.100', border: '1px solid #e8edf3', cursor: tab ? 'pointer' : 'default', transition: 'all .15s',
-        '&:hover': tab ? { borderColor: 'primary.main', bgcolor: '#fff', transform: 'translateY(-1px)' } : {}
+        '&:hover': tab ? { borderColor: 'primary.main', bgcolor: 'background.paper', transform: 'translateY(-1px)' } : {}
       }}
     >
       <Typography sx={{ fontSize: 13, fontWeight: 600, color: 'text.secondary' }}>{label}</Typography>
@@ -2145,7 +2145,7 @@ const ProjectDetail = () => {
           </Box>
         )}
         {/* Overview cards sit on a soft grey so each section reads as its own card */}
-        <Box sx={{ p: { xs: 1.5, sm: isMainProject ? 2.5 : 2 }, ...(activeTab?.id === 'overview' && !isMainProject ? { bgcolor: '#f6f8fb', borderBottomLeftRadius: 10, borderBottomRightRadius: 10 } : {}) }}>
+        <Box sx={{ p: { xs: 1.5, sm: isMainProject ? 2.5 : 2 }, ...(activeTab?.id === 'overview' && !isMainProject ? { bgcolor: 'grey.50', borderBottomLeftRadius: 10, borderBottomRightRadius: 10 } : {}) }}>
           {activeTab?.id === 'overview' && <OverviewTab project={project} onGoToTab={goToTab} />}
           {activeTab?.id === 'units' && <UnitsTab projectId={id} project={project} />}
           {activeTab?.id === 'boq' && <BOQTab projectId={id} project={project} />}

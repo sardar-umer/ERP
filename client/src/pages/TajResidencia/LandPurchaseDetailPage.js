@@ -8,6 +8,7 @@ import {
 } from '@mui/material';
 import { ArrowBack as ArrowBackIcon, Print as PrintIcon } from '@mui/icons-material';
 import { useParams, useNavigate } from 'react-router-dom';
+import LightDocument from '../../theme/LightDocument';
 import landAcquisitionPurchaseService from '../../services/landAcquisitionPurchaseService';
 import landAcquisitionTransferService from '../../services/landAcquisitionTransferService';
 import { formatAreaReadable } from '../../utils/landAreaUnits';
@@ -135,11 +136,14 @@ export default function LandPurchaseDetailPage() {
         </Button>
       </Stack>
 
+      <LightDocument>
       <Box sx={{ 
         maxWidth: 800, 
         mx: 'auto', 
         bgcolor: 'background.paper', 
-        p: 4, 
+        color: 'text.primary',
+        overflowX: 'auto',
+        p: { xs: 1.5, sm: 4 }, 
         boxShadow: 1,
         '@media print': { 
           boxShadow: 'none', 
@@ -162,9 +166,9 @@ export default function LandPurchaseDetailPage() {
         </style>
 
         {/* Header */}
-        <Box sx={{ position: 'relative', textAlign: 'center', mb: 2, minHeight: '60px' }}>
+        <Box sx={{ position: 'relative', textAlign: 'center', mb: 2, minHeight: '60px', pl: { xs: '56px', sm: 0 } }}>
           <img src="/images/taj-logo.png" alt="Taj Residencia" style={{ height: '60px', position: 'absolute', left: 0, top: 0 }} />
-          <h2 style={{ margin: 0, fontFamily: 'serif', lineHeight: '60px' }}>Land Purchase Detail Report</h2>
+          <Box component="h2" sx={{ m: 0, fontFamily: 'serif', lineHeight: { xs: 1.3, sm: '60px' }, fontSize: { xs: '1.15rem', sm: '1.5rem' }, pt: { xs: 1, sm: 0 } }}>Land Purchase Detail Report</Box>
         </Box>
 
         {/* Seller Information */}
@@ -433,6 +437,7 @@ export default function LandPurchaseDetailPage() {
           </tbody>
         </table>
       </Box>
+      </LightDocument>
     </Box>
   );
 }

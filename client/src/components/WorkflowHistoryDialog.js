@@ -321,7 +321,7 @@ const WorkflowHistoryDialog = ({ open, onClose, document, documentType = 'docume
                     top: '60px',
                     bottom: '-16px',
                     width: '2px',
-                    background: '#e0e0e0'
+                    bgcolor: 'divider'
                   } : {}
                 }}
               >
@@ -412,7 +412,7 @@ const WorkflowHistoryDialog = ({ open, onClose, document, documentType = 'docume
                   <Box sx={{
                     mt: 1.5,
                     p: 1.5,
-                    background: '#f9f9f9',
+                    bgcolor: 'grey.50',
                     borderRadius: 1,
                     borderLeft: '3px solid #1976d2'
                   }}>

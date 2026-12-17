@@ -2,6 +2,7 @@ import React from 'react';
 import { Box, Button, Chip, Stack } from '@mui/material';
 import { ArrowBack as ArrowBackIcon, Print as PrintIcon } from '@mui/icons-material';
 import CashApprovalGeneralDocument from './CashApprovalGeneralDocument';
+import LightDocument from '../../theme/LightDocument';
 import { usePrintGate, usePrintReadiness, BlockBrowserPrint } from '../Finance/PrintGate';
 import CashApprovalCompanyChip from './CashApprovalCompanyChip';
 import { WorkflowAuditFeedbackPanel } from '../Admin/workflowAuditReturn';
@@ -87,9 +88,11 @@ const CashApprovalGeneralDetailShell = ({
         )}
       />
 
-      <Box className="ca-general-print-doc">
-        <CashApprovalGeneralDocument ca={ca} elevation={embedded ? 0 : 2} />
-      </Box>
+      <LightDocument>
+        <Box className="ca-general-print-doc" sx={{ color: 'text.primary' }}>
+          <CashApprovalGeneralDocument ca={ca} elevation={embedded ? 0 : 2} />
+        </Box>
+      </LightDocument>
       {printGateDialog}
       {/* The browser's own print (Ctrl+P) shows a notice until it is signed */}
       <BlockBrowserPrint active={!printReadiness?.ready} selector=".ca-general-print-doc" />

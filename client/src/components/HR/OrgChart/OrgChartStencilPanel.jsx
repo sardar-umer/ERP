@@ -11,7 +11,7 @@ const OrgChartStencilPanel = ({ activeType, onPickType, disabled }) => (
       flexShrink: 0,
       display: 'flex',
       flexDirection: 'column',
-      bgcolor: '#F3F2F1',
+      bgcolor: 'grey.50',
       borderRadius: 0,
       borderTop: 0,
       borderBottom: 0,

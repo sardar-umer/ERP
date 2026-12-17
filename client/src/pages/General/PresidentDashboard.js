@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Skeleton, Stack, TextField, Tooltip, Typography
 } from '@mui/material';
-import { keyframes } from '@mui/material/styles';
+import { keyframes, alpha } from '@mui/material/styles';
 import {
   AccountBalance as CashIcon, ArrowForward as ArrowIcon, CallMade as UpIcon, CallReceived as DownIcon, Event as EventIcon,
   Gavel as DecisionIcon, Groups as PeopleIcon, Groups2 as MeetingIcon, HomeWork as TajIcon, Engineering as ProjectIcon,
@@ -403,7 +403,7 @@ const AgendaCard = ({ agenda: ag }) => {
             </>
           )}
           {ag.requestsWaiting > 0 && (
-            <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mt: 1.5, p: 1.25, borderRadius: 2.5, bgcolor: '#fdf2f8' }}>
+            <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mt: 1.5, p: 1.25, borderRadius: 2.5, bgcolor: (t) => alpha('#ec4899', t.palette.mode === 'dark' ? 0.14 : 0.06) }}>
               <Typography sx={{ fontSize: 12.5, color: MUTED }}><b style={{ color: INK }}>{ag.requestsWaiting}</b> meeting {ag.requestsWaiting === 1 ? 'request' : 'requests'} waiting to be scheduled</Typography>
               <OpenLink to="/general/president-secretariat/meetings" label="Review" />
             </Stack>
@@ -775,7 +775,7 @@ const PeopleCard = ({ people: p }) => {
               ))}
               {p.attendanceToday.late > 0 && <Typography sx={{ fontSize: 11.5, color: '#c2410c' }}>{p.attendanceToday.late} came in late</Typography>}
               {p.lastPayroll && (
-                <Box sx={{ mt: 0.5, p: 1, borderRadius: 2, bgcolor: '#fdf2f8' }}>
+                <Box sx={{ mt: 0.5, p: 1, borderRadius: 2, bgcolor: (t) => alpha('#ec4899', t.palette.mode === 'dark' ? 0.14 : 0.06) }}>
                   <Typography sx={{ fontSize: 11, color: MUTED, fontWeight: 700 }}>Payroll · {p.lastPayroll.label}</Typography>
                   <Tooltip title={`Gross ${fmt(p.lastPayroll.gross)}`}>
                     <Typography sx={{ fontSize: 15, fontWeight: 900, color: INK }}>{fmtCompact(p.lastPayroll.net)} <span style={{ fontSize: 11, color: MUTED, fontWeight: 600 }}>net · {p.lastPayroll.employees} staff</span></Typography>
