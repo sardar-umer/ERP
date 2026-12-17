@@ -103,6 +103,7 @@ const CustomerStatement = lazyWithReload(() => import('./pages/Finance/CustomerS
 const AgedReceivables = lazyWithReload(() => import('./pages/Finance/AgedReceivables'));
 const CustomerPayments = lazyWithReload(() => import('./pages/Finance/CustomerPayments'));
 const LoanReceipts = lazyWithReload(() => import('./pages/Finance/LoanReceipts'));
+const CustomerAdvances = lazyWithReload(() => import('./pages/Finance/CustomerAdvances'));
 const ApprovedLoans = lazyWithReload(() => import('./pages/Finance/ApprovedLoans'));
 const FinanceDeathAssistance = lazyWithReload(() => import('./pages/Finance/FinanceDeathAssistance'));
 const CreditNotes = lazyWithReload(() => import('./pages/Finance/CreditNotes'));
@@ -1412,6 +1413,7 @@ function App() {
                     <Route path="/finance/aged-receivables" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager"]}><AgedReceivables /></ProtectedRoute>} />
                     <Route path="/finance/customer-payments" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager"]}><CustomerPayments /></ProtectedRoute>} />
                     <Route path="/finance/loan-receipts" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager"]}><LoanReceipts /></ProtectedRoute>} />
+                    <Route path="/finance/customer-advances" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager"]}><CustomerAdvances /></ProtectedRoute>} />
                     <Route path="/finance/approved-loans" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager"]}><ApprovedLoans /></ProtectedRoute>} />
                     <Route path="/finance/death-assistance" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager"]}><FinanceDeathAssistance /></ProtectedRoute>} />
                     <Route path="/finance/credit-notes" element={<ProtectedRoute requiredRole={["super_admin", "admin", "finance_manager"]}><CreditNotes /></ProtectedRoute>} />

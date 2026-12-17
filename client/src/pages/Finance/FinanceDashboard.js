@@ -240,6 +240,7 @@ export default function FinanceDashboard() {
             sub: [
               { label: 'Customer List',        path: '/finance/customers'           },
               { label: 'AR Invoices',         path: '/finance/accounts-receivable' },
+              { label: 'Customer Advances',   path: '/finance/customer-advances'   },
               { label: 'Credit Notes',         path: '/finance/credit-notes'        },
               { label: 'Aged Receivables',     path: '/finance/aged-receivables'    },
               { label: 'Employee Loan Receipts', path: '/finance/loan-receipts'     },

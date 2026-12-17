@@ -637,6 +637,7 @@ export const MODULES = {
         subItems: [
           { name: 'Customer List',        path: '/finance/customers'           },
           { name: 'AR Invoices',          path: '/finance/accounts-receivable' },
+          { name: 'Customer Advances',    path: '/finance/customer-advances'   },
           { name: 'Credit Notes',         path: '/finance/credit-notes'        },
           { name: 'Aged Receivables',     path: '/finance/aged-receivables'    },
           { name: 'School Receivables (TIGES)', path: '/finance/school-receivables' },
@@ -1218,6 +1219,7 @@ const CATALOG_PATH_OVERRIDES = {
   '/finance/payroll-queue': 'payroll_management',
   '/finance/eobi-payments': 'accounts_payable',
   '/finance/loan-receipts': 'customer_payments',
+  '/finance/customer-advances': 'customer_payments',
   '/finance/approved-loans': 'customer_payments',
   '/finance/death-assistance': 'customer_payments',
   '/finance/recurring-journals': 'journal_entries',
@@ -1718,6 +1720,7 @@ export const isRouteAccessible = (userRole, path, userSubRoles = [], userRoleRef
       '/finance/credit-notes': 'credit_notes',
       '/finance/customer-payments': 'customer_payments',
       '/finance/loan-receipts': 'customer_payments',
+      '/finance/customer-advances': 'customer_payments',
       '/finance/approved-loans': 'customer_payments',
       '/finance/death-assistance': 'customer_payments',
       '/finance/vendors': 'accounts_payable',

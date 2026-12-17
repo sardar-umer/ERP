@@ -51,10 +51,12 @@ import {
   Print as PrintIcon,
   Email as EmailIcon,
   Delete as DeleteIcon,
-  EventNote as InstallmentIcon
+  EventNote as InstallmentIcon,
+  Savings as AdvanceIcon
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import QuickbooksReceivePaymentModal from '../../components/Finance/QuickbooksReceivePaymentModal';
+import ApplyCustomerAdvanceDialog from '../../components/Finance/ApplyCustomerAdvanceDialog';
 import api from '../../services/api';
 import { financeListFromResponse } from '../../utils/financeApiData';
 import { formatPKR } from '../../utils/currency';
@@ -177,6 +179,8 @@ const AccountsReceivable = () => {
     }, 350);
     return () => clearTimeout(timer);
   }, [searchInput, customerInput]);
+
+  const [advanceInvoice, setAdvanceInvoice] = useState(null);
 
   const fetchAccountsReceivable = useCallback(async () => {
     if (!selectedCompanyId) return;
@@ -1007,6 +1011,17 @@ const AccountsReceivable = () => {
                               </IconButton>
                             </Tooltip>
                           )}
+                          {canMakePayment && (
+                            <Tooltip title="Use customer advance">
+                              <IconButton
+                                size="small"
+                                color="secondary"
+                                onClick={() => setAdvanceInvoice(invoice)}
+                              >
+                                <AdvanceIcon />
+                              </IconButton>
+                            </Tooltip>
+                          )}
                           <Tooltip title="Edit Invoice">
                             <IconButton 
                               size="small"
@@ -1380,6 +1395,13 @@ const AccountsReceivable = () => {
       </Dialog>
 
       
+      <ApplyCustomerAdvanceDialog
+        open={Boolean(advanceInvoice)}
+        invoice={advanceInvoice}
+        onClose={() => setAdvanceInvoice(null)}
+        onApplied={fetchAccountsReceivable}
+      />
+
       <QuickbooksReceivePaymentModal
         open={paymentModalOpen}
         onClose={() => {

@@ -609,6 +609,7 @@ app.use('/api/finance/companies', authMiddleware, activityLogger, financeCompani
 app.use('/api/finance/my-approvals', authMiddleware, financeMyApprovalsRoutes);
 app.use('/api/finance/print-gate', authMiddleware, financePrintGateRoutes);
 app.use('/api/finance/loan-receipts', authMiddleware, activityLogger, require('./routes/financeLoanReceipts'));
+app.use('/api/finance/customer-advances', authMiddleware, activityLogger, require('./routes/financeCustomerAdvances'));
 app.use('/api/finance/approved-loans', authMiddleware, activityLogger, require('./routes/financeApprovedLoans'));
 app.use('/api/finance/death-assistance', authMiddleware, activityLogger, require('./routes/financeDeathAssistance'));
 app.use('/api/finance/eobi-payments', authMiddleware, activityLogger, require('./routes/financeEobiPayments'));
