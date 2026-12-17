@@ -883,8 +883,24 @@ router.get('/journal-entries',
       .map((value) => value.trim().toLowerCase())
       .filter((value) => allowedReferenceTypes.has(value));
 
-    if (referenceType && allowedReferenceTypes.has(String(referenceType).toLowerCase())) {
-      baseFilters.referenceType = String(referenceType).toLowerCase();
+    // Vouchers Finance enters by hand are saved as referenceType 'manual' with series BRV/CRV (receipts)
+    // or BPV/CPV (payments): the Receipt / Payment filters include them by series, Manual leaves them out.
+    const RECEIPT_SERIES = ['BRV', 'CRV', 'RV'];
+    const PAYMENT_SERIES = ['BPV', 'CPV', 'PV'];
+    const wantedType = String(referenceType || '').toLowerCase();
+    if (wantedType === 'receipt' || wantedType === 'payment') {
+      const series = wantedType === 'receipt' ? RECEIPT_SERIES : PAYMENT_SERIES;
+      baseFilters.$and = [{
+        $or: [
+          { referenceType: wantedType },
+          { voucherSeries: { $in: series }, referenceType: { $nin: ['payroll', ...excludedTypes] } }
+        ]
+      }];
+    } else if (wantedType === 'manual') {
+      baseFilters.referenceType = 'manual';
+      baseFilters.voucherSeries = { $nin: [...RECEIPT_SERIES, ...PAYMENT_SERIES] };
+    } else if (referenceType && allowedReferenceTypes.has(wantedType)) {
+      baseFilters.referenceType = wantedType;
     } else if (excludedTypes.length) {
       baseFilters.referenceType = { $nin: excludedTypes };
     }
