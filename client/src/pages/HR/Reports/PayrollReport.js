@@ -276,7 +276,7 @@ const PayrollReport = () => {
           color: '#2e7d32'
         },
         {
-          title: 'Advance paid (95%)',
+          title: 'Advance paid (95% of salary + arrears/festival in full)',
           value: formatPKR(summary.advancePaidAmount || 0),
           icon: <AccountBalance />,
           color: '#388e3c'

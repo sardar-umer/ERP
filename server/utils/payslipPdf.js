@@ -246,17 +246,25 @@ async function generatePayslipPDF(payslip, res) {
     // ---- Advance salary: how the net is paid (95% early, fuel + 5% with the monthly payroll)
     if (payslip.advanceSplit) {
       const sp = payslip.advanceSplit;
+      const fest = Number(sp.oneTimeAllowance) || 0;
+      const arr = Number(sp.arrears) || 0;
+      const minus = [sp.fuelHeld > 0 ? 'fuel' : '', fest > 0 ? 'festival' : '', arr > 0 ? 'arrears' : ''].filter(Boolean);
+      const inFull = [arr > 0 ? 'arrears' : '', fest > 0 ? 'festival' : ''].filter(Boolean);
       const rows = [
-        [sp.oneTimeAllowance > 0 ? 'Net − fuel − festival' : sp.fuelHeld > 0 ? `Net − fuel ${formatCurrency(sp.fuelHeld)}` : 'Base (net)', formatCurrency(sp.baseAmount), ''],
-        [sp.oneTimeAllowance > 0 ? '95% + festival' : 'Advance (95%)', formatCurrency(sp.advanceAmount), sp.advanceStatus],
+        [minus.length ? `Salary part (net - ${minus.join(' - ')})` : 'Base (net)', formatCurrency(sp.baseAmount), ''],
+        ...(inFull.length ? [['95% of salary part', formatCurrency(Math.floor(((Number(sp.baseAmount) || 0) * 95) / 100)), '']] : []),
+        ...(arr > 0 ? [['+ Arrears (in full)', formatCurrency(arr), '']] : []),
+        ...(fest > 0 ? [['+ Festival allowance (in full)', formatCurrency(fest), '']] : []),
+        [inFull.length ? `Advance (95% + ${inFull.join(' + ')})` : 'Advance (95%)', formatCurrency(sp.advanceAmount), sp.advanceStatus],
         [sp.fuelHeld > 0 ? 'Balance (fuel + 5%)' : 'Balance (5%)', formatCurrency(sp.heldAmount), sp.balanceStatus]
       ];
+      const boldFrom = rows.length - 2;
       const boxH = 16 + rows.length * 14 + 6;
       doc.lineWidth(0.6).rect(M, y, CW, boxH).fillAndStroke(SOFT, LINE);
       doc.font('Helvetica-Bold').fontSize(9).fillColor(INK).text('Advance salary — payment split', M + 10, y + 6, { lineBreak: false });
       rows.forEach(([label, amount, status], i) => {
         const ry = y + 20 + i * 14;
-        doc.font(i ? 'Helvetica-Bold' : 'Helvetica').fontSize(9).fillColor(INK)
+        doc.font(i >= boldFrom ? 'Helvetica-Bold' : 'Helvetica').fontSize(9).fillColor(INK)
           .text(label, M + 10, ry, { width: 200, lineBreak: false })
           .text(amount, M + 210, ry, { width: 100, align: 'right', lineBreak: false });
         const shortStatus = /^held/.test(status || '') ? 'pending' : status;

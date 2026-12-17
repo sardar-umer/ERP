@@ -912,7 +912,7 @@ const buildJournalPayloadFromContext = (ctx, { createdBy, submitted = false }) =
     ? `; ${ctx.heldPayrolls.length} on hold, ${Number(ctx.heldAmount || 0).toLocaleString('en-PK')} not paid`
     : '')
     + (ctx.advanceHeldAmount > 0
-      ? `; advance 95%, balance ${Number(ctx.advanceHeldAmount).toLocaleString('en-PK')} (fuel + 5%) held for monthly payroll`
+      ? `; advance 95% of salary (arrears/festival in full), balance ${Number(ctx.advanceHeldAmount).toLocaleString('en-PK')} (fuel + 5%) held for monthly payroll`
       : '')
     + (ctx.advanceBalanceAmount > 0
       ? `; incl. advance salary balance ${Number(ctx.advanceBalanceAmount).toLocaleString('en-PK')} for ${ctx.advanceBalanceRows.length} employee(s)`

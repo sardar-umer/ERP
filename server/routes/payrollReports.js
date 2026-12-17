@@ -588,6 +588,10 @@ router.get('/monthly',
             const sp = advanceSplitStatus(employee);
             return {
               advanceAmount: sp.advanceAmount,
+              // Parts of the advance: 95% of the salary part, arrears and festival allowance in full
+              advanceSalaryPart: Math.floor(((Number(sp.baseAmount) || 0) * 95) / 100),
+              advanceArrears: Number(sp.arrears) || 0,
+              advanceFestival: Number(sp.oneTimeAllowance) || 0,
               advanceBalance: sp.heldAmount,
               advanceFuelHeld: sp.fuelHeld,
               advanceStatus: sp.advanceStatus,
@@ -1008,7 +1012,10 @@ function convertToCSV(reportData, options = {}) {
     'Other Deductions',
     'Net Payable',
     'Payroll Type',
-    'Advance (95% + arrears in full)',
+    'Advance: 95% of Salary',
+    'Advance: Arrears (in full)',
+    'Advance: Festival (in full)',
+    'Advance Paid (total)',
     'Balance Held (fuel + 5%)'
   ];
 
@@ -1066,7 +1073,10 @@ function convertToCSV(reportData, options = {}) {
       Math.round(row.otherDeductions || 0), // Other Deductions (from actual payroll)
       Math.round(row.netPay || 0), // Net Payable (attendance excluded when applicable)
       row.payrollType || 'Payroll', // Payroll Type: Payroll / Advance Salary
-      row.isAdvancePayroll ? Math.round(row.advanceAmount || 0) : '', // Advance (95%) paid early
+      row.isAdvancePayroll ? Math.round(row.advanceSalaryPart || 0) : '', // 95% of the salary part
+      row.isAdvancePayroll ? Math.round(row.advanceArrears || 0) : '', // arrears paid in full
+      row.isAdvancePayroll ? Math.round(row.advanceFestival || 0) : '', // festival allowance paid in full
+      row.isAdvancePayroll ? Math.round(row.advanceAmount || 0) : '', // advance paid early (total)
       row.isAdvancePayroll ? Math.round(row.advanceBalance || 0) : '' // Balance held, paid with the monthly payroll
     ];
 

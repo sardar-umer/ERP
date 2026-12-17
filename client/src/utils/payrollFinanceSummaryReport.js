@@ -293,7 +293,7 @@ const buildSummaryHtml = ({ periodLabel, company = {}, summary }) => {
     ${PROJECT_SUMMARY_AMOUNT_COLUMNS.map((col) => `<th class="num">${esc(col.label)}</th>`).join('')}
     <th class="num">${esc(netPayableLabel)}</th>
     ${summary.hasHeld ? '<th class="num">On Hold (not paid)</th><th class="num">Net to Pay</th>' : ''}
-    ${summary.hasAdvance ? '<th class="num">Advance Salary (net)</th><th class="num">Advance Paid (95%)</th><th class="num">Balance Held (fuel + 5%)</th>' : ''}
+    ${summary.hasAdvance ? '<th class="num">Advance Salary (net)</th><th class="num">Advance Paid (95% + arrears/festival in full)</th><th class="num">Balance Held (fuel + 5%)</th>' : ''}
   `;
 
   const rowsHtml = summary.rows.map((row, index) => {
@@ -505,7 +505,7 @@ export const downloadPayrollCompanySummaryExcel = async ({ periodLabel, summary 
     ...PROJECT_SUMMARY_AMOUNT_COLUMNS.map((col) => col.label),
     netPayableLabel,
     ...(summary.hasHeld ? ['On Hold (not paid)', 'Held Employees', 'Net to Pay'] : []),
-    ...(summary.hasAdvance ? ['Advance Salary (net)', 'Advance Employees', 'Advance Paid (95%)', 'Balance Held (fuel + 5%)'] : []),
+    ...(summary.hasAdvance ? ['Advance Salary (net)', 'Advance Employees', 'Advance Paid (95% + arrears/festival in full)', 'Balance Held (fuel + 5%)'] : []),
     ...(summary.hasOneTime ? ['Festival Allowance Employees'] : [])
   ];
   const colCount = headers.length;

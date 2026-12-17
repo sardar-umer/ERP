@@ -762,7 +762,7 @@ const Payroll = () => {
       const headers = [
         'Sr No', 'ID', 'Name', 'CNIC', 'Bank', 'Account No', 'Project', 'Company', 'Department', 'Designation',
         'Gross Salary', 'Arrears', 'Festival Allow.', 'Total Earn', 'Salary Ded', 'Total Ded', 'Net Payable', 'Type',
-        'Advance (95% + arrears)', 'Balance Held'
+        'Adv: 95% Salary', 'Adv: Arrears', 'Advance Paid', 'Balance Held'
       ];
 
       const rows = reportData.data.map((r, i) => [
@@ -784,6 +784,8 @@ const Payroll = () => {
         Math.round(r.deductions || 0).toLocaleString('en-PK'),
         Math.round(r.netPay || r.netPayable || 0).toLocaleString('en-PK'),
         r.isAdvancePayroll ? 'Advance Salary' : 'Payroll',
+        r.isAdvancePayroll ? Math.round(r.advanceSalaryPart || 0).toLocaleString('en-PK') : '',
+        r.isAdvancePayroll && r.advanceArrears ? Math.round(r.advanceArrears).toLocaleString('en-PK') : '',
         r.isAdvancePayroll ? Math.round(r.advanceAmount || 0).toLocaleString('en-PK') : '',
         r.isAdvancePayroll ? Math.round(r.advanceBalance || 0).toLocaleString('en-PK') : ''
       ]);
@@ -796,7 +798,7 @@ const Payroll = () => {
           .reduce((sum, r) => sum + Math.round(r.netPay || r.netPayable || 0), 0);
         doc.setTextColor(46, 125, 50);
         doc.text(
-          `Includes ${advanceCount} Advance Salary employee(s) — net ${advanceNet.toLocaleString('en-PK')}: advance (95%) ${Math.round(reportData.summary?.advancePaidAmount || 0).toLocaleString('en-PK')} paid early, balance (fuel + 5%) ${Math.round(reportData.summary?.advanceBalanceAmount || 0).toLocaleString('en-PK')} with the monthly payroll`,
+          `Includes ${advanceCount} Advance Salary employee(s) — net ${advanceNet.toLocaleString('en-PK')}: advance (95% of salary + arrears/festival in full) ${Math.round(reportData.summary?.advancePaidAmount || 0).toLocaleString('en-PK')} paid early, balance (fuel + 5%) ${Math.round(reportData.summary?.advanceBalanceAmount || 0).toLocaleString('en-PK')} with the monthly payroll`,
           120,
           33
         );
@@ -1097,7 +1099,7 @@ const Payroll = () => {
           + (monthly.heldCount ? ` (${monthly.heldCount} on hold, ${Math.round(monthly.heldNetSalary || 0)} not paid)` : '')
       }));
 
-      const csvHeader = ['Pay Period', 'Type', 'Employees', 'Total Basic Salary', 'Total Gross Pay', 'Total Net Pay', 'Advance Paid (95%)', 'Balance Held (fuel + 5%)', 'Festival Allowance', 'Status'];
+      const csvHeader = ['Pay Period', 'Type', 'Employees', 'Total Basic Salary', 'Total Gross Pay', 'Total Net Pay', 'Advance Paid (95% + arrears/festival in full)', 'Balance Held (fuel + 5%)', 'Festival Allowance', 'Status'];
       const csvRows = rows.map((row) => ([
         row.period,
         row.type,
@@ -2673,7 +2675,7 @@ Do you want to:
                                     </Tooltip>
                                   )}
                                   {monthly.advanceCount > 0 && (
-                                    <Tooltip title={`Advance salary: ${monthly.advanceCount} employee(s), net ${formatCurrency(monthly.advanceNetSalary)} — advance (95%) ${formatCurrency(monthly.advancePaidAmount)} paid early; balance (fuel + 5%) ${formatCurrency(monthly.advanceHeldAmount)} paid with the monthly payroll`}>
+                                    <Tooltip title={`Advance salary: ${monthly.advanceCount} employee(s), net ${formatCurrency(monthly.advanceNetSalary)} — advance (95% of salary + arrears/festival in full) ${formatCurrency(monthly.advancePaidAmount)} paid early; balance (fuel + 5%) ${formatCurrency(monthly.advanceHeldAmount)} paid with the monthly payroll`}>
                                       <Chip
                                         label={`Advance Salary · ${monthly.advanceCount}`}
                                         size="small"
