@@ -36,6 +36,8 @@ const MONTHS = [
 
 const nameOf = (v) => (v && typeof v === 'object' ? v.name || '' : v || '');
 const fmt = (n) => Math.round(Number(n) || 0).toLocaleString('en-PK');
+const MONTH_SHORT = MONTHS.map((m) => m.slice(0, 3));
+const arrearsPeriod = (a) => (a.month && a.year ? `${MONTH_SHORT[a.month - 1]} ${a.year}` : 'no month');
 const isEligible = (e) =>
   ['Active', 'Reinstated'].includes(e.employmentStatus) && Number(e.salary?.gross) > 0;
 
@@ -45,6 +47,8 @@ const isEligible = (e) =>
  * Paid in two parts: 95% of (net − fuel) now, fuel + 5% held for the regular monthly payroll payment.
  * Optional one-time special allowance (tax free, this month only, e.g. Christmas): same amount for all
  * selected by default, changeable per employee; paid 100% with the advance.
+ * Pending arrears (any month) can be paid with the advance too, ticked per employee; paid 100% with it.
+ * Arrears dated this month or earlier are ticked by default; later ones are not. Unticked ones stay pending.
  */
 // addToBatch { _id, batchNumber, month, year }: add employees to that advance batch (still in Draft) instead of a new one
 const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone, addToBatch = null }) => {
@@ -74,6 +78,10 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone, addToBatch
   const [gmHrLoading, setGmHrLoading] = useState(false);
   // Employees who already have a payroll for the chosen month (an earlier advance batch or the regular run)
   const [monthOwners, setMonthOwners] = useState({});
+  // Pending arrears per employee ({ employeeId: [{ arrearsType, label, month, year, amount }] }) and the
+  // ticks HR changed ({ employeeId: { arrearsType: true/false } })
+  const [pendingArrears, setPendingArrears] = useState({});
+  const [arrearsTicks, setArrearsTicks] = useState({});
 
   // Load a fresh employee list each time the dialog opens (the shared list may not be loaded on this page)
   useEffect(() => {
@@ -89,6 +97,7 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone, addToBatch
     setSpecialAmount('');
     setSpecialReason('');
     setSpecialByEmployee({});
+    setArrearsTicks({});
     setError('');
     setResult(null);
     let cancelled = false;
@@ -98,6 +107,9 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone, addToBatch
     fetchPayrollAuthorityCandidates('')
       .then((list) => { if (!cancelled) setGmHrOptions(list); })
       .finally(() => { if (!cancelled) setGmHrLoading(false); });
+    api.get('/payroll/advance-arrears')
+      .then((res) => { if (!cancelled) setPendingArrears(res.data?.data || {}); })
+      .catch(() => { if (!cancelled) setPendingArrears({}); });
     api.get('/hr/employees', { params: { getAll: true } })
       .then((res) => { if (!cancelled) setLoadedEmployees(res.data?.data || []); })
       .catch(() => { if (!cancelled) setError('Could not load employees'); })
@@ -191,12 +203,28 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone, addToBatch
   const specialCount = specialInUse ? [...selected].filter((id) => specialFor(id) > 0).length : 0;
   const setSpecialFor = (id, value) => setSpecialByEmployee((prev) => ({ ...prev, [id]: value }));
 
+  // Arrears: dated this month or earlier ticked by default; later ones not
+  const arrearsTicked = (id, a) => {
+    const changed = arrearsTicks[id]?.[a.arrearsType];
+    if (changed !== undefined) return changed;
+    return ((a.year || 0) * 12 + (a.month || 0)) <= year * 12 + month;
+  };
+  const toggleArrears = (id, a) => setArrearsTicks((prev) => ({
+    ...prev,
+    [id]: { ...(prev[id] || {}), [a.arrearsType]: !arrearsTicked(id, a) }
+  }));
+  const arrearsFor = (id) => (pendingArrears[id] || []).filter((a) => arrearsTicked(id, a));
+  const arrearsTotal = [...selected].reduce((t, id) => t + arrearsFor(id).reduce((s, a) => s + a.amount, 0), 0);
+  const arrearsCount = [...selected].filter((id) => arrearsFor(id).length).length;
+
   const handleCreate = async () => {
     if (selected.size === 0) return;
     if (!addToBatch && !gmHrUser) { setError('Select GM HR to approve this advance batch'); return; }
-    const specialLine = specialCount > 0
+    const specialLine = (specialCount > 0
       ? `\n\nFestival allowance (tax free): Rs ${fmt(specialTotal)} for ${specialCount} employee(s), paid in full with the advance.`
-      : '';
+      : '') + (arrearsCount > 0
+      ? `\n\nArrears: Rs ${fmt(arrearsTotal)} for ${arrearsCount} employee(s), paid in full with the advance (tax applies) and marked Paid.`
+      : '');
     if (!window.confirm(`${addToBatch
       ? `Add ${selected.size} employee(s) to ${addToBatch.batchNumber} (${period})?\n\nThey go through that batch's approval and Finance payment.`
       : `Make a new advance salary batch for ${selected.size} employee(s) for ${period}?\n\nIt gets its own batch number and its own approval (you, then GM HR ${userOptionLabel(gmHrUser)}) and goes to Finance separately from other batches.`}\n\n95% of their ${period} net salary (after removing fuel allowance) will be paid early.\nFuel allowance + 5% stays held and is paid with the regular ${period} payroll.${specialLine}`)) return;
@@ -210,6 +238,10 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone, addToBatch
         employeeIds: [...selected],
         advanceReason: reason.trim(),
         ...(addToBatch ? { advanceBatchId: addToBatch._id } : { gmHrUserId: gmHrUser?._id || gmHrUser?.id }),
+        // Exactly the ticked arrears for each selected employee who has any (an empty list pays none)
+        arrearsSelection: Object.fromEntries([...selected]
+          .filter((id) => (pendingArrears[id] || []).length)
+          .map((id) => [id, arrearsFor(id).map((a) => a.arrearsType)])),
         ...(specialInUse ? {
           oneTimeAllowances: [...selected].map((id) => ({ employeeId: id, amount: specialFor(id) })),
           oneTimeAllowanceReason: (specialReason.trim() || reason.trim())
@@ -255,6 +287,7 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone, addToBatch
                       <TableCell>Employee</TableCell>
                       <TableCell align="right">Net salary</TableCell>
                       <TableCell align="right">Festival allowance</TableCell>
+                      <TableCell align="right">Arrears</TableCell>
                       <TableCell align="right">Fuel held</TableCell>
                       <TableCell align="right">Advance (95%)</TableCell>
                       <TableCell align="right">Held for monthly payroll</TableCell>
@@ -269,6 +302,7 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone, addToBatch
                           <TableCell>{emp.employeeId} {`${emp.firstName || ''} ${emp.lastName || ''}`.trim()}</TableCell>
                           <TableCell align="right">{fmt(sp.netSalary ?? p.netSalary)}</TableCell>
                           <TableCell align="right">{fmt(p.oneTimeAllowance?.amount)}</TableCell>
+                          <TableCell align="right">{fmt(p.arrears)}</TableCell>
                           <TableCell align="right">{fmt(sp.fuelHeld)}</TableCell>
                           <TableCell align="right"><strong>{fmt(sp.advanceAmount)}</strong></TableCell>
                           <TableCell align="right">{fmt(sp.heldAmount)}</TableCell>
@@ -279,6 +313,7 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone, addToBatch
                       <TableCell><strong>Total</strong></TableCell>
                       <TableCell align="right"><strong>{fmt(result.payrolls.reduce((t, p) => t + (p.advanceSplit?.netSalary ?? p.netSalary ?? 0), 0))}</strong></TableCell>
                       <TableCell align="right"><strong>{fmt(result.payrolls.reduce((t, p) => t + (p.oneTimeAllowance?.amount || 0), 0))}</strong></TableCell>
+                      <TableCell align="right"><strong>{fmt(result.payrolls.reduce((t, p) => t + (p.arrears || 0), 0))}</strong></TableCell>
                       <TableCell align="right"><strong>{fmt(result.payrolls.reduce((t, p) => t + (p.advanceSplit?.fuelHeld || 0), 0))}</strong></TableCell>
                       <TableCell align="right"><strong>{fmt(result.payrolls.reduce((t, p) => t + (p.advanceSplit?.advanceAmount || 0), 0))}</strong></TableCell>
                       <TableCell align="right"><strong>{fmt(result.payrolls.reduce((t, p) => t + (p.advanceSplit?.heldAmount || 0), 0))}</strong></TableCell>
@@ -321,6 +356,9 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone, addToBatch
                 <br />
                 <strong>Festival allowance</strong> (optional, e.g. Christmas): tax free, {period} only, paid
                 100% with the advance.
+                <br />
+                <strong>Arrears</strong>: an employee's pending arrears show in the list. Ticked ones are paid 100% with the
+                advance (tax applies) and marked Paid; unticked ones stay pending for a later payroll.
               </Alert>
             </Grid>
             <Grid item xs={6} sm={3}>
@@ -432,6 +470,10 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone, addToBatch
                   <Chip size="small" color="success" variant="outlined"
                     label={`Festival: Rs ${fmt(specialTotal)} for ${specialCount}`} />
                 )}
+                {arrearsCount > 0 && (
+                  <Chip size="small" color="secondary" variant="outlined"
+                    label={`Arrears: Rs ${fmt(arrearsTotal)} for ${arrearsCount}`} />
+                )}
                 {selected.size > 0 && (
                   <Button size="small" onClick={() => setSelected(new Set())}>Clear selection</Button>
                 )}
@@ -452,6 +494,7 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone, addToBatch
                       <TableCell>Department</TableCell>
                       <TableCell>Project</TableCell>
                       <TableCell>Religion</TableCell>
+                      <TableCell>Arrears</TableCell>
                       <TableCell align="right" sx={{ width: 140 }}>Special (Rs)</TableCell>
                     </TableRow>
                   </TableHead>
@@ -476,6 +519,22 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone, addToBatch
                         <TableCell>{nameOf(e.placementDepartment)}</TableCell>
                         <TableCell>{nameOf(e.placementProject)}</TableCell>
                         <TableCell>{e.religion || ''}</TableCell>
+                        <TableCell onClick={(ev) => { if (selected.has(e._id)) ev.stopPropagation(); }}>
+                          {(pendingArrears[e._id] || []).map((a) => (
+                            <Box key={a.arrearsType} sx={{ display: 'flex', alignItems: 'center', whiteSpace: 'nowrap' }}>
+                              {selected.has(e._id) ? (
+                                <Checkbox
+                                  size="small" sx={{ p: 0.25 }}
+                                  checked={arrearsTicked(e._id, a)}
+                                  onChange={() => toggleArrears(e._id, a)}
+                                />
+                              ) : null}
+                              <Typography variant="caption" title={a.description || ''}>
+                                {a.label} · {arrearsPeriod(a)} · Rs {fmt(a.amount)}
+                              </Typography>
+                            </Box>
+                          ))}
+                        </TableCell>
                         <TableCell align="right" onClick={(ev) => ev.stopPropagation()}>
                           {selected.has(e._id) ? (
                             <TextField
@@ -492,7 +551,7 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone, addToBatch
                     ))}
                     {visible.length === 0 && (
                       <TableRow>
-                        <TableCell colSpan={7} align="center">
+                        <TableCell colSpan={8} align="center">
                           {loadingEmployees ? <CircularProgress size={20} /> : 'No employees match'}
                         </TableCell>
                       </TableRow>

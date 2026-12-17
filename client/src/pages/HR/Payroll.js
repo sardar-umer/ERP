@@ -643,8 +643,16 @@ const Payroll = () => {
     window.URL.revokeObjectURL(url);
   };
 
-  const exportMonthPayrollCsv = async (month, year, periodLabel) => {
-    const key = `${month}-${year}`;
+  // Row scope for exports: a batch row exports only its batch, the month row only payrolls outside any batch.
+  // No scope (the export bar at the top) exports the whole month.
+  const rowExportScope = (monthly) => (monthly?.advanceBatch
+    ? { advanceBatch: String(monthly.advanceBatch), label: monthly.advanceBatchNumber || 'advance', rowKey: monthly.rowKey }
+    : { advanceBatch: 'none', label: '', rowKey: `${monthly.month}-${monthly.year}` });
+  const scopeParams = (scope) => (scope?.advanceBatch ? { advanceBatch: scope.advanceBatch } : {});
+  const scopeFileLabel = (periodLabel, scope) => (scope?.label ? `${periodLabel}-${scope.label}` : periodLabel);
+
+  const exportMonthPayrollCsv = async (month, year, periodLabel, scope = null) => {
+    const key = scope?.rowKey || `${month}-${year}`;
     const monthNum = Number(month);
     const yearNum = Number(year);
     if (!monthNum || monthNum < 1 || monthNum > 12 || !yearNum) {
@@ -662,6 +670,7 @@ const Payroll = () => {
           year: yearNum,
           ...(monthlyFilters.department ? { department: monthlyFilters.department } : {}),
           ...(monthlyFilters.project ? { project: monthlyFilters.project } : {}),
+          ...scopeParams(scope),
           format: 'csv'
         },
         responseType: 'blob',
@@ -676,7 +685,7 @@ const Payroll = () => {
         return;
       }
 
-      const safeLabel = (periodLabel || `${monthNum}-${yearNum}`).replace(/\s+/g, '-');
+      const safeLabel = scopeFileLabel(periodLabel || `${monthNum}-${yearNum}`, scope).replace(/\s+/g, '-');
       downloadCsvBlob(
         new Blob([response.data], { type: 'text/csv;charset=utf-8;' }),
         `payroll-detail-${safeLabel}.csv`
@@ -700,8 +709,8 @@ const Payroll = () => {
     }
   };
 
-  const exportMonthPayrollPdf = async (month, year, periodLabel) => {
-    const key = `pdf-${month}-${year}`;
+  const exportMonthPayrollPdf = async (month, year, periodLabel, scope = null) => {
+    const key = `pdf-${scope?.rowKey || `${month}-${year}`}`;
     const monthNum = Number(month);
     const yearNum = Number(year);
     if (!monthNum || monthNum < 1 || monthNum > 12 || !yearNum) {
@@ -719,6 +728,7 @@ const Payroll = () => {
           year: yearNum,
           ...(monthlyFilters.department ? { department: monthlyFilters.department } : {}),
           ...(monthlyFilters.project ? { project: monthlyFilters.project } : {}),
+          ...scopeParams(scope),
           format: 'json'
         },
         timeout: 120000
@@ -821,8 +831,8 @@ const Payroll = () => {
     }
   };
 
-  const exportEobiContributionReport = async (month, year, periodLabel) => {
-    const key = `eobi-${month}-${year}`;
+  const exportEobiContributionReport = async (month, year, periodLabel, scope = null) => {
+    const key = `eobi-${scope?.rowKey || `${month}-${year}`}`;
     const monthNum = Number(month);
     const yearNum = Number(year);
     if (!monthNum || monthNum < 1 || monthNum > 12 || !yearNum) {
@@ -840,6 +850,7 @@ const Payroll = () => {
           year: yearNum,
           ...(monthlyFilters.department ? { department: monthlyFilters.department } : {}),
           ...(monthlyFilters.project ? { project: monthlyFilters.project } : {}),
+          ...scopeParams(scope),
           format: 'json'
         },
         timeout: 120000
@@ -862,8 +873,8 @@ const Payroll = () => {
         reportData,
         month: monthNum,
         year: yearNum,
-        periodLabel,
-        scopeLabel
+        periodLabel: scopeFileLabel(periodLabel, scope),
+        scopeLabel: scope?.label ? `${scopeLabel ? `${scopeLabel} · ` : ''}Advance salary ${scope.label}` : scopeLabel
       });
 
       if (!result.saved) {
@@ -877,7 +888,7 @@ const Payroll = () => {
     }
   };
 
-  const exportManualSalarySheet = async (month, year, periodLabel) => {
+  const exportManualSalarySheet = async (month, year, periodLabel, scope = null) => {
     const key = `manual-pdf-${month}-${year}`;
     const monthNum = Number(month);
     const yearNum = Number(year);
@@ -896,6 +907,7 @@ const Payroll = () => {
           year: yearNum,
           ...(monthlyFilters.department ? { department: monthlyFilters.department } : {}),
           ...(monthlyFilters.project ? { project: monthlyFilters.project } : {}),
+          ...scopeParams(scope),
           format: 'json'
         },
         timeout: 120000
@@ -2706,7 +2718,7 @@ Do you want to:
                                       size="small"
                                       color="primary"
                                       disabled={exportLoadingKey === monthKey}
-                                      onClick={() => exportMonthPayrollCsv(monthly.month, monthly.year, `${monthly.monthName}-${monthly.year}`)}
+                                      onClick={() => exportMonthPayrollCsv(monthly.month, monthly.year, `${monthly.monthName}-${monthly.year}`, rowExportScope(monthly))}
                                     >
                                       {exportLoadingKey === monthKey ? (
                                         <CircularProgress size={18} />
@@ -2716,6 +2728,7 @@ Do you want to:
                                     </IconButton>
                                   </span>
                                 </Tooltip>
+                                {!isBatchRow && (
                                 <Tooltip title="Monthly comparison report (vs last month)">
                                   <span>
                                     <IconButton
@@ -2737,6 +2750,7 @@ Do you want to:
                                     </IconButton>
                                   </span>
                                 </Tooltip>
+                                )}
                                 <Tooltip title="EOBI Contribution report (PDF)">
                                   <span>
                                     <IconButton
@@ -2746,7 +2760,8 @@ Do you want to:
                                       onClick={() => exportEobiContributionReport(
                                         monthly.month,
                                         monthly.year,
-                                        `${monthly.monthName} ${monthly.year}`
+                                        `${monthly.monthName} ${monthly.year}`,
+                                        rowExportScope(monthly)
                                       )}
                                     >
                                       {exportLoadingKey === `eobi-${monthKey}` ? (
@@ -2834,9 +2849,9 @@ Do you want to:
                                         variant="outlined"
                                         startIcon={exportLoadingKey === monthKey ? <CircularProgress size={14} /> : <DownloadIcon />}
                                         disabled={exportLoadingKey === monthKey}
-                                        onClick={() => exportMonthPayrollCsv(monthly.month, monthly.year, `${monthly.monthName}-${monthly.year}`)}
+                                        onClick={() => exportMonthPayrollCsv(monthly.month, monthly.year, `${monthly.monthName}-${monthly.year}`, rowExportScope(monthly))}
                                       >
-                                        Export {monthly.monthName} {monthly.year}
+                                        Export {monthly.monthName} {monthly.year}{isBatchRow ? ` — ${monthly.advanceBatchNumber}` : ''}
                                       </Button>
                                       <Button
                                         size="small"
@@ -2851,7 +2866,8 @@ Do you want to:
                                         onClick={() => exportEobiContributionReport(
                                           monthly.month,
                                           monthly.year,
-                                          `${monthly.monthName} ${monthly.year}`
+                                          `${monthly.monthName} ${monthly.year}`,
+                                          rowExportScope(monthly)
                                         )}
                                       >
                                         EOBI Contribution
@@ -3049,7 +3065,7 @@ Do you want to:
                                           <FormControl size="small" sx={{ minWidth: 80 }}>
                                             <Select
                                               value={paginationInfo.currentRowsPerPage}
-                                              onChange={(e) => handleEmployeeDetailsRowsPerPageChange(`${monthly.month}-${monthly.year}`, e.target.value)}
+                                              onChange={(e) => handleEmployeeDetailsRowsPerPageChange(monthKey, e.target.value)}
                                               sx={{ height: 32 }}
                                             >
                                               <MenuItem value={5}>5</MenuItem>
@@ -3063,7 +3079,7 @@ Do you want to:
                                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                                           <Button
                                             size="small"
-                                            onClick={() => handleEmployeeDetailsPageChange(`${monthly.month}-${monthly.year}`, paginationInfo.currentPage - 1)}
+                                            onClick={() => handleEmployeeDetailsPageChange(monthKey, paginationInfo.currentPage - 1)}
                                             disabled={paginationInfo.currentPage === 0}
                                             variant="outlined"
                                           >
@@ -3076,7 +3092,7 @@ Do you want to:
 
                                           <Button
                                             size="small"
-                                            onClick={() => handleEmployeeDetailsPageChange(`${monthly.month}-${monthly.year}`, paginationInfo.currentPage + 1)}
+                                            onClick={() => handleEmployeeDetailsPageChange(monthKey, paginationInfo.currentPage + 1)}
                                             disabled={paginationInfo.currentPage === paginationInfo.totalPages - 1}
                                             variant="outlined"
                                           >

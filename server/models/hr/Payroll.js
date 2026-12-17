@@ -128,8 +128,20 @@ const payrollSchema = new mongoose.Schema({
     advanceAmount: { type: Number, default: 0 },
     heldAmount: { type: Number, default: 0 },
     // One-time special allowance: paid 100% with the advance (outside the 95% / fuel hold)
-    oneTimeAllowance: { type: Number, default: 0 }
+    oneTimeAllowance: { type: Number, default: 0 },
+    // Arrears picked for the advance (appliedArrears): paid 100% with the advance too
+    arrears: { type: Number, default: 0 }
   },
+  // Arrears this advance payroll pays (utils/advanceArrears): which entry of the employee's arrears, so
+  // removing the employee from a Draft batch puts them back to Pending. Older payrolls have none.
+  appliedArrears: [{
+    _id: false,
+    arrearsType: { type: String, trim: true },
+    month: Number,
+    year: Number,
+    amount: { type: Number, default: 0 },
+    description: { type: String, trim: true, default: '' }
+  }],
   // One-time special allowance for this month only (e.g. Christmas 10,000), from PayrollOneTimeAllowance.
   // Tax free: part of total earnings and net salary, never of taxable income. Never copied to later months.
   oneTimeAllowance: {

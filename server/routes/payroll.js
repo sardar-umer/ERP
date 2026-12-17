@@ -72,6 +72,13 @@ const {
   saveOneTimeAllowances
 } = require('../utils/payrollOneTimeAllowance');
 
+const advanceArrears = require('../utils/advanceArrears');
+
+/** A deleted Draft payroll's arrears back to Pending: an advance's exact arrears, else those dated its month */
+const restorePayrollArrears = async (p) => (p.appliedArrears?.length
+  ? Boolean(await advanceArrears.setArrearsEntriesStatus(p.employee, p.appliedArrears, 'Pending'))
+  : markEmployeeArrearsPendingForPeriod(p.employee, p.month, p.year));
+
 const router = express.Router();
 
 /** Fields required for payroll proration (joining + partial monthly pay) and salary math. */
@@ -806,6 +813,115 @@ router.get('/advance-batches/month-owners/:month/:year',
   })
 );
 
+// @route   GET /api/payroll/advance-arrears?employeeIds=a,b — pending arrears per employee (for the advance window)
+router.get('/advance-arrears',
+  authorize('super_admin', 'admin', 'hr_manager'),
+  advanceBatchHandler(async (req, res) => {
+    const ids = String(req.query.employeeIds || '').split(',').map((x) => x.trim()).filter((x) => mongoose.Types.ObjectId.isValid(x));
+    const map = await advanceArrears.loadPendingArrearsByEmployee(ids.length ? ids : null);
+    res.json({ success: true, data: Object.fromEntries(map) });
+  })
+);
+
+// @route   GET /api/payroll/advance-batches/:id/arrears — the batch's employees with pending or applied arrears
+router.get('/advance-batches/:id/arrears',
+  authorize('super_admin', 'admin', 'hr_manager'),
+  advanceBatchHandler(async (req, res) => {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid advance batch' });
+    }
+    const payrolls = await Payroll.find({ advanceBatch: req.params.id })
+      .select('employee arrears appliedArrears netSalary status advanceSplit')
+      .populate('employee', 'employeeId firstName lastName')
+      .lean();
+    const pending = await advanceArrears.loadPendingArrearsByEmployee(payrolls.map((p) => p.employee?._id).filter(Boolean));
+    let editable = true;
+    try {
+      await advanceBatchFlow.assertAdvanceBatchEditable(req.params.id);
+    } catch {
+      editable = false;
+    }
+    const data = payrolls
+      .map((p) => ({
+        payrollId: p._id,
+        employee: p.employee ? {
+          _id: p.employee._id,
+          employeeId: p.employee.employeeId,
+          name: `${p.employee.firstName || ''} ${p.employee.lastName || ''}`.trim()
+        } : null,
+        arrears: p.arrears || 0,
+        applied: p.appliedArrears || [],
+        pending: pending.get(String(p.employee?._id)) || []
+      }))
+      .filter((row) => row.pending.length || row.applied.length)
+      .sort((x, y) => String(x.employee?.employeeId || '').localeCompare(String(y.employee?.employeeId || '')));
+    res.json({ success: true, data: { editable, employees: data } });
+  })
+);
+
+// @route   POST /api/payroll/advance-batches/:id/apply-arrears { items: [{ payrollId, arrearsTypes: [] }] }
+// Adds the picked pending arrears to Draft payrolls of a batch nobody has approved yet; paid in full with the advance.
+router.post('/advance-batches/:id/apply-arrears',
+  authorize('super_admin', 'admin', 'hr_manager'),
+  advanceBatchHandler(async (req, res) => {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid advance batch' });
+    }
+    const batch = await advanceBatchFlow.assertAdvanceBatchEditable(req.params.id);
+    const items = (Array.isArray(req.body?.items) ? req.body.items : [])
+      .filter((it) => mongoose.Types.ObjectId.isValid(String(it?.payrollId)) && Array.isArray(it.arrearsTypes) && it.arrearsTypes.length);
+    if (!items.length) {
+      return res.status(400).json({ success: false, message: 'Pick at least one arrears to apply' });
+    }
+    const taxSettings = await loadPayrollTaxSettings();
+    const applied = [];
+    const skipped = [];
+    for (const it of items) {
+      const payroll = await Payroll.findOne({ _id: it.payrollId, advanceBatch: batch._id, status: 'Draft' });
+      if (!payroll) {
+        skipped.push({ payrollId: it.payrollId, reason: 'Not a Draft payroll of this batch' });
+        continue;
+      }
+      const employee = await Employee.findById(payroll.employee)
+        .select('employeeId firstName lastName arrears manualTax eobi hireDate appointmentDate allowances monthlyAllowanceOverrides')
+        .lean();
+      const picked = advanceArrears.pickArrears(advanceArrears.pendingArrearsOf(employee), payroll.month, payroll.year, it.arrearsTypes.map(String));
+      const name = `${employee?.firstName || ''} ${employee?.lastName || ''}`.trim();
+      if (!picked.length) {
+        skipped.push({ payrollId: it.payrollId, employeeId: employee?.employeeId, name, reason: 'No pending arrears of the picked type' });
+        continue;
+      }
+      const netBefore = payroll.netSalary;
+      const result = await advanceArrears.addArrearsToAdvancePayroll(payroll, picked, { settings: taxSettings, employee });
+      if (!result.added) {
+        skipped.push({ payrollId: it.payrollId, employeeId: employee?.employeeId, name, reason: 'Already applied' });
+        continue;
+      }
+      await payroll.save();
+      await advanceArrears.setArrearsEntriesStatus(payroll.employee, result.entries, 'Paid');
+      applied.push({
+        payrollId: payroll._id,
+        employeeId: employee?.employeeId,
+        name,
+        arrears: result.added,
+        taxChange: result.taxChange,
+        netBefore,
+        netAfter: payroll.netSalary,
+        advanceAmount: payroll.advanceSplit?.advanceAmount,
+        heldAmount: payroll.advanceSplit?.heldAmount
+      });
+    }
+    const total = applied.reduce((t, a) => t + a.arrears, 0);
+    res.json({
+      success: true,
+      message: applied.length
+        ? `Arrears of ${Math.round(total).toLocaleString('en-PK')} applied to ${applied.length} employee(s) in ${batch.batchNumber}`
+        : 'No arrears applied',
+      data: { applied, skipped }
+    });
+  })
+);
+
 // @route   GET /api/payroll/advance-batches/:id
 router.get('/advance-batches/:id',
   authorize('super_admin', 'admin', 'hr_manager'),
@@ -1526,7 +1642,8 @@ router.post('/', [
   body('oneTimeAllowances').optional().isArray().withMessage('oneTimeAllowances must be a list'),
   body('oneTimeAllowances.*.employeeId').optional().isMongoId().withMessage('Invalid employee'),
   body('oneTimeAllowances.*.amount').optional().isFloat({ min: 0 }).withMessage('Festival allowance cannot be negative'),
-  body('oneTimeAllowanceReason').optional().isString().isLength({ max: 300 }).withMessage('Reason is too long')
+  body('oneTimeAllowanceReason').optional().isString().isLength({ max: 300 }).withMessage('Reason is too long'),
+  body('arrearsSelection').optional().isObject().withMessage('arrearsSelection must be an object')
 ], asyncHandler(async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
@@ -1559,6 +1676,13 @@ router.post('/', [
       return res.status(err.statusCode || 400).json({ success: false, message: err.message });
     }
   }
+  // Advance only: arrears picked per employee ({ employeeId: ['salaryAdjustment', …] }), any month, paid in
+  // full with the advance. An employee not listed gets the arrears dated this month (as the regular payroll).
+  const arrearsSelection = isAdvance && req.body.arrearsSelection && typeof req.body.arrearsSelection === 'object'
+    ? Object.fromEntries(Object.entries(req.body.arrearsSelection)
+      .filter(([id, types]) => mongoose.Types.ObjectId.isValid(id) && Array.isArray(types))
+      .map(([id, types]) => [String(id), types.map(String).filter((t) => advanceArrears.ARREARS_LABELS[t])]))
+    : {};
   const advanceGmHrUserId = isAdvance && !addToBatch ? String(req.body.gmHrUserId || '').trim() : '';
   if (isAdvance && !addToBatch && !advanceGmHrUserId) {
     return res.status(400).json({ success: false, message: 'Select GM HR to approve this advance batch' });
@@ -1585,7 +1709,8 @@ router.post('/', [
     // Regenerating replaces this month's Draft payrolls: the first run marked their arrears Paid, so put
     // those back first (before employees are loaded) or the new payrolls would skip them
     if (forceRegenerate) {
-      const draftsWithArrears = await Payroll.find({ month, year, status: 'Draft', arrears: { $gt: 0 } })
+      // Advance payrolls are never regenerated, so their arrears stay Paid
+      const draftsWithArrears = await Payroll.find({ month, year, status: 'Draft', arrears: { $gt: 0 }, isAdvancePayroll: { $ne: true } })
         .select('employee month year')
         .lean();
       for (const p of draftsWithArrears) {
@@ -1753,7 +1878,18 @@ router.post('/', [
 
           // Get current month arrears from employee record
           let employeeArrears = 0;
-          if (employee.arrears) {
+          let appliedArrears = null;
+          if (isAdvance) {
+            // Advance: the arrears HR picked (any month), else the ones dated this month; recorded on the payroll
+            const picked = advanceArrears.pickArrears(
+              advanceArrears.pendingArrearsOf(employee),
+              month,
+              year,
+              arrearsSelection[String(employee._id)] || null
+            );
+            appliedArrears = advanceArrears.toApplied(picked);
+            employeeArrears = appliedArrears.reduce((t, a) => t + a.amount, 0);
+          } else if (employee.arrears) {
             const arrearsTypes = ['salaryAdjustment', 'bonusPayment', 'overtimePayment', 'allowanceAdjustment', 'deductionReversal', 'other'];
 
             for (const arrearsType of arrearsTypes) {
@@ -1941,6 +2077,7 @@ router.post('/', [
           };
           if (isAdvance) {
             payrollData.isAdvancePayroll = true;
+            payrollData.appliedArrears = appliedArrears || [];
             payrollData.advancePayrollReason = advanceReason;
             payrollData.advancePayrollDate = new Date();
             payrollData.advancePayrollBy = req.user.id;
@@ -2158,7 +2295,10 @@ router.post('/', [
 
     for (const payroll of insertedPayrolls) {
       try {
-        const updated = await markEmployeeArrearsPaidForPeriod(payroll.employee, month, year);
+        // An advance marks Paid exactly the arrears it carries; a regular payroll those dated its month
+        const updated = payroll.isAdvancePayroll
+          ? await advanceArrears.setArrearsEntriesStatus(payroll.employee, payroll.appliedArrears || [], 'Paid')
+          : await markEmployeeArrearsPaidForPeriod(payroll.employee, month, year);
         if (updated) {
           arrearsUpdatedCount++;
         }
@@ -3047,7 +3187,7 @@ router.delete('/:id',
     // Generation marked this month's arrears Paid; put them back so regenerating pays them again
     let arrearsRestored = false;
     if (Number(payroll.arrears) > 0) {
-      arrearsRestored = await markEmployeeArrearsPendingForPeriod(payroll.employee, payroll.month, payroll.year);
+      arrearsRestored = await restorePayrollArrears(payroll);
     }
 
     res.json({
@@ -3366,7 +3506,7 @@ router.delete('/month/:year/:month',
 
     // Payrolls that paid arrears: generation marked those arrears Paid — put them back after deleting
     const withArrears = await Payroll.find({ month, year, status: 'Draft', arrears: { $gt: 0 } })
-      .select('employee month year')
+      .select('employee month year appliedArrears')
       .lean();
 
     // Delete all Draft payrolls for this month
@@ -3377,7 +3517,7 @@ router.delete('/month/:year/:month',
 
     let arrearsRestored = 0;
     for (const p of withArrears) {
-      if (await markEmployeeArrearsPendingForPeriod(p.employee, p.month, p.year)) arrearsRestored += 1;
+      if (await restorePayrollArrears(p)) arrearsRestored += 1;
     }
 
     res.json({
@@ -3412,14 +3552,14 @@ router.delete('/delete-all',
 
     // Payrolls that paid arrears: generation marked those arrears Paid — put them back after deleting
     const withArrears = await Payroll.find({ status: 'Draft', arrears: { $gt: 0 } })
-      .select('employee month year')
+      .select('employee month year appliedArrears')
       .lean();
 
     // Only delete Draft payrolls — locked months stay forever
     const result = await Payroll.deleteMany({ status: 'Draft' });
 
     for (const p of withArrears) {
-      await markEmployeeArrearsPendingForPeriod(p.employee, p.month, p.year);
+      await restorePayrollArrears(p);
     }
 
     res.json({

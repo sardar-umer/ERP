@@ -123,7 +123,7 @@ const applySalaryCutPresentation = (row, salaryPercentageCut) => {
 router.get('/monthly', 
   authorize('super_admin', 'admin', 'hr_manager', 'finance_manager'), 
   asyncHandler(async (req, res) => {
-    const { month, year, department, project, format = 'json' } = req.query;
+    const { month, year, department, project, format = 'json', advanceBatch } = req.query;
 
     const monthNum = parseInt(month, 10);
     const yearNum = parseInt(year, 10);
@@ -168,6 +168,16 @@ router.get('/monthly',
         month: monthNum, 
         year: yearNum 
       };
+      // advanceBatch=<id>: only that advance salary batch; advanceBatch=none: the month without any batch
+      // (its own payroll row); not given: the whole month
+      if (advanceBatch === 'none') {
+        payrollFilter.advanceBatch = null;
+      } else if (advanceBatch) {
+        if (!mongoose.Types.ObjectId.isValid(String(advanceBatch))) {
+          return res.status(400).json({ success: false, message: 'Invalid advance batch' });
+        }
+        payrollFilter.advanceBatch = new mongoose.Types.ObjectId(String(advanceBatch));
+      }
       
       // Apply department and project filters by finding employees first
       if (department || project) {
@@ -478,6 +488,7 @@ router.get('/monthly',
             arrears: 1,
             // Advance salary (made early for the employee)
             isAdvancePayroll: 1,
+            advanceBatchNumber: 1,
             advancePayrollReason: 1,
             advancePayrollDate: 1,
             advanceSplit: 1,
@@ -568,7 +579,8 @@ router.get('/monthly',
           proration: employee.proration || null,
           // Advance salary = this month's payroll made early for the employee (special occasion)
           isAdvancePayroll: Boolean(employee.isAdvancePayroll),
-          payrollType: employee.isAdvancePayroll ? 'Advance Salary' : 'Payroll',
+          payrollType: employee.isAdvancePayroll ? `Advance Salary${employee.advanceBatchNumber ? ` ${employee.advanceBatchNumber}` : ''}` : 'Payroll',
+          advanceBatchNumber: employee.advanceBatchNumber || '',
           advancePayrollReason: employee.advancePayrollReason || '',
           advancePayrollDate: employee.advancePayrollDate || null,
           // Advance salary paid in two parts: 95% of (net − fuel) early, fuel + 5% with the monthly payroll

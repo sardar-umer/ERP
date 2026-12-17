@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Box, Button, Chip, CircularProgress, Stack, Typography } from '@mui/material';
-import { PersonAdd as PersonAddIcon } from '@mui/icons-material';
+import { PersonAdd as PersonAddIcon, Payments as ArrearsIcon } from '@mui/icons-material';
 import api from '../../services/authService';
 import MonthlyPayrollApprovalSection from './MonthlyPayrollApprovalSection';
 import AdvanceSalaryDialog from './AdvanceSalaryDialog';
+import AdvanceBatchArrearsDialog from './AdvanceBatchArrearsDialog';
 
 /** Employees can be added to / removed from a batch only while it is in Draft: no approval yet, every payroll Draft */
 export const isAdvanceBatchEditable = (b) => Boolean(b) && b.authorityStatus === 'pending'
@@ -21,6 +22,7 @@ const AdvanceBatchesSection = ({ month, year, batchId = null, onChanged }) => {
   const [batches, setBatches] = useState([]);
   const [loading, setLoading] = useState(false);
   const [addTo, setAddTo] = useState(null);
+  const [arrearsFor, setArrearsFor] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -70,6 +72,11 @@ const AdvanceBatchesSection = ({ month, year, batchId = null, onChanged }) => {
                 Add employees
               </Button>
             )}
+            {isAdvanceBatchEditable(b) && (
+              <Button size="small" variant="outlined" color="secondary" startIcon={<ArrearsIcon />} onClick={() => setArrearsFor(b)}>
+                Apply arrears
+              </Button>
+            )}
           </Stack>
           <MonthlyPayrollApprovalSection
             month={month}
@@ -89,6 +96,15 @@ const AdvanceBatchesSection = ({ month, year, batchId = null, onChanged }) => {
           />
         </Box>
       ))}
+      <AdvanceBatchArrearsDialog
+        open={Boolean(arrearsFor)}
+        batch={arrearsFor}
+        onClose={() => setArrearsFor(null)}
+        onDone={async () => {
+          await load();
+          onChanged?.();
+        }}
+      />
       <AdvanceSalaryDialog
         open={Boolean(addTo)}
         addToBatch={addTo}
