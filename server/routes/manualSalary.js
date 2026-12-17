@@ -112,6 +112,108 @@ router.post('/', [
   });
 }));
 
+// Fields copied from a person's row when carrying the sheet to the next month
+const BULK_MONEY_FIELDS = [
+  'basicSalary', 'houseRentAllowance', 'medicalAllowance', 'conveyanceAllowance',
+  'vehicleAllowance', 'fuelAllowance', 'foodAllowance', 'specialAllowance', 'otherAllowance',
+  'incomeTax', 'eobi'
+];
+const toMoney = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+};
+/** Same person across months: Emp ID when set, otherwise the name (case-insensitive) */
+const personKey = (row) => {
+  const empId = String(row?.empId || '').trim().toLowerCase();
+  if (empId) return `id:${empId}`;
+  return `name:${String(row?.name || '').trim().toLowerCase().replace(/\s+/g, ' ')}`;
+};
+
+// @route   POST /api/hr/manual-salary/bulk
+// @desc    Create many entries for one month at once (Copy from last month)
+router.post('/bulk', [
+  body('month').isInt({ min: 1, max: 12 }).withMessage('Valid month is required'),
+  body('year').isInt({ min: 2000, max: 2100 }).withMessage('Valid year is required'),
+  body('assignedHod').notEmpty().withMessage('GM HR (HOD) is required'),
+  body('rows').isArray({ min: 1 }).withMessage('Select at least one person')
+], asyncHandler(async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ success: false, errors: errors.array() });
+  }
+  const month = Number(req.body.month);
+  const year = Number(req.body.year);
+  const rows = req.body.rows;
+  if (rows.length > 500) {
+    return res.status(400).json({ success: false, message: 'Too many rows at once (max 500)' });
+  }
+
+  // Check every row before creating anything, so a bad row never leaves half a sheet
+  const companyCache = new Map();
+  const problems = [];
+  const prepared = [];
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i] || {};
+    const name = String(row.name || '').trim();
+    if (!name) { problems.push(`Row ${i + 1}: name is required`); continue; }
+    const cid = String(row.companyId?._id || row.companyId || '');
+    if (!companyCache.has(cid)) companyCache.set(cid, await resolveCompany(cid));
+    const company = companyCache.get(cid);
+    if (!company) { problems.push(`${name}: select a valid company`); continue; }
+    const money = {};
+    BULK_MONEY_FIELDS.forEach((k) => { money[k] = toMoney(row[k]); });
+    const grossSalary = money.basicSalary + money.houseRentAllowance + money.medicalAllowance
+      + money.conveyanceAllowance + money.vehicleAllowance + money.fuelAllowance
+      + money.foodAllowance + money.specialAllowance + money.otherAllowance;
+    prepared.push({
+      empId: String(row.empId || '').trim(),
+      name,
+      designation: String(row.designation || '').trim(),
+      project: String(row.project || '').trim(),
+      doj: String(row.doj || '').trim(),
+      specialAllowanceReason: money.specialAllowance > 0 ? String(row.specialAllowanceReason || '').trim() : '',
+      remarks: String(row.remarks || '').trim(),
+      ...money,
+      grossSalary,
+      netPayable: grossSalary - money.incomeTax - money.eobi,
+      ...company
+    });
+  }
+  if (problems.length) {
+    return res.status(400).json({ success: false, message: problems.join('; ') });
+  }
+
+  // Never pay someone twice for the same month: skip people already on this month's sheet
+  const existing = await ManualSalary.find({ month, year }).select('empId name').lean();
+  const taken = new Set(existing.map(personKey));
+  const skipped = [];
+  const toCreate = [];
+  prepared.forEach((p) => {
+    const key = personKey(p);
+    if (taken.has(key)) { skipped.push(p.name); return; }
+    taken.add(key); // also stops the same person twice in one batch
+    toCreate.push(p);
+  });
+
+  const common = {
+    month,
+    year,
+    initiator: req.user.id,
+    initiatedAt: new Date(),
+    requesterSignature: actorSignature(req.user, req.body.requesterSignature),
+    assignedHod: optionalUserId(req.body.assignedHod),
+    workflowStatus: 'Pending HOD HR'
+  };
+  const created = toCreate.length
+    ? await ManualSalary.insertMany(toCreate.map((p) => ({ ...p, ...common })))
+    : [];
+
+  res.status(201).json({
+    success: true,
+    data: { created: created.length, skipped }
+  });
+}));
+
 // @route   PUT /api/hr/manual-salary/:id
 router.put('/:id', [
   body('name').notEmpty().withMessage('Name is required'),

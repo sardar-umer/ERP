@@ -48,7 +48,7 @@ const userLabel = (u) => {
   return name || u.email || u._id;
 };
 
-const ManualSalaryForm = ({ open, onClose, onRefresh, editData }) => {
+const ManualSalaryForm = ({ open, onClose, onRefresh, editData, defaultPeriod }) => {
   const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [users, setUsers] = useState([]);
@@ -65,8 +65,10 @@ const ManualSalaryForm = ({ open, onClose, onRefresh, editData }) => {
         companyId: editData.companyId?._id || editData.companyId || ''
       });
     } else {
-      setFormData(emptyForm());
+      // New entry starts on the month picked on the sheet
+      setFormData({ ...emptyForm(), ...(defaultPeriod || {}) });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editData, open]);
 
   useEffect(() => {

@@ -4,6 +4,8 @@ const manualSalaryService = {
   getAll: () => api.get('/hr/manual-salary'),
   getById: (id) => api.get(`/hr/manual-salary/${id}`),
   create: (data) => api.post('/hr/manual-salary', data),
+  // Many entries for one month at once (Copy from last month)
+  bulkCreate: (data) => api.post('/hr/manual-salary/bulk', data),
   update: (id, data) => api.put(`/hr/manual-salary/${id}`, data),
   remove: (id) => api.delete(`/hr/manual-salary/${id}`),
   approveByHOD: (id, payload = {}) => api.put(`/hr/manual-salary/${id}/approve-hod`, payload),

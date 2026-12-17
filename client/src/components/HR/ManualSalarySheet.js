@@ -3,7 +3,7 @@ import {
   Box, Typography, Card, CardContent, Button, Paper,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   IconButton, CircularProgress, Chip, Dialog, DialogTitle, DialogContent,
-  DialogActions, TextField, FormControlLabel, Checkbox, Tooltip, Grid, Divider, Stack
+  DialogActions, TextField, FormControlLabel, Checkbox, Tooltip, Grid, Divider, Stack, MenuItem
 } from '@mui/material';
 import {
   Add as AddIcon,
@@ -16,6 +16,7 @@ import {
 } from '@mui/icons-material';
 import manualSalaryService from '../../services/manualSalaryService';
 import ManualSalaryForm from './ManualSalaryForm';
+import ManualSalaryMonthPrefill, { monthIndex } from './ManualSalaryMonthPrefill';
 import { useAuth } from '../../contexts/AuthContext';
 import toast from 'react-hot-toast';
 import { AuditActionAttachmentsPanel } from '../Audit/AuditActionAttachments';
@@ -143,6 +144,11 @@ const ManualSalarySheet = ({ manualSalaries, loading, onRefresh }) => {
   const userId = user?.id || user?._id;
   const [exportLoading, setExportLoading] = useState(null);
   const [formOpen, setFormOpen] = useState(false);
+  // Month being worked on; 'all' shows every month like before
+  const [view, setView] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${d.getMonth() + 1}`;
+  });
   const [editData, setEditData] = useState(null);
   const [actionDialog, setActionDialog] = useState({ open: false, type: 'approve', record: null });
   const [comments, setComments] = useState('');
@@ -173,6 +179,23 @@ const ManualSalarySheet = ({ manualSalaries, loading, onRefresh }) => {
       return b.month - a.month;
     });
   }, [manualSalaries]);
+
+  // Months to pick: every month with a sheet, this month, and the next few months
+  const monthOptions = useMemo(() => {
+    const set = new Map();
+    const add = (m, y) => set.set(`${y}-${m}`, { month: m, year: y });
+    (manualSalaries || []).forEach((r) => add(Number(r.month), Number(r.year)));
+    const d = new Date();
+    for (let i = -1; i <= 3; i += 1) {
+      const dt = new Date(d.getFullYear(), d.getMonth() + i, 1);
+      add(dt.getMonth() + 1, dt.getFullYear());
+    }
+    return [...set.values()].sort((a, b) => monthIndex(b.month, b.year) - monthIndex(a.month, a.year));
+  }, [manualSalaries]);
+  const [viewYear, viewMonth] = view === 'all' ? [null, null] : view.split('-').map(Number);
+  const visibleGroups = view === 'all'
+    ? groupedSalaries
+    : groupedSalaries.filter((g) => g.month === viewMonth && g.year === viewYear);
 
   const canActOn = (row) => {
     const status = row.workflowStatus || 'Pending HOD HR';
@@ -334,18 +357,44 @@ const ManualSalarySheet = ({ manualSalaries, loading, onRefresh }) => {
                 Approval: GM HR → Finance
               </Typography>
             </Box>
-            <Button
-              variant="contained"
-              color="primary"
-              startIcon={<AddIcon />}
-              onClick={() => { setEditData(null); setFormOpen(true); }}
-            >
-              Add Entry
-            </Button>
+            <Stack direction="row" spacing={1} alignItems="center">
+              <TextField
+                select
+                size="small"
+                label="Month"
+                value={view}
+                onChange={(e) => setView(e.target.value)}
+                sx={{ minWidth: 180 }}
+              >
+                {monthOptions.map((o) => (
+                  <MenuItem key={`${o.year}-${o.month}`} value={`${o.year}-${o.month}`}>
+                    {months[o.month - 1]} {o.year}
+                  </MenuItem>
+                ))}
+                <MenuItem value="all">All months</MenuItem>
+              </TextField>
+              <Button
+                variant="contained"
+                color="primary"
+                startIcon={<AddIcon />}
+                onClick={() => { setEditData(null); setFormOpen(true); }}
+              >
+                Add Entry
+              </Button>
+            </Stack>
           </Box>
 
-          {groupedSalaries.length > 0 ? (
-            groupedSalaries.map((group) => (
+          {view !== 'all' && (
+            <ManualSalaryMonthPrefill
+              month={viewMonth}
+              year={viewYear}
+              manualSalaries={manualSalaries || []}
+              onDone={onRefresh}
+            />
+          )}
+
+          {visibleGroups.length > 0 ? (
+            visibleGroups.map((group) => (
               <Box key={`${group.month}-${group.year}`} sx={{ mb: 5 }}>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
                   <Typography variant="subtitle1" fontWeight="bold">
@@ -452,13 +501,13 @@ const ManualSalarySheet = ({ manualSalaries, loading, onRefresh }) => {
                 </TableContainer>
               </Box>
             ))
-          ) : (
+          ) : view === 'all' ? (
             <Box sx={{ p: 4, textAlign: 'center' }}>
               <Typography variant="body1" color="textSecondary">
                 No manual salaries found.
               </Typography>
             </Box>
-          )}
+          ) : null}
         </CardContent>
       </Card>
 
@@ -467,7 +516,9 @@ const ManualSalarySheet = ({ manualSalaries, loading, onRefresh }) => {
         onClose={() => setFormOpen(false)}
         onRefresh={onRefresh}
         editData={editData}
+        defaultPeriod={view === 'all' ? null : { month: viewMonth, year: viewYear }}
       />
+
 
       <Dialog open={Boolean(detailRecord)} onClose={() => setDetailRecord(null)} maxWidth="md" fullWidth>
         {detailRecord && (
