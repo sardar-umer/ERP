@@ -259,6 +259,22 @@ const NonEmployeeOnboarding = () => {
     }
   };
 
+  // Send a Draft to HOD HR
+  const handleSubmitDraft = async (record) => {
+    if (!window.confirm(`Submit ${record.recordNumber || 'this draft'} to HOD HR for approval?`)) return;
+    setActionLoading(true);
+    try {
+      await nonEmployeeService.submitDraft(record._id);
+      toast.success('Submitted to HOD HR');
+      fetchRecords();
+    } catch (error) {
+      toast.error(error.response?.data?.error || 'Failed to submit draft');
+      console.error(error);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const handleDeleteSubmit = async () => {
     const item = deleteDialog.record;
     if (!item) return;
@@ -321,7 +337,8 @@ const NonEmployeeOnboarding = () => {
                 'Forwarded to CEO': 'CEO Secretariat',
                 'Approved by CEO': 'Approved',
                 'Rejected by CEO': 'Returned to Initiator (CEO Rejected)',
-                'Returned': 'Returned to Initiator'
+                'Returned': 'Returned to Initiator',
+                'Draft': 'Draft (not submitted yet)'
               };
               const authority = authorityMap[record.workflowStatus] || record.workflowStatus;
 
@@ -417,8 +434,10 @@ const NonEmployeeOnboarding = () => {
                     label={record.workflowStatus} 
                     color={
                       record.workflowStatus === 'Approved by CEO' ? 'success' :
-                      record.workflowStatus === 'Rejected by CEO' ? 'error' : 'warning'
+                      record.workflowStatus === 'Rejected by CEO' ? 'error' :
+                      record.workflowStatus === 'Draft' ? 'default' : 'warning'
                     } 
+                    variant={record.workflowStatus === 'Draft' ? 'outlined' : 'filled'}
                     size="small" 
                   />
                 </TableCell>
@@ -461,6 +480,17 @@ const NonEmployeeOnboarding = () => {
                           Reject
                         </Button>
                       </>
+                    )}
+                    {record.workflowStatus === 'Draft' && (isInitiator || isDeveloper) && (
+                      <Button
+                        variant="contained"
+                        color="primary"
+                        size="small"
+                        disabled={actionLoading}
+                        onClick={() => handleSubmitDraft(record)}
+                      >
+                        Submit
+                      </Button>
                     )}
                     {(canEdit || canDelete) && (
                       <React.Fragment>

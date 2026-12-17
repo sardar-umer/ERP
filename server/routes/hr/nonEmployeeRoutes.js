@@ -33,6 +33,9 @@ router.route('/')
   .post(upload.any(), nonEmployeeController.createRecord)
   .get(nonEmployeeController.getRecords);
 
+// Initiator submits a Draft to HOD HR
+router.put('/:id/submit', nonEmployeeController.submitDraft);
+
 // CEO Dashboard specific routes
 router.get('/ceo-dashboard', nonEmployeeController.getForCEO);
 router.put('/:id/approve-ceo', nonEmployeeController.approveByCEO);

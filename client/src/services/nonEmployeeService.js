@@ -61,6 +61,11 @@ const nonEmployeeService = {
     return api.put(`/hr/non-employees/${id}`, formData);
   },
 
+  // Send a Draft to HOD HR
+  submitDraft: async (id) => {
+    return api.put(`/hr/non-employees/${id}/submit`);
+  },
+
   deleteRecord: async (id) => {
     return api.delete(`/hr/non-employees/${id}`);
   },

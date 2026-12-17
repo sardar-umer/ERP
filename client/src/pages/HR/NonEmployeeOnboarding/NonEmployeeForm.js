@@ -102,8 +102,10 @@ const NonEmployeeForm = ({
     assignedChairman: ''
   });
   const isResubmit = Boolean(
-    editData && ['Returned', 'Rejected by CEO', 'Draft'].includes(editData.workflowStatus)
+    editData && ['Returned', 'Rejected by CEO'].includes(editData.workflowStatus)
   );
+  // New records and drafts: "Save as Draft" keeps it private; "Save & Submit" sends it to HOD HR
+  const isDraftFlow = !editData || editData.workflowStatus === 'Draft';
   // Returned/rejected records need the initiator's reply on the observations
   const needsResubmitComment = Boolean(
     editData && ['Returned', 'Rejected by CEO'].includes(editData.workflowStatus)
@@ -111,6 +113,8 @@ const NonEmployeeForm = ({
   const [resubmitComment, setResubmitComment] = useState('');
   const [observationResponses, setObservationResponses] = useState({});
   const [submitting, setSubmitting] = useState(false);
+  // Which draft button was pressed: Save as Draft (false) or Save & Submit (true)
+  const submitNowRef = useRef(false);
   const returnRemarks = String(
     editData?.returnComments || editData?.rejectionComments || ''
   ).trim();
@@ -247,6 +251,7 @@ const NonEmployeeForm = ({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const submitNow = submitNowRef.current;
 
     if (needsResubmitComment && !resubmitComment.trim()) {
       toast.error('Please add your comment on the observations before resubmitting');
@@ -297,16 +302,25 @@ const NonEmployeeForm = ({
             }
           : {})
       };
-      if (editData) {
+      if (isDraftFlow) {
+        // Save the draft first (create or update), then submit if asked
+        const saved = editData
+          ? await nonEmployeeService.updateRecord(editData._id, payload)
+          : await nonEmployeeService.createRecord(payload);
+        const savedId = editData?._id || saved?.data?.data?._id;
+        if (submitNow && savedId) {
+          await nonEmployeeService.submitDraft(savedId);
+          toast.success(`Submitted to HOD HR with ${employees.length} candidate(s)`);
+        } else {
+          toast.success(`Saved as Draft (${employees.length} candidate(s)). Submit it when ready.`);
+        }
+      } else if (editData) {
         await nonEmployeeService.updateRecord(editData._id, payload);
         toast.success(
           isResubmit
             ? `Resubmitted to ${resubmitTargetLabel} (${employees.length} candidate(s))`
             : 'Record updated successfully'
         );
-      } else {
-        await nonEmployeeService.createRecord(payload);
-        toast.success(`Batch submitted with ${employees.length} candidate(s) to HOD HR`);
       }
       onSuccess();
     } catch (error) {
@@ -658,16 +672,39 @@ const NonEmployeeForm = ({
         </DialogContent>
         <DialogActions>
           <Button onClick={onClose}>Cancel</Button>
-          <Button
-            type="submit"
-            variant="contained"
-            color="primary"
-            disabled={submitting || (needsResubmitComment && !resubmitComment.trim())}
-          >
-            {submitting
-              ? 'Saving...'
-              : isResubmit ? 'Save & Resubmit' : editData ? 'Save Changes' : 'Submit'}
-          </Button>
+          {isDraftFlow ? (
+            <>
+              <Button
+                type="submit"
+                variant="outlined"
+                color="primary"
+                disabled={submitting}
+                onClick={() => { submitNowRef.current = false; }}
+              >
+                {submitting ? 'Saving...' : 'Save as Draft'}
+              </Button>
+              <Button
+                variant="contained"
+                color="primary"
+                type="submit"
+                disabled={submitting}
+                onClick={() => { submitNowRef.current = true; }}
+              >
+                {submitting ? 'Saving...' : 'Save & Submit'}
+              </Button>
+            </>
+          ) : (
+            <Button
+              type="submit"
+              variant="contained"
+              color="primary"
+              disabled={submitting || (needsResubmitComment && !resubmitComment.trim())}
+            >
+              {submitting
+                ? 'Saving...'
+                : isResubmit ? 'Save & Resubmit' : 'Save Changes'}
+            </Button>
+          )}
         </DialogActions>
       </form>
     </Dialog>

@@ -164,6 +164,17 @@ const canActAsAssignedOrDevSrDirector = (assignedField, user) => {
 
 const RESUBMITTABLE_STATUSES = new Set(['Returned', 'Rejected by CEO', 'Draft']);
 
+/** FormData sends booleans as strings */
+const isTruthyFlag = (v) => v === true || v === 'true' || v === '1';
+
+/** Drafts are private to their initiator (developer sees all). */
+const canSeeRecord = (record, user) => {
+  if (!record || record.workflowStatus !== 'Draft') return true;
+  if (user?.email === 'developer@tovus.net') return true;
+  const initiatorId = String(record.initiator?._id || record.initiator || '');
+  return Boolean(initiatorId && initiatorId === actorUserId(user));
+};
+
 const RESUBMIT_TARGET_STATUSES = new Set([
   'Pending HOD HR',
   'Pending AVP',
@@ -444,13 +455,13 @@ exports.createRecord = async (req, res) => {
       assignedSrDirector: optionalUserId(assignedSrDirector),
       assignedAvp: optionalUserId(assignedAvp),
       assignedChairman: optionalUserId(assignedChairman),
-      workflowStatus: 'Pending HOD HR',
+      // New records start as Draft; the initiator submits them to HOD HR when ready
+      workflowStatus: 'Draft',
       initiator: req.user.id,
       attachments: recordAttachments
     });
 
     await record.save();
-    notifyNewHiringTransition(record, req.user);
 
     res.status(201).json({ success: true, data: record });
   } catch (error) {
@@ -538,7 +549,9 @@ exports.updateRecord = async (req, res) => {
     if (assignedChairman !== undefined) record.assignedChairman = optionalUserId(assignedChairman) || null;
 
     // Resubmit: send back to the authority who rejected/returned (not a fresh HOD cycle)
-    if (status === 'Returned' || status === 'Rejected by CEO' || status === 'Draft') {
+    // A Draft stays a Draft on save; it moves to HOD HR only when the initiator submits it
+    const submitDraft = status === 'Draft' && isTruthyFlag(req.body.submit);
+    if (status === 'Returned' || status === 'Rejected by CEO' || submitDraft) {
       const bodyHint = req.body.resubmitToStatus || req.body.returnedFromStatus;
       const targetStatus = resolveResubmitTarget(record, status, bodyHint);
 
@@ -583,6 +596,36 @@ exports.updateRecord = async (req, res) => {
   }
 };
 
+// Initiator sends a Draft to HOD HR
+exports.submitDraft = async (req, res) => {
+  try {
+    const record = await NonEmployeeRecord.findById(req.params.id);
+    if (!record) {
+      return res.status(404).json({ success: false, error: 'Record not found' });
+    }
+    if (record.workflowStatus !== 'Draft') {
+      return res.status(400).json({ success: false, error: 'Only a Draft can be submitted' });
+    }
+    const isDeveloper = req.user.email === 'developer@tovus.net';
+    const initiatorId = String(record.initiator || '');
+    if (!isDeveloper && initiatorId !== actorUserId(req.user)) {
+      return res.status(403).json({ success: false, error: 'Only the initiator can submit this draft' });
+    }
+    if (!Array.isArray(record.employees) || record.employees.length === 0) {
+      return res.status(400).json({ success: false, error: 'Add at least one candidate row before submitting.' });
+    }
+    record.workflowStatus = 'Pending HOD HR';
+    record.initiatedAt = new Date();
+    await record.save();
+    notifyNewHiringTransition(record, req.user);
+    const populated = await populateApprovalAuthorities(NonEmployeeRecord.findById(record._id));
+    res.status(200).json({ success: true, data: withEmployeesShape(populated) });
+  } catch (error) {
+    console.error('Error submitting NonEmployeeRecord draft:', error);
+    res.status(500).json({ success: false, error: 'Server Error' });
+  }
+};
+
 exports.deleteRecord = async (req, res) => {
   try {
     const record = await NonEmployeeRecord.findById(req.params.id);
@@ -609,7 +652,8 @@ exports.deleteRecord = async (req, res) => {
 
 exports.getRecords = async (req, res) => {
   try {
-    const records = await populateApprovalAuthorities(NonEmployeeRecord.find()).sort('-createdAt');
+    const all = await populateApprovalAuthorities(NonEmployeeRecord.find()).sort('-createdAt');
+    const records = all.filter((r) => canSeeRecord(r, req.user));
     res.status(200).json({
       success: true,
       count: records.length,
@@ -625,7 +669,7 @@ exports.getRecordById = async (req, res) => {
   try {
     const record = await populateApprovalAuthorities(NonEmployeeRecord.findById(req.params.id));
       
-    if (!record) {
+    if (!record || !canSeeRecord(record, req.user)) {
       return res.status(404).json({ success: false, error: 'Record not found' });
     }
     res.status(200).json({ success: true, data: withEmployeesShape(record) });
