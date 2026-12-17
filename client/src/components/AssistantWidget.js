@@ -403,12 +403,27 @@ const AssistantWidget = () => {
             maxWidth: 440,
             height: 520,
             '& .MuiTypography-body2, & .MuiInputBase-root, & table': { fontSize: 16 },
-            maxHeight: '70vh',
+            // Never taller than the space above its bottom edge, so the header is never cut off
+            maxHeight: 'min(70vh, calc(100dvh - 268px))',
             zIndex: (theme) => theme.zIndex.drawer + 3,
             display: 'flex',
             flexDirection: 'column',
             overflow: 'hidden',
             ...AI_FONT_SX,
+            // Phones, and short screens (tablet/phone held sideways): fill the whole screen
+            '@media (max-width: 599.95px), (max-height: 760px)': {
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              width: '100vw',
+              maxWidth: 'none',
+              height: '100dvh',
+              maxHeight: 'none',
+              borderRadius: 0,
+              paddingTop: 'env(safe-area-inset-top)',
+              paddingBottom: 'env(safe-area-inset-bottom)'
+            },
             '@media print': { display: 'none !important' }
           }}
           onDragEnter={onDragEnter}
