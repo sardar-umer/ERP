@@ -289,7 +289,7 @@ const AdvanceSalaryDialog = ({ open, onClose, employees = [], onDone, addToBatch
                       <TableCell align="right">Festival allowance</TableCell>
                       <TableCell align="right">Arrears</TableCell>
                       <TableCell align="right">Fuel held</TableCell>
-                      <TableCell align="right">Advance (95%)</TableCell>
+                      <TableCell align="right">Advance (95% + festival/arrears in full)</TableCell>
                       <TableCell align="right">Held for monthly payroll</TableCell>
                     </TableRow>
                   </TableHead>

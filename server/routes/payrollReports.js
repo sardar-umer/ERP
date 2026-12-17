@@ -1008,7 +1008,7 @@ function convertToCSV(reportData, options = {}) {
     'Other Deductions',
     'Net Payable',
     'Payroll Type',
-    'Advance (95%)',
+    'Advance (95% + arrears in full)',
     'Balance Held (fuel + 5%)'
   ];
 

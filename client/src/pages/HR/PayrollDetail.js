@@ -1,3 +1,4 @@
+import { advanceSplitOf } from '../../utils/advanceSalarySplit';
 import React, { useState, useEffect } from 'react';
 import {
   Box,
@@ -987,18 +988,21 @@ const PayrollDetail = () => {
             const net = Math.max(0, Math.round(payroll.netSalary || 0));
             // A one-time special allowance (tax free) is paid in full with the advance
             const oneTime = Math.min(net, Math.max(0, Math.round(payroll.oneTimeAllowance?.amount || 0)));
-            const fuelHeld = Math.min(net - oneTime, Math.max(0, Math.round(fuelAllowanceAmount(payroll.allowances))));
-            const sp = payroll.advanceSplit?.advanceAmount != null && payroll.advanceSplit?.netSalary === net
-              ? payroll.advanceSplit
-              : { fuelHeld, baseAmount: net - fuelHeld - oneTime, advanceAmount: Math.floor(((net - fuelHeld - oneTime) * 95) / 100) + oneTime };
+            const sp = advanceSplitOf(payroll);
+            // Arrears picked for the advance are paid in full with it, outside the 95%
+            const arrears = Math.max(0, Math.round(Number(sp.arrears) || 0));
             const held = net - (sp.advanceAmount || 0);
+            const inFull = [oneTime > 0 ? 'festival' : '', arrears > 0 ? 'arrears' : ''].filter(Boolean);
             const rows = [
               ['Net salary', net],
               ...(oneTime > 0 ? [['Less: festival allowance (paid in full)', -oneTime]] : []),
+              ...(arrears > 0 ? [['Less: arrears (paid in full)', -arrears]] : []),
               ['Less: fuel allowance (held)', -(sp.fuelHeld || 0)],
               ['Base for advance', sp.baseAmount || 0],
-              ...(oneTime > 0 ? [['95% of base', Math.floor(((sp.baseAmount || 0) * 95) / 100)], ['Add: festival allowance', oneTime]] : []),
-              [`Advance (${oneTime > 0 ? '95% + festival' : '95%'})${payroll.advancePayment?.advancePaidAt ? ` — paid ${new Date(payroll.advancePayment.advancePaidAt).toLocaleDateString('en-GB')}` : ' — not paid yet'}`, sp.advanceAmount || 0, true],
+              ...(inFull.length ? [['95% of base', Math.floor(((sp.baseAmount || 0) * 95) / 100)]] : []),
+              ...(oneTime > 0 ? [['Add: festival allowance', oneTime]] : []),
+              ...(arrears > 0 ? [['Add: arrears', arrears]] : []),
+              [`Advance (${inFull.length ? `95% + ${inFull.join(' + ')} in full` : '95%'})${payroll.advancePayment?.advancePaidAt ? ` — paid ${new Date(payroll.advancePayment.advancePaidAt).toLocaleDateString('en-GB')}` : ' — not paid yet'}`, sp.advanceAmount || 0, true],
               [`Balance held (fuel + 5%) — ${payroll.advancePayment?.balancePaidAt
                 ? `paid ${new Date(payroll.advancePayment.balancePaidAt).toLocaleDateString('en-GB')}`
                 : payroll.advancePayment?.advancePaidAt ? 'pending, paid with the regular monthly payroll' : 'paid with the regular monthly payroll'}`, held, true]

@@ -762,7 +762,7 @@ const Payroll = () => {
       const headers = [
         'Sr No', 'ID', 'Name', 'CNIC', 'Bank', 'Account No', 'Project', 'Company', 'Department', 'Designation',
         'Gross Salary', 'Arrears', 'Festival Allow.', 'Total Earn', 'Salary Ded', 'Total Ded', 'Net Payable', 'Type',
-        'Advance (95%)', 'Balance Held'
+        'Advance (95% + arrears)', 'Balance Held'
       ];
 
       const rows = reportData.data.map((r, i) => [

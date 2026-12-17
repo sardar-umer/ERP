@@ -1406,12 +1406,17 @@ export default function FinancePayroll() {
                                   : row.balancePaidAt
                                     ? 'Advance · balance paid'
                                     : row.advanceSplit
-                                      ? `Advance ${fmt(row.advanceSplit.advanceAmount)} (95%${row.advanceSplit.oneTimeAllowance > 0 ? ' + festival' : ''}) · held ${fmt(row.advanceSplit.heldAmount)}`
+                                      ? `Advance ${fmt(row.advanceSplit.advanceAmount)} (95%${row.advanceSplit.oneTimeAllowance > 0 ? ' + festival' : ''}${row.advanceSplit.arrears > 0 ? ' + arrears' : ''}) · held ${fmt(row.advanceSplit.heldAmount)}`
                                       : 'Advance'}
                                 title={row.advanceSplit
-                                  ? (row.advanceSplit.oneTimeAllowance > 0
-                                    ? `Net ${fmt(row.advanceSplit.netSalary)} − fuel ${fmt(row.advanceSplit.fuelHeld)} − festival ${fmt(row.advanceSplit.oneTimeAllowance)} = ${fmt(row.advanceSplit.baseAmount)}; advance = 95% of that + festival ${fmt(row.advanceSplit.oneTimeAllowance)} in full = ${fmt(row.advanceSplit.advanceAmount)}; held (fuel + 5%) = ${fmt(row.advanceSplit.heldAmount)}, paid with the monthly payroll`
-                                    : `Net ${fmt(row.advanceSplit.netSalary)} − fuel ${fmt(row.advanceSplit.fuelHeld)} = ${fmt(row.advanceSplit.baseAmount)}; advance 95% = ${fmt(row.advanceSplit.advanceAmount)}; held (fuel + 5%) = ${fmt(row.advanceSplit.heldAmount)}, paid with the monthly payroll`)
+                                  ? (() => {
+                                    const sp = row.advanceSplit;
+                                    const fest = Number(sp.oneTimeAllowance) || 0;
+                                    const arr = Number(sp.arrears) || 0;
+                                    const minus = `${fest > 0 ? ` − festival ${fmt(fest)}` : ''}${arr > 0 ? ` − arrears ${fmt(arr)}` : ''}`;
+                                    const plus = `${fest > 0 ? ` + festival ${fmt(fest)}` : ''}${arr > 0 ? ` + arrears ${fmt(arr)}` : ''}`;
+                                    return `Net ${fmt(sp.netSalary)} − fuel ${fmt(sp.fuelHeld)}${minus} = ${fmt(sp.baseAmount)}; advance = 95% of that${plus ? `${plus} in full` : ''} = ${fmt(sp.advanceAmount)}; held (fuel + 5%) = ${fmt(sp.heldAmount)}, paid with the monthly payroll`;
+                                  })()
                                   : undefined}
                                 size="small"
                                 color={row.advanceBalancePending ? 'warning' : 'success'}
