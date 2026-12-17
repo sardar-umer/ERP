@@ -41,7 +41,8 @@ import {
   getEmployeePositionLabel,
   previewToPayslipPdfPayload,
   downloadBlobFile,
-  buildPayslipPdfFilename
+  buildPayslipPdfFilename,
+  payslipFileName
 } from '../../utils/payslipPreviewUtils';
 import { downloadPayslipPreviewPDF } from '../../services/payslipService';
 import { displayBasicSalary } from '../../utils/payrollDisplay';
@@ -281,7 +282,7 @@ const EmployeePayrollDetails = () => {
         const url = window.URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = `payslip-${employee.firstName}-${employee.lastName}-${payroll.month}-${payroll.year}.pdf`;
+        link.download = payslipFileName({ employeeId: employee.employeeId, month: payroll.month, year: payroll.year });
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);

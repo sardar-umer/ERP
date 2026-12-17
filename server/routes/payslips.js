@@ -1,5 +1,6 @@
 const express = require('express');
-const PDFDocument = require('pdfkit');
+const { generatePayslipPDF } = require('../utils/payslipPdf');
+const { payslipPaidDays } = require('../utils/payslipPaidDays');
 const { authorize } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/errorHandler');
 const Payslip = require('../models/hr/Payslip');
@@ -635,237 +636,19 @@ router.get('/:id/download',
       });
     }
 
-    // Create PDF document - A4 size with minimal margins for single page
-    const doc = new PDFDocument({
-      size: 'A4',
-      margin: 30
-    });
-
-    // Set response headers
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="payslip-${payslip.payslipNumber}.pdf"`);
-
-    // Pipe PDF to response
-    doc.pipe(res);
-
-    // Helper function to format currency
-    const formatCurrency = (amount) => {
-      return new Intl.NumberFormat('en-PK', {
-        style: 'currency',
-        currency: 'PKR',
-        minimumFractionDigits: 0
-      }).format(amount || 0);
-    };
-
-    // Helper function to format date
-    const formatDate = (date) => {
-      return new Date(date).toLocaleDateString('en-PK', {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric'
-      });
-    };
-
-    // Helper function to convert number to words
-    const numberToWords = (num) => {
-      const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
-      const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
-      const teens = ['Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
-
-      if (num === 0) return 'Zero';
-      if (num < 10) return ones[num];
-      if (num < 20) return teens[num - 10];
-      if (num < 100) return tens[Math.floor(num / 10)] + (num % 10 ? ' ' + ones[num % 10] : '');
-      if (num < 1000) return ones[Math.floor(num / 100)] + ' Hundred' + (num % 100 ? ' and ' + numberToWords(num % 100) : '');
-      if (num < 100000) return numberToWords(Math.floor(num / 1000)) + ' Thousand' + (num % 1000 ? ' ' + numberToWords(num % 1000) : '');
-      if (num < 10000000) return numberToWords(Math.floor(num / 100000)) + ' Lakh' + (num % 100000 ? ' ' + numberToWords(num % 100000) : '');
-      return numberToWords(Math.floor(num / 10000000)) + ' Crore' + (num % 10000000 ? ' ' + numberToWords(num % 10000000) : '');
-    };
-
-    // Start building the PDF content - EXACTLY like your image
-    const pageWidth = doc.page.width - 60;
-    const pageHeight = doc.page.height - 60;
-
-    // Header with company logo and title - MOVED TO LEFT SIDE
-    doc.fontSize(18)
-       .font('Helvetica-Bold')
-       .text('SARDAR GROUP OF COMPANIES', 50, 30);
-
-    doc.fontSize(16)
-       .font('Helvetica-Bold')
-       .text('PAY SLIP', 50, 65);
-
-    doc.fontSize(12)
-       .font('Helvetica')
-       .text(`For the month of ${formatDate(new Date(payslip.year, payslip.month - 1))}`, 50, 95);
-
-    // Right side - Confidential and Payslip details
-    doc.fontSize(10)
-       .font('Helvetica-Bold')
-       .text('Confidential', pageWidth - 50, 30, { align: 'right' });
-
-    doc.fontSize(10)
-       .font('Helvetica')
-       .text(`Payslip No: ${payslip.payslipNumber}`, pageWidth - 50, 50, { align: 'right' })
-       .text(`Paid By Bank: ${payslip.employee?.bankName || 'ALLIED BANK LTD'}`, pageWidth - 50, 80, { align: 'right' });
-
-    // Employee and Bank details section - OPTIMIZED FOR SINGLE PAGE
-    const employeeY = 130;
-    doc.fontSize(10)
-       .font('Helvetica-Bold')
-       .text('Employee Code:', 50, employeeY)
-       .text('Employee Name:', 50, employeeY + 22)
-       .text('Department:', 50, employeeY + 44)
-       .text('Project:', 50, employeeY + 66)
-       .text('Designation:', 50, employeeY + 88)
-       .text('Joining Date:', 50, employeeY + 110)
-       .text('Address:', 50, employeeY + 132)
-       .text('Mobile Number:', 50, employeeY + 154)
-       .text('Grade:', 50, employeeY + 176)
-       .text('Lwp Days:', 50, employeeY + 198)
-       .text('Days Worked:', 50, employeeY + 220)
-       .text('Bank Branch:', 50, employeeY + 242)
-       .text('Emp. Type:', 50, employeeY + 264)
-       .text('Bank Account:', 50, employeeY + 286);
-
-    doc.fontSize(10)
-       .font('Helvetica-Bold')
-       .text(payslip.employeeId, 200, employeeY)
-       .text(payslip.employeeName, 200, employeeY + 22)
-       .text(payslip.department, 200, employeeY + 44)
-       .text('P. Personal', 200, employeeY + 66)
-       .text(payslip.designation, 200, employeeY + 88)
-       .text('01/11/2023', 200, employeeY + 110)
-       .text('Borjoin PO Khas, Chamyati Sharqi Tehsil Dhir Kot, District Bagh Pakistan', 200, employeeY + 132)
-       .text('0341-5460284', 200, employeeY + 154)
-       .text('5-C', 200, employeeY + 176)
-       .text('', 200, employeeY + 198) // Lwp Days (empty)
-       .text(payslip.totalDays || 31, 200, employeeY + 220)
-       .text('ALLIED BANK LTD', 200, employeeY + 242)
-       .text('Chak Shahzad', 200, employeeY + 264)
-       .text('0010092902370014', 200, employeeY + 286);
-
-    // Pay & Allowances and Deductions Table - OPTIMIZED FOR SINGLE PAGE
-    const tableY = employeeY + 320;
-    doc.fontSize(12)
-       .font('Helvetica-Bold')
-       .text('Pay & Allowances and Deductions', 50, tableY)
-       .moveDown(0.5);
-
-    // Table headers - FIXED POSITIONING
-    doc.fontSize(10)
-       .font('Helvetica-Bold')
-       .text('Pay & Allowances', 50, tableY + 25)
-       .text('Amount', 200, tableY + 25)
-       .text('Deductions', 350, tableY + 25)
-       .text('Amount', 500, tableY + 25);
-
-    // Draw table lines - FIXED POSITIONING
-    doc.moveTo(50, tableY + 20)
-       .lineTo(550, tableY + 20)
-       .stroke();
-
-    doc.moveTo(50, tableY + 45)
-       .lineTo(550, tableY + 45)
-       .stroke();
-
-    // Pay & Allowances rows - OPTIMIZED FOR SINGLE PAGE
-    let currentTableY = tableY + 55;
-    doc.fontSize(10)
-       .font('Helvetica')
-       .text('Basic', 50, currentTableY)
-       // Display only: Basic + House Rent + Medical shown as one line (stored figures unchanged)
-       .text(formatCurrency((payslip.earnings.basicSalary || 0) + (payslip.earnings.houseRent || 0) + (payslip.earnings.medicalAllowance || 0)), 200, currentTableY);
-
-    // Deductions rows - OPTIMIZED FOR SINGLE PAGE
-    doc.text('Income Tax', 350, currentTableY)
-       .text(formatCurrency(payslip.deductions.incomeTax), 500, currentTableY);
-
-    currentTableY += 22;
-    doc.text('Company Loan - Deduction', 350, currentTableY)
-       .text(formatCurrency(payslip.deductions.loanDeduction), 500, currentTableY);
-
-    currentTableY += 22;
-    doc.text('EOBI', 350, currentTableY)
-       .text(formatCurrency(payslip.deductions.eobi), 500, currentTableY);
-
-    // Summary rows - OPTIMIZED FOR SINGLE PAGE
-    currentTableY += 25;
-    doc.fontSize(10)
-       .font('Helvetica-Bold')
-       .text('Gross Pay & Allowances (Total)', 50, currentTableY)
-       .text(formatCurrency(payslip.totalEarnings), 200, currentTableY);
-
-    currentTableY += 22;
-    doc.text('Total Deductions', 350, currentTableY)
-       .text(formatCurrency(payslip.totalDeductions), 500, currentTableY);
-
-    currentTableY += 22;
-    doc.fontSize(12)
-       .font('Helvetica-Bold')
-       .text('Net Pay [Rs:]', 50, currentTableY)
-       .text(formatCurrency(payslip.netSalary), 200, currentTableY);
-
-    // Amount in words - OPTIMIZED FOR SINGLE PAGE
-    currentTableY += 25;
-    doc.fontSize(10)
-       .font('Helvetica')
-       .text(`[${numberToWords(payslip.netSalary)} Only]`, 50, currentTableY);
-
-    // Loan Summary Section - OPTIMIZED FOR SINGLE PAGE
-    currentTableY += 35;
-    doc.fontSize(12)
-       .font('Helvetica-Bold')
-       .text('Loan Summary', 50, currentTableY);
-
-    // Loan table headers - OPTIMIZED FOR SINGLE PAGE
-    currentTableY += 22;
-    doc.fontSize(9)
-       .font('Helvetica-Bold')
-       .text('Sanctioned Amt.', 50, currentTableY)
-       .text('Current month Ded.', 130, currentTableY)
-       .text('Acc Int.', 220, currentTableY)
-       .text('Remaining Install.', 280, currentTableY)
-       .text('Balance', 360, currentTableY);
-
-    // Draw loan table lines - OPTIMIZED POSITIONING
-    doc.moveTo(50, currentTableY - 5)
-       .lineTo(450, currentTableY - 5)
-       .stroke();
-
-    doc.moveTo(50, currentTableY + 18)
-       .lineTo(450, currentTableY + 18)
-       .stroke();
-
-    // Loan Against PF row - OPTIMIZED FOR SINGLE PAGE
-    currentTableY += 25;
-    doc.fontSize(9)
-       .font('Helvetica')
-       .text('Loan Against PF:', 50, currentTableY)
-       .text('56,159', 130, currentTableY)
-       .text('0', 220, currentTableY)
-       .text('9', 280, currentTableY)
-       .text('28,079', 360, currentTableY);
-
-    // Company Loan row - OPTIMIZED FOR SINGLE PAGE
-    currentTableY += 22;
-    doc.text('Company Loan:', 50, currentTableY)
-       .text('200,000', 130, currentTableY)
-       .text('0', 220, currentTableY)
-       .text('18', 280, currentTableY)
-       .text('180,000', 360, currentTableY);
-
-    // Loan Balance (Net) - OPTIMIZED FOR SINGLE PAGE
-    currentTableY += 22;
-    doc.fontSize(10)
-       .font('Helvetica-Bold')
-       .text('Loan Balance (Net):', 50, currentTableY)
-       .text('208,079', 360, currentTableY);
-
-
-
-    // Finalize PDF
-    doc.end();
+    // Same Tovus-branded payslip as the payroll download; paid days from that month's payroll
+    const Payroll = require('../models/hr/Payroll');
+    const payroll = await Payroll.findOne({
+      employee: payslip.employee?._id || payslip.employee,
+      month: payslip.month,
+      year: payslip.year
+    }).select('month year proration attendanceDeduction absentDays').lean();
+    const data = typeof payslip.toObject === 'function' ? payslip.toObject() : payslip;
+    await generatePayslipPDF({
+      ...data,
+      employeeId: data.employeeId || data.employee?.employeeId,
+      ...payslipPaidDays(payroll || { month: data.month, year: data.year })
+    }, res);
   })
 );
 

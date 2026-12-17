@@ -376,6 +376,8 @@ app.use(cors({
     }
   },
   credentials: true,
+  // Let the browser read download file names (e.g. 00123_payslip.pdf)
+  exposedHeaders: ['Content-Disposition'],
   optionsSuccessStatus: 200
 }));
 

@@ -99,7 +99,7 @@ export const downloadPayslipPreviewPDF = async (pdfPayload) => {
 };
 
 // Download payslip as PDF
-export const downloadPayslipPDF = async (id) => {
+export const downloadPayslipPDF = async (id, employeeId) => {
   try {
     const response = await api.get(`/payslips/${id}/download`, {
       responseType: 'blob'
@@ -110,7 +110,12 @@ export const downloadPayslipPDF = async (id) => {
     const url = window.URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `payslip-${id}.pdf`;
+    // Employee ID name, e.g. 00123_payslip.pdf (server header only as a backup)
+    const disposition = response.headers?.['content-disposition'] || '';
+    const cleanId = String(employeeId || '').replace(/[^A-Za-z0-9_-]+/g, '');
+    link.download = cleanId
+      ? `${cleanId}_payslip.pdf`
+      : ((disposition.match(/filename="([^"]+)"/) || [])[1] || `payslip-${id}.pdf`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

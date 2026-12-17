@@ -53,6 +53,7 @@ import {
   PAYROLL_FINANCE_APPROVED_STATUS
 } from '../../utils/payrollStatusHelpers';
 import { displayBasicSalary } from '../../utils/payrollDisplay';
+import { payslipFileName } from '../../utils/payslipPreviewUtils';
 
 const PayrollDetail = () => {
   const { id } = useParams();
@@ -172,7 +173,10 @@ const PayrollDetail = () => {
       
       // Extract filename from response headers or use default
       const contentDisposition = response.headers['content-disposition'];
-      let filename = 'payslip.pdf';
+      // Employee ID name from this payroll (does not depend on the server header)
+      let filename = payroll?.employee?.employeeId
+        ? payslipFileName({ employeeId: payroll.employee.employeeId })
+        : 'payslip.pdf';
       if (contentDisposition) {
         const filenameMatch = contentDisposition.match(/filename="(.+)"/);
         if (filenameMatch) {

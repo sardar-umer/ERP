@@ -18,6 +18,7 @@ import {
 } from '@mui/material';
 import { Download as DownloadIcon } from '@mui/icons-material';
 import PayrollProrationBadge from './PayrollProrationBadge';
+import { tovusLogoUrl, TOVUS_NAVY, TOVUS_ORANGE, TOVUS_WEBSITE } from '../../utils/tovusPrintBrand';
 import { displayPayslipBasic } from '../../utils/payrollDisplay';
 
 const formatAmount = (amount) => `Rs ${(Number(amount) || 0).toLocaleString()}`;
@@ -32,7 +33,7 @@ const PayslipReviewModal = ({
 }) => {
   if (!data) return null;
 
-  const { employee, period, earnings, deductions, attendance, totals } = data;
+  const { employee, period, earnings, deductions, totals, paid } = data;
   const activeLoans = employeeLoans.filter((loan) =>
     ['Active', 'Disbursed', 'Approved'].includes(loan.status)
   );
@@ -45,12 +46,21 @@ const PayslipReviewModal = ({
       fullWidth
       PaperProps={{ sx: { minHeight: '80vh', borderRadius: 2 } }}
     >
-      <DialogTitle sx={{ textAlign: 'center', borderBottom: (t) => `2px solid ${t.palette.divider}`, pb: 2, mb: 2 }}>
-        <Typography variant="h4" sx={{ fontWeight: 600, color: 'text.primary' }}>
+      <DialogTitle sx={{ textAlign: 'center', pb: 2, mb: 2 }}>
+        {/* Tovus header: logo left, title + number right, navy/orange rule */}
+        <Box sx={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', pb: 0.75 }}>
+          <Box component="img" src={tovusLogoUrl()} alt="Tovus ERP" sx={{ height: 28, width: 'auto' }} />
+          <Box sx={{ textAlign: 'right' }}>
+            <Typography sx={{ color: TOVUS_NAVY, fontWeight: 700, fontSize: 15, lineHeight: 1.2 }}>PAY SLIP</Typography>
+            <Typography sx={{ color: 'text.secondary', fontSize: 12 }}>{data.payslipNumber}</Typography>
+          </Box>
+        </Box>
+        <Box sx={{ display: 'flex', height: 2, mb: 2 }}>
+          <Box sx={{ flex: 1, bgcolor: TOVUS_NAVY }} />
+          <Box sx={{ flex: '0 0 18%', bgcolor: TOVUS_ORANGE }} />
+        </Box>
+        <Typography variant="h4" sx={{ fontWeight: 700, color: 'text.primary' }}>
           SARDAR GROUP OF COMPANIES
-        </Typography>
-        <Typography variant="h6" sx={{ fontWeight: 600, color: 'text.primary', mt: 1 }}>
-          PAY SLIP
         </Typography>
         <Typography variant="subtitle1" sx={{ mt: 1, color: 'text.secondary' }}>
           For the month of {period?.monthName} {period?.year}
@@ -220,19 +230,16 @@ const PayslipReviewModal = ({
           </Table>
         </TableContainer>
 
-        <Typography variant="h6" sx={{ fontWeight: 700, mb: 2, color: 'text.primary' }}>
-          Attendance Summary
-        </Typography>
         <TableContainer component={Paper} sx={{ mb: 3 }}>
           <Table size="small">
             <TableBody>
               <TableRow>
-                <TableCell><strong>Total Working Days:</strong></TableCell>
-                <TableCell>{attendance?.totalDays}</TableCell>
-                <TableCell><strong>Present Days:</strong></TableCell>
-                <TableCell>{attendance?.presentDays}</TableCell>
-                <TableCell><strong>Absent Days:</strong></TableCell>
-                <TableCell>{attendance?.absentDays}</TableCell>
+                <TableCell><strong>Pay Period:</strong></TableCell>
+                <TableCell>{period?.monthName} {period?.year}</TableCell>
+                <TableCell><strong>Paid Days:</strong></TableCell>
+                <TableCell>
+                  {paid ? `${paid.paidDays} of ${paid.daysInMonth} days` : '—'}
+                </TableCell>
               </TableRow>
             </TableBody>
           </Table>
@@ -243,9 +250,15 @@ const PayslipReviewModal = ({
             {data.remarks}
           </Typography>
         )}
-        <Typography variant="body2" sx={{ mb: 3, fontStyle: 'italic', color: 'text.secondary' }}>
-          Payroll period: {period?.monthName} {period?.year}
-        </Typography>
+        {/* Tovus footer line */}
+        <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 1, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
+          <Typography variant="caption" color="text.secondary">
+            <Box component="span" sx={{ fontWeight: 700, color: TOVUS_NAVY }}>TOVUS</Box>{' '}
+            <Box component="span" sx={{ fontWeight: 700, color: TOVUS_ORANGE }}>ERP</Box>
+            {' · '}System-generated document · Sardar Group of Companies
+          </Typography>
+          <Typography variant="caption" sx={{ fontWeight: 700, color: TOVUS_NAVY }}>{TOVUS_WEBSITE}</Typography>
+        </Box>
       </DialogContent>
 
       <DialogActions sx={{ borderTop: (t) => `2px solid ${t.palette.divider}`, p: 2 }}>

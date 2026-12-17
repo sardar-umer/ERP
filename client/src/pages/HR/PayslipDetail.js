@@ -134,7 +134,7 @@ const PayslipDetail = () => {
   // Handle download PDF
   const handleDownloadPDF = async () => {
     try {
-      await payslipService.downloadPayslipPDF(id);
+      await payslipService.downloadPayslipPDF(id, payslip?.employeeId || payslip?.employee?.employeeId);
       
       setSnackbar({
         open: true,

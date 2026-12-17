@@ -1,5 +1,6 @@
 import { vehicleAllowanceAmount, fuelAllowanceAmount } from './allowanceHelpers';
 import { displayPayslipBasic } from './payrollDisplay';
+import { payslipPaidDays } from './payslipPaidDays';
 
 const MONTH_NAMES = [
   '',
@@ -123,6 +124,8 @@ export const buildPayslipPreviewData = ({
     issueDate: new Date().toLocaleDateString('en-PK'),
     earnings,
     deductions,
+    // Days this salary is paid for (shown instead of attendance)
+    paid: payslipPaidDays({ ...(payroll || {}), month: payrollMonth, year: payrollYear }),
     attendance: {
       totalDays: payroll?.totalWorkingDays || 26,
       presentDays: payroll?.presentDays ?? payroll?.totalWorkingDays ?? 26,
@@ -193,7 +196,7 @@ export const buildPayslipCreatePayload = ({ employee, payroll, notes }) => {
 
 /** Map in-app preview data to the server payslip PDF payload shape. */
 export const previewToPayslipPdfPayload = (preview = {}) => {
-  const { employee, period, earnings, deductions, attendance, totals, payslipNumber, remarks } =
+  const { employee, period, earnings, deductions, attendance, totals, payslipNumber, remarks, paid } =
     preview;
 
   const otherAllowances =
@@ -240,6 +243,8 @@ export const previewToPayslipPdfPayload = (preview = {}) => {
       absentDeduction: deductions?.attendanceDeduction || 0,
       otherDeductions: (deductions?.leaveDeduction || 0) + (deductions?.otherDeductions || 0)
     },
+    paidDays: paid?.paidDays,
+    daysInMonth: paid?.daysInMonth,
     totalDays: attendance?.totalDays || 0,
     presentDays: attendance?.presentDays || 0,
     absentDays: attendance?.absentDays || 0,
@@ -261,10 +266,14 @@ export const downloadBlobFile = (blob, filename) => {
   window.URL.revokeObjectURL(url);
 };
 
-export const buildPayslipPdfFilename = (preview = {}) => {
-  const first = preview.employee?.firstName || 'employee';
-  const last = preview.employee?.lastName || '';
-  const month = preview.period?.month || '';
-  const year = preview.period?.year || '';
-  return `payslip-${first}-${last}-${month}-${year}.pdf`.replace(/\s+/g, '-');
+/** Download name: employee ID + _payslip, e.g. 00123_payslip.pdf (same as the server) */
+export const payslipFileName = ({ employeeId } = {}) => {
+  const id = String(employeeId || '').replace(/[^A-Za-z0-9_-]+/g, '') || 'employee';
+  return `${id}_payslip.pdf`;
 };
+
+export const buildPayslipPdfFilename = (preview = {}) => payslipFileName({
+  employeeId: preview.employee?.employeeId,
+  month: preview.period?.month,
+  year: preview.period?.year
+});
