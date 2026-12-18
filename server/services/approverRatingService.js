@@ -762,6 +762,7 @@ async function getUserRating(userId) {
     }));
 
   return {
+    eligible: true,
     asOf: current.asOf,
     windowDays: current.windowDays,
     minActions: current.minActions,

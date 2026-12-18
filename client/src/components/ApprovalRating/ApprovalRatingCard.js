@@ -10,7 +10,8 @@ import {
 import { AreaChart, Area, ResponsiveContainer, Tooltip as RTooltip, XAxis } from 'recharts';
 import useApprovalRating, { isApprover } from './useApprovalRating';
 import RatingStars, { RatingRing } from './RatingStars';
-import { FACTORS, GOLD, heroGradient, ratingLabel, scoreColor } from './ratingUtils';
+import { FACTORS, GOLD, heroGradient, ratingLabel, scoreColor, canOpenRating } from './ratingUtils';
+import { useAuth } from '../../contexts/AuthContext';
 
 const monthName = (ym) => {
   const [y, m] = String(ym).split('-').map(Number);
@@ -198,6 +199,8 @@ export function TrendSpark({ trend, height = 70 }) {
 export default function ApprovalRatingCard({ userId, sx }) {
   const theme = useTheme();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const canOpen = canOpenRating(user);
   const { loading, data } = useApprovalRating(userId);
 
   if (loading) {
@@ -237,6 +240,7 @@ export default function ApprovalRatingCard({ userId, sx }) {
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <TrendSpark trend={data.trend} height={56} />
               </Box>
+              {canOpen && (
               <Button
                 variant="contained"
                 endIcon={<ArrowForward />}
@@ -252,6 +256,7 @@ export default function ApprovalRatingCard({ userId, sx }) {
               >
                 Full details
               </Button>
+              )}
             </Box>
           </Box>
         </Grid>

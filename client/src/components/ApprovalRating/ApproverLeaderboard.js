@@ -13,7 +13,7 @@ import moment from 'moment';
 import api from '../../services/api';
 import { getImageUrl } from '../../utils/imageService';
 import RatingStars from './RatingStars';
-import { GOLD, formatHours, ratingLabel, scoreColor } from './ratingUtils';
+import { GOLD, formatHours, ratingLabel, ratingColor, ratingTone, scoreColor, RATING_BANDS } from './ratingUtils';
 
 const MEDALS = {
   1: { color: '#F5B301', ring: 'linear-gradient(135deg, #FFE082, #F5B301 60%, #C98A00)', label: '1st' },
@@ -185,7 +185,7 @@ export default function ApproverLeaderboard() {
     const avg = rated.reduce((s, p) => s + p.rating, 0) / rated.length;
     const overdue = rated.reduce((s, p) => s + p.factors.backlog.overdue, 0);
     const avgHours = rated.reduce((s, p) => s + (p.factors.speed.avgHours || 0), 0) / rated.length;
-    const bands = [5, 4, 3, 2, 1].map((b) => ({ band: b, count: rated.filter((p) => Math.round(p.rating) === b || (b === 1 && p.rating < 1.5)).length }));
+    const bands = RATING_BANDS.map((b) => ({ band: b.label, color: b.main, count: rated.filter((p) => ratingTone(p.rating) === b).length }));
     return { avg, overdue, avgHours, bands };
   }, [rated]);
 
@@ -240,7 +240,7 @@ export default function ApproverLeaderboard() {
         <TableCell sx={{ whiteSpace: 'nowrap' }}>
           {p.enoughData ? (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <Typography sx={{ fontWeight: 900, color: scoreColor(p.rating), width: 30 }}>{p.rating.toFixed(1)}</Typography>
+              <Typography sx={{ fontWeight: 900, color: ratingColor(p.rating), width: 30 }}>{p.rating.toFixed(1)}</Typography>
               <RatingStars value={p.stars} size={17} animate={false} />
             </Box>
           ) : (
@@ -284,7 +284,6 @@ export default function ApproverLeaderboard() {
   const podium = rated.slice(0, 3);
   const podiumOrder = podium.length === 3 ? [podium[1], podium[0], podium[2]] : podium;
   const placeOf = (p) => rated.indexOf(p) + 1;
-  const maxBand = Math.max(1, ...(summary?.bands || []).map((b) => b.count));
 
   return (
     <Box>
@@ -332,13 +331,19 @@ export default function ApproverLeaderboard() {
                 <Typography variant="caption" sx={{ fontWeight: 800, letterSpacing: 0.5, textTransform: 'uppercase', color: '#7C4DFF' }}>
                   Spread
                 </Typography>
+                {/* One stacked bar in band colours, then a legend */}
+                <Box sx={{ display: 'flex', height: 9, borderRadius: 5, overflow: 'hidden', mt: 0.75, mb: 0.75, bgcolor: alpha(theme.palette.text.primary, 0.08) }}>
+                  {summary.bands.filter((b) => b.count).map((b) => (
+                    <Tooltip key={b.band} title={`${b.band}: ${b.count}`}>
+                      <Box sx={{ width: `${(b.count / rated.length) * 100}%`, bgcolor: b.color }} />
+                    </Tooltip>
+                  ))}
+                </Box>
                 {summary.bands.map((b) => (
-                  <Box key={b.band} sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.4 }}>
-                    <Typography sx={{ fontSize: 11, width: 22, fontWeight: 700 }}>{b.band}★</Typography>
-                    <Box sx={{ flex: 1, height: 7, borderRadius: 4, bgcolor: alpha(theme.palette.text.primary, 0.08), overflow: 'hidden' }}>
-                      <Box sx={{ width: `${(b.count / maxBand) * 100}%`, height: '100%', borderRadius: 4, background: `linear-gradient(90deg, ${alpha(GOLD, 0.6)}, ${GOLD})` }} />
-                    </Box>
-                    <Typography sx={{ fontSize: 11, width: 16, textAlign: 'right' }}>{b.count}</Typography>
+                  <Box key={b.band} sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mt: 0.2 }}>
+                    <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: b.color, flexShrink: 0 }} />
+                    <Typography sx={{ fontSize: 11, fontWeight: 700, flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{b.band}</Typography>
+                    <Typography sx={{ fontSize: 11, fontWeight: 800, color: b.count ? 'text.primary' : 'text.disabled' }}>{b.count}</Typography>
                   </Box>
                 ))}
               </Box>
@@ -383,7 +388,7 @@ export default function ApproverLeaderboard() {
                             {p.reasons.join(' · ') || ratingLabel(p.rating)}
                           </Typography>
                         </Box>
-                        <Typography sx={{ fontWeight: 900, color: scoreColor(p.rating) }}>{p.rating.toFixed(1)}</Typography>
+                        <Typography sx={{ fontWeight: 900, color: ratingColor(p.rating) }}>{p.rating.toFixed(1)}</Typography>
                         <ChevronRight sx={{ color: 'text.disabled' }} />
                       </Box>
                     ))}
