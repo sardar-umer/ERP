@@ -201,7 +201,23 @@ const buildLines = async (rawRows, excludeRecordId) => {
         error: `Row ${i + 1} (${snap.name}): after-increment package (${proposed.toLocaleString()}) must be more than the current package (${snap.currentGross.toLocaleString()}).`
       };
     }
-    lines.push({ ...snap, proposedGross: proposed, remarks: String(rows[i].remarks || '').trim() });
+    // Last increment: HR may type it (date + amount); otherwise it comes from Increment History
+    const line = { ...snap, proposedGross: proposed, remarks: String(rows[i].remarks || '').trim() };
+    if (Object.prototype.hasOwnProperty.call(rows[i], 'lastIncrementDate')) {
+      const raw = rows[i].lastIncrementDate;
+      if (raw === null || raw === '') line.lastIncrementDate = undefined;
+      else {
+        const d = new Date(raw);
+        if (Number.isNaN(d.getTime())) return { error: `Row ${i + 1} (${snap.name}): last increment date is not a valid date.` };
+        if (d.getTime() > Date.now()) return { error: `Row ${i + 1} (${snap.name}): last increment date cannot be in the future.` };
+        line.lastIncrementDate = d;
+      }
+    }
+    if (Object.prototype.hasOwnProperty.call(rows[i], 'lastIncrementAmount')) {
+      const amt = parseAmount(rows[i].lastIncrementAmount);
+      line.lastIncrementAmount = Number.isFinite(amt) && amt > 0 ? amt : undefined;
+    }
+    lines.push(line);
   }
 
   // Same employee may not be in another open request
@@ -504,7 +520,13 @@ exports.submitDraft = async (req, res) => {
     if (!record.assignedHod) return fail(res, 400, 'Select the HOD HR approver before submitting.');
     // Refresh the employee columns so approvers see today's figures
     const { lines, error } = await buildLines(
-      record.employees.map((l) => ({ employee: l.employee, proposedGross: l.proposedGross, remarks: l.remarks })),
+      record.employees.map((l) => ({
+        employee: l.employee,
+        proposedGross: l.proposedGross,
+        remarks: l.remarks,
+        lastIncrementDate: l.lastIncrementDate || '',
+        lastIncrementAmount: l.lastIncrementAmount ?? ''
+      })),
       record._id
     );
     if (error) return fail(res, 400, error);

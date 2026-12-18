@@ -10,7 +10,7 @@ import toast from 'react-hot-toast';
 import api from '../../../services/api';
 import incrementApprovalService from '../../../services/incrementApprovalService';
 import {
-  formatSheetDate, formatRs, formatLastIncrement, INCREMENT_STAGE_LABELS
+  formatSheetDate, formatRs, INCREMENT_STAGE_LABELS
 } from '../../../utils/incrementApproval';
 
 const firstOfNextMonth = () => {
@@ -25,7 +25,11 @@ const toInputDate = (v) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 const idOf = (v) => String(v?._id || v || '');
-const emptyRow = () => ({ key: Math.random().toString(36).slice(2), employee: '', proposedGross: '', remarks: '', snap: null, loading: false });
+const emptyRow = () => ({
+  key: Math.random().toString(36).slice(2), employee: '', proposedGross: '', remarks: '',
+  lastIncrementDate: '', lastIncrementAmount: '', snap: null, loading: false
+});
+const todayInput = () => toInputDate(new Date());
 const num = (v) => {
   const n = Number(String(v ?? '').replace(/[^0-9.]/g, ''));
   return Number.isFinite(n) ? n : 0;
@@ -72,6 +76,8 @@ const IncrementApprovalForm = ({ open, onClose, record, onSaved }) => {
         key: String(e._id || Math.random()),
         employee: idOf(e.employee),
         proposedGross: e.proposedGross != null ? String(e.proposedGross) : '',
+        lastIncrementDate: toInputDate(e.lastIncrementDate),
+        lastIncrementAmount: e.lastIncrementAmount ? String(e.lastIncrementAmount) : '',
         remarks: e.remarks || '',
         snap: e,
         loading: false
@@ -139,7 +145,13 @@ const IncrementApprovalForm = ({ open, onClose, record, onSaved }) => {
         updateRow(key, { employee: '', snap: null, loading: false });
         return;
       }
-      updateRow(key, { snap, loading: false });
+      // Prefilled from Increment History; HR can change or type it
+      updateRow(key, {
+        snap,
+        loading: false,
+        lastIncrementDate: toInputDate(snap.lastIncrementDate),
+        lastIncrementAmount: snap.lastIncrementAmount ? String(snap.lastIncrementAmount) : ''
+      });
     } catch (e) {
       toast.error(e.response?.data?.error || 'Could not load this employee');
       updateRow(key, { employee: '', snap: null, loading: false });
@@ -173,6 +185,8 @@ const IncrementApprovalForm = ({ open, onClose, record, onSaved }) => {
         return;
       }
     }
+    const halfLast = filled.find((r) => r.lastIncrementAmount && !r.lastIncrementDate);
+    if (halfLast) { setError(`${halfLast.snap?.name || 'An employee'}: select the last increment date for the amount you entered.`); return; }
     if (submit && !approvers.assignedHod) { setError('Select the HOD HR approver.'); return; }
     if (submit && isResubmit && !resubmitComment.trim()) {
       setError('Please write your comment on the observations before resubmitting.');
@@ -183,7 +197,13 @@ const IncrementApprovalForm = ({ open, onClose, record, onSaved }) => {
       effectiveDate,
       description,
       ...approvers,
-      employees: filled.map((r) => ({ employee: r.employee, proposedGross: num(r.proposedGross), remarks: r.remarks })),
+      employees: filled.map((r) => ({
+        employee: r.employee,
+        proposedGross: num(r.proposedGross),
+        remarks: r.remarks,
+        lastIncrementDate: r.lastIncrementDate || '',
+        lastIncrementAmount: r.lastIncrementAmount ? num(r.lastIncrementAmount) : ''
+      })),
       submit
     };
     if (isResubmit && submit) {
@@ -290,7 +310,7 @@ const IncrementApprovalForm = ({ open, onClose, record, onSaved }) => {
             <TableHead>
               <TableRow>
                 {['Sr #', 'Employee', 'Designation · Department · Project · DOJ',
-                  'Last Increment', 'Current Monthly Package', 'After Increment Monthly Package *', 'Remarks', ''].map((h) => (
+                  'Last Increment Date', 'Last Increment', 'Current Monthly Package', 'After Increment Monthly Package *', 'Remarks', ''].map((h) => (
                   <TableCell key={h} sx={headSx}>{h}</TableCell>
                 ))}
               </TableRow>
@@ -325,7 +345,7 @@ const IncrementApprovalForm = ({ open, onClose, record, onSaved }) => {
                       />
                     </TableCell>
                     {r.loading ? (
-                      <TableCell colSpan={3}><CircularProgress size={16} /></TableCell>
+                      <TableCell colSpan={4}><CircularProgress size={16} /></TableCell>
                     ) : (
                       <>
                         <TableCell sx={{ minWidth: 170 }}>
@@ -341,7 +361,22 @@ const IncrementApprovalForm = ({ open, onClose, record, onSaved }) => {
                             </>
                           ) : '—'}
                         </TableCell>
-                        <TableCell sx={{ whiteSpace: 'nowrap' }}>{s ? formatLastIncrement(s) : '—'}</TableCell>
+                        <TableCell sx={{ minWidth: 150 }}>
+                          <TextField
+                            type="date" size="small" fullWidth value={r.lastIncrementDate}
+                            disabled={!r.employee}
+                            inputProps={{ max: todayInput() }}
+                            onChange={(e) => updateRow(r.key, { lastIncrementDate: e.target.value })}
+                          />
+                        </TableCell>
+                        <TableCell sx={{ minWidth: 130 }}>
+                          <TextField
+                            size="small" fullWidth value={r.lastIncrementAmount} placeholder="e.g. 4,500"
+                            disabled={!r.employee}
+                            onChange={(e) => updateRow(r.key, { lastIncrementAmount: e.target.value.replace(/[^0-9.,]/g, '') })}
+                            InputProps={{ startAdornment: <InputAdornment position="start">Rs.</InputAdornment> }}
+                          />
+                        </TableCell>
                         <TableCell sx={{ whiteSpace: 'nowrap', textAlign: 'right' }}>{s ? formatRs(s.currentGross) : '—'}</TableCell>
                       </>
                     )}
@@ -375,7 +410,7 @@ const IncrementApprovalForm = ({ open, onClose, record, onSaved }) => {
                 <TableCell colSpan={3}>
                   <Button size="small" startIcon={<AddIcon />} onClick={() => setRows((p) => [...p, emptyRow()])}>Add employee</Button>
                 </TableCell>
-                <TableCell sx={{ fontWeight: 700, textAlign: 'right' }}>Total</TableCell>
+                <TableCell colSpan={2} sx={{ fontWeight: 700, textAlign: 'right' }}>Total</TableCell>
                 <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap', textAlign: 'right' }}>{formatRs(totals.current)}</TableCell>
                 <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
                   {formatRs(totals.after)}
