@@ -480,7 +480,7 @@ const storage = multer.diskStorage({
 const upload = multer({
   storage: storage,
   limits: {
-    fileSize: 5 * 1024 * 1024, // 5 MB per file (images are compressed client-side before upload)
+    fileSize: 50 * 1024 * 1024, // 50 MB per file (images are still compressed client-side; PDFs/scans can be large)
     files: 510 // up to 50 attachments × many line items + billImage + lineAttachment_ fields
   },
   fileFilter: (req, file, cb) => {

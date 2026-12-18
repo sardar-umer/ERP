@@ -121,6 +121,7 @@ const applyCentralizedStoreBillDefaults = (payload, lines, total, department = '
 };
 
 const MAX_LINE_ATTACHMENTS = 50; // max images per line item
+const MAX_ATTACHMENT_MB = 50; // per file (server allows the same)
 
 /**
  * Mini gallery inside the Attachment column of each bill line.
@@ -138,7 +139,13 @@ const LineAttachmentCell = ({ line, idx, updateBillLine, resolveUrl, readOnly })
 
   const addFiles = async (files) => {
     if (!files || !files.length || readOnly) return;
-    const allowed = Array.from(files).slice(0, Math.max(0, remaining));
+    const picked = Array.from(files);
+    const tooBig = picked.filter((f) => f.size > MAX_ATTACHMENT_MB * 1024 * 1024);
+    if (tooBig.length) {
+      window.alert(`${tooBig.map((f) => f.name).join(', ')}: larger than ${MAX_ATTACHMENT_MB} MB, not added. Each attachment can be up to ${MAX_ATTACHMENT_MB} MB.`);
+    }
+    const allowed = picked.filter((f) => f.size <= MAX_ATTACHMENT_MB * 1024 * 1024).slice(0, Math.max(0, remaining));
+    if (!allowed.length) return;
     setCellCompressing(true);
     try {
       const compressed = await compressImages(allowed);

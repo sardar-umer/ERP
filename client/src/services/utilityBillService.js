@@ -15,13 +15,14 @@ const utilityBillService = {
 
   // Create new utility bill
   createUtilityBill: async (billData) => {
-    const response = await api.post('/utility-bills', billData);
+    // Attachments can be up to 50 MB each: allow time for the upload
+    const response = await api.post('/utility-bills', billData, { timeout: 10 * 60 * 1000 });
     return response.data;
   },
 
   // Update utility bill
   updateUtilityBill: async (id, billData) => {
-    const response = await api.put(`/utility-bills/${id}`, billData);
+    const response = await api.put(`/utility-bills/${id}`, billData, { timeout: 10 * 60 * 1000 });
     return response.data;
   },
 
