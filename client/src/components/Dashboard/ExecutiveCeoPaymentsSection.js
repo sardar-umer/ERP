@@ -103,6 +103,7 @@ import { scopeComparativeToDocumentLot } from '../../utils/comparativeQuoteItemM
 import { brandPrintHtml, printTovusDocumentsIn } from '../../utils/tovusPrintBrand';
 import JobDescriptions from '../../pages/HR/NonEmployeeOnboarding/JobDescriptions';
 import CeoSalaryPaymentsTab from './CeoSalaryPaymentsTab';
+import ApproverLeaderboard from '../ApprovalRating/ApproverLeaderboard';
 
 import LightDocument from '../../theme/LightDocument';
 import PurchaseRequestDocument from '../Procurement/PurchaseRequestDocument';
@@ -110,6 +111,8 @@ import QuotationDetailView from '../Procurement/QuotationDetailView';
 import GrnCopyView from '../Procurement/GrnCopyView';
 /** Tab value of the view-only Payroll tab (GM Finance-approved payroll + manual salary), CEO only */
 const CEO_PAYROLL_TAB = 7;
+/** Tab value of the Approver Ratings leaderboard (5 stars), CEO only */
+const CEO_RATINGS_TAB = 8;
 
 /** `showIpcTab`: give contractor IPCs their own tab (President Dashboard) */
 const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
@@ -133,7 +136,16 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
   const [loading, setLoading] = useState(true);
   const [payments, setPayments] = useState([]);
   const [canApproveAsCeo, setCanApproveAsCeo] = useState(false);
-  const [filterTab, setFilterTab] = useState(0); // 0: All, 1: PO, 2: CA, 3: Settlement, 4: Onboarding, 5: Other
+  // 0: All, 1: PO, 2: CA, 3: Settlement, 4: Onboarding, 5: Other. The Approver Ratings tab is remembered for the
+  // session, so coming back from one person's rating page lands on the leaderboard again.
+  const [filterTab, setFilterTabState] = useState(() => (
+    sessionStorage.getItem('ceoDashboardTab') === String(CEO_RATINGS_TAB) ? CEO_RATINGS_TAB : 0
+  ));
+  const setFilterTab = useCallback((val) => {
+    setFilterTabState(val);
+    if (val === CEO_RATINGS_TAB) sessionStorage.setItem('ceoDashboardTab', String(val));
+    else sessionStorage.removeItem('ceoDashboardTab');
+  }, []);
   const [actionLoading, setActionLoading] = useState(false);
 
   // Dialog states
@@ -2025,12 +2037,15 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
             <Tab label={`Other (${otherItems.length})`} />
             {showIpcTab && <Tab value={6} label={isMobile ? `IPC (${ipcItems.length})` : `Contractor IPCs (${ipcItems.length})`} />}
             {canApproveAsCeo && <Tab value={CEO_PAYROLL_TAB} label="Payroll" />}
+            {canApproveAsCeo && <Tab value={CEO_RATINGS_TAB} label={isMobile ? '★ Ratings' : '★ Approver Ratings'} />}
           </Tabs>
         </Box>
 
         {/* Content Table or Empty State */}
         {filterTab === CEO_PAYROLL_TAB ? (
           <CeoSalaryPaymentsTab />
+        ) : filterTab === CEO_RATINGS_TAB ? (
+          <ApproverLeaderboard />
         ) : loading ? (
           <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', py: 6, gap: 2 }}>
             <CircularProgress size={36} thickness={4} />

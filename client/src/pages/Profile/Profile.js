@@ -29,6 +29,7 @@ import { authService } from '../../services/authService';
 import api from '../../services/api';
 import { getImageUrl } from '../../utils/imageService';
 import { fetchMyKpiWorksheet, fetchTeamKpiWorksheets } from '../../services/kpiWorksheetService';
+import ApprovalRatingCard from '../../components/ApprovalRating/ApprovalRatingCard';
 
 const CHAT_SOUND_PREF_PREFIX = 'sgc:chat-sound-enabled:';
 
@@ -453,7 +454,10 @@ const Profile = () => {
           </Button>
         </Box>
       </Box>
-      
+
+      {/* Approval rating (5 stars) — shown only to people who approve documents */}
+      <ApprovalRatingCard sx={{ mb: 3 }} />
+
       <Grid container spacing={3}>
         {/* Profile Image and Basic Info */}
         <Grid item xs={12} md={4}>

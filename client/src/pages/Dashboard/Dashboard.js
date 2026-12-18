@@ -67,6 +67,7 @@ import DepartmentChart from '../../components/DepartmentChart';
 import LocationWiseAttendanceCard from '../../components/LocationWiseAttendanceCard';
 import indentService from '../../services/indentService';
 import ExecutiveCeoPaymentsSection from '../../components/Dashboard/ExecutiveCeoPaymentsSection';
+import ApprovalRatingCard from '../../components/ApprovalRating/ApprovalRatingCard';
 
 const DASHBOARD_DEBUG = process.env.REACT_APP_DASHBOARD_DEBUG === 'true';
 const logDebug = (...args) => {
@@ -1117,6 +1118,9 @@ const Dashboard = () => {
             />
           </Box>
         </Box>
+
+        {/* Approval rating (5 stars) — shown only to people who approve documents */}
+        <ApprovalRatingCard sx={{ mb: { xs: 2, sm: 3, md: 4 } }} />
 
         {/* Premium KPI Cards */}
         <Grid container spacing={{ xs: 1.25, sm: 3, md: 4 }} sx={{ mb: { xs: 2, sm: 3, md: 4 } }}>

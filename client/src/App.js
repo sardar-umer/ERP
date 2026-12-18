@@ -170,6 +170,7 @@ const SurveyExecutiveDashboard = lazyWithReload(() => import('./pages/CRM/Survey
 const PollBuilder = lazyWithReload(() => import('./pages/CRM/Survey/PollBuilder'));
 const Profile = lazyWithReload(() => import('./pages/Profile/Profile'));
 const MyKPIs = lazyWithReload(() => import('./pages/Profile/MyKPIs'));
+const MyApprovalRating = lazyWithReload(() => import('./pages/Profile/MyApprovalRating'));
 const HelpCenter = lazyWithReload(() => import('./pages/Help/HelpCenter'));
 const ChatPage = lazyWithReload(() => import('./pages/Chat/ChatPage'));
 const ChatModerationPage = lazyWithReload(() => import('./pages/Chat/ChatModerationPage'));
@@ -1987,6 +1988,15 @@ function App() {
                     <Route
                       path="/profile/kpis"
                       element={<ProtectedRoute><MyKPIs /></ProtectedRoute>}
+                    />
+                    {/* Approval rating (5 stars): own rating for everyone; one person's rating for the CEO dashboard */}
+                    <Route
+                      path="/profile/approval-rating"
+                      element={<ProtectedRoute><MyApprovalRating /></ProtectedRoute>}
+                    />
+                    <Route
+                      path="/approval-ratings/:userId"
+                      element={<ProtectedRoute><MyApprovalRating /></ProtectedRoute>}
                     />
                     <Route
                       path="/profile/kpi-sheet"

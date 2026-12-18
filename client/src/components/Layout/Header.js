@@ -36,6 +36,7 @@ import AnnouncementBar from '../common/AnnouncementBar';
 import ThemePickerDialog from '../common/ThemePickerDialog';
 import { useAppTheme } from '../../theme/AppThemeContext';
 import { headerLook } from '../../theme/themes';
+import ApprovalRatingChip from '../ApprovalRating/ApprovalRatingChip';
 
 const SearchWrapper = styled('div')(({ theme }) => ({
   position: 'relative',
@@ -165,6 +166,9 @@ const Header = () => {
         </SearchWrapper>
 
         <Box sx={{ flexGrow: 1 }} />
+
+        {/* Approval rating (approvers only) */}
+        <ApprovalRatingChip />
 
         {/* Quick Light / Dark switch (full choice incl. Follow system: user menu → Theme) */}
         <IconButton
