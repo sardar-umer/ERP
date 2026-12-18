@@ -1368,6 +1368,9 @@ router.get('/purchase-orders/:id',
       .populate('financeApprovedBy', 'firstName lastName email digitalSignature')
       .populate('auditObservations.addedBy', 'firstName lastName email digitalSignature')
       .populate('auditObservations.answeredBy', 'firstName lastName email digitalSignature')
+      .populate('auditRejectObservations.answeredBy', 'firstName lastName')
+      .populate('ceoRejectionAnsweredBy', 'firstName lastName')
+      .populate('rejectionResponse.answeredBy', 'firstName lastName')
       .populate('workflowHistory.changedBy', 'firstName lastName email digitalSignature')
       .populate('updatedBy', 'firstName lastName email digitalSignature')
       .populate('costCenter', 'code name department');
@@ -1775,11 +1778,16 @@ router.put('/purchase-orders/:id', [
     });
   }
 
+  if (isResubmissionFromReject && !canResubmitRejectedPO(purchaseOrder, req.user)) {
+    return res.status(403).json({
+      success: false,
+      message: 'A rejected PO goes back to the person who created it. Only they can correct and resubmit it.'
+    });
+  }
+
   if (isResubmissionFromReject) {
     // Only allow updating rejection answers and documents
-    if (req.body.auditRejectObservations) {
-      purchaseOrder.auditRejectObservations = req.body.auditRejectObservations;
-    }
+    const rejectionAnswers = applyPORejectionAnswers(purchaseOrder, req.body, req.user.id);
     if (req.body.ceoRejectionAnswer) {
       purchaseOrder.ceoRejectionAnswer = req.body.ceoRejectionAnswer;
       purchaseOrder.ceoRejectionAnsweredBy = req.user.id;
@@ -1860,7 +1868,9 @@ router.put('/purchase-orders/:id', [
         rejectedByCeo
           ? (editSummary ? 'Resubmitted after CEO rejection; changed, so sent to Pre-Audit first' : 'Resubmitted after CEO rejection (prior approval authorities preserved)')
           : 'Resubmitted with answers/documents',
-        req.body.ceoRejectionAnswer ? `Response: ${String(req.body.ceoRejectionAnswer).trim()}` : '',
+        req.body.ceoRejectionAnswer ? `Response to CEO: ${String(req.body.ceoRejectionAnswer).trim()}` : '',
+        rejectionAnswers.responseText,
+        rejectionAnswers.answersText,
         editSummary
       ].filter(Boolean).join('\n'),
       'Procurement'
@@ -2104,6 +2114,7 @@ router.put('/purchase-orders/:id/reject',
       'Procurement'
     );
     await purchaseOrder.save();
+    notifyPOInitiatorOfRejection(purchaseOrder, req.user.id, 'Approval authority', rejectionComments);
     const updatedOrder = await PurchaseOrder.findById(purchaseOrder._id)
       .populate('vendor', 'name email phone')
       .populate('workflowHistory.changedBy', 'firstName lastName email digitalSignature');
@@ -2114,6 +2125,86 @@ router.put('/purchase-orders/:id/reject',
     });
   })
 );
+
+// A rejected PO goes back to the person who initiated (created) it — not to the approval authorities such as
+// the Technical Department. Only the initiator (or super admin / admin / developer) may correct and resubmit it.
+const PO_REJECT_OVERRIDE_ROLES = ['super_admin', 'admin', 'developer'];
+function isPOInitiator(po, user) {
+  if (!po || !user) return false;
+  const uid = String(user.id || user._id || '');
+  const creator = String(po.createdBy?._id || po.createdBy || '');
+  if (uid && creator && uid === creator) return true;
+  // Older POs without a creator: fall back to the "Prepared by" name on the approval authorities
+  const prepared = String(po.approvalAuthorities?.preparedBy || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const fullName = `${user.firstName || ''} ${user.lastName || ''}`.trim().toLowerCase().replace(/\s+/g, ' ');
+  return Boolean(!creator && prepared && fullName && prepared === fullName);
+}
+function canResubmitRejectedPO(po, user) {
+  return PO_REJECT_OVERRIDE_ROLES.includes(user?.role) || isPOInitiator(po, user);
+}
+// Save procurement's answers to a rejection so the next department sees them: answers on the rejection
+// observations (also copied onto the matching audit observations, which is the list Pre-Audit / CEO screens show),
+// the CEO rejection answer and a general response. Returns text lines for the workflow history.
+const normObsText = (t) => String(t || '').trim().toLowerCase().replace(/\s+/g, ' ');
+function applyPORejectionAnswers(po, body, userId) {
+  const lines = [];
+  const now = new Date();
+  const incoming = Array.isArray(body?.auditRejectObservations) ? body.auditRejectObservations : null;
+  if (incoming && Array.isArray(po.auditRejectObservations)) {
+    po.auditRejectObservations.forEach((obs, idx) => {
+      const src = incoming.find((o) => o && o._id && String(o._id) === String(obs._id)) || incoming[idx];
+      const answer = String(src?.answer || '').trim();
+      if (!answer) return;
+      if (answer !== String(obs.answer || '').trim()) {
+        obs.answer = answer;
+        obs.answeredBy = userId;
+        obs.answeredAt = now;
+      }
+      // Same point on the audit observation list → carry the answer across
+      const key = normObsText(obs.observation);
+      (po.auditObservations || []).forEach((ao) => {
+        if (normObsText(ao.observation) === key && String(ao.answer || '').trim() !== answer) {
+          ao.answer = answer;
+          ao.answeredBy = userId;
+          ao.answeredAt = now;
+          ao.resolved = true;
+        }
+      });
+      lines.push(`${idx + 1}. ${String(obs.observation || '').slice(0, 120)}\n   → ${answer}`);
+    });
+    if (typeof po.markModified === 'function') {
+      po.markModified('auditRejectObservations');
+      po.markModified('auditObservations');
+    }
+  }
+  const response = String(body?.rejectionResponse || '').trim();
+  if (response) {
+    po.rejectionResponse = { text: response, answeredBy: userId, answeredAt: now };
+  }
+  return {
+    answersText: lines.length ? `Answers to observations:\n${lines.join('\n')}` : '',
+    responseText: response ? `Response: ${response}` : ''
+  };
+}
+
+// Tell the initiator their PO was rejected and is back with them
+async function notifyPOInitiatorOfRejection(po, actorId, rejectedByLabel, comments) {
+  const creator = po?.createdBy?._id || po?.createdBy;
+  if (!creator) return;
+  const number = po.orderNumber || po.poNumber || '';
+  await createAndEmitNotification({
+    recipientIds: [creator],
+    title: `PO ${number} rejected — back with you`,
+    message: `${rejectedByLabel} rejected Purchase Order ${number}.${comments ? ` Reason: ${String(comments).trim().slice(0, 200).replace(/[.!?]*$/, '.')}` : ''} Please correct it and resubmit from Purchase Orders.`,
+    type: 'warning',
+    category: 'approval',
+    priority: 'high',
+    actionUrl: '/procurement/purchase-orders',
+    createdBy: actorId,
+    excludeUserId: actorId,
+    metadata: { module: 'procurement', entityId: po._id, entityType: 'PurchaseOrder', queueStage: 'rejected' }
+  }).catch(() => {});
+}
 
 // Push an entry to Purchase Order workflow history (for display in Pre-Audit, CEO Secretariat, Procurement, etc.)
 // module: 'Procurement' | 'Pre-Audit' | 'CEO Secretariat' – where the action was taken
@@ -2595,6 +2686,13 @@ router.put('/purchase-orders/:id/send-to-audit',
       });
     }
     
+    if (purchaseOrder.status === 'Rejected' && !canResubmitRejectedPO(purchaseOrder, req.user)) {
+      return res.status(403).json({
+        success: false,
+        message: 'A rejected PO goes back to the person who created it. Only they can correct and resubmit it.'
+      });
+    }
+
     // Handle answers to observations when resubmitting from "Returned from Audit", "Returned from Finance", or "Rejected"
     if (['Returned from Audit', 'Returned from Finance', 'Rejected'].includes(purchaseOrder.status) && req.body.observationAnswers) {
       const { observationAnswers } = req.body; // Array of { observationId, answer }
@@ -2981,6 +3079,7 @@ router.put('/purchase-orders/:id/audit-reject',
     }
     purchaseOrder.updatedBy = req.user.id;
     await purchaseOrder.save();
+    notifyPOInitiatorOfRejection(purchaseOrder, req.user.id, 'Pre-Audit', rejectionComments);
     const updatedOrder = await PurchaseOrder.findById(purchaseOrder._id)
       .populate('vendor', 'name email phone')
       .populate('auditRejectedBy', 'firstName lastName email')
@@ -3269,6 +3368,7 @@ router.put('/purchase-orders/:id/ceo-reject',
     }
     purchaseOrder.updatedBy = req.user.id;
     await purchaseOrder.save();
+    notifyPOInitiatorOfRejection(purchaseOrder, req.user.id, 'The CEO', rejectionComments);
     res.json({
       success: true,
       message: 'Purchase order rejected by CEO successfully',
@@ -3537,6 +3637,7 @@ router.put('/purchase-orders/:id/ceo-secretariat-reject',
     purchaseOrder.ceoDigitalSignature = ''; // returned / rejected: no CEO signature on the PO
     purchaseOrder.updatedBy = req.user.id;
     await purchaseOrder.save();
+    notifyPOInitiatorOfRejection(purchaseOrder, req.user.id, 'CEO Secretariat', rejectionComments);
     res.json({
       success: true,
       message: 'Purchase order rejected by CEO Secretariat successfully',

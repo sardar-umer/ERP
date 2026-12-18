@@ -110,6 +110,12 @@ const purchaseOrderSchema = new mongoose.Schema({
     answeredBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     answeredAt: { type: Date }
   }],
+  // Procurement's written response when it resubmits a rejected PO (shown to Pre-Audit / CEO Office with the PO)
+  rejectionResponse: {
+    text: { type: String, trim: true },
+    answeredBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    answeredAt: { type: Date }
+  },
   // Snapshot of PO items/totals when returned or rejected from audit (for computing change summary on resubmit)
   auditSnapshotAtReturn: { type: mongoose.Schema.Types.Mixed },
   // Human-readable summary of changes made by procurement when resubmitting to audit (e.g. "Quantity of Chairs reduced from 10 to 5")

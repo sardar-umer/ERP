@@ -40,7 +40,13 @@ const purchaseOrderAuthorityPopulates = [
   { path: 'auditApprovedBy', select: PO_USER_FIELDS },
   { path: 'auditReturnedBy', select: PO_USER_FIELDS },
   { path: 'auditRejectedBy', select: PO_USER_FIELDS },
-  { path: 'workflowHistory.changedBy', select: `${PO_USER_FIELDS} approvalStamp` }
+  { path: 'workflowHistory.changedBy', select: `${PO_USER_FIELDS} approvalStamp` },
+  // Who answered a rejection (shown to Pre-Audit / CEO Office with the PO)
+  { path: 'auditObservations.answeredBy', select: PO_USER_FIELDS },
+  { path: 'auditObservations.addedBy', select: PO_USER_FIELDS },
+  { path: 'auditRejectObservations.answeredBy', select: PO_USER_FIELDS },
+  { path: 'ceoRejectionAnsweredBy', select: PO_USER_FIELDS },
+  { path: 'rejectionResponse.answeredBy', select: PO_USER_FIELDS }
 ];
 
 module.exports = {

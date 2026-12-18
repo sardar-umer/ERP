@@ -7,6 +7,7 @@ import {
   Typography
 } from '@mui/material';
 import { AuditActionAttachmentsPanel } from '../../Audit/AuditActionAttachments';
+import { dedupeObservations, isNoteRepeatingObservations } from './workflowAuditReturnUtils';
 
 const SETTLEMENT_PANEL_SX = {
   mb: 3,
@@ -73,7 +74,11 @@ export function AuditReturnFeedbackSection({
   answerTitle = 'Answer:'
 }) {
   const isSettlement = visualVariant === 'settlement';
-  const obsList = Array.isArray(observations) ? observations : [];
+  // Same point shown once (again only if it was answered and then raised again)
+  const obsList = dedupeObservations(observations);
+  // The return note often just repeats the observation(s) below it — show it only when it adds something
+  const showReturnNote = Boolean(latestReturnHistory?.comments)
+    && !isNoteRepeatingObservations(latestReturnHistory.comments, obsList);
   const keyFn =
     getObservationKey ||
     ((obs, idx) => String(obs?._id || obs?.id || `row-${idx}`));
@@ -126,7 +131,7 @@ export function AuditReturnFeedbackSection({
           {answeredIntro}
         </Alert>
       )}
-      {latestReturnHistory?.comments && (
+      {showReturnNote && (
         <Typography variant="body2" sx={{ mb: 2, whiteSpace: 'pre-wrap' }}>
           <Box component="span" sx={{ fontWeight: 700 }}>Latest return note: </Box>
           {latestReturnHistory.comments}

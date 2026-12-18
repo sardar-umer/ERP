@@ -211,6 +211,7 @@ const PurchaseOrders = () => {
   // Observation answers when resubmitting to audit
   const [observationAnswers, setObservationAnswers] = useState({});
   const [ceoAnswer, setCeoAnswer] = useState('');
+  const [rejectionResponse, setRejectionResponse] = useState('');
   
   // Form data
   const [formData, setFormData] = useState({
@@ -494,6 +495,7 @@ const PurchaseOrders = () => {
       }
       setObservationAnswers(answers);
       setCeoAnswer(fullOrder.ceoRejectionAnswer || '');
+      setRejectionResponse(fullOrder.rejectionResponse?.text || '');
 
       setFormDialog({ open: true, mode: 'edit', data: fullOrder, quotationId: null });
     } catch (err) {
@@ -693,6 +695,9 @@ const PurchaseOrders = () => {
           if (ceoAnswer.trim()) {
             payload.ceoRejectionAnswer = ceoAnswer.trim();
           }
+          if (rejectionResponse.trim()) {
+            payload.rejectionResponse = rejectionResponse.trim();
+          }
         } else if (!payload.status || payload.status === '') {
           payload.status = formDialog.data.status || 'Draft';
         }
@@ -737,6 +742,7 @@ const PurchaseOrders = () => {
       
       setFormDialog({ open: false, mode: 'create', data: null, quotationId: null, revisedFromPO: null });
       setObservationAnswers({}); // Clear observation answers
+      setRejectionResponse('');
       loadPurchaseOrders();
       loadStatistics();
     } catch (err) {
@@ -999,6 +1005,16 @@ const PurchaseOrders = () => {
     ].map((v) => normalizeAuthorityToken(v)).filter(Boolean);
     return [...authorityIds, ...chainIds].includes(uid)
       || userTokens.some((t) => textAssigned.some((assigned) => tokenMatchesAuthorityText(t, assigned)));
+  };
+  // A rejected PO goes back to its initiator (creator), not to the approval authorities (e.g. Technical Department)
+  const canResubmitRejected = (order) => {
+    if (['super_admin', 'admin', 'developer'].includes(user?.role)) return true;
+    const uid = String(user?.id || user?._id || '');
+    const creator = String(order?.createdBy?._id || order?.createdBy || '');
+    if (uid && creator) return uid === creator;
+    const norm = (v) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const prepared = norm(order?.approvalAuthorities?.preparedBy);
+    return Boolean(prepared && prepared === norm(`${user?.firstName || ''} ${user?.lastName || ''}`));
   };
   const hasCurrentUserApprovedAuthority = (order) => {
     const uid = String(user?.id || user?._id || '');
@@ -1312,7 +1328,7 @@ const PurchaseOrders = () => {
                           </IconButton>
                         </Tooltip>
                       )}
-                      {order.status === 'Rejected' && !order.supersededBy && !order.resourcingReleasedAt && (
+                      {order.status === 'Rejected' && !order.supersededBy && !order.resourcingReleasedAt && canResubmitRejected(order) && (
                         <Tooltip title="Edit & resubmit (answer the rejection)">
                           <IconButton size="small" color="primary" onClick={() => handleEdit(order)}>
                             <EditIcon fontSize="small" />
@@ -1623,6 +1639,37 @@ const PurchaseOrders = () => {
                       {formDialog.data.ceoReturnedAt && ` on ${formatDate(formDialog.data.ceoReturnedAt)}`}
                     </Typography>
                   )}
+                </Alert>
+              </Grid>
+            )}
+
+            {/* Rejection with only remarks (no list of points, not by the CEO): one response box for the whole rejection */}
+            {formDialog.mode === 'edit' && formDialog.data?.status === 'Rejected'
+              && !(formDialog.data?.auditRejectObservations?.length > 0)
+              && !formDialog.data?.ceoRejectionComments && (
+              <Grid item xs={12}>
+                <Alert severity="error" sx={{ mb: 2 }}>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 'bold', mb: 1 }}>
+                    Rejected — please answer before resubmitting:
+                  </Typography>
+                  <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', mb: 1.5 }}>
+                    {formDialog.data.auditRejectionComments || 'No remarks were written.'}
+                  </Typography>
+                  {(formDialog.data.auditRejectedBy || formDialog.data.auditRejectedAt) && (
+                    <Typography variant="caption" sx={{ display: 'block', mb: 1, color: 'text.secondary' }}>
+                      Rejected by: {formDialog.data.auditRejectedBy?.firstName || ''} {formDialog.data.auditRejectedBy?.lastName || ''}
+                      {formDialog.data.auditRejectedAt && ` on ${formatDate(formDialog.data.auditRejectedAt)}`}
+                    </Typography>
+                  )}
+                  <TextField
+                    fullWidth
+                    multiline
+                    rows={3}
+                    label="Your response to the rejection"
+                    value={rejectionResponse}
+                    onChange={(e) => setRejectionResponse(e.target.value)}
+                    placeholder="Explain what you corrected or answer the remarks. The next department will see this with the PO."
+                  />
                 </Alert>
               </Grid>
             )}

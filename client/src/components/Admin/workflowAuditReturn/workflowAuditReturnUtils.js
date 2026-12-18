@@ -150,6 +150,46 @@ export function getDepartmentRejectionObservations(doc) {
   return rows;
 }
 
+const normObservation = (t) => String(t || '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/[.\s]+$/, '');
+const hasAnswer = (o) => Boolean(String(o?.answer || '').trim());
+
+/**
+ * One row per observation. The same point is shown again only when it was answered and then raised again
+ * (a new round); an unanswered repeat is merged into the earlier row (taking its answer if it has one).
+ */
+export function dedupeObservations(list) {
+  const out = [];
+  const lastIdx = new Map();
+  (Array.isArray(list) ? list : []).forEach((obs) => {
+    const key = normObservation(obs?.observation);
+    if (!key) return;
+    const i = lastIdx.get(key);
+    if (i !== undefined && !hasAnswer(out[i])) {
+      if (hasAnswer(obs)) out[i] = { ...out[i], ...obs };
+      return;
+    }
+    lastIdx.set(key, out.length);
+    out.push(obs);
+  });
+  return out;
+}
+
+/** True when a return / rejection note only repeats the observations listed under it. */
+export function isNoteRepeatingObservations(note, observations) {
+  const stripped = normObservation(
+    String(note || '').replace(/^\s*(rejected|returned)[^:]{0,60}\bwith observations\s*:\s*/i, '')
+  );
+  if (!stripped) return true;
+  const texts = (Array.isArray(observations) ? observations : []).map((o) => normObservation(o?.observation)).filter(Boolean);
+  if (!texts.length) return false;
+  if (texts.includes(stripped)) return true;
+  if (texts.some((t) => t.includes(stripped))) return true;
+  // Note made of the observations joined together
+  let rest = stripped;
+  texts.forEach((t) => { rest = rest.split(t).join(' '); });
+  return rest.replace(/[^a-z0-9]+/g, '').length < 15;
+}
+
 export function getWorkflowFeedbackObservations(doc) {
   if (!doc) return [];
 
@@ -251,16 +291,7 @@ export function getWorkflowFeedbackObservations(doc) {
     primary = parsed;
   }
 
-  const merged = [...departmentRows];
-  const seenTexts = new Set(merged.map((row) => String(row.observation || '').trim()));
-  primary.forEach((row) => {
-    const text = String(row.observation || '').trim();
-    if (!text || seenTexts.has(text)) return;
-    seenTexts.add(text);
-    merged.push(row);
-  });
-
-  return merged;
+  return dedupeObservations([...departmentRows, ...primary]);
 }
 
 /** Payment settlement / admin list view — alias for shared feedback extraction. */

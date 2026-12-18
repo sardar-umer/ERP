@@ -74,19 +74,33 @@ const PODocumentView = ({ data, hideAuditRevision = false, extras = true, onItem
   const theme = useTheme();
   if (!data) return null;
 
+  // Procurement answers a rejection on the rejection list; Pre-Audit also copies those points onto the audit list.
+  // Show one list, taking each point's answer from whichever list has it.
+  const normText = (t) => String(t || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const rejectAnswers = new Map(
+    (data?.auditRejectObservations || [])
+      .filter((o) => o && typeof o === 'object' && String(o.answer || '').trim())
+      .map((o) => [normText(o.observation), o])
+  );
   const observations = (data?.auditObservations && data.auditObservations.length > 0)
-    ? data.auditObservations
+    ? data.auditObservations.map((obs) => {
+        if (String(obs.answer || '').trim()) return obs;
+        const r = rejectAnswers.get(normText(obs.observation));
+        return r ? { ...obs, answer: r.answer, answeredBy: r.answeredBy, answeredAt: r.answeredAt } : obs;
+      })
     : (data?.auditRejectObservations || []).map((obs) => ({
         observation: typeof obs === 'object' ? obs.observation : obs,
         severity: typeof obs === 'object' ? (obs.severity || 'medium') : 'medium',
         addedBy: data.auditRejectedBy,
         addedAt: data.auditRejectedAt,
-        answer: null,
-        answeredBy: null,
-        answeredAt: null,
+        answer: typeof obs === 'object' ? (obs.answer || null) : null,
+        answeredBy: typeof obs === 'object' ? (obs.answeredBy || null) : null,
+        answeredAt: typeof obs === 'object' ? (obs.answeredAt || null) : null,
         resolved: false
       }));
-  const hasObservations = Array.isArray(observations) && observations.length > 0;
+  const rejectionReply = String(data?.rejectionResponse?.text || '').trim();
+  const ceoRejectionReply = String(data?.ceoRejectionAnswer || '').trim();
+  const hasObservations = (Array.isArray(observations) && observations.length > 0) || Boolean(rejectionReply || ceoRejectionReply);
   const hasChangeSummary = data?.resubmissionChangeSummary && String(data.resubmissionChangeSummary).trim().length > 0;
   const auth = sanitizeApprovalAuthorities(data?.approvalAuthorities || {}, data?.createdAt);
   const csa = data?.indent?.comparativeStatementApprovals || {};
@@ -252,6 +266,30 @@ const PODocumentView = ({ data, hideAuditRevision = false, extras = true, onItem
             <Box sx={{ mb: 2 }}>
               <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 0.5 }}>Rejection Comments:</Typography>
               <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', color: 'text.secondary' }}>{data.auditRejectionComments}</Typography>
+            </Box>
+          )}
+          {(ceoRejectionReply || rejectionReply) && (
+            <Box sx={{ mb: 2 }}>
+              {data.ceoRejectionComments && (
+                <Box sx={{ mb: 1.5 }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 0.5 }}>CEO Rejection Comments:</Typography>
+                  <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', color: 'text.secondary' }}>{data.ceoRejectionComments}</Typography>
+                </Box>
+              )}
+              {[
+                ceoRejectionReply && { title: 'Response from Procurement to the CEO:', text: ceoRejectionReply, by: data.ceoRejectionAnsweredBy, at: data.ceoRejectionAnsweredAt },
+                rejectionReply && { title: 'Response from Procurement to the rejection:', text: rejectionReply, by: data.rejectionResponse?.answeredBy, at: data.rejectionResponse?.answeredAt }
+              ].filter(Boolean).map((r) => (
+                <Box key={r.title} sx={{ mb: 1.5, p: 1.5, bgcolor: alpha(theme.palette.success.main, 0.1), borderRadius: 1, border: '1px solid', borderColor: 'success.light' }}>
+                  <Typography variant="caption" sx={{ fontWeight: 'bold', display: 'block', mb: 0.5, color: 'success.dark' }}>{r.title}</Typography>
+                  <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{r.text}</Typography>
+                  {r.by && typeof r.by === 'object' && (
+                    <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>
+                      Answered by: {r.by.firstName || ''} {r.by.lastName || ''}{r.at ? ` on ${formatDate(r.at)}` : ''}
+                    </Typography>
+                  )}
+                </Box>
+              ))}
             </Box>
           )}
           {hasChangeSummary && (

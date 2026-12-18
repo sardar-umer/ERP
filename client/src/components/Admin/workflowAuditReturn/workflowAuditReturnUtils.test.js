@@ -1,4 +1,6 @@
 import {
+  dedupeObservations,
+  isNoteRepeatingObservations,
   findLatestWorkflowFeedbackEntry,
   findLatestWorkflowReturnEntry,
   getObservationsForSettlementView,
@@ -62,7 +64,7 @@ describe('getWorkflowFeedbackObservations', () => {
       observations: obs,
       workflowHistory: [{ comments: 'Observation (medium): fallback', changedBy: { _id: 'u' }, changedAt: 'x' }]
     };
-    expect(getWorkflowFeedbackObservations(s)).toBe(obs);
+    expect(getWorkflowFeedbackObservations(s)).toEqual(obs);
   });
 
   it('maps auditRejectObservations for procurement POs', () => {
@@ -145,6 +147,38 @@ describe('getWorkflowFeedbackObservations', () => {
 describe('getObservationsForSettlementView', () => {
   it('delegates to getWorkflowFeedbackObservations', () => {
     const obs = [{ observation: 'test' }];
-    expect(getObservationsForSettlementView({ observations: obs })).toBe(obs);
+    expect(getObservationsForSettlementView({ observations: obs })).toEqual(obs);
+  });
+});
+
+describe('dedupeObservations', () => {
+  const obs = 'Supporting invoices total PKR 15,000 whereas the claimed amount is PKR 20,400.';
+  it('shows an unanswered repeat once', () => {
+    expect(dedupeObservations([{ observation: obs }, { observation: `  ${obs}` }])).toHaveLength(1);
+  });
+  it('keeps the answer when the repeat carries it', () => {
+    const r = dedupeObservations([{ observation: obs }, { observation: obs, answer: 'Corrected to 15,000' }]);
+    expect(r).toHaveLength(1);
+    expect(r[0].answer).toBe('Corrected to 15,000');
+  });
+  it('shows it again when it was answered and then raised again', () => {
+    const r = dedupeObservations([{ observation: obs, answer: 'Corrected' }, { observation: obs }]);
+    expect(r).toHaveLength(2);
+  });
+  it('keeps different observations', () => {
+    expect(dedupeObservations([{ observation: 'A point' }, { observation: 'Another point' }])).toHaveLength(2);
+  });
+});
+
+describe('isNoteRepeatingObservations', () => {
+  const obs = [{ observation: 'During verification the claimed amount is PKR 20,400. Kindly correct it.' }];
+  it('hides "Rejected with observations: <same text>"', () => {
+    expect(isNoteRepeatingObservations('Rejected with observations: During verification the claimed amount is PKR 20,400. Kindly correct it.', obs)).toBe(true);
+  });
+  it('keeps a note that says something else', () => {
+    expect(isNoteRepeatingObservations('Please also attach the original bank statement for November.', obs)).toBe(false);
+  });
+  it('keeps the note when there are no observations', () => {
+    expect(isNoteRepeatingObservations('Rejected with observations: fix amounts', [])).toBe(false);
   });
 });
