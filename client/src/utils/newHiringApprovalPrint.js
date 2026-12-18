@@ -98,7 +98,7 @@ const sampleCornerLuminance = (data, width, height) => {
  * Make signature ink more prominent for print without turning the whole image black.
  * Light paper/background stays transparent; only darker strokes are strengthened.
  */
-const toProminentSignatureSrc = async (path) => {
+export const toProminentSignatureSrc = async (path) => {
   const src = getImageUrl(path);
   if (!src) return null;
   if (String(src).startsWith('data:')) return src;

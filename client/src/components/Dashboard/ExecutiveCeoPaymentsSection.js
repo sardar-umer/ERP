@@ -246,6 +246,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
           isFinalSettlement: Boolean(item.isFinalSettlement),
           isLoan: Boolean(item.isLoan),
           isDeathAssistance: Boolean(item.isDeathAssistance),
+          isIncrementApproval: Boolean(item.isIncrementApproval),
           isIndent: Boolean(item.isIndent),
           isUtilityBill: Boolean(item.isUtilityBill),
           isProjectIpc: Boolean(item.isProjectIpc),
@@ -314,7 +315,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
   const poItems = payments.filter((p) => p.isPurchaseOrder);
   const caItems = payments.filter((p) => p.isCashApproval);
   const settlementItems = payments.filter((p) => p.isPaymentSettlement);
-  const onboardingItems = payments.filter((p) => p.isOnboarding || p.isManualSalary || p.isFinalSettlement || p.isLoan || p.isDeathAssistance);
+  const onboardingItems = payments.filter((p) => p.isOnboarding || p.isManualSalary || p.isFinalSettlement || p.isLoan || p.isDeathAssistance || p.isIncrementApproval);
   const otherItems = payments.filter((p) => p.isIndent || p.isUtilityBill || p.isVendorBill);
   const ipcItems = payments.filter((p) => p.isProjectIpc);
 
@@ -328,7 +329,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
     if (filterTab === 1 && !p.isPurchaseOrder) return false;
     if (filterTab === 2 && !p.isCashApproval) return false;
     if (filterTab === 3 && !p.isPaymentSettlement) return false;
-    if (filterTab === 4 && !(p.isOnboarding || p.isManualSalary || p.isFinalSettlement || p.isLoan || p.isDeathAssistance)) return false;
+    if (filterTab === 4 && !(p.isOnboarding || p.isManualSalary || p.isFinalSettlement || p.isLoan || p.isDeathAssistance || p.isIncrementApproval)) return false;
     if (filterTab === 5 && !(p.isIndent || p.isUtilityBill || p.isVendorBill)) return false;
     if (filterTab === 6 && !p.isProjectIpc) return false;
     return true;
@@ -458,6 +459,10 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
     }
     if (settlement.isDeathAssistance) {
       openDeathAssistance(settlement);
+      return;
+    }
+    if (settlement.isIncrementApproval) {
+      openIncrementApproval(settlement);
       return;
     }
     if (settlement.isProjectIpc) {
@@ -828,7 +833,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
     const isPaymentSettlement =
       Boolean(flags.isPaymentSettlement) ||
       Boolean(doc.isPaymentSettlement) ||
-      (!isPurchaseOrder && !isCashApproval && !isOnboarding && !isManualSalary && !isIndent && !isUtilityBill && !isVendorBill && !isProjectIpc && !doc.isFinalSettlement && !doc.isLoan && !doc.isDeathAssistance);
+      (!isPurchaseOrder && !isCashApproval && !isOnboarding && !isManualSalary && !isIndent && !isUtilityBill && !isVendorBill && !isProjectIpc && !doc.isFinalSettlement && !doc.isLoan && !doc.isDeathAssistance && !doc.isIncrementApproval);
 
     return {
       ...doc,
@@ -893,11 +898,15 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
   // Death assistance: GM HR approves on the case itself (HR → Death Assistance page)
   const openDeathAssistance = (item) => navigate(item.path || `/hr/death-assistance?open=${item._id}`);
 
+  // Increment approval: approved, returned or rejected on its own page (HR → Increment Approval)
+  const openIncrementApproval = (item) => navigate(item.path || `/hr/increment-approvals?open=${item._id}`);
+
   // Action Dialog Openers
   const openApprove = (item, flags = {}) => {
     if (item?.isFinalSettlement) { openFinalSettlement(item); return; }
     if (item?.isLoan) { openLoan(item); return; }
     if (item?.isDeathAssistance) { openDeathAssistance(item); return; }
+    if (item?.isIncrementApproval) { openIncrementApproval(item); return; }
     setApproveDialog({ open: true, settlement: withCeoDocTypeFlags(item, flags) });
     setApprovalComments('');
     setApprovalAgree(false);
@@ -907,6 +916,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
     if (item?.isFinalSettlement) { openFinalSettlement(item); return; }
     if (item?.isLoan) { openLoan(item); return; }
     if (item?.isDeathAssistance) { openDeathAssistance(item); return; }
+    if (item?.isIncrementApproval) { openIncrementApproval(item); return; }
     setRejectDialog({ open: true, settlement: withCeoDocTypeFlags(item, flags) });
     setRejectionComments('');
     setRejectionAgree(false);
@@ -917,6 +927,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
     if (item?.isFinalSettlement) { openFinalSettlement(item); return; }
     if (item?.isLoan) { openLoan(item); return; }
     if (item?.isDeathAssistance) { openDeathAssistance(item); return; }
+    if (item?.isIncrementApproval) { openIncrementApproval(item); return; }
     setReturnDialog({ open: true, settlement: withCeoDocTypeFlags(item, flags) });
     setReturnComments('');
     setReturnAgree(false);
@@ -925,6 +936,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
 
   const openWorkflowHistory = async (item) => {
     if (!item) return;
+    if (item.isIncrementApproval) { openIncrementApproval(item); return; }
     let fullDoc = item;
     if (item.isPurchaseOrder && (!item.workflowHistory || item.workflowHistory.length === 0)) {
       try {

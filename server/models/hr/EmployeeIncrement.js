@@ -40,7 +40,8 @@ const employeeIncrementSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ['pending', 'approved', 'rejected', 'implemented'],
+    // scheduled: CEO-approved via Increment Approval, waiting for its effective date (applied by a daily job)
+    enum: ['pending', 'approved', 'rejected', 'implemented', 'scheduled'],
     default: 'pending',
     index: true
   },
@@ -69,7 +70,13 @@ const employeeIncrementSchema = new mongoose.Schema({
   isActive: {
     type: Boolean,
     default: true
-  }
+  },
+  /** Set when the increment came from an Increment Approval request */
+  incrementApproval: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'IncrementApproval'
+  },
+  implementedAt: { type: Date }
 }, {
   timestamps: true
 });

@@ -338,6 +338,7 @@ const MyComplaints = lazyWithReload(() => import('./pages/Public/MyComplaints'))
 const TajComplaintsPortal = lazyWithReload(() => import('./pages/Public/TajComplaintsPortal'));
 const IncrementList = lazyWithReload(() => import('./pages/Increments/IncrementList'));
 const CreateIncrement = lazyWithReload(() => import('./pages/Increments/CreateIncrement'));
+const IncrementApproval = lazyWithReload(() => import('./pages/HR/IncrementApproval'));
 const IncrementHistory = lazyWithReload(() => import('./pages/Increments/IncrementHistory'));
 const IncrementDetail = lazyWithReload(() => import('./pages/Increments/IncrementDetail'));
 const KPIDashboard = lazyWithReload(() => import('./pages/HR/KPI/KPIDashboard'));
@@ -1084,6 +1085,10 @@ function App() {
                     <Route
                       path="/hr/increments"
                       element={<ProtectedRoute><IncrementList /></ProtectedRoute>}
+                    />
+                    <Route
+                      path="/hr/increment-approvals"
+                      element={<ProtectedRoute><IncrementApproval /></ProtectedRoute>}
                     />
                     <Route
                       path="/hr/increments/create"

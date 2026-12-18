@@ -596,6 +596,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/hr', authMiddleware, activityLogger, hrRoutes);
 app.use('/api/hr/manual-salary', authMiddleware, activityLogger, manualSalaryRoutes);
 app.use('/api/hr/non-employees', authMiddleware, activityLogger, nonEmployeeRoutes);
+app.use('/api/hr/increment-approvals', authMiddleware, activityLogger, require('./routes/hr/incrementApprovalRoutes'));
 app.use('/api/hr/death-assistance', authMiddleware, activityLogger, require('./routes/deathAssistance'));
 app.use('/api/payroll', authMiddleware, activityLogger, payrollRoutes);
 app.use('/api/hr/salary-advances', authMiddleware, activityLogger, salaryAdvancesRoutes);
@@ -929,6 +930,13 @@ server.listen(PORT, '0.0.0.0', async () => {
   console.log(`🌐 API Base URL: http://0.0.0.0:${PORT}/api`);
   console.log(`🔒 Server bound to all interfaces (0.0.0.0)`);
   
+  // Increment Approval: apply CEO-approved increments on their effective date (daily, Pakistan time)
+  try {
+    require('./services/incrementApprovalApply').startIncrementApplyScheduler();
+  } catch (e) {
+    console.error('Increment apply scheduler failed to start:', e.message);
+  }
+
   // Start Anniversary Leave Scheduler
   try {
     AnniversaryLeaveScheduler.start();

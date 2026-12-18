@@ -265,6 +265,7 @@ const Sidebar = () => {
       '/hr/settlements': 'settlement_management',
       '/hr/death-assistance': 'death_assistance',
       '/hr/increments': 'employee_management',
+      '/hr/increment-approvals': 'employee_management',
       '/hr/leaves': 'leave_management',
       '/hr/talent-acquisition': 'talent_acquisition',
       '/hr/learning': 'learning_development',

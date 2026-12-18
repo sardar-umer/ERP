@@ -11,6 +11,7 @@ const ManualSalary = require('../models/hr/ManualSalary');
 const FinalSettlement = require('../models/hr/FinalSettlement');
 const Loan = require('../models/hr/Loan');
 const DeathAssistance = require('../models/hr/DeathAssistance');
+const IncrementApproval = require('../models/hr/IncrementApproval');
 const Indent = require('../models/general/Indent');
 const UtilityBill = require('../models/hr/UtilityBill');
 const AccountsPayable = require('../models/finance/AccountsPayable');
@@ -116,6 +117,7 @@ const card = (partial) => ({
   isFinalSettlement: partial.type === 'final_settlement',
   isLoan: partial.type === 'loan',
   isDeathAssistance: partial.type === 'death_assistance',
+  isIncrementApproval: partial.type === 'increment_approval',
   isIndent: partial.type === 'indent',
   isUtilityBill: partial.type === 'utility_bill',
   isVendorBill: partial.type === 'vendor_bill',
@@ -641,6 +643,61 @@ async function fetchLoansForUser(user) {
   }).filter(Boolean);
 }
 
+/** Increment requests waiting on this user (HOD HR / Chairman / Sr Director, or CEO queue) */
+async function fetchIncrementApprovalsForUser(user) {
+  const uid = String(user._id || user.id || '');
+  if (!uid) return [];
+  const isCeo = isDesignatedCeoApprover(user);
+  const canViewCeoQueue = canViewCeoForwardedQueue(user);
+  const isDevSrDirector = isDevNewEmployeeSrDirectorApprover(user);
+  const or = [
+    { workflowStatus: 'Pending HOD HR', assignedHod: uid },
+    { workflowStatus: 'Pending Chairman', assignedChairman: uid },
+    { workflowStatus: 'Pending Sr Director', assignedSrDirector: uid }
+  ];
+  if (isDevSrDirector) or.push({ workflowStatus: 'Pending Sr Director' });
+  if (canViewCeoQueue) or.push({ workflowStatus: 'Forwarded to CEO' });
+
+  const docs = await IncrementApproval.find({ $or: or })
+    .populate('initiator', 'firstName lastName')
+    .sort({ updatedAt: -1 })
+    .limit(100)
+    .lean();
+
+  return docs.map((r) => {
+    const ws = r.workflowStatus;
+    let canAct = false;
+    let ceoViewOnly = false;
+    if (ws === 'Forwarded to CEO') {
+      canAct = isCeo;
+      ceoViewOnly = !isCeo && canViewCeoQueue;
+    } else {
+      canAct = true;
+    }
+    if (!canAct && !ceoViewOnly) return null;
+    const rows = Array.isArray(r.employees) ? r.employees : [];
+    const increase = rows.reduce((s, e) => s + ((Number(e.proposedGross) || 0) - (Number(e.currentGross) || 0)), 0);
+    const first = rows[0];
+    return card({
+      id: r._id,
+      type: 'increment_approval',
+      itemType: 'Increment Approval',
+      number: r.recordNumber || String(r._id),
+      status: ws,
+      date: r.updatedAt || r.createdAt,
+      amount: Math.round(increase * 100) / 100,
+      party: `${first?.name || '—'}${rows.length > 1 ? ` (+${rows.length - 1} more)` : ''}`,
+      company: first?.project || null,
+      subtitle: `Increment Approval · ${rows.length} employee${rows.length === 1 ? '' : 's'} · monthly increase`,
+      department: 'HR',
+      path: `/hr/increment-approvals?open=${r._id}`,
+      ceoViewOnly,
+      canAct,
+      raw: r
+    });
+  }).filter(Boolean);
+}
+
 /** Death assistance cases waiting on this user as GM HR */
 async function fetchDeathAssistanceForUser(user) {
   const uid = String(user._id || user.id || '');
@@ -1051,7 +1108,8 @@ async function buildExecutiveMyApprovals(user) {
     projectIpcs,
     finalSettlements,
     loans,
-    deathAssistance
+    deathAssistance,
+    incrementApprovals
   ] = await Promise.all([
     fetchPurchaseOrdersForUser(user).catch((e) => {
       console.error('[executiveMyApprovals] PO', e.message);
@@ -1100,6 +1158,10 @@ async function buildExecutiveMyApprovals(user) {
     fetchDeathAssistanceForUser(user).catch((e) => {
       console.error('[executiveMyApprovals] DeathAssistance', e.message);
       return [];
+    }),
+    fetchIncrementApprovalsForUser(user).catch((e) => {
+      console.error('[executiveMyApprovals] IncrementApproval', e.message);
+      return [];
     })
   ]);
 
@@ -1115,7 +1177,8 @@ async function buildExecutiveMyApprovals(user) {
     ...projectIpcs,
     ...finalSettlements,
     ...loans,
-    ...deathAssistance
+    ...deathAssistance,
+    ...incrementApprovals
   ].sort((a, b) => new Date(b.queuedAt || 0) - new Date(a.queuedAt || 0));
 
   const counts = {
@@ -1131,6 +1194,7 @@ async function buildExecutiveMyApprovals(user) {
     final_settlement: finalSettlements.length,
     loan: loans.length,
     death_assistance: deathAssistance.length,
+    increment_approval: incrementApprovals.length,
     total: items.length
   };
 
