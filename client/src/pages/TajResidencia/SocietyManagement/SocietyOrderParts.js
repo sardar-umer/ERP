@@ -1,0 +1,178 @@
+import React from 'react';
+import {
+  Alert, Chip, Grid, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography
+} from '@mui/material';
+import { fmtDateTime, fmtDay, fmtMoney } from './societyFormat';
+
+const moneyOrDash = (n) => (Number(n) ? fmtMoney(n) : '—');
+const INSTALLMENT_COLORS = {
+  Paid: 'success', 'Partly paid': 'info', 'Not due yet': 'default', Overdue: 'error', 'Partly paid, overdue': 'error'
+};
+
+const Tile = ({ label, value, hint, color }) => (
+  <Grid item xs={12} sm={6} md={3}>
+    <Paper variant="outlined" sx={{ p: 2, height: '100%' }}>
+      <Typography variant="caption" color="text.secondary">{label}</Typography>
+      <Typography variant="h6" fontWeight={700} color={color}>{value}</Typography>
+      {hint ? <Typography variant="caption" color="text.secondary">{hint}</Typography> : null}
+    </Paper>
+  </Grid>
+);
+
+/** What the reader has to know about the order's data: removed, old copy, not readable */
+export function OrderAlerts({ data }) {
+  const { order, detail } = data;
+  return (
+    <>
+      {order.removedFromTajAt ? (
+        <Alert severity="warning" sx={{ mb: 2 }}>This order is no longer in the Taj ERP (since {fmtDateTime(order.removedFromTajAt)}).</Alert>
+      ) : null}
+      {data.stale ? (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          The Taj ERP is not answering. These amounts are from {fmtDateTime(detail.fetchedAt)} and may have changed.
+        </Alert>
+      ) : null}
+      {data.detailError ? (
+        <Alert severity="error" sx={{ mb: 2 }}>Price and payments could not be read. {data.detailError}</Alert>
+      ) : null}
+      {detail && !detail.hasDetails ? (
+        <Alert severity="info" sx={{ mb: 2 }}>The Taj ERP has no price details for this order.</Alert>
+      ) : null}
+    </>
+  );
+}
+
+/** Totals, installments and payments */
+export function OrderFinance({ detail }) {
+  const { totals } = detail;
+  return (
+    <>
+      <Grid container spacing={2} sx={{ mb: 2 }}>
+        <Tile label="Sale price (Rs)" value={detail.hasDetails ? fmtMoney(detail.salePrice) : '—'}
+          hint={detail.discount ? `List price ${fmtMoney(detail.listPrice)}, discount ${fmtMoney(detail.discount)}` : null} />
+        <Tile label="Paid (Rs)" value={fmtMoney(totals.paid)} hint={`of ${fmtMoney(totals.charged)} charged, with fees`} />
+        <Tile label="Balance (Rs)" value={fmtMoney(totals.balance)} hint="Without surcharge" />
+        <Tile label="Payable now (Rs)" value={detail.payableNow === null ? '—' : fmtMoney(detail.payableNow)}
+          hint="Overdue balance with surcharge" color={detail.payableNow > 0 ? 'error.main' : undefined} />
+      </Grid>
+      <Paper variant="outlined" sx={{ mb: 2 }}>
+        <Typography fontWeight={600} sx={{ p: 2, pb: 1 }}>Installments ({detail.installments.length})</Typography>
+        <TableContainer>
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>Due date</TableCell>
+                <TableCell>Type</TableCell>
+                <TableCell>Voucher</TableCell>
+                <TableCell align="right">Amount</TableCell>
+                <TableCell align="right">Paid</TableCell>
+                <TableCell align="right">Balance</TableCell>
+                <TableCell align="right">Surcharge</TableCell>
+                <TableCell align="right">Discount</TableCell>
+                <TableCell>Status</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {detail.installments.map((i, index) => (
+                <TableRow key={`${i.voucherCode}-${index}`} hover>
+                  <TableCell sx={{ whiteSpace: 'nowrap' }}>{fmtDay(i.dueDate)}</TableCell>
+                  <TableCell>{i.type || '—'}</TableCell>
+                  <TableCell>{i.voucherCode}</TableCell>
+                  <TableCell align="right">{fmtMoney(i.amount)}</TableCell>
+                  <TableCell align="right">{moneyOrDash(i.paid)}</TableCell>
+                  <TableCell align="right">{moneyOrDash(i.balance)}</TableCell>
+                  <TableCell align="right">{moneyOrDash(i.surcharge)}</TableCell>
+                  <TableCell align="right">{moneyOrDash(i.discount + i.surchargeDiscount)}</TableCell>
+                  <TableCell><Chip size="small" variant="outlined" color={INSTALLMENT_COLORS[i.status] || 'default'} label={i.status} /></TableCell>
+                </TableRow>
+              ))}
+              {detail.installments.length ? (
+                <TableRow sx={{ '& td': { fontWeight: 700 } }}>
+                  <TableCell colSpan={3}>Total</TableCell>
+                  <TableCell align="right">{fmtMoney(totals.charged)}</TableCell>
+                  <TableCell align="right">{fmtMoney(totals.paid)}</TableCell>
+                  <TableCell align="right">{fmtMoney(totals.balance)}</TableCell>
+                  <TableCell align="right">{fmtMoney(totals.surcharge)}</TableCell>
+                  <TableCell align="right">{fmtMoney(totals.discount + totals.surchargeDiscount)}</TableCell>
+                  <TableCell />
+                </TableRow>
+              ) : (
+                <TableRow><TableCell colSpan={9} align="center" sx={{ py: 3, color: 'text.secondary' }}>No installments.</TableCell></TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      </Paper>
+      <Paper variant="outlined">
+        <Typography fontWeight={600} sx={{ p: 2, pb: 1 }}>Payments received ({detail.payments.length})</Typography>
+        <TableContainer>
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>Paid on</TableCell>
+                <TableCell>Recorded on</TableCell>
+                <TableCell>Against</TableCell>
+                <TableCell>Voucher</TableCell>
+                <TableCell>Receipt / instrument</TableCell>
+                <TableCell align="right">Amount</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {detail.payments.map((p, index) => (
+                <TableRow key={`${p.voucherCode}-${p.instrument}-${index}`} hover>
+                  <TableCell sx={{ whiteSpace: 'nowrap' }}>{fmtDay(p.paidOn)}</TableCell>
+                  <TableCell sx={{ whiteSpace: 'nowrap' }}>{fmtDay(p.recordedOn)}</TableCell>
+                  <TableCell>{p.type || '—'}</TableCell>
+                  <TableCell>{p.voucherCode}</TableCell>
+                  <TableCell sx={{ overflowWrap: 'anywhere' }}>{p.instrument || '—'}</TableCell>
+                  <TableCell align="right">{fmtMoney(p.amount)}</TableCell>
+                </TableRow>
+              ))}
+              {detail.payments.length ? (
+                <TableRow sx={{ '& td': { fontWeight: 700 } }}>
+                  <TableCell colSpan={5}>Total</TableCell>
+                  <TableCell align="right">{fmtMoney(totals.received)}</TableCell>
+                </TableRow>
+              ) : (
+                <TableRow><TableCell colSpan={6} align="center" sx={{ py: 3, color: 'text.secondary' }}>No payments yet.</TableCell></TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      </Paper>
+      <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
+        Read from the Taj ERP {fmtDateTime(detail.fetchedAt)}.
+      </Typography>
+    </>
+  );
+}
+
+const PRINCIPAL = 'Principal';
+
+/**
+ * Number of installments and amount of one. The Taj ERP often has 0 for both although the installments exist;
+ * then they come from the installments themselves (the amount only when all are the same).
+ */
+export const planOf = (detail) => {
+  const principal = detail.installments.filter((i) => i.type === PRINCIPAL);
+  const same = principal.length > 0 && principal.every((i) => i.amount === principal[0].amount);
+  return {
+    count: detail.numberOfInstallments || principal.length,
+    amount: detail.installmentAmount || (same ? principal[0].amount : 0)
+  };
+};
+
+/** Red heading with label/value lines, as in the Taj ERP */
+export const Lines = ({ title, rows }) => (
+  <Grid item xs={12} md={4}>
+    <Typography variant="subtitle1" fontWeight={700} color="error.main" sx={{ pb: 1 }}>{title}</Typography>
+    {rows.map(([label, value]) => (
+      <Stack key={label} direction="row" alignItems="center" justifyContent="space-between" spacing={2} sx={{ py: 1, borderTop: 1, borderColor: 'divider' }}>
+        <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'uppercase' }}>{label}</Typography>
+        <Typography component="div" color="info.main" textAlign="right" sx={{ overflowWrap: 'break-word' }}>
+          {value === 0 ? 0 : value || '—'}
+        </Typography>
+      </Stack>
+    ))}
+  </Grid>
+);

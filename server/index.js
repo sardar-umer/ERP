@@ -1001,6 +1001,14 @@ server.listen(PORT, '0.0.0.0', async () => {
     console.error('❌ Failed to start School ERP Sync Cron:', error);
   }
 
+  // Society Management: customers from the Taj ERP (newest every 15 minutes, everyone nightly)
+  try {
+    const { startTajSocietySyncCron } = require('./utils/tajSocietySyncCron');
+    startTajSocietySyncCron();
+  } catch (error) {
+    console.error('❌ Failed to start Society Sync Cron:', error);
+  }
+
   // Recovery WhatsApp: manual sends only (My Tasks). No cron or automatic follow-up.
 
   try {

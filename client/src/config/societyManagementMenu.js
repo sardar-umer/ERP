@@ -14,7 +14,7 @@
 export const SOCIETY_BASE_PATH = '/taj-residencia/society-management';
 export const SOCIETY_PERMISSION = 'society_management';
 
-// SP_CRM_GetTransferListingGlobal: each Transfer step lists the requests that reached it (earlier approvals done)
+// SP_CRM_GetTransferListingGlobal answers only with both dates given (tested 19 Dec 2026). Each Transfer step lists the requests that reached it (earlier approvals done)
 const TRANSFER_FILTER = {
   OrderCode: '',
   CustomerName: '',
@@ -68,7 +68,7 @@ export const SOCIETY_MENU = [
       CustomerMobileNumber: '',
       RowsToFetch: 100,
       CustomerEmail: '',
-      LoginFilter: '',
+      LoginFilter: '0', // '0' = everyone; an empty value returns nothing
       TagToFetch: '1'
     }
   },
@@ -137,15 +137,15 @@ export const SOCIETY_MENU = [
       }
     ]
   },
-  { key: 'surcharge', name: 'Surcharge', pageId: 201, legacyUrl: '/SocietyManagement/Surcharge/Index', apiStatus: 'needs_sp' },
+  { key: 'surcharge', name: 'Surcharge', pageId: 201, legacyUrl: '/SocietyManagement/Surcharge/Index', apiStatus: 'ready', procedure: 'SP_CRM_GetOrderInstallment' }, // calculated in Tovus; no API for saving
   {
     key: 'ops',
     name: 'Ops',
     pageId: 157,
     legacyUrl: '#',
     children: [
-      { key: 'order-master', name: 'Order Master', pageId: 386, legacyUrl: '/SocietyManagement/OrderEdit/Index', apiStatus: 'needs_sp' },
-      { key: 'sales-ops', name: 'Sales Ops', pageId: 387, legacyUrl: '/SocietyManagement/SalesOps/Index', apiStatus: 'needs_sp' }
+      { key: 'order-master', name: 'Order Master', pageId: 386, legacyUrl: '/SocietyManagement/OrderEdit/Index', apiStatus: 'ready', procedure: 'SP_CRM_GetOrderDetails' }, // view only: no API for saving yet
+      { key: 'sales-ops', name: 'Sales Ops', pageId: 387, legacyUrl: '/SocietyManagement/SalesOps/Index', apiStatus: 'ready', procedure: 'SP_CRM_GetOrderDetails' } // joint owners: no API yet
     ]
   },
   { key: 'lien', name: 'Lien Marking', pageId: 202, legacyUrl: '/SocietyManagement/Lien/Index', apiStatus: 'ready', procedure: 'SP_CRM_GetLienOrdersList' },
@@ -174,7 +174,7 @@ export const SOCIETY_MENU = [
         procedure: 'SP_CRM_GetTransferListingGlobal',
         parameters: { ...TRANSFER_FILTER, IsApprovedByRequestCreator: true, IsApprovedByTransferSupervisor: false, IsApprovedByAccount: false, IsApprovedByAccountSupervisor: false }
       },
-      { key: 'check-list', name: 'Check List', pageId: 113, legacyUrl: '/SocietyManagement/Transfer/TransferCheckList', apiStatus: 'ready', procedure: 'SP_CRM_GetMarkedCheckList' },
+      { key: 'check-list', name: 'Check List', pageId: 113, legacyUrl: '/SocietyManagement/Transfer/TransferCheckList', apiStatus: 'needs_sp', procedure: 'SP_CRM_GetMarkedCheckList' },
       {
         key: 'finance',
         name: 'Finance',
@@ -200,7 +200,7 @@ export const SOCIETY_MENU = [
         legacyUrl: '/SocietyManagement/Transfer/TransferFee',
         apiStatus: 'ready',
         procedure: 'SP_CRM_GetTransferFeeListing',
-        parameters: { ProductName: '', ItemTypeID: 0 }
+        parameters: { ProductName: '20x40', ItemTypeID: 1 } // one exact size and plot type (1 residential, 2 commercial) at a time
       },
       {
         key: 'legal-supervisor',
@@ -216,7 +216,7 @@ export const SOCIETY_MENU = [
         name: 'Tax Supervisor',
         pageId: 338,
         legacyUrl: '/SocietyManagement/Transfer/TransferTaxApproval',
-        apiStatus: 'ready',
+        apiStatus: 'needs_sp',
         procedure: 'SP_CRM_GetTransferListingGlobal',
         parameters: { RecordsToShow: 100, IsActive: true }
       },
@@ -225,7 +225,7 @@ export const SOCIETY_MENU = [
         name: 'Audit Supervisor',
         pageId: 339,
         legacyUrl: '/SocietyManagement/Transfer/TransferAuditApproval',
-        apiStatus: 'ready',
+        apiStatus: 'needs_sp',
         procedure: 'SP_CRM_GetTransferListingGlobal'
         // Its filters were cut off in the file the Taj ERP developer sent
       }

@@ -11,10 +11,32 @@ import {
   flattenSocietyMenu
 } from '../../../config/societyManagementMenu';
 import SocietyDashboard from './SocietyDashboard';
+import SocietyCustomers from './SocietyCustomers';
+import SocietySalesOrders from './SocietySalesOrders';
+import SocietySalesOps from './SocietySalesOps';
+import SocietyOrderMaster from './SocietyOrderMaster';
+import SocietyLiens from './SocietyLiens';
+import SocietySurcharge from './SocietySurcharge';
+import SocietyTransferFees from './SocietyTransferFees';
+import {
+  TransferCreatePage, TransferFinancePage, TransferFinanceSupervisorPage, TransferLegalPage, TransferSupervisorPage
+} from './SocietyTransfers';
 
 // Pages already built in Tovus (the rest show where they come from until they are moved over)
 const BUILT_PAGES = {
-  [`${SOCIETY_BASE_PATH}/dashboard`]: SocietyDashboard
+  [`${SOCIETY_BASE_PATH}/dashboard`]: SocietyDashboard,
+  [`${SOCIETY_BASE_PATH}/customers`]: SocietyCustomers,
+  [`${SOCIETY_BASE_PATH}/sales-orders`]: SocietySalesOrders,
+  [`${SOCIETY_BASE_PATH}/ops/sales-ops`]: SocietySalesOps,
+  [`${SOCIETY_BASE_PATH}/ops/order-master`]: SocietyOrderMaster,
+  [`${SOCIETY_BASE_PATH}/lien`]: SocietyLiens,
+  [`${SOCIETY_BASE_PATH}/surcharge`]: SocietySurcharge,
+  [`${SOCIETY_BASE_PATH}/transfer/create`]: TransferCreatePage,
+  [`${SOCIETY_BASE_PATH}/transfer/fee`]: SocietyTransferFees,
+  [`${SOCIETY_BASE_PATH}/transfer/supervisor`]: TransferSupervisorPage,
+  [`${SOCIETY_BASE_PATH}/transfer/finance`]: TransferFinancePage,
+  [`${SOCIETY_BASE_PATH}/transfer/finance-supervisor`]: TransferFinanceSupervisorPage,
+  [`${SOCIETY_BASE_PATH}/transfer/legal-supervisor`]: TransferLegalPage
 };
 
 const STATUS = {
