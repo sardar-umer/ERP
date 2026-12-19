@@ -59,29 +59,35 @@ export default function SocietyManagementPage() {
       : [];
 
   const BuiltPage = page ? BUILT_PAGES[page.path] : null;
+  // The dashboard starts straight with its figures, as in the Taj ERP
+  const showHeader = BuiltPage !== SocietyDashboard;
   const title = isHome ? 'Society Management' : page?.name || 'Society Management';
   const trail = isHome ? [] : page?.trail || [];
 
   return (
     <Box sx={{ p: { xs: 2, md: 3 } }}>
-      <Breadcrumbs sx={{ mb: 1 }}>
-        <Link underline="hover" color="inherit" sx={{ cursor: 'pointer' }} onClick={() => navigate('/taj-residencia')}>
-          Taj Residencia
-        </Link>
-        <Link underline="hover" color="inherit" sx={{ cursor: 'pointer' }} onClick={() => navigate(SOCIETY_BASE_PATH)}>
-          Society Management
-        </Link>
-        {trail.slice(0, -1).map((t) => <Typography key={t} color="text.secondary">{t}</Typography>)}
-        {trail.length ? <Typography color="text.primary">{trail[trail.length - 1]}</Typography> : null}
-      </Breadcrumbs>
+      {showHeader ? (
+        <>
+          <Breadcrumbs sx={{ mb: 1 }}>
+            <Link underline="hover" color="inherit" sx={{ cursor: 'pointer' }} onClick={() => navigate('/taj-residencia')}>
+              Taj Residencia
+            </Link>
+            <Link underline="hover" color="inherit" sx={{ cursor: 'pointer' }} onClick={() => navigate(SOCIETY_BASE_PATH)}>
+              Society Management
+            </Link>
+            {trail.slice(0, -1).map((t) => <Typography key={t} color="text.secondary">{t}</Typography>)}
+            {trail.length ? <Typography color="text.primary">{trail[trail.length - 1]}</Typography> : null}
+          </Breadcrumbs>
 
-      <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
-        <SocietyIcon color="primary" />
-        <Typography variant="h5" fontWeight={700}>{title}</Typography>
-        {page?.apiStatus && !BuiltPage ? (
-          <Chip size="small" label={STATUS[page.apiStatus]?.label || page.apiStatus} color={STATUS[page.apiStatus]?.color || 'default'} />
-        ) : null}
-      </Stack>
+          <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
+            <SocietyIcon color="primary" />
+            <Typography variant="h5" fontWeight={700}>{title}</Typography>
+            {page?.apiStatus && !BuiltPage ? (
+              <Chip size="small" label={STATUS[page.apiStatus]?.label || page.apiStatus} color={STATUS[page.apiStatus]?.color || 'default'} />
+            ) : null}
+          </Stack>
+        </>
+      ) : null}
 
       {!page && !isHome ? (
         <Alert severity="warning">This Society Management page does not exist.</Alert>
