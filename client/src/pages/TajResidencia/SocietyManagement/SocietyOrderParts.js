@@ -1,7 +1,9 @@
 import React from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import {
-  Alert, Chip, Grid, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography
+  Alert, Chip, Grid, Link, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography
 } from '@mui/material';
+import { SOCIETY_BASE_PATH } from '../../../config/societyManagementMenu';
 import { fmtDateTime, fmtDay, fmtMoney } from './societyFormat';
 
 const moneyOrDash = (n) => (Number(n) ? fmtMoney(n) : '—');
@@ -176,3 +178,39 @@ export const Lines = ({ title, rows }) => (
     ))}
   </Grid>
 );
+
+/** An order's customer, plot and price in three columns, as on the Taj ERP's request forms (empty until an order is found) */
+export function OrderSummary({ data }) {
+  const order = data?.order;
+  const detail = data?.detail;
+  const price = (n) => (detail?.hasDetails ? fmtMoney(n) : '');
+  let planStatus = '';
+  if (detail?.installments.length) {
+    planStatus = detail.installments.some((i) => i.balance > 1 && i.type !== 'Transfer Fee') ? 'Active' : 'Fully paid'; // same rule as the list
+  }
+
+  return (
+    <Grid container spacing={4}>
+      <Lines title="Customer Details" rows={[
+        ['Customer', order?.customerTajId ? (
+          <Link component={RouterLink} color="inherit" to={`${SOCIETY_BASE_PATH}/customers?view=${order.customerTajId}`}>{order.customerName || 'No name'}</Link>
+        ) : order?.customerName],
+        ['CNIC', order?.cnic],
+        ['Mobile No', detail?.mobile],
+        ['Landline', order ? 'Not in the Taj API' : '']
+      ]} />
+      <Lines title="Order Details" rows={[
+        ['Order Code', order?.orderCode],
+        ['Catalogue Name', order?.block],
+        ['Item Size', order?.plotSize],
+        ['Item Type Title', order?.orderType]
+      ]} />
+      <Lines title="Item Pricing" rows={[
+        ['Item Price', price(detail?.listPrice)],
+        ['Payment Plan Duration', order?.paymentPlan],
+        ['Payment Plan Status', planStatus],
+        ['Price After Discount', price(detail?.salePrice)]
+      ]} />
+    </Grid>
+  );
+}

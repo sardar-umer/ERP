@@ -174,7 +174,7 @@ export const SOCIETY_MENU = [
         procedure: 'SP_CRM_GetTransferListingGlobal',
         parameters: { ...TRANSFER_FILTER, IsApprovedByRequestCreator: true, IsApprovedByTransferSupervisor: false, IsApprovedByAccount: false, IsApprovedByAccountSupervisor: false }
       },
-      { key: 'check-list', name: 'Check List', pageId: 113, legacyUrl: '/SocietyManagement/Transfer/TransferCheckList', apiStatus: 'needs_sp', procedure: 'SP_CRM_GetMarkedCheckList' },
+      { key: 'check-list', name: 'Check List', pageId: 113, legacyUrl: '/SocietyManagement/Transfer/TransferCheckList' },
       {
         key: 'finance',
         name: 'Finance',
@@ -230,7 +230,91 @@ export const SOCIETY_MENU = [
         // Its filters were cut off in the file the Taj ERP developer sent
       }
     ]
-  }
+  },
+  {
+    // Not in the developer's file: built from screenshots. Same transfers as above, only those marked special.
+    key: 'special-transfer',
+    name: 'Special Transfer',
+    children: [
+      { key: 'create', name: 'Create', apiStatus: 'ready' },
+      { key: 'supervisor', name: 'Transfer Supervisor', apiStatus: 'ready' },
+      { key: 'finance', name: 'Finance', apiStatus: 'ready' },
+      { key: 'finance-supervisor', name: 'Finance Supervisor', apiStatus: 'ready' },
+      { key: 'intimation-letter', name: 'Intimation Letter', apiStatus: 'ready' } // the letter itself waits for its wording
+    ]
+  },
+  {
+    // Requests and approvals are kept in Tovus: the Taj ERP's API only says which orders are in buyback
+    key: 'buyback',
+    name: 'Buyback',
+    children: [
+      { key: 'create', name: 'Create' },
+      { key: 'approval-authority-1', name: 'Approval Authority 1' },
+      { key: 'finance', name: 'Pending From Finance' },
+      { key: 'finance-supervisor', name: 'Pending From Finance Supervisor' },
+      { key: 'history', name: 'History' }
+    ]
+  },
+  {
+    // Works like Buyback
+    key: 'cancellation',
+    name: 'Cancellation',
+    children: [
+      { key: 'create', name: 'Cancellation' },
+      { key: 'supervisor', name: 'Pending From Transfer Supervisor' },
+      { key: 'finance', name: 'Pending From Finance' },
+      { key: 'finance-supervisor', name: 'Pending From Finance Supervisor' },
+      { key: 'history', name: 'Cancellation History' }
+    ]
+  },
+  {
+    // View only, worked out from the copied sales orders: the Taj ERP's API gives only the number of plots
+    key: 'inventory',
+    name: 'Inventory',
+    children: [
+      { key: 'sectors', name: 'Sectors' },
+      { key: 'streets', name: 'Streets' },
+      { key: 'categories', name: 'Category' },
+      { key: 'plot-types', name: 'Plot Types' },
+      { key: 'pricing', name: 'Pricing' },
+      { key: 'map-plots', name: 'On Map Plots' },
+      { key: 'allotment', name: 'Plot Allotment' },
+      { key: 'plot-status', name: 'Plot Status' }
+    ]
+  },
+  {
+    // Requests and approvals are kept in Tovus, with the merged orders of the Taj ERP
+    key: 'order-merger',
+    name: 'Order Merger',
+    children: [
+      { key: 'create', name: 'Create' },
+      { key: 'approve', name: 'Approve Request' }
+    ]
+  },
+  {
+    // Own design: the Taj ERP's pages were empty and its API has nothing for it
+    key: 'up-downgrade',
+    name: 'UP/Downgrade',
+    children: [
+      { key: 'create', name: 'Create' },
+      { key: 'supervisor', name: 'Transfer Supervisor' },
+      { key: 'finance', name: 'Finance Listing' }
+    ]
+  },
+  {
+    // Kept in Tovus; it starts with the authorities and stages the Taj ERP had in December 2026
+    key: 'approval-master',
+    name: 'Approval Master',
+    children: [
+      { key: 'documents', name: 'Documents' },
+      { key: 'stages', name: 'Approval Stages' },
+      { key: 'types', name: 'Approval Type' },
+      { key: 'authorities', name: 'Approval Authorities' },
+      { key: 'my-approvals', name: 'My Approvals' }
+    ]
+  },
+  // Last in the Taj ERP's menu too. Worked out in Tovus from the copied installments
+  { key: 'statement-of-dues', name: 'Statement of Dues' }
   // The file ends here (cut off inside Transfer → Audit Supervisor): menus after Transfer follow in the full file
 ];
 

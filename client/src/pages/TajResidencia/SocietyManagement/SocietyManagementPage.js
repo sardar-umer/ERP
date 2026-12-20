@@ -18,7 +18,20 @@ import SocietyOrderMaster from './SocietyOrderMaster';
 import SocietyLiens from './SocietyLiens';
 import SocietySurcharge from './SocietySurcharge';
 import SocietyTransferFees from './SocietyTransferFees';
+import SocietyCheckList from './SocietyCheckList';
+import SocietyInventory from './SocietyInventory';
+import SocietyDues from './SocietyDues';
+import { MergerApprovePage, MergerCreatePage } from './SocietyMergers';
+import { ApprovalAuthoritiesPage, ApprovalStagesPage, ApprovalTypesPage } from './SocietyApprovalSetup';
+import { ApprovalDocumentsPage, MyApprovalsPage } from './SocietyApprovalDocuments';
+import SocietySpecialTransferCreate from './SocietySpecialTransferCreate';
 import {
+  BuybackApprovalPage, BuybackCreatePage, BuybackFinancePage, BuybackFinanceSupervisorPage, BuybackHistoryPage,
+  CancellationCreatePage, CancellationFinancePage, CancellationFinanceSupervisorPage, CancellationHistoryPage, CancellationSupervisorPage,
+  UpgradeCreatePage, UpgradeFinancePage, UpgradeSupervisorPage
+} from './SocietyOrderRequests';
+import {
+  SpecialFinancePage, SpecialFinanceSupervisorPage, SpecialLetterPage, SpecialSupervisorPage,
   TransferCreatePage, TransferFinancePage, TransferFinanceSupervisorPage, TransferLegalPage, TransferSupervisorPage
 } from './SocietyTransfers';
 
@@ -31,12 +44,41 @@ const BUILT_PAGES = {
   [`${SOCIETY_BASE_PATH}/ops/order-master`]: SocietyOrderMaster,
   [`${SOCIETY_BASE_PATH}/lien`]: SocietyLiens,
   [`${SOCIETY_BASE_PATH}/surcharge`]: SocietySurcharge,
+  [`${SOCIETY_BASE_PATH}/statement-of-dues`]: SocietyDues,
+  [`${SOCIETY_BASE_PATH}/up-downgrade/create`]: UpgradeCreatePage,
+  [`${SOCIETY_BASE_PATH}/up-downgrade/supervisor`]: UpgradeSupervisorPage,
+  [`${SOCIETY_BASE_PATH}/up-downgrade/finance`]: UpgradeFinancePage,
+  [`${SOCIETY_BASE_PATH}/order-merger/create`]: MergerCreatePage,
+  [`${SOCIETY_BASE_PATH}/order-merger/approve`]: MergerApprovePage,
+  [`${SOCIETY_BASE_PATH}/approval-master/documents`]: ApprovalDocumentsPage,
+  [`${SOCIETY_BASE_PATH}/approval-master/stages`]: ApprovalStagesPage,
+  [`${SOCIETY_BASE_PATH}/approval-master/types`]: ApprovalTypesPage,
+  [`${SOCIETY_BASE_PATH}/approval-master/authorities`]: ApprovalAuthoritiesPage,
+  [`${SOCIETY_BASE_PATH}/approval-master/my-approvals`]: MyApprovalsPage,
   [`${SOCIETY_BASE_PATH}/transfer/create`]: TransferCreatePage,
+  [`${SOCIETY_BASE_PATH}/transfer/check-list`]: SocietyCheckList,
   [`${SOCIETY_BASE_PATH}/transfer/fee`]: SocietyTransferFees,
   [`${SOCIETY_BASE_PATH}/transfer/supervisor`]: TransferSupervisorPage,
   [`${SOCIETY_BASE_PATH}/transfer/finance`]: TransferFinancePage,
   [`${SOCIETY_BASE_PATH}/transfer/finance-supervisor`]: TransferFinanceSupervisorPage,
-  [`${SOCIETY_BASE_PATH}/transfer/legal-supervisor`]: TransferLegalPage
+  [`${SOCIETY_BASE_PATH}/transfer/legal-supervisor`]: TransferLegalPage,
+  [`${SOCIETY_BASE_PATH}/special-transfer/create`]: SocietySpecialTransferCreate,
+  [`${SOCIETY_BASE_PATH}/special-transfer/supervisor`]: SpecialSupervisorPage,
+  [`${SOCIETY_BASE_PATH}/special-transfer/finance`]: SpecialFinancePage,
+  [`${SOCIETY_BASE_PATH}/special-transfer/finance-supervisor`]: SpecialFinanceSupervisorPage,
+  [`${SOCIETY_BASE_PATH}/special-transfer/intimation-letter`]: SpecialLetterPage,
+  [`${SOCIETY_BASE_PATH}/buyback/create`]: BuybackCreatePage,
+  [`${SOCIETY_BASE_PATH}/buyback/approval-authority-1`]: BuybackApprovalPage,
+  [`${SOCIETY_BASE_PATH}/buyback/finance`]: BuybackFinancePage,
+  [`${SOCIETY_BASE_PATH}/buyback/finance-supervisor`]: BuybackFinanceSupervisorPage,
+  [`${SOCIETY_BASE_PATH}/buyback/history`]: BuybackHistoryPage,
+  [`${SOCIETY_BASE_PATH}/cancellation/create`]: CancellationCreatePage,
+  [`${SOCIETY_BASE_PATH}/cancellation/supervisor`]: CancellationSupervisorPage,
+  [`${SOCIETY_BASE_PATH}/cancellation/finance`]: CancellationFinancePage,
+  [`${SOCIETY_BASE_PATH}/cancellation/finance-supervisor`]: CancellationFinanceSupervisorPage,
+  [`${SOCIETY_BASE_PATH}/cancellation/history`]: CancellationHistoryPage,
+  // One page for all of them: it shows the list its address names
+  ...Object.fromEntries(flattenSocietyMenu().filter((p) => p.path.startsWith(`${SOCIETY_BASE_PATH}/inventory/`)).map((p) => [p.path, SocietyInventory]))
 };
 
 const STATUS = {
@@ -124,7 +166,7 @@ export default function SocietyManagementPage() {
         </Grid>
       ) : null}
 
-      {BuiltPage ? <BuiltPage /> : null}
+      {BuiltPage ? <BuiltPage key={page.path} name={page.key} /> : null}
 
       {page && !page.children?.length && !BuiltPage ? (
         <Paper variant="outlined" sx={{ p: 3 }}>

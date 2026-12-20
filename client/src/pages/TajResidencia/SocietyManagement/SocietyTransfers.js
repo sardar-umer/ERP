@@ -6,17 +6,24 @@ import {
 } from '@mui/material';
 import {
   Add as AddIcon, CheckCircle as DoneIcon, FileDownload as ExportIcon, PhotoCamera as PhotoIcon, RadioButtonUnchecked as LaterIcon,
-  Refresh as RefreshIcon, Schedule as WaitingIcon, SkipNext as ApproveIcon, SkipPrevious as SendBackIcon
+  Print as PrintIcon, Refresh as RefreshIcon, Schedule as WaitingIcon, SkipNext as ApproveIcon, SkipPrevious as SendBackIcon
 } from '@mui/icons-material';
 import api from '../../../services/api';
 import { SOCIETY_BASE_PATH } from '../../../config/societyManagementMenu';
 import SocietyTransferCreate from './SocietyTransferCreate';
+import { APPROVAL_STATES, DecideWindow, DetailsWindow, SendTransferWindow } from './SocietyApprovalDocuments';
 import { fmtDateTime, fmtDay, fmtMoney } from './societyFormat';
 
 const BASE = '/taj-residencia/society-management/transfers';
 const NO_SAVING = 'Not available yet: the Taj ERP has no API for approving transfers. Approve it in the Taj ERP.';
+const NO_LETTER = 'Not available yet: the wording of the intimation letter has to be given first.';
 const STEPS = ['T&R', 'T&R Supervisor', 'Finance', 'Finance Supervisor'];
 const STAGES = [...STEPS, 'Legal, Tax or Audit'];
+// A thin line between the columns, and a stronger one between transfers: each takes several lines of text
+const TABLE_LINES = {
+  '& th:not(:last-of-type), & td:not(:last-of-type)': { borderRight: 1, borderRightColor: 'divider' },
+  '& th, & td': { borderBottom: 2, borderBottomColor: 'text.disabled' }
+};
 const EMPTY_FILTERS = { order: '', customer: '', type: '', from: '', to: '' };
 
 const Line = ({ label, children }) => (
@@ -68,19 +75,51 @@ const Progress = ({ stage }) => (
   </Stack>
 );
 
+/** The approval in Tovus (Approval Master), beside the Taj ERP's own */
+const TovusApproval = ({ transfer: t, canEdit, onOpen }) => {
+  const a = t.approval;
+  const [label, color] = a ? APPROVAL_STATES[a.state] : [];
+  return (
+    <Box sx={{ borderTop: 1, borderColor: 'divider', mt: 1, pt: 0.75 }}>
+      <Typography variant="caption" color="text.secondary" display="block">Approval in Tovus</Typography>
+      {a ? (
+        <>
+          <Chip size="small" color={color} label={a.state === 'pending' ? `${a.stage} of ${a.stages.length} approved` : label} onClick={() => onOpen('details', t)} aria-label={`Approval of transfer ${t.tajId}`} />
+          {a.state === 'pending' ? <Typography variant="caption" display="block">Waiting for {a.stages[a.stage].authorityName}</Typography> : null}
+          {a.transfer.isChanged && a.state !== 'rejected' ? <Typography variant="caption" color="error" display="block">Changed in the Taj ERP after it was sent</Typography> : null}
+          {a.canDecide ? (
+            <Stack direction="row" spacing={1} sx={{ mt: 0.5 }}>
+              <Button size="small" variant="contained" aria-label={`Approve transfer ${t.tajId} in Tovus`} onClick={() => onOpen('approve', t)}>Approve</Button>
+              <Button size="small" color="error" aria-label={`Reject transfer ${t.tajId} in Tovus`} onClick={() => onOpen('reject', t)}>Reject</Button>
+            </Stack>
+          ) : null}
+        </>
+      ) : null}
+      {canEdit && (!a || a.state === 'rejected') ? (
+        <Button size="small" variant="outlined" sx={{ display: 'block', mt: 0.5 }} aria-label={`Send transfer ${t.tajId} for approval`} onClick={() => onOpen('send', t)}>{a ? 'Send Again' : 'Send for Approval'}</Button>
+      ) : null}
+      {!a && !canEdit ? <Typography variant="caption">Not sent yet</Typography> : null}
+    </Box>
+  );
+};
+
 /**
- * Society Management → Transfer: plot transfers in progress, one page per approval step (view only).
- * step: null = all transfers with the Create window; 1-4 = the page of that step.
+ * Society Management → Transfer: plot transfers in progress, one page per approval step of the Taj ERP, with the approval in Tovus.
+ * step: null = all transfers; 1-4 = the page of that step. special: only the Special Transfer ones.
+ * letter: the Intimation Letter page (all special transfers, with the letter as action).
  */
-function SocietyTransfers({ step = null }) {
-  const isCreate = step === null;
+function SocietyTransfers({ step = null, special = false, letter = false }) {
+  const showsAll = step === null;
+  const isCreate = showsAll && !letter;
   const [filters, setFilters] = useState(EMPTY_FILTERS);
-  const [query, setQuery] = useState({ filters: EMPTY_FILTERS, view: isCreate ? {} : { stage: step }, page: 0, limit: 25 });
+  const [query, setQuery] = useState({ filters: EMPTY_FILTERS, view: showsAll ? {} : { stage: step }, page: 0, limit: 25 });
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState('');
+  const [saved, setSaved] = useState('');
+  const [open, setOpen] = useState(null); // approval window: { window, row }
   const latest = useRef(0);
 
   useEffect(() => {
@@ -96,7 +135,7 @@ function SocietyTransfers({ step = null }) {
     setLoading(true);
     try {
       const res = await api.get(BASE, {
-        params: { ...query.filters, ...query.view, page: query.page + 1, limit: query.limit, ...(refresh ? { refresh: 1 } : {}) }
+        params: { ...query.filters, ...query.view, ...(special ? { special: 'yes' } : {}), page: query.page + 1, limit: query.limit, ...(refresh ? { refresh: 1 } : {}) }
       });
       if (mine !== latest.current) return;
       setData(res.data?.data || null);
@@ -106,7 +145,7 @@ function SocietyTransfers({ step = null }) {
     } finally {
       if (mine === latest.current) setLoading(false);
     }
-  }, [query]);
+  }, [query, special]);
   useEffect(() => { load(); }, [load]);
 
   // The Taj ERP needs up to 20 seconds for a new list: the old one stays until then
@@ -121,11 +160,11 @@ function SocietyTransfers({ step = null }) {
     setExporting(true);
     setError('');
     try {
-      const res = await api.get(`${BASE}/export`, { params: { ...query.filters, ...query.view }, responseType: 'blob' });
+      const res = await api.get(`${BASE}/export`, { params: { ...query.filters, ...query.view, ...(special ? { special: 'yes' } : {}) }, responseType: 'blob' });
       const url = window.URL.createObjectURL(res.data);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `Society-Transfers-${new Date().toLocaleDateString('en-CA')}.xlsx`;
+      link.download = `Society-${special ? 'Special-' : ''}Transfers-${new Date().toLocaleDateString('en-CA')}.xlsx`;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -137,9 +176,11 @@ function SocietyTransfers({ step = null }) {
     }
   };
 
+  const onOpen = (window, row) => { setSaved(''); setOpen({ window, row }); };
+  const windowProps = { onClose: () => setOpen(null), onSaved: (message) => { setOpen(null); setSaved(message); load(); } };
   const counts = data?.stageCounts || [0, 0, 0, 0, 0];
   const from = (i) => counts.slice(i).reduce((s, n) => s + n, 0);
-  const views = isCreate
+  const views = showsAll
     ? [{ label: 'All', n: from(0), view: {} }, ...STAGES.map((label, i) => ({ label: `At ${label}`, n: counts[i], view: { stage: i } }))]
     : [{ label: 'Waiting here', n: counts[step], view: { stage: step } }, ...(step < 4 ? [{ label: 'Waiting here and passed on', n: from(step), view: { reached: step } }] : [])];
   const setFilter = (key) => (e) => { const { value } = e.target; setFilters((f) => ({ ...f, [key]: value })); };
@@ -172,6 +213,7 @@ function SocietyTransfers({ step = null }) {
       </Stack>
 
       {error ? <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert> : null}
+      {saved ? <Alert severity="success" sx={{ mb: 2 }} onClose={() => setSaved('')}>{saved}</Alert> : null}
       {sync?.lastError ? (
         <Alert severity="warning" sx={{ mb: 2 }}>
           The Taj ERP did not give a new list{sync.lastSuccessAt ? `, so this is the one of ${fmtDateTime(sync.lastSuccessAt)}` : ''}. {sync.lastError}
@@ -196,14 +238,14 @@ function SocietyTransfers({ step = null }) {
       <Paper variant="outlined">
         <Box sx={{ height: 4 }}>{loading && !refreshing ? <LinearProgress /> : null}</Box>
         <TableContainer sx={{ maxHeight: '70vh' }}>
-          <Table size="small" stickyHeader>
+          <Table size="small" stickyHeader sx={TABLE_LINES}>
             <TableHead>
               <TableRow sx={{ '& th': { fontWeight: 700 } }}>
                 <TableCell>Transfer</TableCell>
                 <TableCell>Seller</TableCell>
                 <TableCell>Purchaser</TableCell>
                 <TableCell>Fee and tax</TableCell>
-                <TableCell>Progress</TableCell>
+                <TableCell>Progress in the Taj ERP</TableCell>
                 <TableCell>Actions</TableCell>
               </TableRow>
             </TableHead>
@@ -221,7 +263,7 @@ function SocietyTransfers({ step = null }) {
                       <Line label="Size">{t.plotSize}</Line>
                       <Line label="Date">{fmtDay(t.transferDate)}</Line>
                       <Stack direction="row" flexWrap="wrap" useFlexGap spacing={0.5}>
-                        {t.isSpecial ? <Chip size="small" color="info" variant="outlined" label="Special" sx={{ mt: 0.5 }} /> : null}
+                        {t.isSpecial && !special ? <Chip size="small" color="info" variant="outlined" label="Special" sx={{ mt: 0.5 }} /> : null}
                         {t.hasCombinedPhoto ? <Photo label="Combined photo" /> : null}
                       </Stack>
                       {t.notes ? <Typography variant="caption" color="text.secondary">Notes: {t.notes}</Typography> : null}
@@ -239,9 +281,13 @@ function SocietyTransfers({ step = null }) {
                         Tax: {t.taxNote || 'not recorded'}
                       </Typography>
                     </TableCell>
-                    <TableCell sx={{ minWidth: 220 }}><Progress stage={t.stage} /></TableCell>
+                    <TableCell sx={{ minWidth: 220 }}><Progress stage={t.stage} /><TovusApproval transfer={t} canEdit={Boolean(data.canEdit)} onOpen={onOpen} /></TableCell>
                     <TableCell>
-                      {t.stage === (step ?? 0) ? (
+                      {letter ? (
+                        <Tooltip title={NO_LETTER}>
+                          <span><Button size="small" variant="outlined" startIcon={<PrintIcon />} disabled aria-label={`Print letter of transfer ${t.tajId}`}>Letter</Button></span>
+                        </Tooltip>
+                      ) : t.stage === (step ?? 0) ? (
                         <Tooltip title={NO_SAVING}>
                           <Stack direction="row" component="span" sx={{ display: 'inline-flex' }}>
                             <IconButton size="small" disabled aria-label={`Approve transfer ${t.tajId}`}><ApproveIcon /></IconButton>
@@ -275,10 +321,13 @@ function SocietyTransfers({ step = null }) {
         />
       </Paper>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
-        Transfers in progress only{sync?.lastSuccessAt ? `, read from the Taj ERP ${fmtDateTime(sync.lastSuccessAt)}` : ''}. View only: they are still approved in the Taj ERP.
+        {special ? 'Special transfers' : 'Transfers'} in progress only{sync?.lastSuccessAt ? `, read from the Taj ERP ${fmtDateTime(sync.lastSuccessAt)}` : ''}. They are still approved in the Taj ERP; the approval in Tovus is kept beside it.
         Its API does not give the Legal, Tax and Audit approvals yet.
       </Typography>
 
+      {open?.window === 'send' ? <SendTransferWindow transfer={open.row} {...windowProps} /> : null}
+      {open?.window === 'details' ? <DetailsWindow doc={open.row.approval} onClose={windowProps.onClose} /> : null}
+      {open?.window === 'approve' || open?.window === 'reject' ? <DecideWindow doc={open.row.approval} action={open.window} {...windowProps} /> : null}
       {isCreate ? <SocietyTransferCreate open={creating} onClose={() => setCreating(false)} /> : null}
     </Box>
   );
@@ -289,3 +338,7 @@ export const TransferSupervisorPage = () => <SocietyTransfers step={1} />;
 export const TransferFinancePage = () => <SocietyTransfers step={2} />;
 export const TransferFinanceSupervisorPage = () => <SocietyTransfers step={3} />;
 export const TransferLegalPage = () => <SocietyTransfers step={4} />;
+export const SpecialSupervisorPage = () => <SocietyTransfers special step={1} />;
+export const SpecialFinancePage = () => <SocietyTransfers special step={2} />;
+export const SpecialFinanceSupervisorPage = () => <SocietyTransfers special step={3} />;
+export const SpecialLetterPage = () => <SocietyTransfers special letter />;

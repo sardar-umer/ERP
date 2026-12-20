@@ -2,7 +2,7 @@
 const TajSocietyOrder = require('../models/tajResidencia/TajSocietyOrder');
 const TajSocietyOrderDetail = require('../models/tajResidencia/TajSocietyOrderDetail');
 const { callTajProcedure } = require('./tajErpApi');
-const { text, parseDay } = require('./tajErpValues');
+const { text, decode, parseDay } = require('./tajErpValues');
 
 const FRESH_MS = 60 * 1000;
 const TIMEOUT_MS = 20000;
@@ -52,7 +52,7 @@ const mapOrderDetail = (orderNumber, { details, installments, payments, statemen
     mobile: word(d.MobileNumber),
     customerType: word(d.CustomerType),
     plotStreet: word(d.Street),
-    plotCategory: word(d.PlotCategory),
+    plotCategory: decode(word(d.PlotCategory)),
     project: word(d.Project),
     formNumber: word(d.FormNumber),
     referenceNumber: word(d.NoteRefNumber),
@@ -94,6 +94,27 @@ const installmentStatus = (i, today) => {
   return i.paid > 0 ? 'Partly paid' : 'Not due yet';
 };
 
+/**
+ * What is owed today, the Taj ERP's way: balances of the installments past their due date, less discounts, plus surcharge.
+ * The balance alone is not what is owed: the Taj ERP leaves discounted amounts in it. (Checked against its own
+ * "payable now": same to the rupee on 24 of 25 orders, 20 Dec 2026.)
+ */
+const duesOf = (installments, today) => {
+  const late = installments.filter((i) => i.dueDate && i.dueDate < today);
+  const owed = (i) => (i.balance || 0) - (i.discount || 0);
+  const unpaid = late.filter((i) => owed(i) > 1);
+  const overdue = money(late.reduce((s, i) => s + owed(i), 0));
+  const surcharge = money(sum(late, 'surcharge') - sum(late, 'surchargeDiscount'));
+  return {
+    overdue,
+    surcharge,
+    payable: Math.max(0, money(overdue + surcharge)),
+    notDue: money(installments.filter((i) => !late.includes(i)).reduce((s, i) => s + owed(i), 0)),
+    lateCount: unpaid.length,
+    oldestDue: unpaid.reduce((first, i) => (!first || i.dueDate < first ? i.dueDate : first), null)
+  };
+};
+
 const present = (detail) => {
   const today = todayInPakistan();
   const typeOf = new Map(detail.installments.map((i) => [i.voucherCode, i.type]));
@@ -106,6 +127,7 @@ const present = (detail) => {
     payments: detail.payments
       .map((p) => ({ ...p, type: typeOf.get(p.voucherCode) || '' }))
       .sort((a, b) => ((b.paidOn || b.recordedOn || 0) - (a.paidOn || a.recordedOn || 0))),
+    dues: duesOf(detail.installments, today),
     totals: {
       charged: sum(detail.installments, 'amount'),
       paid: sum(detail.installments, 'paid'),
@@ -136,6 +158,17 @@ async function copyInstallments(orderNumber, { call = callTajProcedure } = {}) {
     { upsert: true }
   );
   await TajSocietyOrder.updateOne({ orderNumber }, { $set: { installmentsAt: now } });
+  return { empty: !rows.length };
+}
+
+/** Read only what the order says about its plot and save that (quick: one call) */
+async function copyPlotDetails(orderNumber, { call = callTajProcedure } = {}) {
+  const { rows } = await call('SP_CRM_GetOrderDetails', { OrderCode: orderNumber }, { timeout: TIMEOUT_MS });
+  if (rows.length) {
+    const { listPrice, plotStreet, plotCategory, tajPlotId, itemCode } = mapOrderDetail(orderNumber, { details: rows, installments: [], payments: [], statement: [] });
+    await TajSocietyOrderDetail.updateOne({ orderNumber }, { $set: { listPrice, plotStreet, plotCategory, tajPlotId, itemCode } }, { upsert: true });
+  }
+  await TajSocietyOrder.updateOne({ orderNumber }, { $set: { plotAt: new Date() } });
   return { empty: !rows.length };
 }
 
@@ -182,4 +215,4 @@ async function getOrderDetail(orderNumber, { refresh = false, call = callTajProc
   }
 }
 
-module.exports = { getOrderDetail, copyOrderDetail, copyInstallments, mapOrderDetail, installmentStatus };
+module.exports = { getOrderDetail, copyOrderDetail, copyInstallments, copyPlotDetails, mapOrderDetail, installmentStatus, duesOf, todayInPakistan };

@@ -3,6 +3,7 @@ import {
   Alert, Box, CircularProgress, Grid, IconButton, Paper, Stack, Table, TableBody,
   TableCell, TableContainer, TableHead, TableRow, Tooltip, Typography
 } from '@mui/material';
+import { keyframes } from '@mui/system';
 import {
   LayersOutlined as LayersIcon, LightbulbOutlined as BulbIcon, Refresh as RefreshIcon
 } from '@mui/icons-material';
@@ -11,6 +12,17 @@ import SocietyPlotPie from './SocietyPlotPie';
 
 const fmt = (n) => (Number(n) || 0).toLocaleString('en-PK');
 const TEAL = '#36c6d3';
+
+const dropIn = keyframes`
+  from { opacity: 0; transform: translateY(-56px); }
+  to { opacity: 1; transform: none; }
+`;
+
+// When the page opens, each part comes down from above, one after the other (delay in ms)
+const comeDown = (delay) => ({
+  animation: `${dropIn} 650ms cubic-bezier(0.22, 1, 0.36, 1) ${delay}ms backwards`,
+  '@media (prefers-reduced-motion: reduce)': { animation: 'none' }
+});
 
 // The two plot types with their own half of the page, as in the Taj ERP
 const MAIN_TYPES = ['Residential', 'Commercial'];
@@ -66,7 +78,7 @@ function TypeHalf({ type, total, statuses }) {
     .map((s) => ({ label: s, value: statuses[s], color: PIE_COLORS[s] || '#8e9bae' }));
   return (
     <>
-      <Stack direction="row" alignItems="center" justifyContent="center" spacing={1} sx={{ mb: 1 }}>
+      <Stack direction="row" alignItems="center" justifyContent="center" spacing={1} sx={{ mb: 1, ...comeDown(0) }}>
         <Typography component="h2" sx={{ color: TEAL, fontWeight: 600, fontSize: { xs: 24, lg: 32 }, lineHeight: 1.2 }}>
           {type} Total:
         </Typography>
@@ -74,8 +86,8 @@ function TypeHalf({ type, total, statuses }) {
       </Stack>
 
       <Grid container spacing={1.5} sx={{ mb: 1.5 }}>
-        {CARDS.map(({ status, label, color, Icon }) => (
-          <Grid item xs={6} sm={4} key={status}>
+        {CARDS.map(({ status, label, color, Icon }, i) => (
+          <Grid item xs={6} sm={4} key={status} sx={comeDown(100 + i * 70)}>
             <Paper variant="outlined" sx={{ p: { xs: 1.25, lg: 2 }, height: '100%' }}>
               <Typography variant="body2" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', mb: 1.25 }}>{label}</Typography>
               <Stack direction="row" spacing={1.5}>
@@ -89,7 +101,9 @@ function TypeHalf({ type, total, statuses }) {
         ))}
       </Grid>
 
-      <PieCard title={type} slices={slices} />
+      <Box sx={comeDown(560)}>
+        <PieCard title={type} slices={slices} />
+      </Box>
     </>
   );
 }
@@ -147,11 +161,11 @@ export default function SocietyDashboard() {
             })}
           </Grid>
 
-          <Box sx={{ mb: 2 }}>
+          <Box sx={{ mb: 2, ...comeDown(700) }}>
             <PieCard title="Others" slices={otherSlices(data.types)} labelRoom={200} />
           </Box>
 
-          <Paper variant="outlined">
+          <Paper variant="outlined" sx={comeDown(820)}>
             <Typography fontWeight={600} sx={{ p: 2, pb: 1 }}>All plot types</Typography>
             <TableContainer>
               <Table size="small">

@@ -34,6 +34,7 @@ const tajSocietyOrderSchema = new mongoose.Schema(
     checkedAt: { type: Date, default: null }, // last time it was read from the Taj ERP
     detailAt: { type: Date, default: null }, // last copy of its price, installments and payments (TajSocietyOrderDetail)
     installmentsAt: { type: Date, default: null }, // last copy of its installments
+    plotAt: { type: Date, default: null }, // last copy of only its plot's street, category and price (Inventory pages)
     missCount: { type: Number, default: 0 }, // times in a row the Taj ERP did not have it
     removedFromTajAt: { type: Date, default: null }
   },

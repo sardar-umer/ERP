@@ -136,14 +136,15 @@ const markMissing = async (number) => {
   }]);
 };
 
-const isAlive = (s) => Boolean(s?.running && s.heartbeatAt && Date.now() - s.heartbeatAt.getTime() < STALE_MS);
+/** staleMs: a job that shows life more often is known to be dead sooner */
+const isAlive = (s, staleMs = STALE_MS) => Boolean(s?.running && s.heartbeatAt && Date.now() - s.heartbeatAt.getTime() < staleMs);
 
-const lock = async (list) => {
+const lock = async (list, staleMs = STALE_MS) => {
   await TajErpSyncState.updateOne({ list }, { $setOnInsert: { list } }, { upsert: true });
   const runId = crypto.randomUUID();
   const now = new Date();
   const state = await TajErpSyncState.findOneAndUpdate(
-    { list, $or: [{ running: { $ne: true } }, { heartbeatAt: { $lt: new Date(Date.now() - STALE_MS) } }, { heartbeatAt: null }] },
+    { list, $or: [{ running: { $ne: true } }, { heartbeatAt: { $lt: new Date(Date.now() - staleMs) } }, { heartbeatAt: null }] },
     { $set: { running: true, runningSince: now, heartbeatAt: now, runId } },
     { new: true }
   );
@@ -338,6 +339,21 @@ async function runOrderReading({ trigger = 'manual', until = null, firstReadOnly
   }
 }
 
+const readByStatus = async (statusId) => {
+  const limit = 10000;
+  const rows = await callOrders({ StatusID: statusId, NoOfReccords: limit }, 10 * 60 * 1000);
+  if (rows.length >= limit) throw new Error('The Taj ERP has more orders with this status than can be read at once');
+  return rows.map(mapOrder).filter(Boolean);
+};
+
+let lastStatusRead = Promise.resolve();
+/** All orders of one status (Taj ERP's StatusID). Slow: about 80 seconds for 800 orders; one at a time, calls together are much slower */
+const ordersByStatus = (statusId) => {
+  const read = lastStatusRead.then(() => readByStatus(statusId));
+  lastStatusRead = read.catch(() => {});
+  return read;
+};
+
 /**
  * After a server restart: a first read that was started and not finished goes on at once.
  * This server is the only one that reads (one process), so a lock left by the old process is freed; if that process
@@ -393,5 +409,5 @@ async function getOrderSyncStatus() {
 }
 
 module.exports = {
-  runNewOrders, runOrderReading, resumeFirstRead, fetchMissingOrders, getOrderSyncStatus, mapOrder, lock, isAlive, NEW_LIST, READ_LIST
+  runNewOrders, runOrderReading, resumeFirstRead, fetchMissingOrders, getOrderSyncStatus, ordersByStatus, saveOrders, mapOrder, lock, isAlive, NEW_LIST, READ_LIST
 };

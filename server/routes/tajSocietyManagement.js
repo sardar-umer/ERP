@@ -1,17 +1,26 @@
 const express = require('express');
 const { authorize } = require('../middleware/auth');
 const { callTajProcedure } = require('../utils/tajErpApi');
-const { requireSocietyAccess } = require('../middleware/societyAccess');
+const { requireSocietyAccess, requireSocietyUpdate, canUseSociety } = require('../middleware/societyAccess');
 const { beginCustomerSync, getCustomerSyncStatus } = require('../utils/tajSocietyCustomerSync');
 const { runNewOrders, runOrderReading, fetchMissingOrders, getOrderSyncStatus } = require('../utils/tajSocietyOrderSync');
 const { getOrderDetail } = require('../utils/tajSocietyOrderDetail');
+const { listDues } = require('../utils/tajSocietyDues');
+const duesSheet = require('../utils/tajSocietyDuesSheet');
 const { getLiens } = require('../utils/tajSocietyLiens');
 const { refreshIfOld, checkOrderForTransfer } = require('../utils/tajSocietyTransfers');
 const { listFees, refreshFeesIfOld } = require('../utils/tajSocietyTransferFees');
+const checkList = require('../utils/tajSocietyCheckList');
+const orderRequests = require('../utils/tajSocietyOrderRequests');
+const mergers = require('../utils/tajSocietyMergers');
+const { ofTransfers } = require('../utils/tajSocietyApprovals');
+const inventory = require('../utils/tajSocietyInventory');
+const { runPlotReading, getPlotReadingStatus } = require('../utils/tajSocietyPlotSync');
 const TajSocietyTransfer = require('../models/tajResidencia/TajSocietyTransfer');
 const { searchOverdue, exportOverdue, surchargeOptions } = require('../utils/tajSocietySurcharge');
 const { runInstallmentReading, getInstallmentStatus } = require('../utils/tajSocietyInstallmentSync');
 const TajSocietyOrder = require('../models/tajResidencia/TajSocietyOrder');
+const TajSocietyOrderDetail = require('../models/tajResidencia/TajSocietyOrderDetail');
 const TajSocietyCustomer = require('../models/tajResidencia/TajSocietyCustomer');
 const ExcelJS = require('exceljs');
 
@@ -20,6 +29,7 @@ const ExcelJS = require('exceljs');
  * Each page has its own endpoint running only its own procedure(s): the browser never names a procedure.
  */
 const router = express.Router();
+router.use('/approval-master', require('./tajSocietyApprovals'));
 const SOCIETY_ROLES = ['super_admin', 'taj_residencia_manager'];
 
 const STATUS_ORDER = ['Sold', 'Active', 'Hold', 'Reserve', 'Generated', 'InActive', 'Not set'];
@@ -364,6 +374,143 @@ router.get('/sales-orders/:orderNumber', requireSocietyAccess, async (req, res) 
   }
 });
 
+// ─── Order Merger (requests kept in Tovus; those of the Taj ERP are listed with them) ───
+
+// @route GET /api/taj-residencia/society-management/mergers[?search&state&page&limit&refresh=1]
+router.get('/mergers', requireSocietyAccess, async (req, res) => {
+  try {
+    const sync = await mergers.refreshIfOld({ force: Boolean(req.query.refresh) });
+    const limit = PAGE_SIZES.includes(Number(req.query.limit)) ? Number(req.query.limit) : 25;
+    const page = Math.max(1, Math.floor(Number(req.query.page)) || 1);
+    const data = await mergers.listRequests({ search: queryText(req.query.search), state: queryText(req.query.state), page, limit });
+    res.json({ success: true, data: { ...data, canEdit: canUseSociety(req.user, 'update'), sync } });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+// @route GET /api/taj-residencia/society-management/mergers/client-orders?client=<customer tajId>[&request=<id being edited>]
+router.get('/mergers/client-orders', requireSocietyAccess, async (req, res) => {
+  try {
+    res.json({ success: true, data: await mergers.clientOrders(Number(req.query.client), queryText(req.query.request) || null) });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+// @route POST /mergers, PUT /mergers/:id, POST /mergers/:id/approve, POST /mergers/:id/reject
+router.post('/mergers', requireSocietyUpdate, async (req, res) => {
+  try {
+    res.status(201).json({ success: true, data: await mergers.create(req.body, req.user) });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ success: false, message: err.message, code: err.code });
+  }
+});
+router.put('/mergers/:id', requireSocietyUpdate, async (req, res) => {
+  try {
+    await mergers.edit(req.params.id, req.body, req.user);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ success: false, message: err.message, code: err.code });
+  }
+});
+Object.entries({ approve: 'approved', reject: 'rejected' }).forEach(([action, state]) => {
+  router.post(`/mergers/:id/${action}`, requireSocietyUpdate, async (req, res) => {
+    try {
+      await mergers.decide(req.params.id, req.body, req.user, state);
+      res.json({ success: true });
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+});
+
+// ─── Statement of Dues (from the copied installments; one order's statement uses /sales-orders/:orderNumber) ───
+
+const duesQuery = (q) => ({
+  filter: orderFilter(q),
+  show: q.show === 'all' ? 'all' : 'overdue',
+  sortBy: queryText(q.sortBy),
+  sortDir: q.sortDir === 'asc' ? 'asc' : 'desc'
+});
+
+// @route GET /api/taj-residencia/society-management/dues?order=&customer=&cnic=&block=&status=&show=
+router.get('/dues', requireSocietyAccess, async (req, res) => {
+  try {
+    const limit = PAGE_SIZES.includes(Number(req.query.limit)) ? Number(req.query.limit) : 100;
+    const page = Math.max(1, Math.floor(Number(req.query.page)) || 1);
+    const { rows, ...rest } = await listDues(duesQuery(req.query));
+    res.json({ success: true, data: { rows: rows.slice((page - 1) * limit, page * limit), total: rows.length, ...rest } });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+// @route GET /api/taj-residencia/society-management/dues/export (same filters as the list, all pages)
+router.get('/dues/export', requireSocietyAccess, async (req, res) => {
+  try {
+    const { rows } = await listDues(duesQuery(req.query));
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Statement of Dues', { views: [{ state: 'frozen', ySplit: 1 }] });
+    const amount = { style: { numFmt: '#,##0' }, width: 18 };
+    sheet.columns = [
+      { header: 'Order', key: 'orderNumber', width: 10 },
+      { header: 'Status', key: 'status', width: 20 },
+      { header: 'Customer', key: 'customerName', width: 30 },
+      { header: 'Customer Code', key: 'customerCode', width: 15 },
+      { header: 'CNIC', key: 'cnic', width: 18 },
+      { header: 'Sector', key: 'block', width: 18 },
+      { header: 'Type', key: 'orderType', width: 14 },
+      { header: 'Plot Size', key: 'plotSize', width: 12 },
+      { header: 'Plot Number', key: 'plotNumber', width: 14 },
+      { header: 'Late Installments', key: 'lateCount', width: 17 },
+      { header: 'Oldest Due Date', key: 'oldestDue', style: { numFmt: 'dd-mmm-yyyy' }, width: 16 },
+      { header: 'Overdue (Rs)', key: 'overdue', ...amount },
+      { header: 'Surcharge (Rs)', key: 'surcharge', ...amount },
+      { header: 'Payable Now (Rs)', key: 'payable', ...amount },
+      { header: 'Not Due Yet (Rs)', key: 'notDue', ...amount }
+    ];
+    sheet.getRow(1).font = { bold: true };
+    rows.forEach((r) => sheet.addRow(r));
+    const buffer = await workbook.xlsx.writeBuffer();
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="Society-Statement-of-Dues.xlsx"');
+    res.send(Buffer.from(buffer));
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+// @route GET /api/taj-residencia/society-management/dues/sheet?search=<order, form or transfer number> or ?order=<order number>
+router.get('/dues/sheet', requireSocietyAccess, async (req, res) => {
+  try {
+    const search = queryText(req.query.search);
+    const order = queryText(req.query.order);
+    if (!search && !/^\d{1,9}$/.test(order)) return res.status(400).json({ success: false, message: 'Enter an order, form or transfer number' });
+    return res.json({ success: true, data: await duesSheet.loadSheet({ search, order }) });
+  } catch (err) {
+    return fail(res, err);
+  }
+});
+
+// @route GET /api/taj-residencia/society-management/dues/settings (tax rates, DC rates)
+router.get('/dues/settings', requireSocietyAccess, async (req, res) => {
+  try {
+    res.json({ success: true, data: { ...await duesSheet.getSettings(), canEdit: canUseSociety(req.user, 'update') } });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+// @route PUT /api/taj-residencia/society-management/dues/settings
+router.put('/dues/settings', requireSocietyUpdate, async (req, res) => {
+  try {
+    res.json({ success: true, data: { ...await duesSheet.saveSettings(req.body, req.user), canEdit: true } });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
 // ─── Lien marking (a short list: read from the Taj ERP when the page opens, copy kept in Tovus) ───
 
 // @route GET /api/taj-residencia/society-management/liens[?refresh=1]
@@ -472,9 +619,12 @@ router.post('/surcharge/copy', requireSocietyAccess, async (req, res) => {
 
 const STAGES = ['T&R', 'T&R Supervisor', 'Finance', 'Finance Supervisor', 'Legal, Tax or Audit'];
 
+/** Transfers in progress; special=yes → only the Special Transfer ones */
+const currentTransfers = (q) => ({ removedFromTajAt: null, ...(q.special === 'yes' ? { isSpecial: true } : {}) });
+
 /** stage=2 → waiting at that step; reached=2 → also the ones that went on from there (what the Taj ERP lists) */
 const transferFilter = (q) => {
-  const and = [{ removedFromTajAt: null }];
+  const and = [currentTransfers(q)];
   const step = (v) => (/^[0-4]$/.test(String(v ?? '')) ? Number(v) : null);
   if (step(q.stage) !== null) and.push({ stage: step(q.stage) });
   else if (step(q.reached) !== null) and.push({ stage: { $gte: step(q.reached) } });
@@ -495,9 +645,47 @@ const transferFilter = (q) => {
   return { $and: and };
 };
 
+const orderCopyTried = new Map(); // order number → when; an order that fails is asked again after an hour
+let copyingOrders = false;
+/** Copies the transfers' orders that Tovus does not have yet, in the background and one at a time (the Taj ERP is slow) */
+const copyTransferOrders = async (orderNumbers) => {
+  const due = orderNumbers.filter((n) => Date.now() - (orderCopyTried.get(n) || 0) > 60 * 60 * 1000);
+  if (copyingOrders || !due.length) return;
+  copyingOrders = true;
+  for (const orderNumber of due) {
+    orderCopyTried.set(orderNumber, Date.now());
+    try {
+      const known = await TajSocietyOrder.exists({ orderNumber }) || await fetchMissingOrders({ order: String(orderNumber) });
+      if (known) await getOrderDetail(orderNumber);
+    } catch (err) {
+      console.warn(`Society transfers: order ${orderNumber} could not be copied. ${err.message}`);
+    }
+  }
+  copyingOrders = false;
+};
+
+/** Plot type and installment status of the transfers' orders, from the Tovus copy (null = not copied yet) */
+const orderFacts = async (orderNumbers) => {
+  const today = new Date(`${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' })}T00:00:00.000Z`);
+  const [orders, details] = await Promise.all([
+    TajSocietyOrder.find({ orderNumber: { $in: orderNumbers } }).select('orderNumber orderType').lean(),
+    TajSocietyOrderDetail.find({ orderNumber: { $in: orderNumbers }, installmentsAt: { $ne: null } })
+      .select('orderNumber installments.type installments.balance installments.dueDate').lean()
+  ]);
+  const types = new Map(orders.map((o) => [o.orderNumber, o.orderType]));
+  const statuses = new Map(details.filter((d) => d.installments.length).map((d) => {
+    // The transfer fee has its own column; an overpaid charge does not settle another one
+    const open = d.installments.filter((i) => i.balance > 1 && i.type !== 'Transfer Fee');
+    const overdue = open.some((i) => i.dueDate && i.dueDate < today);
+    return [d.orderNumber, overdue ? 'Overdue' : open.length ? 'Up to date' : 'Fully paid'];
+  }));
+  copyTransferOrders(orderNumbers.filter((n) => !types.has(n) || !details.some((d) => d.orderNumber === n)));
+  return (orderNumber) => ({ plotType: types.get(orderNumber) || null, installmentStatus: statuses.get(orderNumber) || null });
+};
+
 const TRANSFER_HIDDEN = '-__v -createdAt -updatedAt -removedFromTajAt';
 
-// @route GET /api/taj-residencia/society-management/transfers[?refresh=1]
+// @route GET /api/taj-residencia/society-management/transfers[?refresh=1][&special=yes][&orderFacts=1]
 router.get('/transfers', requireSocietyAccess, async (req, res) => {
   try {
     const sync = await refreshIfOld({ force: Boolean(req.query.refresh) });
@@ -507,9 +695,11 @@ router.get('/transfers', requireSocietyAccess, async (req, res) => {
     const [rows, total, byStage, types] = await Promise.all([
       TajSocietyTransfer.find(filter).select(TRANSFER_HIDDEN).sort({ tajId: -1 }).skip((page - 1) * limit).limit(limit).lean(),
       TajSocietyTransfer.countDocuments(filter),
-      TajSocietyTransfer.aggregate([{ $match: { removedFromTajAt: null } }, { $group: { _id: '$stage', n: { $sum: 1 } } }]),
-      TajSocietyTransfer.distinct('typeName', { removedFromTajAt: null })
+      TajSocietyTransfer.aggregate([{ $match: currentTransfers(req.query) }, { $group: { _id: '$stage', n: { $sum: 1 } } }]),
+      TajSocietyTransfer.distinct('typeName', currentTransfers(req.query))
     ]);
+    const facts = req.query.orderFacts ? await orderFacts(rows.map((t) => t.orderNumber).filter(Boolean)) : () => ({});
+    const approvals = await ofTransfers(rows.map((t) => t.tajId), req.user);
     // Customer codes repeat in the Taj ERP, so the CNIC has to agree too
     const people = rows.flatMap((t) => [t.seller, t.purchaser]);
     const customers = await TajSocietyCustomer.find({ code: { $in: people.map((p) => p.code).filter(Boolean) } }).select('tajId code cnicDigits').lean();
@@ -518,10 +708,12 @@ router.get('/transfers', requireSocietyAccess, async (req, res) => {
     res.json({
       success: true,
       data: {
-        transfers: rows.map((t) => ({ ...t, seller: withId(t.seller), purchaser: withId(t.purchaser) })),
+        transfers: rows.map((t) => ({ ...t, ...facts(t.orderNumber), seller: withId(t.seller), purchaser: withId(t.purchaser), approval: approvals.get(t.tajId) || null })),
+        canEdit: canUseSociety(req.user, 'update'),
         total,
         page,
         limit,
+        copyingOrders: Boolean(req.query.orderFacts) && copyingOrders,
         stageCounts: STAGES.map((_, i) => byStage.find((s) => s._id === i)?.n || 0),
         types: types.filter(Boolean).sort((a, b) => a.localeCompare(b)),
         sync
@@ -609,6 +801,209 @@ router.get('/transfer-fees/export', requireSocietyAccess, async (req, res) => {
     const buffer = await workbook.xlsx.writeBuffer();
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', 'attachment; filename="Society-Transfer-Fees.xlsx"');
+    res.send(Buffer.from(buffer));
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+// ─── Transfer check list (kept in Tovus, on the transfers copied from the Taj ERP) ───
+
+// @route GET /api/taj-residencia/society-management/check-list[?order&customer&type&state&page&limit&refresh=1]
+router.get('/check-list', requireSocietyAccess, async (req, res) => {
+  try {
+    const sync = await refreshIfOld({ force: Boolean(req.query.refresh) });
+    const { order, customer, type } = req.query;
+    const [found, types] = await Promise.all([
+      TajSocietyTransfer.find(transferFilter({ order, customer, type })).select(TRANSFER_HIDDEN).sort({ tajId: -1 }).lean(),
+      checkList.transferTypes()
+    ]);
+    const all = await checkList.withCheckLists(found);
+    const stateCounts = Object.fromEntries(checkList.STATES.map((s) => [s, all.filter((t) => t.checkList.state === s).length]));
+    const rows = checkList.STATES.includes(req.query.state) ? all.filter((t) => t.checkList.state === req.query.state) : all;
+    const limit = PAGE_SIZES.includes(Number(req.query.limit)) ? Number(req.query.limit) : 25;
+    const page = Math.max(1, Math.floor(Number(req.query.page)) || 1);
+    res.json({
+      success: true,
+      data: {
+        transfers: rows.slice((page - 1) * limit, page * limit).map((t) => ({ ...t, waitingAt: STAGES[t.stage] })),
+        total: rows.length,
+        matching: all.length,
+        stateCounts,
+        types,
+        canEdit: canUseSociety(req.user, 'update'),
+        sync
+      }
+    });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+// @route GET|POST|PUT|DELETE /api/taj-residencia/society-management/check-list/items[/:id] (the check list of each transfer type)
+router.get('/check-list/items', requireSocietyAccess, async (req, res) => {
+  try {
+    const [items, types] = await Promise.all([checkList.activeItems(), checkList.transferTypes()]);
+    res.json({ success: true, data: { items, types, canEdit: canUseSociety(req.user, 'update') } });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+router.post('/check-list/items', requireSocietyUpdate, async (req, res) => {
+  try {
+    res.status(201).json({ success: true, data: await checkList.addItem(req.body, req.user) });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+router.put('/check-list/items/:id', requireSocietyUpdate, async (req, res) => {
+  try {
+    res.json({ success: true, data: await checkList.changeItem(req.params.id, req.body, req.user) });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+router.delete('/check-list/items/:id', requireSocietyUpdate, async (req, res) => {
+  try {
+    await checkList.removeItem(req.params.id, req.user);
+    res.json({ success: true });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+// @route PUT /api/taj-residencia/society-management/check-list/:transferId/items/:itemId { done?, note? }
+router.put('/check-list/:transferId/items/:itemId', requireSocietyUpdate, async (req, res) => {
+  try {
+    const data = await checkList.markItem({ transferId: req.params.transferId, itemId: req.params.itemId, body: req.body, user: req.user });
+    res.json({ success: true, data });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+// @route GET /api/taj-residencia/society-management/upgrades/choices (sectors and sizes with their latest price)
+router.get('/upgrades/choices', requireSocietyAccess, async (req, res) => {
+  try {
+    res.json({ success: true, data: await inventory.plotChoices() });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+// ─── Buyback, Cancellation and UP/Downgrade (requests and approvals kept in Tovus; the Taj ERP's own orders listed with them) ───
+// The same four routes under /buybacks, /cancellations and /upgrades
+Object.entries(orderRequests).forEach(([path, requests]) => {
+  // @route GET .../buybacks?view=all|history|0|1|2[&state=in_progress|completed|deleted (history)&order&customer&page&limit&refresh=1]
+  router.get(`/${path}`, requireSocietyAccess, async (req, res) => {
+    try {
+      const view = ['0', '1', '2'].includes(req.query.view) ? Number(req.query.view) : req.query.view === 'history' ? 'history' : 'all';
+      // The step pages show nothing from the Taj ERP
+      const sync = typeof view === 'number' ? null : await requests.refreshIfOld({ force: Boolean(req.query.refresh) });
+      const data = await requests.list({
+        view,
+        state: ['in_progress', 'completed', 'deleted'].includes(req.query.state) ? req.query.state : '',
+        order: queryText(req.query.order),
+        customer: queryText(req.query.customer),
+        limit: PAGE_SIZES.includes(Number(req.query.limit)) ? Number(req.query.limit) : 25,
+        page: Math.max(1, Math.floor(Number(req.query.page)) || 1)
+      });
+      res.json({ success: true, data: { ...data, sync, canEdit: canUseSociety(req.user, 'update') } });
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
+  // @route POST .../buybacks { order, narration, amount? } (amount: buyback premium, or a discount below 0)
+  // .../upgrades { order, narration, direction, sector, size, plotNumber?, price, charges? }
+  router.post(`/${path}`, requireSocietyUpdate, async (req, res) => {
+    try {
+      const { _id } = await requests.create(req.body, req.user);
+      res.status(201).json({ success: true, data: { _id } });
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
+  // @route POST .../buybacks/:id/approve { step, note? }
+  router.post(`/${path}/:id/approve`, requireSocietyUpdate, async (req, res) => {
+    try {
+      res.json({ success: true, data: await requests.approve(req.params.id, req.body, req.user) });
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
+  // @route POST .../buybacks/:id/delete { reason? } (stays in the history)
+  router.post(`/${path}/:id/delete`, requireSocietyUpdate, async (req, res) => {
+    try {
+      await requests.remove(req.params.id, req.body, req.user);
+      res.json({ success: true });
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+});
+
+// ─── Inventory (view only, worked out from the copied orders; the Taj ERP gives only the number of plots) ───
+
+const inventoryQuery = (q) => Object.fromEntries(
+  ['view', 'search', 'sector', 'type', 'size', 'status', 'sortBy', 'sortDir'].map((k) => [k, queryText(q[k])])
+);
+
+// @route POST /api/taj-residencia/society-management/inventory/read (streets, categories and prices, in the background)
+router.post('/inventory/read', requireSocietyAccess, async (req, res) => {
+  try {
+    await new Promise((resolve, reject) => {
+      runPlotReading({ onLocked: resolve }).catch((err) => {
+        if (err.statusCode !== 409) console.error('Society plot details:', err.message);
+        reject(err);
+      });
+    });
+    res.status(202).json({ success: true });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+// sectors, streets, categories, plot-types, pricing, map-plots, allotment, plot-status
+router.param('inventoryList', (req, res, next, name) => (inventory.isList(name)
+  ? next()
+  : res.status(404).json({ success: false, message: 'This inventory list does not exist' })));
+
+// @route GET /api/taj-residencia/society-management/inventory/:inventoryList[?view&search&sector&type&size&status&sortBy&sortDir&page&limit]
+router.get('/inventory/:inventoryList', requireSocietyAccess, async (req, res) => {
+  try {
+    const limit = PAGE_SIZES.includes(Number(req.query.limit)) ? Number(req.query.limit) : 25;
+    const page = Math.max(1, Math.floor(Number(req.query.page)) || 1);
+    const { rows, ...list } = await inventory.readList(req.params.inventoryList, inventoryQuery(req.query));
+    res.json({
+      success: true,
+      data: {
+        ...list, rows: rows.slice((page - 1) * limit, page * limit), total: rows.length, reading: list.needsDetails ? await getPlotReadingStatus() : null
+      }
+    });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+// @route GET /api/taj-residencia/society-management/inventory/:inventoryList/export (same filters, all pages)
+router.get('/inventory/:inventoryList/export', requireSocietyAccess, async (req, res) => {
+  try {
+    const { title, columns, rows, totals } = await inventory.readList(req.params.inventoryList, inventoryQuery(req.query));
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet(title, { views: [{ state: 'frozen', ySplit: 1 }] });
+    const formats = { number: '#,##0', money: '#,##0.##', date: 'dd mmm yyyy' };
+    sheet.columns = [{ header: 'Sr #', key: 'sr', width: 7 }, ...columns.map((c) => ({
+      header: c.label, key: c.key, width: formats[c.kind] ? 18 : 24, ...(formats[c.kind] ? { style: { numFmt: formats[c.kind] } } : {})
+    }))];
+    sheet.getRow(1).font = { bold: true };
+    rows.forEach((r, i) => sheet.addRow({ ...r, sr: i + 1 }));
+    if (totals) sheet.addRow(totals).font = { bold: true };
+    const buffer = await workbook.xlsx.writeBuffer();
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="Society-${title.replace(/\s+/g, '-')}.xlsx"`);
     res.send(Buffer.from(buffer));
   } catch (err) {
     fail(res, err);

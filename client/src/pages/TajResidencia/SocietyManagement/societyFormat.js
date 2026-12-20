@@ -16,3 +16,6 @@ export const orderStatusColor = (status) => {
 };
 
 export const fmtMoney = (n) => (Number(n) || 0).toLocaleString('en-PK', { maximumFractionDigits: 2 });
+
+/** Whole rupees, as the Taj ERP shows what is payable */
+export const fmtRupees = (n) => (Math.round(Number(n)) || 0).toLocaleString('en-PK');

@@ -7,6 +7,10 @@ const text = (v) => {
   return /^not found$/i.test(t) ? '' : t;
 };
 
+/** "Boulevard &gt;100feet" → "Boulevard >100feet": the Taj ERP stores some text as HTML */
+const ENTITIES = { '&gt;': '>', '&lt;': '<', '&quot;': '"', '&#39;': "'", '&amp;': '&' };
+const decode = (t) => t.replace(/&(?:gt|lt|quot|#39|amp);/g, (e) => ENTITIES[e]);
+
 /** "Nov 18, 2026" → that calendar day (UTC midnight), whatever the server's time zone */
 const parseDay = (v) => {
   const m = /^([a-z]{3})[a-z]*\.? (\d{1,2}), ?(\d{4})$/i.exec(text(v));
@@ -22,4 +26,4 @@ const parseTimestampDay = (v) => {
   return new Date(Math.floor((Number(m[1]) + 5 * 60 * 60 * 1000) / dayMs) * dayMs);
 };
 
-module.exports = { text, parseDay, parseTimestampDay };
+module.exports = { text, decode, parseDay, parseTimestampDay };

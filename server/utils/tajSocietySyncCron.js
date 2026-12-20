@@ -10,6 +10,7 @@ const cron = require('node-cron');
 const { runCustomerSync } = require('./tajSocietyCustomerSync');
 const { runNewOrders, runOrderReading, resumeFirstRead, getOrderSyncStatus } = require('./tajSocietyOrderSync');
 const { runInstallmentReading, resumeInstallmentReading } = require('./tajSocietyInstallmentSync');
+const { resumePlotReading } = require('./tajSocietyPlotSync');
 
 const NIGHT_READ_MS = 8.5 * 60 * 60 * 1000;
 const INSTALLMENT_READ_MS = 3 * 60 * 60 * 1000; // over before the night reading starts
@@ -52,6 +53,7 @@ function startTajSocietySyncCron() {
   // Also where the schedule is off: someone pressed "Sync now" and the restart cut the reading off
   setTimeout(() => { resumeFirstRead().catch(logOrders); }, 15000);
   setTimeout(() => { resumeInstallmentReading().catch(logOrders); }, 20000);
+  setTimeout(() => { resumePlotReading().catch(logOrders); }, 25000);
   if (!cronEnabled()) {
     console.log('ℹ️ Society sync cron not started (disabled here)');
     return;
