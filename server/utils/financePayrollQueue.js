@@ -365,6 +365,16 @@ const getFinancePayrollPeriodDetail = async (month, year) => {
       .lean()
   ]);
 
+  // Advances not marked Paid yet: the regular payment leaves their balance (fuel + 5%) out until they are
+  const unpaidAdvanceRows = await Payroll.find({
+    month: m, year: y, isAdvancePayroll: true, status: { $ne: 'Paid' }, 'advancePayment.advancePaidAt': null, 'salaryHold.isHeld': { $ne: true }
+  }).populate({
+    path: 'employee',
+    select: 'firstName lastName employeeId placementProject placementCompany',
+    populate: [{ path: 'placementProject', select: 'name' }, { path: 'placementCompany', select: 'name' }]
+  }).lean();
+  const unpaidAdvanceProjects = await buildEmployeeProjectNameMap(unpaidAdvanceRows);
+
   const openPaymentByPayroll = new Map();
   [...draftPayments, ...pendingPayments].forEach((app) => [...(app.payrollIds || []), ...(app.advanceBalancePayrollIds || [])].forEach((id) => openPaymentByPayroll.set(String(id), {
     _id: app._id,
@@ -398,6 +408,16 @@ const getFinancePayrollPeriodDetail = async (month, year) => {
     draftPayments,
     companyPayments,
     bankLetters,
+    unpaidAdvances: unpaidAdvanceRows.map((row) => {
+      const employee = mapFinancePayrollEmployee(row.employee, unpaidAdvanceProjects);
+      return {
+        _id: row._id,
+        advanceBatchNumber: row.advanceBatchNumber || '',
+        heldAmount: advanceSplitOf(row).heldAmount,
+        company: employee?.company || '',
+        projectId: employee?.projectId || ''
+      };
+    }).filter((row) => row.heldAmount > 0),
     payrolls: payrolls.map((row) => ({
       _id: row._id,
       status: row.status,

@@ -315,6 +315,10 @@ export const SOCIETY_MENU = [
       { key: 'my-approvals', name: 'My Approvals' }
     ]
   },
+  // In the Taj ERP: Finance Management → Bank Deposits
+  { key: 'bank-deposits', name: 'Bank Deposits' },
+  // ... and Finance Management → Bank Reconcilation
+  { key: 'bank-reconciliation', name: 'Bank Reconciliation' },
   // Last in the Taj ERP's menu too. Worked out in Tovus from the copied installments
   { key: 'statement-of-dues', name: 'Statement of Dues' },
   // Not a Taj ERP menu: everything its databases held on the day of the backup, view only

@@ -398,5 +398,5 @@ const decide = async (id, action, body, upload, user) => {
 };
 
 module.exports = {
-  prepare, getSetup, searchUsers, saveNamed, saveStage, setUsers, remove, documents, myApprovals, addDocument, sendTransfer, ofTransfers, editDocument, deleteDocument, decide, readFile, MAX_FILE_MB
+  prepare, getSetup, searchUsers, saveNamed, saveStage, setUsers, remove, documents, myApprovals, addDocument, sendTransfer, ofTransfers, editDocument, deleteDocument, decide, withFile, readFile, MAX_FILE_MB
 };

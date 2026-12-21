@@ -6,6 +6,7 @@
 const TajSocietyOrder = require('../models/tajResidencia/TajSocietyOrder');
 const TajErpSyncState = require('../models/tajResidencia/TajErpSyncState');
 const { copyInstallments } = require('./tajSocietyOrderDetail');
+const { refuseTajCopy } = require('./tajSocietyMaster');
 const { lock, isAlive, getOrderSyncStatus } = require('./tajSocietyOrderSync');
 
 const LIST = 'society_installments_read';
@@ -30,6 +31,7 @@ const tajSource = {
 
 /** Read until every order has a copy newer than the start of this round, or `until`. onLocked: called once it has started */
 async function runInstallmentReading({ trigger = 'manual', until = null, fresh = false, source = tajSource, onLocked = () => {} } = {}) {
+  refuseTajCopy();
   const run = await lock(LIST);
   if (!run) throw Object.assign(new Error('Installments are already being read.'), { statusCode: 409 });
   onLocked();

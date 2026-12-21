@@ -17,7 +17,7 @@ export const dueRows = (detail) => {
   return detail.installments
     .filter((i) => i.dueDate && i.dueDate.slice(0, 10) < today)
     .map((i) => {
-      const netSurcharge = i.surcharge - i.surchargeDiscount;
+      const netSurcharge = i.surcharge - i.surchargeDiscount - (i.surchargePaid || 0);
       return { ...i, netSurcharge, payable: i.balance - i.discount + netSurcharge };
     })
     .filter((i) => Math.abs(i.payable) > 1);

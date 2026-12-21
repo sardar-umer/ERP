@@ -3,6 +3,7 @@ const TajSocietyOrder = require('../models/tajResidencia/TajSocietyOrder');
 const TajSocietyOrderDetail = require('../models/tajResidencia/TajSocietyOrderDetail');
 const { callTajProcedure } = require('./tajErpApi');
 const { tajOrderCode, text, decode, parseDay } = require('./tajErpValues');
+const { paymentsInTovus, refuseTajCopy } = require('./tajSocietyMaster');
 
 const FRESH_MS = 60 * 1000;
 const TIMEOUT_MS = 20000;
@@ -89,7 +90,7 @@ const todayInPakistan = () => new Date(`${new Date().toLocaleDateString('en-CA',
 
 /** Real status from the amounts: the Taj ERP leaves paid installments on "Pending" */
 const installmentStatus = (i, today) => {
-  if (i.balance <= 0) return 'Paid';
+  if (i.balance - (i.discount || 0) <= 0) return 'Paid'; // the balance still has the discount in it
   if (i.dueDate && i.dueDate < today) return i.paid > 0 ? 'Partly paid, overdue' : 'Overdue';
   return i.paid > 0 ? 'Partly paid' : 'Not due yet';
 };
@@ -104,7 +105,7 @@ const duesOf = (installments, today) => {
   const owed = (i) => (i.balance || 0) - (i.discount || 0);
   const unpaid = late.filter((i) => owed(i) > 1);
   const overdue = money(late.reduce((s, i) => s + owed(i), 0));
-  const surcharge = money(sum(late, 'surcharge') - sum(late, 'surchargeDiscount'));
+  const surcharge = money(sum(late, 'surcharge') - sum(late, 'surchargeDiscount') - sum(late, 'surchargePaid'));
   return {
     overdue,
     surcharge,
@@ -149,6 +150,7 @@ const refuseLostInstallments = async (orderNumber, rows) => {
 
 /** Read only the installments of one order and save them (quick: one call) */
 async function copyInstallments(orderNumber, { call = callTajProcedure } = {}) {
+  if (paymentsInTovus()) return { empty: false }; // what is here is right
   const { rows } = await call('SP_CRM_GetOrderInstallment', { OrderCode: tajOrderCode(orderNumber) }, { timeout: TIMEOUT_MS });
   await refuseLostInstallments(orderNumber, rows);
   const now = new Date();
@@ -163,6 +165,7 @@ async function copyInstallments(orderNumber, { call = callTajProcedure } = {}) {
 
 /** Read only what the order says about its plot and save that (quick: one call) */
 async function copyPlotDetails(orderNumber, { call = callTajProcedure } = {}) {
+  refuseTajCopy();
   const { rows } = await call('SP_CRM_GetOrderDetails', { OrderCode: tajOrderCode(orderNumber) }, { timeout: TIMEOUT_MS });
   if (rows.length) {
     const { listPrice, plotStreet, plotCategory, tajPlotId, itemCode } = mapOrderDetail(orderNumber, { details: rows, installments: [], payments: [], statement: [] });
@@ -177,6 +180,7 @@ async function copyPlotDetails(orderNumber, { call = callTajProcedure } = {}) {
  * The statement is the slow one, so the other three are read one by one beside it: never more than two calls at once.
  */
 async function copyOrderDetail(orderNumber, { call = callTajProcedure } = {}) {
+  refuseTajCopy();
   const read = async (procedure) => (await call(procedure, { OrderCode: tajOrderCode(orderNumber) }, { timeout: TIMEOUT_MS })).rows;
   const readOthers = async () => ({
     details: await read('SP_CRM_GetOrderDetails'),
@@ -211,7 +215,7 @@ async function copyOrderDetail(orderNumber, { call = callTajProcedure } = {}) {
 async function getOrderDetail(orderNumber, { refresh = false, call = callTajProcedure } = {}) {
   // Only the installments copied (fetchedAt null): not enough to show the order
   const saved = await TajSocietyOrderDetail.findOne({ orderNumber, fetchedAt: { $ne: null } }).lean();
-  if (saved && !refresh && Date.now() - saved.fetchedAt.getTime() < FRESH_MS) return { detail: present(saved), stale: false };
+  if (saved && (paymentsInTovus() || (!refresh && Date.now() - saved.fetchedAt.getTime() < FRESH_MS))) return { detail: present(saved), stale: false };
   try {
     const { detail } = await copyOrderDetail(orderNumber, { call });
     return { detail: present(detail), stale: false };

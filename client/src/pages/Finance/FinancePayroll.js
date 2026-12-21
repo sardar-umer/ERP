@@ -373,6 +373,17 @@ export default function FinancePayroll() {
   );
   // Employees of this scope sitting in another open payment (e.g. their project's own BPV)
   const elsewhereCount = scopePayrolls.length - companyPendingPayrolls.length;
+  // Regular payment: advances not marked Paid yet would be left out of it, with their balance (fuel + 5%)
+  const unpaidAdvanceWarning = useMemo(() => {
+    if (isAdvanceMode) return '';
+    const rows = (detail?.unpaidAdvances || []).filter((row) => (!companyFilter || row.company === companyFilter)
+      && (!scopeProjectId || row.projectId === scopeProjectId));
+    if (!rows.length) return '';
+    const batches = [...new Set(rows.map((row) => row.advanceBatchNumber).filter(Boolean))].sort().join(', ');
+    const left = rows.reduce((sum, row) => sum + row.heldAmount, 0);
+    return `${rows.length} employee(s)${companyFilter ? ` of ${scopeLabel}` : ''} got an advance${batches ? ` (${batches})` : ''} that is not marked Paid yet. `
+      + `Rs ${left.toLocaleString('en-PK')} left to pay them will NOT be in this payment. Mark the advance as Paid first, then make this payment.`;
+  }, [detail, isAdvanceMode, companyFilter, scopeProjectId, scopeLabel]);
   const elsewhereLabels = useMemo(() => [...new Set(scopePayrolls
     .filter((row) => row.openPayment && !ownOpenPaymentIds.has(String(row.openPayment._id)))
     .map((row) => (row.openPayment.projectName ? `${row.openPayment.projectName} BPV` : 'company BPV')))], [scopePayrolls, ownOpenPaymentIds]);
@@ -1048,6 +1059,8 @@ export default function FinancePayroll() {
                 </Alert>
               )}
 
+              {unpaidAdvanceWarning ? <Alert severity="warning" sx={{ mb: 2 }}>{unpaidAdvanceWarning}</Alert> : null}
+
               {companyFilter && companyHasDraftPayment ? (
                 <Alert severity={companyDraftPayment.returnedAt ? 'error' : 'warning'} sx={{ mb: 2 }}>
                   {companyDraftPayment.returnedAt ? (
@@ -1666,6 +1679,7 @@ export default function FinancePayroll() {
               {' '}— correct the payment below, save, and submit again.
             </Alert>
           ) : null}
+          {unpaidAdvanceWarning ? <Alert severity="warning" sx={{ mb: 2 }}>{unpaidAdvanceWarning}</Alert> : null}
           <Grid container spacing={2} sx={{ mt: 0.5 }}>
             <Grid item xs={12}>
               <Paper variant="outlined" sx={{ p: 1.5, bgcolor: 'grey.50' }}>

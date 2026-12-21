@@ -6,6 +6,7 @@
 const TajSocietyOrder = require('../models/tajResidencia/TajSocietyOrder');
 const TajErpSyncState = require('../models/tajResidencia/TajErpSyncState');
 const { copyPlotDetails } = require('./tajSocietyOrderDetail');
+const { refuseTajCopy } = require('./tajSocietyMaster');
 const { lock, isAlive } = require('./tajSocietyOrderSync');
 
 const LIST = 'society_plot_details';
@@ -21,6 +22,7 @@ const WITH_PLOT = { removedFromTajAt: null, plotNumber: { $nin: ['', null] } };
 const NOT_READ = { ...WITH_PLOT, plotAt: null, $or: [{ detailAt: null }, { detailAt: { $lte: new Date(0) } }] };
 
 async function runPlotReading({ source = tajSource, onLocked = () => {} } = {}) {
+  refuseTajCopy();
   const run = await lock(LIST);
   if (!run) throw Object.assign(new Error('The plot details are already being read.'), { statusCode: 409 });
   onLocked();

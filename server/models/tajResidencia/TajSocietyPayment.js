@@ -31,4 +31,6 @@ const tajSocietyPaymentSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+tajSocietyPaymentSchema.index({ 'receipt.tajId': 1 });
+
 module.exports = mongoose.model('TajSocietyPayment', tajSocietyPaymentSchema);

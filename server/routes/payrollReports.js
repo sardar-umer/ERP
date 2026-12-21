@@ -617,6 +617,11 @@ router.get('/monthly',
       summary.payrollEmployees = transformedData.length - advanceRows.length;
       summary.payrollNetPay = summary.netPay - summary.advanceNetPay;
       summary.advancePaidAmount = advanceRows.reduce((sum, emp) => sum + (emp.advanceAmount || 0), 0);
+      // Whole month with advances: what the month's payroll itself still pays each one (advance employees: the balance)
+      if (advanceRows.length && !payrollFilter.advanceBatch) {
+        transformedData.forEach((emp) => { emp.leftToPay = Math.round((emp.isAdvancePayroll ? emp.advanceBalance : emp.netPay) || 0); });
+        summary.leftToPayAmount = transformedData.reduce((sum, emp) => sum + emp.leftToPay, 0);
+      }
       summary.advanceBalanceAmount = advanceRows.reduce((sum, emp) => sum + (emp.advanceBalance || 0), 0);
       const oneTimeRows = transformedData.filter((emp) => emp.oneTimeAllowance > 0);
       summary.oneTimeAllowanceEmployees = oneTimeRows.length;
@@ -965,6 +970,9 @@ function convertToCSV(reportData, options = {}) {
     return daysDiff + 1;
   }
 
+  // Only for a whole month that has advance salaries
+  const showsLeft = reportData.summary?.leftToPayAmount != null;
+
   // Excel structure headers (updated to use actual system data)
   const excelHeaders = [
     'Sr No',
@@ -1016,7 +1024,8 @@ function convertToCSV(reportData, options = {}) {
     'Advance: Arrears (in full)',
     'Advance: Festival (in full)',
     'Advance Paid (total)',
-    'Balance Held (fuel + 5%)'
+    'Balance Held (fuel + 5%)',
+    ...(showsLeft ? ['Left to Pay (with this payroll)'] : [])
   ];
 
   const csvRows = [];
@@ -1077,7 +1086,8 @@ function convertToCSV(reportData, options = {}) {
       row.isAdvancePayroll ? Math.round(row.advanceArrears || 0) : '', // arrears paid in full
       row.isAdvancePayroll ? Math.round(row.advanceFestival || 0) : '', // festival allowance paid in full
       row.isAdvancePayroll ? Math.round(row.advanceAmount || 0) : '', // advance paid early (total)
-      row.isAdvancePayroll ? Math.round(row.advanceBalance || 0) : '' // Balance held, paid with the monthly payroll
+      row.isAdvancePayroll ? Math.round(row.advanceBalance || 0) : '', // Balance held, paid with the monthly payroll
+      ...(showsLeft ? [row.leftToPay] : []) // paid by the month's payroll: net, or the balance after an advance
     ];
 
     // Escape commas and quotes in CSV

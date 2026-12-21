@@ -18,6 +18,7 @@ const TajErpSyncState = require('../models/tajResidencia/TajErpSyncState');
 const { callTajProcedure } = require('./tajErpApi');
 const { tajOrderCode, text, parseDay } = require('./tajErpValues');
 const { copyOrderDetail } = require('./tajSocietyOrderDetail');
+const { paymentsInTovus, refuseTajCopy } = require('./tajSocietyMaster');
 const { planCodeOf } = require('./tajSocietyOrderPlans');
 
 const PROCEDURE = 'SP_CRM_GetOrdersList';
@@ -101,7 +102,7 @@ const readOrder = async (source, number) => {
 
 /** Save orders that were read. Returns { added, updated }. */
 const saveOrders = async (docs) => {
-  if (!docs.length) return { added: 0, updated: 0 };
+  if (!docs.length || paymentsInTovus()) return { added: 0, updated: 0 };
   const existing = await TajSocietyOrder.find({ orderNumber: { $in: docs.map((d) => d.orderNumber) } })
     .select('orderNumber sourceHash').lean();
   const known = new Map(existing.map((e) => [e.orderNumber, e.sourceHash]));
@@ -162,6 +163,7 @@ const lock = async (list, staleMs = STALE_MS) => {
 
 /** New orders: newest few, then the numbers between them and the highest one already here. onLocked: called once it has started */
 async function runNewOrders({ trigger = 'manual', source = tajSource, onLocked = () => {} } = {}) {
+  refuseTajCopy();
   const run = await lock(NEW_LIST);
   if (!run) throw httpError(409, 'New orders are already being read. Try again in a minute.');
   onLocked();
@@ -200,6 +202,7 @@ async function runNewOrders({ trigger = 'manual', source = tajSource, onLocked =
  * firstReadOnly: stop after the main range (what "Sync now" does); otherwise also re-check and scan old numbers.
  */
 async function runOrderReading({ trigger = 'manual', until = null, firstReadOnly = false, source = tajSource } = {}) {
+  refuseTajCopy();
   const highest = (await TajErpSyncState.findOne({ list: NEW_LIST }).lean())?.cursor?.highest;
   if (!highest) throw httpError(400, 'Read the newest orders first');
   const run = await lock(READ_LIST);
@@ -375,6 +378,7 @@ async function resumeFirstRead({ source = tajSource } = {}) {
  * Returns how many were found.
  */
 async function fetchMissingOrders({ order = '', customer = '' }, { source = tajSource } = {}) {
+  if (paymentsInTovus()) return 0;
   let docs = [];
   if (/^\d{1,9}$/.test(order)) {
     const doc = await readOrder(source, Number(order));

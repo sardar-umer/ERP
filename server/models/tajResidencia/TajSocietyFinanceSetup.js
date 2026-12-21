@@ -1,0 +1,24 @@
+const mongoose = require('mongoose');
+
+const { ObjectId } = mongoose.Schema.Types;
+
+/** Which Finance accounts society receipts are booked to (one record). Used by server/utils/tajSocietyReceiptFinance.js */
+const tajSocietyFinanceSetupSchema = new mongoose.Schema(
+  {
+    key: { type: String, default: 'main', unique: true },
+    startDate: { type: Date, default: null }, // money credited before this day was booked by hand
+    advancesAccount: { type: ObjectId, ref: 'Account', default: null }, // Taj Residencia: advances from customers
+    banks: [{
+      _id: false,
+      bankId: Number, // TajSocietyBank.tajId
+      account: { type: ObjectId, ref: 'Account', default: null },
+      // Only when the bank belongs to another company: what it owes Taj Residencia, in its books and in Taj Residencia's
+      theirAccount: { type: ObjectId, ref: 'Account', default: null },
+      ourAccount: { type: ObjectId, ref: 'Account', default: null }
+    }],
+    updatedByName: { type: String, default: '' }
+  },
+  { timestamps: true }
+);
+
+module.exports = mongoose.model('TajSocietyFinanceSetup', tajSocietyFinanceSetupSchema);

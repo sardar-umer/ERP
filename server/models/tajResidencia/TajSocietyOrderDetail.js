@@ -49,6 +49,7 @@ const tajSocietyOrderDetailSchema = new Schema(
       balance: Number,
       surcharge: Number,
       surchargeDiscount: Number,
+      surchargePaid: Number, // received in Tovus (the Taj ERP has it only on the payment)
       discount: Number,
       narration: String
     }],
@@ -57,10 +58,12 @@ const tajSocietyOrderDetailSchema = new Schema(
       voucherCode: String,
       instrument: String,
       amount: Number,
+      lineId: Schema.Types.ObjectId, // received in Tovus: its line in TajSocietyReceipt
       paidOn: Date, // from the account statement; not there for transfer fees
       recordedOn: Date
     }],
     payableNow: { type: Number, default: null }, // the Taj ERP's own figure (account statement)
+    rev: { type: Number }, // goes up with each payment applied in Tovus
     installmentsAt: { type: Date, default: null }, // last read of the installments, alone or with the rest
     fetchedAt: { type: Date, default: null } // last read of everything; null = only the installments are here
   },

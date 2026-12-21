@@ -32,6 +32,7 @@ const ExcelJS = require('exceljs');
  */
 const router = express.Router();
 router.use('/approval-master', require('./tajSocietyApprovals'));
+router.use('/receipts', require('./tajSocietyReceipts'));
 const SOCIETY_ROLES = ['super_admin', 'taj_residencia_manager'];
 
 const STATUS_ORDER = ['Sold', 'Active', 'Hold', 'Reserve', 'Generated', 'InActive', 'Not set'];

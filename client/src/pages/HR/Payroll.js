@@ -416,6 +416,16 @@ const Payroll = () => {
         return String(a.advanceBatchNumber).localeCompare(String(b.advanceBatchNumber));
       });
 
+      // The month row also lists the employees of its advance batches, with only what is left to pay (fuel + 5%).
+      // They are the batch's own payrolls, shown again: nothing here approves, deletes or counts them twice.
+      monthlyArray.filter((monthly) => !monthly.advanceBatch).forEach((monthly) => {
+        const batches = monthlyArray.filter((b) => b.advanceBatch && b.month === monthly.month && b.year === monthly.year);
+        monthly.advanceLeftRows = batches.flatMap((b) => b.payrolls)
+          .filter((p) => p && p.employee)
+          .map((p) => ({ ...p, showLeftToPay: true }));
+        monthly.advanceLeftAmount = monthly.advanceLeftRows.reduce((sum, p) => sum + advanceSplitOf(p).heldAmount, 0);
+      });
+
       // Sort employees within each monthly group by Employee ID in ascending order
       monthlyArray.forEach(monthly => {
         monthly.payrolls.sort((a, b) => {
@@ -551,9 +561,13 @@ const Payroll = () => {
     const searchQuery = String(employeeDetailsSearch[monthKey] || '').trim().toLowerCase();
 
     // Filter full month list first so search covers every page, then paginate
+    const monthEmployees = monthly.advanceLeftRows?.length
+      ? [...(monthly.payrolls || []), ...monthly.advanceLeftRows]
+        .sort((a, b) => (parseInt(a.employee?.employeeId, 10) || 0) - (parseInt(b.employee?.employeeId, 10) || 0))
+      : (monthly.payrolls || []);
     const filteredPayrolls = !searchQuery
-      ? (monthly.payrolls || [])
-      : (monthly.payrolls || []).filter((payroll) => {
+      ? monthEmployees
+      : monthEmployees.filter((payroll) => {
           const emp = payroll.employee || {};
           const first = String(emp.firstName || '').toLowerCase();
           const last = String(emp.lastName || '').toLowerCase();
@@ -579,7 +593,7 @@ const Payroll = () => {
       currentPage: safePage,
       currentRowsPerPage,
       totalEmployees: filteredPayrolls.length,
-      totalInMonth: (monthly.payrolls || []).length,
+      totalInMonth: monthEmployees.length,
       searchQuery,
       totalPages
     };
@@ -644,10 +658,14 @@ const Payroll = () => {
   };
 
   // Row scope for exports: a batch row exports only its batch, the month row only payrolls outside any batch.
+  // The month row's payroll sheet (monthSheetScope) also has the advance employees, with what is left to pay.
   // No scope (the export bar at the top) exports the whole month.
   const rowExportScope = (monthly) => (monthly?.advanceBatch
     ? { advanceBatch: String(monthly.advanceBatch), label: monthly.advanceBatchNumber || 'advance', rowKey: monthly.rowKey }
     : { advanceBatch: 'none', label: '', rowKey: `${monthly.month}-${monthly.year}` });
+  const monthSheetScope = (monthly) => (monthly?.advanceBatch
+    ? rowExportScope(monthly)
+    : { advanceBatch: '', label: '', rowKey: `${monthly.month}-${monthly.year}` });
   const scopeParams = (scope) => (scope?.advanceBatch ? { advanceBatch: scope.advanceBatch } : {});
   const scopeFileLabel = (periodLabel, scope) => (scope?.label ? `${periodLabel}-${scope.label}` : periodLabel);
 
@@ -764,6 +782,9 @@ const Payroll = () => {
         'Gross Salary', 'Arrears', 'Festival Allow.', 'Total Earn', 'Salary Ded', 'Total Ded', 'Net Payable', 'Type',
         'Adv: 95% Salary', 'Adv: Arrears', 'Advance Paid', 'Balance Held'
       ];
+      // Months with advances: what the month's payroll itself still pays each employee
+      const showsLeft = reportData.summary?.leftToPayAmount != null;
+      if (showsLeft) headers.push('Left to Pay');
 
       const rows = reportData.data.map((r, i) => [
         i + 1,
@@ -787,8 +808,12 @@ const Payroll = () => {
         r.isAdvancePayroll ? Math.round(r.advanceSalaryPart || 0).toLocaleString('en-PK') : '',
         r.isAdvancePayroll && r.advanceArrears ? Math.round(r.advanceArrears).toLocaleString('en-PK') : '',
         r.isAdvancePayroll ? Math.round(r.advanceAmount || 0).toLocaleString('en-PK') : '',
-        r.isAdvancePayroll ? Math.round(r.advanceBalance || 0).toLocaleString('en-PK') : ''
+        r.isAdvancePayroll ? Math.round(r.advanceBalance || 0).toLocaleString('en-PK') : '',
+        ...(showsLeft ? [Math.round(r.leftToPay || 0).toLocaleString('en-PK')] : [])
       ]);
+      if (showsLeft) {
+        rows.push(headers.map((h) => (h === 'Name' ? 'Total left to pay' : h === 'Left to Pay' ? Math.round(reportData.summary.leftToPayAmount).toLocaleString('en-PK') : '')));
+      }
 
       // Advance salary employees of the month (paid early) are named in the header
       const advanceCount = reportData.data.filter((r) => r.isAdvancePayroll).length;
@@ -1083,11 +1108,14 @@ const Payroll = () => {
 
       const rows = monthlyPayrolls.map((monthly) => ({
         period: `${monthly.monthName} ${monthly.year}`,
-        employees: monthly.totalEmployees || 0,
+        employees: (monthly.totalEmployees || 0) + (monthly.advanceLeftRows?.length || 0),
         totalBasicSalary: Math.round(monthly.totalBasicSalary || 0),
         totalGrossSalary: Math.round(monthly.totalGrossSalary || 0),
-        totalNetSalary: Math.round(monthly.totalNetSalary || 0),
-        type: monthly.advanceCount
+        // Advance employees listed in the month row: only what is left to pay them
+        totalNetSalary: Math.round((monthly.totalNetSalary || 0) + (monthly.advanceLeftAmount || 0)),
+        type: monthly.advanceLeftRows?.length
+          ? `Payroll (${monthly.totalEmployees}) + Advance given, left to pay (${monthly.advanceLeftRows.length}, ${Math.round(monthly.advanceLeftAmount)})`
+          : monthly.advanceCount
           ? (monthly.advanceCount === monthly.totalEmployees
             ? `Advance Salary (${monthly.advanceCount})`
             : `Payroll (${monthly.totalEmployees - monthly.advanceCount}) + Advance Salary (${monthly.advanceCount}, net ${Math.round(monthly.advanceNetSalary || 0)})`)
@@ -2666,6 +2694,17 @@ Do you want to:
                                       sx={{ height: 20, fontSize: '0.7rem' }}
                                     />
                                   )}
+                                  {monthly.advanceLeftRows?.length > 0 && (
+                                    <Tooltip title={`${monthly.advanceLeftRows.length} employee(s) already got an advance; ${formatCurrency(monthly.advanceLeftAmount)} is left to pay them with this payroll`}>
+                                      <Chip
+                                        label={`Advance given · ${monthly.advanceLeftRows.length}`}
+                                        size="small"
+                                        color="success"
+                                        variant="outlined"
+                                        sx={{ height: 20, fontSize: '0.7rem' }}
+                                      />
+                                    </Tooltip>
+                                  )}
                                   {monthly.oneTimeCount > 0 && (
                                     <Tooltip title={`Festival allowance (tax free): ${formatCurrency(monthly.oneTimeAmount)} for ${monthly.oneTimeCount} employee(s), this month only`}>
                                       <Chip
@@ -2692,7 +2731,7 @@ Do you want to:
                             </TableCell>
                             <TableCell>
                               <Typography variant="body2">
-                                {monthly.totalEmployees} Employees
+                                {monthly.totalEmployees + (monthly.advanceLeftRows?.length || 0)} Employees
                               </Typography>
                             </TableCell>
                             <TableCell>{formatCurrency(monthly.totalBasicSalary)}</TableCell>
@@ -2702,6 +2741,10 @@ Do you want to:
                               {monthly.advanceBatch ? (
                                 <Tooltip title={`Full net ${formatCurrency(monthly.totalNetSalary)} — held ${formatCurrency(monthly.advanceHeldAmount)} (fuel + 5%) is paid with the monthly payroll`}>
                                   <span>{formatCurrency(monthly.advancePaidAmount)}</span>
+                                </Tooltip>
+                              ) : monthly.advanceLeftRows?.length ? (
+                                <Tooltip title={`Payroll ${formatCurrency(monthly.totalNetSalary)} + left to pay after advance ${formatCurrency(monthly.advanceLeftAmount)} (${monthly.advanceLeftRows.length}). Basic and gross here are without the advance employees: theirs are in the ADV rows.`}>
+                                  <span>{formatCurrency(monthly.totalNetSalary + monthly.advanceLeftAmount)}</span>
                                 </Tooltip>
                               ) : formatCurrency(monthly.totalNetSalary)}
                             </TableCell>
@@ -2730,7 +2773,7 @@ Do you want to:
                                       size="small"
                                       color="primary"
                                       disabled={exportLoadingKey === monthKey}
-                                      onClick={() => exportMonthPayrollCsv(monthly.month, monthly.year, `${monthly.monthName}-${monthly.year}`, rowExportScope(monthly))}
+                                      onClick={() => exportMonthPayrollCsv(monthly.month, monthly.year, `${monthly.monthName}-${monthly.year}`, monthSheetScope(monthly))}
                                     >
                                       {exportLoadingKey === monthKey ? (
                                         <CircularProgress size={18} />
@@ -2861,7 +2904,7 @@ Do you want to:
                                         variant="outlined"
                                         startIcon={exportLoadingKey === monthKey ? <CircularProgress size={14} /> : <DownloadIcon />}
                                         disabled={exportLoadingKey === monthKey}
-                                        onClick={() => exportMonthPayrollCsv(monthly.month, monthly.year, `${monthly.monthName}-${monthly.year}`, rowExportScope(monthly))}
+                                        onClick={() => exportMonthPayrollCsv(monthly.month, monthly.year, `${monthly.monthName}-${monthly.year}`, monthSheetScope(monthly))}
                                       >
                                         Export {monthly.monthName} {monthly.year}{isBatchRow ? ` — ${monthly.advanceBatchNumber}` : ''}
                                       </Button>
@@ -3017,6 +3060,19 @@ Do you want to:
                                                 // Net Pay of an advance = what is paid now: 95% of the salary part
                                                 // + arrears and festival allowance in full; the rest is held
                                                 const sp = advanceSplitOf(payroll);
+                                                // In the month's own payroll: only what is left to pay
+                                                if (payroll.showLeftToPay) {
+                                                  const ap = payroll.advancePayment || {};
+                                                  const isDone = Boolean(ap.balancePaidAt) || payroll.status === 'Paid';
+                                                  return (
+                                                    <Box component="span">
+                                                      {formatCurrency(sp.heldAmount)}
+                                                      <Typography variant="caption" display="block" color="text.secondary" sx={{ lineHeight: 1.3 }}>
+                                                        {isDone ? 'paid' : 'left to pay'} · net {formatCurrency(sp.netSalary)} − advance {formatCurrency(sp.advanceAmount)}{ap.advancePaidAt || isDone ? '' : ' (advance not marked Paid yet)'}
+                                                      </Typography>
+                                                    </Box>
+                                                  );
+                                                }
                                                 const salary95 = Math.floor(((Number(sp.baseAmount) || 0) * 95) / 100);
                                                 const parts = [
                                                   `95% ${formatCurrency(salary95)}`,
@@ -3061,6 +3117,8 @@ Do you want to:
                                                     <EditIcon />
                                                   </IconButton>
                                                 </Tooltip>
+                                                {/* Taken out of its batch from the batch's own row, not from here */}
+                                                {payroll.showLeftToPay ? null : (
                                                 <Tooltip title={payroll.advanceBatch ? `Remove from ${payroll.advanceBatchNumber} (only while the batch is in Draft)` : 'Delete Payroll'}>
                                                   <IconButton
                                                     size="small"
@@ -3070,6 +3128,7 @@ Do you want to:
                                                     <DeleteIcon />
                                                   </IconButton>
                                                 </Tooltip>
+                                                )}
                                               </Box>
                                             </TableCell>
                                           </TableRow>

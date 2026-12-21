@@ -14,7 +14,7 @@ const allDues = () => {
     const today = todayInPakistan();
     const details = await TajSocietyOrderDetail.find({ installmentsAt: { $ne: null } }).select([
       'orderNumber', 'mobile',
-      ...['dueDate', 'amount', 'paid', 'balance', 'surcharge', 'surchargeDiscount', 'discount'].map((f) => `installments.${f}`)
+      ...['dueDate', 'amount', 'paid', 'balance', 'surcharge', 'surchargeDiscount', 'surchargePaid', 'discount'].map((f) => `installments.${f}`)
     ].join(' ')).lean();
     return new Map(details.map((d) => [d.orderNumber, { ...duesOf(d.installments, today), mobile: d.mobile || '' }]));
   };
@@ -51,4 +51,7 @@ async function listDues({ filter, show = 'overdue', sortBy = 'payable', sortDir 
   };
 }
 
-module.exports = { listDues };
+/** After a payment: the next page shows it at once */
+const forgetDues = () => { kept = null; };
+
+module.exports = { listDues, forgetDues };
