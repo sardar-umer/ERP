@@ -316,7 +316,9 @@ export const SOCIETY_MENU = [
     ]
   },
   // Last in the Taj ERP's menu too. Worked out in Tovus from the copied installments
-  { key: 'statement-of-dues', name: 'Statement of Dues' }
+  { key: 'statement-of-dues', name: 'Statement of Dues' },
+  // Not a Taj ERP menu: everything its databases held on the day of the backup, view only
+  { key: 'taj-records', name: 'Taj Records' }
   // The file ends here (cut off inside Transfer → Audit Supervisor): menus after Transfer follow in the full file
 ];
 

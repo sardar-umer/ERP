@@ -1,7 +1,7 @@
 const express = require('express');
 const { authorize } = require('../middleware/auth');
 const { callTajProcedure } = require('../utils/tajErpApi');
-const { requireSocietyAccess, requireSocietyUpdate, canUseSociety } = require('../middleware/societyAccess');
+const { requireSocietyAccess, requireSocietyUpdate, requireSocietyAdmin, canUseSociety, isSocietyAdmin } = require('../middleware/societyAccess');
 const { beginCustomerSync, getCustomerSyncStatus } = require('../utils/tajSocietyCustomerSync');
 const { runNewOrders, runOrderReading, fetchMissingOrders, getOrderSyncStatus } = require('../utils/tajSocietyOrderSync');
 const { getOrderDetail } = require('../utils/tajSocietyOrderDetail');
@@ -16,6 +16,7 @@ const mergers = require('../utils/tajSocietyMergers');
 const paymentPlans = require('../utils/tajSocietyPaymentPlans');
 const { ofTransfers } = require('../utils/tajSocietyApprovals');
 const inventory = require('../utils/tajSocietyInventory');
+const records = require('../utils/tajSocietyRecords');
 const { runPlotReading, getPlotReadingStatus } = require('../utils/tajSocietyPlotSync');
 const TajSocietyTransfer = require('../models/tajResidencia/TajSocietyTransfer');
 const { searchOverdue, exportOverdue, surchargeOptions } = require('../utils/tajSocietySurcharge');
@@ -1041,6 +1042,61 @@ router.get('/inventory/:inventoryList/export', requireSocietyAccess, async (req,
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="Society-${title.replace(/\s+/g, '-')}.xlsx"`);
     res.send(Buffer.from(buffer));
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+// ─── Taj Records (from the Taj ERP's database backup, view only) ─────────────
+
+const recordPage = (q) => ({
+  limit: PAGE_SIZES.includes(Number(q.limit)) ? Number(q.limit) : 25,
+  page: Math.max(1, Math.floor(Number(q.page)) || 1)
+});
+
+// @route GET /api/taj-residencia/society-management/records/kinds
+router.get('/records/kinds', requireSocietyAccess, async (req, res) => {
+  try {
+    res.json({ success: true, data: { ...(await records.listKinds()), canSeeTables: isSocietyAdmin(req.user) } });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+// @route GET /api/taj-residencia/society-management/records[?kind&search&status&type&from&to&page&limit]
+router.get('/records', requireSocietyAccess, async (req, res) => {
+  try {
+    res.json({ success: true, data: await records.listRecords(req.query, recordPage(req.query)) });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+// @route GET /api/taj-residencia/society-management/records/export (same filters, all pages, CSV)
+router.get('/records/export', requireSocietyAccess, async (req, res) => {
+  try {
+    await records.writeRecordsCsv(req.query, res);
+  } catch (err) {
+    // Once rows are on their way the only honest answer is a broken download, not a short file that looks complete
+    if (res.headersSent) res.destroy(err);
+    else fail(res, err);
+  }
+});
+
+// Every table as it was, bank files and staff names included: administrators only
+// @route GET /api/taj-residencia/society-management/records/tables
+router.get('/records/tables', requireSocietyAdmin, async (req, res) => {
+  try {
+    res.json({ success: true, data: await records.listTables() });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+// @route GET /api/taj-residencia/society-management/records/table-rows?table=IERP.TBL_CRM_Order[&search&page&limit]
+router.get('/records/table-rows', requireSocietyAdmin, async (req, res) => {
+  try {
+    res.json({ success: true, data: await records.listTableRows(req.query, recordPage(req.query)) });
   } catch (err) {
     fail(res, err);
   }

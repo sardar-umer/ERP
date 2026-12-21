@@ -22,6 +22,7 @@ import SocietyCheckList from './SocietyCheckList';
 import SocietyInventory from './SocietyInventory';
 import SocietyDues from './SocietyDues';
 import SocietyPaymentPlans from './SocietyPaymentPlans';
+import SocietyRecords from './SocietyRecords';
 import { MergerApprovePage, MergerCreatePage } from './SocietyMergers';
 import { ApprovalAuthoritiesPage, ApprovalStagesPage, ApprovalTypesPage } from './SocietyApprovalSetup';
 import { ApprovalDocumentsPage, MyApprovalsPage } from './SocietyApprovalDocuments';
@@ -47,6 +48,7 @@ const BUILT_PAGES = {
   [`${SOCIETY_BASE_PATH}/surcharge`]: SocietySurcharge,
   [`${SOCIETY_BASE_PATH}/statement-of-dues`]: SocietyDues,
   [`${SOCIETY_BASE_PATH}/payment-plans`]: SocietyPaymentPlans,
+  [`${SOCIETY_BASE_PATH}/taj-records`]: SocietyRecords,
   [`${SOCIETY_BASE_PATH}/up-downgrade/create`]: UpgradeCreatePage,
   [`${SOCIETY_BASE_PATH}/up-downgrade/supervisor`]: UpgradeSupervisorPage,
   [`${SOCIETY_BASE_PATH}/up-downgrade/finance`]: UpgradeFinancePage,

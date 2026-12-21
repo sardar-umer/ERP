@@ -213,4 +213,4 @@ async function surchargeOptions() {
   return { sectors: tidy(sectors), types: tidy(types), sizes: tidy(sizes), installmentTypes: tidy([...new Set([...installmentTypes, 'Principal'])]) };
 }
 
-module.exports = { searchOverdue, exportOverdue, surchargeOptions, parseQuery };
+module.exports = { csvCell, searchOverdue, exportOverdue, surchargeOptions, parseQuery };

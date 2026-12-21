@@ -3,7 +3,8 @@
  *
  * Understands: sections and sub-sections, a long description followed by priced lines (i, ii / a, b / no number),
  * comparative statements with several contractors' rates, whole-contract discounts, amounts added after the total,
- * and totals (used to check that nothing was missed). Nothing is saved here: the import window shows the result first.
+ * totals (used to check that nothing was missed), and work split over several sheets with a summary sheet that adds
+ * tax and takes off a discount. Nothing is saved here: the import window shows the result first.
  */
 
 export const IMPORT_CATEGORIES = [
@@ -44,7 +45,7 @@ const serialStyle = (sn) => {
 const isDiscount = (t) => /\b(discount|rebate)\b/i.test(t);
 const isTotal = (t) => /^\W*(sub[\s-]*total|grand\s*total|g\.?\s*total|net\s*total|total)\b/i.test(t);
 
-const LEAD_WORDS = /^(?:(?:providing|provide|supplying|supply|supplied|laying|fixing|fix|mixing|mix|placing|place|applying|application|installing|installation|intallation|handing over|fabricating|fabrication|testing|testisting|commissioning|compacting|compact|disinfecting|cutting|bending|binding|hoisting|vibrating|curing|and|of|in|position)\b[\s,&/.)]*|[,&/]\s*)+/i;
+const LEAD_WORDS = /^(?:(?:providing|provide|supplying|supply|supplied|transportation|transporting|laying|butt fusion|jointing|fixing|fix|mixing|mix|placing|place|applying|application|installing|installation|intallation|handing over|fabricating|fabrication|testing|testisting|commissioning|compacting|compact|disinfecting|cutting|bending|binding|hoisting|vibrating|curing|and|of|in|position)\b[\s,&/.)]*|[,&/]\s*)+/i;
 
 /** Short readable name out of a long BOQ description */
 export const shortTitle = (text, max = 70, stopAtComma = true) => {
@@ -75,7 +76,7 @@ const CATEGORY_RULES = [
   ['HVAC System', /\b(split ac|air condition|hvac|ducting work)\b/i],
   ['Sewerage', /\b(sewer|manhole cover|pvc manhole|floor drain|upvc pipe class|soil pipe)\b/i],
   ['Plumbing', /\b(wash basin|water closet|commode|towel rail|soap dish|toilet paper|mirrors?|accessories set|vanity)\b(?!.*\blight)/i],
-  ['Water Supply & Gas', /\b(pprc|bib cocks?|stop cocks?|(?:ball|gate|foot) valve|mixer|geyser|centrifugal pump|shower|bath set|sink|water tanks?)\b/i],
+  ['Water Supply & Gas', /\b(pprc|polyethylene pipe|pe pipe|hdpe|fire hydrant|washout|bib cocks?|stop cocks?|(?:ball|gate|foot|sluice|air release) valve|mixer|geyser|centrifugal pump|shower|bath set|sink|water tanks?)\b/i],
   ['Finishes', /\b(tiles?|granite|marble|paint|gypsum|pop ceiling|doors?|wardrobe|kitchen (?:cabinets?|fabrication|top)|railing|handrail|cladding|alumini?um (?:sliding|window|door)\w*|glass|terrazzo)\b/i],
   ['Electrical', /\b(cable|transformer|earthing|distribution box|switch|socket|ceiling fan|lights?|wiring|joint kit)\b/i]
 ];
@@ -206,6 +207,14 @@ export const readBoqSheet = (XLSX, ws, rateIndex = null) => {
     else if (isNum(qty) && txt(row, h.unit)) rows.push({ ...base, kind: 'line', qty, rate: isNum(rateValue) ? rateValue : 0, unit: normalizeUnit(txt(row, h.unit)) });
     else if (text) rows.push({ ...base, kind: 'text' });
   }
+  // I, II, III … under an item count like i, ii, iii: a single I, V or X is then not a section letter
+  const serials = rows.filter((x) => x.sn);
+  const roman = (x) => (x ? x.sn.replace(/[().\s]/g, '') : '');
+  serials.forEach((x, i) => {
+    const before = roman(serials[i - 1]);
+    const inList = { I: roman(serials[i + 1]) === 'II', V: before === 'IV', X: before === 'IX' }[roman(x)];
+    x.style = inList ? 'lower' : serialStyle(x.sn);
+  });
   const lastLine = rows.reduce((last, x, i) => (x.kind === 'line' ? i : last), -1);
   if (lastLine < 0) return { error: 'No priced lines found on this sheet.' };
 
@@ -223,10 +232,10 @@ export const readBoqSheet = (XLSX, ws, rateIndex = null) => {
   /** A heading opens a section when what follows is numbered work of its own, not lines (i, ii / a, b) under it */
   const opensSection = (i) => {
     const x = rows[i];
-    if (x.kind !== 'text' || !serialStyle(x.sn) || x.text.length > 160) return false;
+    if (x.kind !== 'text' || !x.style || x.text.length > 160) return false;
     const at = rows.findIndex((n, j) => j > i && j <= lastLine && (n.kind === 'line' || n.kind === 'text'));
     if (at < 0) return false;
-    const nextStyle = serialStyle(rows[at].sn);
+    const nextStyle = rows[at].style || '';
     return ['num', 'upper', 'code'].includes(nextStyle) || (nextStyle === 'lower' && opensSection(at));
   };
 
@@ -239,7 +248,7 @@ export const readBoqSheet = (XLSX, ws, rateIndex = null) => {
     }
     if (x.kind === 'discount') return;
     if (x.kind === 'text') {
-      const style = serialStyle(x.sn);
+      const style = x.style || '';
       if (opensSection(i)) {
         const same = path.findIndex((p) => p.style === style);
         if (same >= 0) path = path.slice(0, same);
@@ -259,7 +268,7 @@ export const readBoqSheet = (XLSX, ws, rateIndex = null) => {
     }
 
     // Priced line
-    const style = serialStyle(x.sn);
+    const style = x.style || '';
     const own = ['num', 'upper', 'code'].includes(style);
     if (own) parent = null;
     const heading = parent ? shortTitle(parent.title, 60) : '';
@@ -340,29 +349,160 @@ export const readBoqSheet = (XLSX, ws, rateIndex = null) => {
   };
 };
 
-/** Open the file and read every sheet; the visible sheet with the most lines is picked first */
+/** "Sector - A (TULIP)" → "Sector A (Tulip)" */
+const sheetLabel = (text) => clean(text)
+  .replace(/\b(sector|block|phase|zone)\s*[-–:]\s*/i, '$1 ')
+  .replace(/\(\s*([A-Z][A-Z\s]+?)\s*\)/g, (_, w) => `(${w.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase())})`);
+
+/** The one sheet a formula takes its amount from, e.g. 'BOQ Sec-A'!F26 */
+const sheetInFormula = (formula, names) => {
+  const found = new Set();
+  for (const m of String(formula || '').matchAll(/'((?:[^']|'')+)'!|([A-Za-z0-9_.]+)!/g)) found.add((m[1] || m[2]).replace(/''/g, "'"));
+  return found.size === 1 ? names.indexOf([...found][0]) : -1;
+};
+
+/** What a sheet comes to on its own, and the total written on it (null when there is none) */
+const ownTotals = (result) => {
+  const built = buildImportItems({ lines: result.lines, extras: result.extras, sections: result.sections, discount: result.discount });
+  const closing = result.totals.filter((t) => t.closing);
+  return { net: built.net, written: checkAgainstFile(result.totals, built.net).ok ? built.net : closing[closing.length - 1]?.amount ?? null };
+};
+
+/**
+ * A summary sheet lists the other sheets' totals, then adds tax and takes off a discount for the whole contract.
+ * Only what leads to a total that agrees with its own rows is used.
+ * Returns null, or { parts: [{ index, label, amount }], gross, added, addedLabel, discount, total, totalLabel }.
+ */
+const readSummarySheet = (XLSX, ws, sheets) => {
+  const grid = toGrid(XLSX, ws);
+  const names = sheets.map((s) => s.name);
+  const usable = (i) => i >= 0 && sheets[i].count > 0 && !sheets[i].hidden;
+  const parts = [];
+  let col = -1;
+  let last = -1;
+  grid.forEach((row, r) => row.forEach((cell, c) => {
+    if (!cell || !isNum(cell.v) || cell.v <= 0 || (col >= 0 && c !== col)) return;
+    let index = sheetInFormula(ws[XLSX.utils.encode_cell({ r, c })]?.f, names);
+    if (index < 0) {
+      // Typed in by hand: the amount itself tells which sheet it is
+      const same = sheets.map((s, i) => i).filter((i) => usable(i) && closeTo(sheets[i].net, cell.v));
+      index = same.length === 1 ? same[0] : -1;
+    }
+    if (!usable(index) || parts.some((p) => p.index === index)) return;
+    const label = row.slice(0, c).map((x) => (x && typeof x.v === 'string' ? clean(x.v) : '')).sort((x, y) => y.length - x.length)[0];
+    if (isTotal(label || '')) return;
+    parts.push({ index, label: sheetLabel(label || names[index]), amount: cell.v });
+    col = c;
+    last = r;
+  }));
+  if (parts.length < 2) return null;
+
+  const gross = parts.reduce((s, p) => s + p.amount, 0);
+  const out = { parts, gross, added: 0, addedLabel: '', discount: 0, total: null, totalLabel: '' };
+  let added = 0;
+  let discount = 0;
+  let labels = [];
+  grid.slice(last + 1).forEach((row) => {
+    const amount = val(row, col);
+    const text = row.slice(0, col).map((x) => (x && typeof x.v === 'string' ? clean(x.v) : '')).filter(Boolean).join(' ');
+    if (!isNum(amount) || !text) return;
+    if (isTotal(text)) {
+      if (closeTo(gross + added - discount, amount)) Object.assign(out, { added, addedLabel: labels.join(', '), discount, total: amount, totalLabel: text });
+    } else if (isDiscount(text) || amount < 0) discount += Math.abs(amount);
+    else { added += amount; labels = [...labels, text]; }
+  });
+  return { ...out, added: round2(out.added), discount: round2(out.discount) };
+};
+
+/**
+ * Open the file and read every sheet. `ticked` holds the sheets to start with: all the sheets a summary sheet lists,
+ * otherwise only the visible sheet with the most lines (others may be older versions of the same work).
+ */
 export const readBoqWorkbook = (XLSX, data) => {
   const book = XLSX.read(data, { type: 'array' });
   const sheets = book.SheetNames.map((name, i) => {
     const result = readBoqSheet(XLSX, book.Sheets[name]);
-    return { name, hidden: Boolean(book.Workbook?.Sheets?.[i]?.Hidden), count: result.lines?.length || 0, result };
+    return { name, hidden: Boolean(book.Workbook?.Sheets?.[i]?.Hidden), count: result.lines?.length || 0, net: result.error ? 0 : ownTotals(result).net, result };
   });
   const best = sheets.reduce((b, s, i) => {
     const score = s.count + (s.hidden ? 0 : 100000) * (s.count ? 1 : 0);
     return score > b.score ? { i, score } : b;
   }, { i: 0, score: -1 }).i;
-  return { book, sheets, best };
+  const summary = sheets.reduce((found, s, i) => found || (s.hidden || s.count ? null : readSummarySheet(XLSX, book.Sheets[s.name], sheets)), null);
+  return { book, sheets, best, summary, ticked: summary ? summary.parts.map((p) => p.index).sort((a, b) => a - b) : [best] };
+};
+
+/**
+ * Several sheets as one BOQ, each sheet a section of its own. `sheets` = the ticked ones: [{ index, name, result }].
+ * The summary's tax and discount are taken for these sheets' share of it, so leaving a sector out leaves its tax out.
+ */
+export const combineBoqSheets = (sheets, summary = null) => {
+  const listed = sheets.filter((s) => summary?.parts.some((p) => p.index === s.index));
+  if (sheets.length === 1 && !listed.length) return sheets[0].result;
+
+  const out = { sections: [], lines: [], zeroLines: [], extras: [], warnings: [] };
+  let written = 0;
+  let listedNet = 0;
+  sheets.forEach(({ index, name, result }) => {
+    const label = summary?.parts.find((p) => p.index === index)?.label || sheetLabel(name);
+    const pre = (id) => `${index}:${id}`;
+    const top = pre('sheet');
+    // A discount written on the sheet itself belongs to its own lines only
+    const { share } = buildImportItems({ lines: result.lines, discount: result.discount });
+    const move = (l) => ({
+      ...l,
+      key: pre(l.key),
+      group: pre(l.group),
+      sectionIds: [top, ...l.sectionIds.map(pre)],
+      ...(share > 0 ? { rate: Math.round(l.rate * (1 - share) * 1e6) / 1e6, fileRate: l.rate } : {})
+    });
+    out.sections.push({ id: top, name: label, full: `${label} (sheet "${name}")`, level: 0, parent: null });
+    result.sections.forEach((s) => out.sections.push({ ...s, id: pre(s.id), level: s.level + 1, parent: s.parent ? pre(s.parent) : top }));
+    out.lines.push(...result.lines.map(move));
+    out.zeroLines.push(...result.zeroLines.map(move));
+    out.extras.push(...result.extras.map((x) => ({ ...x, key: pre(x.key), title: `${label}: ${x.title}`.slice(0, 90) })));
+    out.warnings.push(...result.warnings.map((w) => `${label}, ${w[0].toLowerCase()}${w.slice(1)}`));
+    const own = ownTotals(result);
+    written = written === null || own.written === null ? null : written + own.written;
+    if (listed.some((s) => s.index === index)) listedNet += own.net;
+  });
+
+  const all = Boolean(summary) && listed.length === summary.parts.length;
+  const part = !listed.length ? 0 : all ? 1 : listedNet / summary.gross;
+  const added = round2((summary?.added || 0) * part);
+  const discount = round2((summary?.discount || 0) * part);
+  if (listed.length && summary.total === null) {
+    out.warnings.unshift('The summary sheet has no total that agrees with its own rows, so no tax or discount was taken from it. Check them yourself.');
+  }
+  const totals = [];
+  if (all && listed.length === sheets.length && summary.total !== null) {
+    totals.push({ label: summary.totalLabel, amount: summary.total, closing: true });
+  } else if (written !== null) {
+    const adjusted = added || discount ? ', with their share of the tax and discount' : '';
+    totals.push({ label: `the ticked sheets' own totals${adjusted}`, amount: written + added - discount, closing: true });
+  }
+  return {
+    ...out,
+    heading: sheets[0].result.heading,
+    labourRate: sheets.every((s) => s.result.labourRate),
+    discount,
+    added,
+    addedLabel: added ? summary.addedLabel : '',
+    totals
+  };
 };
 
 /**
  * Lines as they will be saved. A whole-contract discount lowers every rate by the same share, because sublet
  * contracts are quantity × rate; the rate before discount is kept in the notes. The share is worked out on every
  * line in the file (fullGross), so leaving a line out does not change the rates of the others.
+ * `added` (tax on the whole contract) raises the rates in the same way; `share` is then below zero.
  */
-export const buildImportItems = ({ lines, extras = [], sections = [], names = {}, discount = 0, fullGross = null, notesPrefix = '' }) => {
+export const buildImportItems = ({ lines, extras = [], sections = [], names = {}, discount = 0, added = 0, fullGross = null, notesPrefix = '' }) => {
   const gross = lines.reduce((s, l) => s + l.quantity * l.rate, 0);
   const base = fullGross ?? gross;
-  const share = base > 0 ? Math.min(Math.max(Number(discount) || 0, 0), base) / base : 0;
+  const share = base > 0 ? (Math.min(Math.max(Number(discount) || 0, 0), base) - Math.max(Number(added) || 0, 0)) / base : 0;
+  const rateNote = Number(added) > 0 ? 'Rate before tax and discount' : 'Rate before discount';
   const byId = new Map(sections.map((s) => [s.id, s]));
   const phases = [];
   const phaseOf = (line) => {
@@ -380,10 +520,10 @@ export const buildImportItems = ({ lines, extras = [], sections = [], names = {}
     description: l.description,
     unit: clean(l.unit),
     estimatedQuantity: l.quantity,
-    estimatedUnitPrice: share > 0 ? Math.round(l.rate * (1 - share) * 1e6) / 1e6 : l.rate,
+    estimatedUnitPrice: share ? Math.round(l.rate * (1 - share) * 1e6) / 1e6 : l.rate,
     phase: phaseOf(l),
     category: l.category,
-    notes: [notesPrefix, share > 0 ? `Rate before discount: ${l.rate}` : ''].filter(Boolean).join('. ')
+    notes: [notesPrefix, share || l.fileRate ? `${rateNote}: ${l.fileRate ?? l.rate}` : ''].filter(Boolean).join('. ')
   }));
   extras.filter((e) => e.include).forEach((e) => items.push({
     itemCode: '', title: clean(e.title), description: e.description, unit: 'Job',

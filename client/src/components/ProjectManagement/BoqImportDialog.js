@@ -7,7 +7,7 @@ import {
 import { UploadFile as UploadIcon } from '@mui/icons-material';
 import { importBOQ } from '../../services/projectManagementService';
 import {
-  IMPORT_CATEGORIES, buildImportItems, checkAgainstFile, readBoqSheet, readBoqWorkbook
+  IMPORT_CATEGORIES, buildImportItems, checkAgainstFile, combineBoqSheets, readBoqSheet, readBoqWorkbook
 } from '../../utils/boqExcelImport';
 
 const money = (n) => `Rs ${Math.round(Number(n) || 0).toLocaleString('en-PK')}`;
@@ -16,20 +16,22 @@ const COST_TYPES = ['Materials', 'Labor', 'Equipment', 'Subcontractor', 'Conting
 
 /**
  * Import a contractor work-order BOQ from Excel: pick the file, check what was read against the file's own
- * total, rename sections or untick lines, then save everything as one BOQ document.
+ * total, tick the sheets that belong to it, rename sections or untick lines, then save everything as one BOQ document.
  */
 const BoqImportDialog = ({ projectId, projectName, existingCount, onClose, onImported }) => {
   const fileRef = useRef(null);
   const workbook = useRef(null); // { XLSX, book }
   const [fileName, setFileName] = useState('');
   const [sheets, setSheets] = useState([]);
-  const [sheetIndex, setSheetIndex] = useState(0);
+  const [summary, setSummary] = useState(null);
+  const [ticked, setTicked] = useState([]); // sheets to import, in file order
   const [read, setRead] = useState(null);
   const [lines, setLines] = useState([]);
   const [excluded, setExcluded] = useState(() => new Set());
   const [extras, setExtras] = useState([]);
   const [names, setNames] = useState({});
   const [discount, setDiscount] = useState('');
+  const [added, setAdded] = useState(''); // tax the summary sheet adds on the whole contract
   const [title, setTitle] = useState('');
   const [costType, setCostType] = useState('Materials');
   const [loading, setLoading] = useState(false);
@@ -44,7 +46,15 @@ const BoqImportDialog = ({ projectId, projectName, existingCount, onClose, onImp
     setExtras(result.extras || []);
     setNames({});
     setDiscount(result.discount ? String(result.discount) : '');
+    setAdded(result.added ? String(result.added) : '');
     setCostType(result.labourRate ? 'Labor' : 'Materials');
+  };
+
+  const showSheets = (all, indexes, itsSummary) => {
+    setTicked(indexes);
+    const chosen = indexes.map((index) => ({ index, name: all[index].name, result: all[index].result }));
+    if (chosen.length) show(chosen.length === 1 && chosen[0].result.error ? chosen[0].result : combineBoqSheets(chosen, itsSummary));
+    else { show({}); setRead(null); }
   };
 
   const pickFile = async (e) => {
@@ -55,15 +65,17 @@ const BoqImportDialog = ({ projectId, projectName, existingCount, onClose, onImp
     setError('');
     setRead(null);
     setSheets([]);
+    setTicked([]);
     setFileName(file.name);
     setTitle(file.name.replace(/\.(xlsx|xls|xlsm)$/i, '').replace(/\s+/g, ' ').trim());
     try {
       const XLSX = await import('xlsx');
-      const { book, sheets: found, best } = readBoqWorkbook(XLSX, new Uint8Array(await file.arrayBuffer()));
+      const { book, sheets: found, summary: itsSummary, ticked: first } = readBoqWorkbook(XLSX, new Uint8Array(await file.arrayBuffer()));
       workbook.current = { XLSX, book };
       setSheets(found);
-      setSheetIndex(best);
-      show(found[best]?.result || { error: 'This file has no sheets.' });
+      setSummary(itsSummary);
+      if (found.length) showSheets(found, first, itsSummary);
+      else show({ error: 'This file has no sheets.' });
     } catch (err) {
       setError('This file could not be read. Save it as .xlsx in Excel and try again.');
     } finally {
@@ -71,14 +83,17 @@ const BoqImportDialog = ({ projectId, projectName, existingCount, onClose, onImp
     }
   };
 
-  const changeSheet = (i) => {
-    setSheetIndex(i);
-    show(sheets[i].result);
-  };
-  const changeRate = (i) => {
+  const tickSheet = (i, on) => showSheets(sheets, on ? [...ticked, i].sort((a, b) => a - b) : ticked.filter((x) => x !== i), summary);
+  const changeRate = (index, rateIndex) => {
     const { XLSX, book } = workbook.current;
-    show(readBoqSheet(XLSX, book.Sheets[sheets[sheetIndex].name], i));
+    const result = readBoqSheet(XLSX, book.Sheets[sheets[index].name], rateIndex);
+    const next = sheets.map((s, i) => (i === index ? { ...s, result, net: buildImportItems(result).net } : s));
+    setSheets(next);
+    showSheets(next, ticked, summary);
   };
+  // One sheet always shows where its rates come from; of several, only those with a choice
+  const rateSheets = ticked.filter((i) => ticked.length === 1 || sheets[i].result.rateColumns?.length > 1);
+  const leftOut = sheets.filter((s, i) => s.count > 0 && !s.hidden && !ticked.includes(i));
 
   const setLine = (key, patch) => setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const toggle = (keys, on) => setExcluded((prev) => {
@@ -90,12 +105,12 @@ const BoqImportDialog = ({ projectId, projectName, existingCount, onClose, onImp
   const kept = useMemo(() => lines.filter((l) => !excluded.has(l.key)), [lines, excluded]);
   // The whole file is compared with its own total; lines left out by the user are then taken off
   const whole = useMemo(
-    () => buildImportItems({ lines, extras, sections: read?.sections || [], names, discount }),
-    [lines, extras, read, names, discount]
+    () => buildImportItems({ lines, extras, sections: read?.sections || [], names, discount, added }),
+    [lines, extras, read, names, discount, added]
   );
   const result = useMemo(
-    () => buildImportItems({ lines: kept, extras, sections: read?.sections || [], names, discount, fullGross: whole.gross }),
-    [kept, extras, read, names, discount, whole.gross]
+    () => buildImportItems({ lines: kept, extras, sections: read?.sections || [], names, discount, added, fullGross: whole.gross }),
+    [kept, extras, read, names, discount, added, whole.gross]
   );
   const check = read ? checkAgainstFile(read.totals, whole.net) : null;
   const { share } = result;
@@ -120,13 +135,18 @@ const BoqImportDialog = ({ projectId, projectName, existingCount, onClose, onImp
     setSaving(true);
     setError('');
     try {
-      const rate = read.rateColumns[read.rateIndex];
+      const from = ticked.map((i) => {
+        const { name, result: r } = sheets[i];
+        const rate = r.rateColumns[r.rateIndex];
+        return `sheet "${name}", rates from column ${rate.column} (${rate.label})`;
+      });
       const res = await importBOQ(projectId, {
         title: title.trim(),
         description: read.heading,
         notes: [
-          `Imported from ${fileName}, sheet "${sheets[sheetIndex].name}", rates from column ${rate.column} (${rate.label})`,
-          share > 0 ? `Discount of ${money(discount)} taken off every rate` : ''
+          `Imported from ${fileName}, ${from.join('; ')}`,
+          Number(added) > 0 ? `${money(added)} (${read.addedLabel || 'tax'}) added to the rates` : '',
+          Number(discount) > 0 ? `Discount of ${money(discount)} taken off every rate` : ''
         ].filter(Boolean).join('. '),
         cbsCategory: costType,
         items: result.items
@@ -164,12 +184,24 @@ const BoqImportDialog = ({ projectId, projectName, existingCount, onClose, onImp
         )}
 
         {sheets.length > 1 && (
-          <TextField select size="small" label="Sheet" value={sheetIndex} onChange={(e) => changeSheet(Number(e.target.value))} sx={{ minWidth: 280, mb: 2 }}>
+          <Box sx={{ mb: 2 }}>
+            <Typography variant="subtitle2">Sheets to import</Typography>
+            {summary && <Typography variant="body2" color="text.secondary">The summary sheet lists {summary.parts.length} sheets, so they are ticked. Each becomes a section.</Typography>}
+            {!summary && leftOut.length > 0 && (
+              <Typography variant="body2" color="text.secondary">Tick every sheet that is part of this contract. Leave out older versions of the same work.</Typography>
+            )}
             {sheets.map((s, i) => (
-              <MenuItem key={s.name} value={i}>{s.name}{s.hidden ? ' (hidden in Excel)' : ''}: {s.count} lines</MenuItem>
+              <FormControlLabel key={s.name} sx={{ display: 'flex' }}
+                control={<Checkbox size="small" checked={ticked.includes(i)} disabled={saving || (!s.count && !ticked.includes(i))} onChange={(e) => tickSheet(i, e.target.checked)} />}
+                label={(
+                  <Typography variant="body2">
+                    {s.name}{s.hidden ? ' (hidden in Excel)' : ''}: {s.count ? <>{s.count} lines, <strong>{money(s.net)}</strong></> : 'no priced lines'}
+                  </Typography>
+                )} />
             ))}
-          </TextField>
+          </Box>
         )}
+        {sheets.length > 0 && !ticked.length && <Alert severity="info">Tick at least one sheet.</Alert>}
 
         {read && (
           <>
@@ -177,21 +209,32 @@ const BoqImportDialog = ({ projectId, projectName, existingCount, onClose, onImp
               <Grid item xs={12} md={6}>
                 <TextField fullWidth size="small" required label="BOQ document name" value={title} onChange={(e) => setTitle(e.target.value)} />
               </Grid>
-              <Grid item xs={12} sm={6} md={3}>
-                <TextField fullWidth select size="small" label="Rates from" value={read.rateIndex} onChange={(e) => changeRate(Number(e.target.value))}
-                  helperText={read.rateColumns.length > 1 ? 'Choose the awarded contractor’s rates' : ''}>
-                  {read.rateColumns.map((r, i) => <MenuItem key={r.column} value={i}>{r.label} (column {r.column})</MenuItem>)}
-                </TextField>
-              </Grid>
+              {rateSheets.map((i) => {
+                const { name, result: r } = sheets[i];
+                return (
+                  <Grid item xs={12} sm={6} md={3} key={name}>
+                    <TextField fullWidth select size="small" label={ticked.length > 1 ? `Rates from (${name})` : 'Rates from'} value={r.rateIndex}
+                      onChange={(e) => changeRate(i, Number(e.target.value))} helperText={r.rateColumns.length > 1 ? 'Choose the awarded contractor’s rates' : ''}>
+                      {r.rateColumns.map((c, at) => <MenuItem key={c.column} value={at}>{c.label} (column {c.column})</MenuItem>)}
+                    </TextField>
+                  </Grid>
+                );
+              })}
               <Grid item xs={12} sm={6} md={3}>
                 <TextField fullWidth select size="small" label="Cost type" value={costType} onChange={(e) => setCostType(e.target.value)}>
                   {COST_TYPES.map((c) => <MenuItem key={c} value={c}>{c}</MenuItem>)}
                 </TextField>
               </Grid>
+              {read.added > 0 && (
+                <Grid item xs={12} sm={6} md={3}>
+                  <TextField fullWidth size="small" type="number" label="Tax on the whole contract (Rs)" value={added}
+                    onChange={(e) => setAdded(e.target.value)} inputProps={{ min: 0 }} helperText={read.addedLabel} />
+                </Grid>
+              )}
               <Grid item xs={12} sm={6} md={3}>
                 <TextField fullWidth size="small" type="number" label="Discount on the whole contract (Rs)" value={discount}
                   onChange={(e) => setDiscount(e.target.value)} inputProps={{ min: 0 }}
-                  helperText={share > 0 ? `Every rate is lowered by ${(share * 100).toFixed(2)}%` : 'None'} />
+                  helperText={share ? `Every rate is ${share > 0 ? 'lowered' : 'raised'} by ${Math.abs(share * 100).toFixed(2)}%` : 'None'} />
               </Grid>
               {extras.length > 0 && (
                 <Grid item xs={12} md={9}>
@@ -209,7 +252,7 @@ const BoqImportDialog = ({ projectId, projectName, existingCount, onClose, onImp
               <Stack direction="row" gap={4} flexWrap="wrap">
                 {[
                   ['Lines', result.items.length.toLocaleString('en-PK')],
-                  ['Before discount', money(result.gross)],
+                  [Number(added) > 0 ? 'Before tax and discount' : 'Before discount', money(result.gross)],
                   ['Total to import', money(result.net)]
                 ].map(([label, value]) => (
                   <Box key={label}>
@@ -289,7 +332,7 @@ const BoqImportDialog = ({ projectId, projectName, existingCount, onClose, onImp
                                 <Tooltip title={<span style={{ whiteSpace: 'pre-line' }}>{l.description}</span>} placement="bottom-start" enterDelay={600}>
                                   <TextField fullWidth multiline variant="standard" value={l.title} disabled={off} error={!off && !l.title.trim()}
                                     onChange={(e) => setLine(l.key, { title: e.target.value })}
-                                    InputProps={{ disableUnderline: true, sx: { fontSize: 14 } }} inputProps={{ 'aria-label': `Title of row ${l.excelRow}` }} />
+                                    InputProps={{ disableUnderline: true, sx: { fontSize: 14 } }} inputProps={{ 'aria-label': `Title of row ${l.excelRow}${ticked.length > 1 ? `, ${groupTitle(g)}` : ''}` }} />
                                 </Tooltip>
                               </TableCell>
                               <TableCell>
@@ -305,7 +348,7 @@ const BoqImportDialog = ({ projectId, projectName, existingCount, onClose, onImp
                               <TableCell align="right">{l.quantity.toLocaleString('en-PK')}</TableCell>
                               <TableCell align="right">
                                 {rateText(l.rate * (1 - share))}
-                                {share > 0 && <Typography variant="caption" color="text.secondary" display="block">was {rateText(l.rate)}</Typography>}
+                                {(share !== 0 || l.fileRate) && <Typography variant="caption" color="text.secondary" display="block">was {rateText(l.fileRate ?? l.rate)}</Typography>}
                               </TableCell>
                               <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{money(l.quantity * l.rate * (1 - share))}</TableCell>
                             </TableRow>
