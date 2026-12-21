@@ -1385,7 +1385,7 @@ const Payroll = () => {
         fetchStats();
       } catch (err) {
         console.error(err);
-        setError('Failed to delete payroll');
+        alert(err.response?.data?.message || 'Failed to delete payroll');
       }
     }
   };
@@ -1399,19 +1399,19 @@ const Payroll = () => {
       alert(res.data?.message || 'Removed from the batch');
       fetchMonthlyPayrolls();
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not remove from the batch');
+      alert(err.response?.data?.message || 'Could not remove from the batch');
     }
   };
 
   const handleDeleteMonthlySummary = async (month, year, monthName) => {
-    if (window.confirm(`Are you sure you want to delete all payrolls for ${monthName} ${year}?`)) {
+    if (window.confirm(`Are you sure you want to delete all Draft payrolls for ${monthName} ${year}? Advance salary batches are not deleted.`)) {
       try {
-        await api.delete(`/payroll/month/${year}/${month}`);
-        alert(`Successfully deleted all payrolls for ${monthName} ${year}`);
+        const res = await api.delete(`/payroll/month/${year}/${month}`);
+        alert(`${monthName} ${year}: ${res.data?.message || 'payroll deleted'}`);
         fetchPayrolls();
       } catch (err) {
         console.error(err);
-        setError(err.response?.data?.message || 'Failed to delete monthly payrolls');
+        alert(err.response?.data?.message || 'Failed to delete monthly payrolls');
       }
     }
   };
@@ -1773,6 +1773,9 @@ Do you want to:
 
   return (
     <Box sx={{ p: 3 }}>
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>{error}</Alert>
+      )}
       {/* Header */}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
         <Typography variant="h4" component="h1" gutterBottom>

@@ -3484,17 +3484,23 @@ router.get('/:id/download',
 );
 
 // @route   DELETE /api/payroll/month/:year/:month
-// @desc    Delete all payrolls and approval for a specific month
+// @desc    Delete a month's Draft payrolls and its approval. Advance batches (ADV-…) have their own rows and
+//          approval: they are never deleted here and do not stop the month from being deleted.
 // @access  Private (HR and Admin)
 router.delete('/month/:year/:month',
   authorize('super_admin', 'admin', 'hr_manager'),
   asyncHandler(async (req, res) => {
-    const { year, month } = req.params;
+    const year = Number(req.params.year);
+    const month = Number(req.params.month);
+    if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) {
+      return res.status(400).json({ success: false, message: 'Invalid month or year' });
+    }
+    const monthRow = { month, year, advanceBatch: null };
 
-    // Non-Draft payrolls are locked — month cannot be deleted once any leave Draft
+    // Non-Draft payrolls are locked — month cannot be deleted once any regular payroll leaves Draft
     const lockedCount = await Payroll.countDocuments({
-      month,
-      year,
+      ...monthRow,
+      isAdvancePayroll: { $ne: true },
       status: { $ne: 'Draft' }
     });
     if (lockedCount > 0) {
@@ -3505,15 +3511,20 @@ router.delete('/month/:year/:month',
     }
 
     // Payrolls that paid arrears: generation marked those arrears Paid — put them back after deleting
-    const withArrears = await Payroll.find({ month, year, status: 'Draft', arrears: { $gt: 0 } })
+    const withArrears = await Payroll.find({ ...monthRow, status: 'Draft', arrears: { $gt: 0 } })
       .select('employee month year appliedArrears')
       .lean();
 
     // Delete all Draft payrolls for this month
-    await Payroll.deleteMany({ month, year, status: 'Draft' });
+    const { deletedCount } = await Payroll.deleteMany({ ...monthRow, status: 'Draft' });
+    if (!deletedCount) {
+      return res.status(404).json({ success: false, message: 'No Draft payrolls found to delete for this month' });
+    }
 
-    // Delete the approval document
-    await PayrollMonthlyApproval.deleteMany({ month, year });
+    // Delete the approval document, unless older advances made before batches still rely on it
+    if (!(await Payroll.exists(monthRow))) {
+      await PayrollMonthlyApproval.deleteMany({ month, year });
+    }
 
     let arrearsRestored = 0;
     for (const p of withArrears) {
@@ -3523,8 +3534,9 @@ router.delete('/month/:year/:month',
     res.json({
       success: true,
       message: arrearsRestored
-        ? `Monthly payroll deleted — arrears of ${arrearsRestored} employee(s) are pending again and will be included when the month is regenerated`
-        : 'Monthly payroll deleted successfully',
+        ? `${deletedCount} Draft payroll(s) deleted — arrears of ${arrearsRestored} employee(s) are pending again and will be included when the month is regenerated`
+        : `${deletedCount} Draft payroll(s) deleted`,
+      deletedCount,
       arrearsRestored
     });
   })
