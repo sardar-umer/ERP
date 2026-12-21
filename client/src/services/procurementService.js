@@ -1,4 +1,5 @@
 import api from './api';
+import { CASH_APPROVAL_UPLOAD_TIMEOUT } from '../utils/cashApprovalFormAttachments';
 
 const procurementService = {
   // Purchase Orders
@@ -145,14 +146,14 @@ const procurementService = {
   createCashApproval: async (data) => {
     const isFormData = typeof FormData !== 'undefined' && data instanceof FormData;
     const response = await api.post('/cash-approvals', data, isFormData
-      ? { headers: { 'Content-Type': 'multipart/form-data' } }
+      ? { headers: { 'Content-Type': 'multipart/form-data' }, timeout: CASH_APPROVAL_UPLOAD_TIMEOUT }
       : undefined);
     return response.data;
   },
   updateCashApproval: async (id, data) => {
     const isFormData = typeof FormData !== 'undefined' && data instanceof FormData;
     const response = await api.put(`/cash-approvals/${id}`, data, isFormData
-      ? { headers: { 'Content-Type': 'multipart/form-data' } }
+      ? { headers: { 'Content-Type': 'multipart/form-data' }, timeout: CASH_APPROVAL_UPLOAD_TIMEOUT }
       : undefined);
     return response.data;
   },
@@ -237,7 +238,7 @@ const procurementService = {
     const formData = new FormData();
     files.forEach((file) => formData.append('files', file));
     const response = await api.post(`/cash-approvals/${id}/signed-check-upload`, formData, {
-      headers: { 'Content-Type': 'multipart/form-data' }
+      headers: { 'Content-Type': 'multipart/form-data' }, timeout: CASH_APPROVAL_UPLOAD_TIMEOUT
     });
     return response.data;
   },
@@ -245,7 +246,7 @@ const procurementService = {
     const formData = new FormData();
     files.forEach((file) => formData.append('files', file));
     const response = await api.post(`/cash-approvals/${id}/purchase-evidence-upload`, formData, {
-      headers: { 'Content-Type': 'multipart/form-data' }
+      headers: { 'Content-Type': 'multipart/form-data' }, timeout: CASH_APPROVAL_UPLOAD_TIMEOUT
     });
     return response.data;
   },

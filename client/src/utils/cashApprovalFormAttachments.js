@@ -1,5 +1,19 @@
 /** Build multipart fields for cash approval line attachments */
 
+export const CASH_APPROVAL_ATTACHMENT_MAX_MB = 50; // per file (server allows the same)
+export const CASH_APPROVAL_UPLOAD_TIMEOUT = 10 * 60 * 1000; // large files need longer than the default 60 seconds
+
+/** Returns the files within the size limit; tells the user which ones were left out. */
+export function keepCashApprovalFilesWithinLimit(files) {
+  const picked = Array.from(files || []);
+  const maxBytes = CASH_APPROVAL_ATTACHMENT_MAX_MB * 1024 * 1024;
+  const tooBig = picked.filter((f) => f.size > maxBytes);
+  if (tooBig.length) {
+    window.alert(`${tooBig.map((f) => f.name).join(', ')}: larger than ${CASH_APPROVAL_ATTACHMENT_MAX_MB} MB, not added. Each attachment can be up to ${CASH_APPROVAL_ATTACHMENT_MAX_MB} MB.`);
+  }
+  return picked.filter((f) => f.size <= maxBytes);
+}
+
 export function serializeCashApprovalItemsForSubmit(items) {
   return (items || []).map((item) => {
     const { _pendingFiles, _pendingFile, ...rest } = item;

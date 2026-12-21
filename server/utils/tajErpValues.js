@@ -26,4 +26,7 @@ const parseTimestampDay = (v) => {
   return new Date(Math.floor((Number(m[1]) + 5 * 60 * 60 * 1000) / dayMs) * dayMs);
 };
 
-module.exports = { text, decode, parseDay, parseTimestampDay };
+/** How the Taj ERP writes an order number: as it is, only order 3 is "03" there */
+const tajOrderCode = (orderNumber) => (Number(orderNumber) === 3 ? '03' : String(orderNumber));
+
+module.exports = { tajOrderCode, text, decode, parseDay, parseTimestampDay };

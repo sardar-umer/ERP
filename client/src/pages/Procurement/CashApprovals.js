@@ -40,6 +40,7 @@ import LineAttachmentCell from '../../components/common/LineAttachmentCell';
 import {
   appendCashApprovalLineAttachmentsToFormData,
   emptyCashApprovalLine,
+  keepCashApprovalFilesWithinLimit,
   serializeCashApprovalItemsForSubmit
 } from '../../utils/cashApprovalFormAttachments';
 import { resolveUploadPublicUrl } from '../../components/CashApprovals/cashApprovalGeneralDocumentUtils';
@@ -1387,7 +1388,7 @@ const CashApprovalsPage = ({ embedCaId = null, embedViewCaId = null, onEmbedClos
 
   const uploadSignedCheckEvidence = async (fileList) => {
     if (!actionDialog?.ca?._id) return;
-    const files = Array.from(fileList || []);
+    const files = keepCashApprovalFilesWithinLimit(fileList);
     if (!files.length) return;
     try {
       setSignedCheckUploadLoading(true);
@@ -1403,7 +1404,7 @@ const CashApprovalsPage = ({ embedCaId = null, embedViewCaId = null, onEmbedClos
   };
   const uploadPurchaseEvidence = async (fileList) => {
     if (!actionDialog?.ca?._id) return;
-    const files = Array.from(fileList || []);
+    const files = keepCashApprovalFilesWithinLimit(fileList);
     if (!files.length) return;
     try {
       setPurchaseEvidenceUploadLoading(true);

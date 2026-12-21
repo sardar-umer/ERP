@@ -291,6 +291,8 @@ export const SOCIETY_MENU = [
       { key: 'approve', name: 'Approve Request' }
     ]
   },
+  // Kept in Tovus; it starts with all plans of the Taj ERP
+  { key: 'payment-plans', name: 'Payment Plan' },
   {
     // Own design: the Taj ERP's pages were empty and its API has nothing for it
     key: 'up-downgrade',

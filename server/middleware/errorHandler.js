@@ -44,7 +44,7 @@ const errorHandler = (err, req, res, next) => {
 
   // File upload errors
   if (err.code === 'LIMIT_FILE_SIZE') {
-    const message = req.originalUrl && req.originalUrl.startsWith('/api/utility-bills')
+    const message = /^\/api\/(utility-bills|cash-approvals)/.test(req.originalUrl || '')
       ? 'File too large — each attachment can be up to 50 MB'
       : 'File too large';
     error = { message, statusCode: 400 };

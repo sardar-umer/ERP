@@ -16,8 +16,9 @@ const crypto = require('crypto');
 const TajSocietyOrder = require('../models/tajResidencia/TajSocietyOrder');
 const TajErpSyncState = require('../models/tajResidencia/TajErpSyncState');
 const { callTajProcedure } = require('./tajErpApi');
-const { text, parseDay } = require('./tajErpValues');
+const { tajOrderCode, text, parseDay } = require('./tajErpValues');
 const { copyOrderDetail } = require('./tajSocietyOrderDetail');
+const { planCodeOf } = require('./tajSocietyOrderPlans');
 
 const PROCEDURE = 'SP_CRM_GetOrdersList';
 const NEW_LIST = 'society_orders_new';
@@ -77,7 +78,7 @@ const callOrders = async (parameters, timeout) => {
 const tajSource = {
   newest: (count) => callOrders({ NoOfReccords: count }, 120000),
   byCustomer: (name) => callOrders({ CustomerName: name }, 45000),
-  byNumber: (number) => callOrders({ OrderCode: String(number) }, 20000),
+  byNumber: (number) => callOrders({ OrderCode: tajOrderCode(number) }, 20000),
   detail: (number) => copyOrderDetail(number),
   pauseMs: 50,
   retryMs: 2000
@@ -108,7 +109,10 @@ const saveOrders = async (docs) => {
   await TajSocietyOrder.bulkWrite(docs.map((doc) => ({
     updateOne: {
       filter: { orderNumber: doc.orderNumber },
-      update: { $set: { ...doc, checkedAt: now, missCount: 0, removedFromTajAt: null } },
+      update: {
+        $set: { ...doc, checkedAt: now, missCount: 0, removedFromTajAt: null },
+        $setOnInsert: { planCode: planCodeOf(doc.orderNumber) } // orders already here: linkOrderPlans
+      },
       upsert: true
     }
   })), { ordered: false });

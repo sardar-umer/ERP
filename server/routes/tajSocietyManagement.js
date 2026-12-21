@@ -13,6 +13,7 @@ const { listFees, refreshFeesIfOld } = require('../utils/tajSocietyTransferFees'
 const checkList = require('../utils/tajSocietyCheckList');
 const orderRequests = require('../utils/tajSocietyOrderRequests');
 const mergers = require('../utils/tajSocietyMergers');
+const paymentPlans = require('../utils/tajSocietyPaymentPlans');
 const { ofTransfers } = require('../utils/tajSocietyApprovals');
 const inventory = require('../utils/tajSocietyInventory');
 const { runPlotReading, getPlotReadingStatus } = require('../utils/tajSocietyPlotSync');
@@ -423,6 +424,41 @@ Object.entries({ approve: 'approved', reject: 'rejected' }).forEach(([action, st
       fail(res, err);
     }
   });
+});
+
+// ─── Payment Plan Configuration (kept in Tovus) ───
+
+// @route GET|POST /api/taj-residencia/society-management/payment-plans, PUT|DELETE .../payment-plans/:id
+router.get('/payment-plans', requireSocietyAccess, async (req, res) => {
+  try {
+    const [plans, catalogues] = await Promise.all([paymentPlans.list(), TajSocietyOrder.distinct('block', { removedFromTajAt: null })]);
+    res.json({ success: true, data: { plans, catalogues: catalogues.filter(Boolean).sort((a, b) => a.localeCompare(b)), canEdit: canUseSociety(req.user, 'update') } });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+router.post('/payment-plans', requireSocietyUpdate, async (req, res) => {
+  try {
+    res.status(201).json({ success: true, data: await paymentPlans.create(req.body, req.user) });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+router.put('/payment-plans/:id', requireSocietyUpdate, async (req, res) => {
+  try {
+    await paymentPlans.edit(req.params.id, req.body, req.user);
+    res.json({ success: true });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+router.delete('/payment-plans/:id', requireSocietyUpdate, async (req, res) => {
+  try {
+    await paymentPlans.remove(req.params.id, req.user);
+    res.json({ success: true });
+  } catch (err) {
+    fail(res, err);
+  }
 });
 
 // ─── Statement of Dues (from the copied installments; one order's statement uses /sales-orders/:orderNumber) ───
@@ -948,7 +984,7 @@ Object.entries(orderRequests).forEach(([path, requests]) => {
 // ─── Inventory (view only, worked out from the copied orders; the Taj ERP gives only the number of plots) ───
 
 const inventoryQuery = (q) => Object.fromEntries(
-  ['view', 'search', 'sector', 'type', 'size', 'status', 'sortBy', 'sortDir'].map((k) => [k, queryText(q[k])])
+  ['view', 'search', 'sector', 'type', 'size', 'status', 'plotStatus', 'possession', 'sortBy', 'sortDir'].map((k) => [k, queryText(q[k])])
 );
 
 // @route POST /api/taj-residencia/society-management/inventory/read (streets, categories and prices, in the background)

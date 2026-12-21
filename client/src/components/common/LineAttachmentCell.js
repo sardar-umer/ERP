@@ -5,12 +5,13 @@ import {
   getLineAttachmentUrls,
   isAttachmentPdf
 } from '../../utils/utilityBillAttachments';
+import { keepCashApprovalFilesWithinLimit } from '../../utils/cashApprovalFormAttachments';
 import { resolveUploadFileHref } from '../../utils/uploadPaths';
 
 const MAX_LINE_ATTACHMENTS = MAX_ATTACHMENTS;
 
 /**
- * Multi-image/PDF line attachments with client-side compression (utility bills, cash approvals).
+ * Multi-image/PDF line attachments with client-side compression (cash approvals).
  */
 const LineAttachmentCell = ({
   line,
@@ -46,7 +47,8 @@ const LineAttachmentCell = ({
 
   const addFiles = async (files) => {
     if (!files?.length || readOnly) return;
-    const allowed = Array.from(files).slice(0, Math.max(0, remaining));
+    const allowed = keepCashApprovalFilesWithinLimit(files).slice(0, Math.max(0, remaining));
+    if (!allowed.length) return;
     setCellCompressing(true);
     try {
       const compressed = await compressImages(allowed);

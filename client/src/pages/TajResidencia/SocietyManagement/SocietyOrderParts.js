@@ -4,7 +4,7 @@ import {
   Alert, Chip, Grid, Link, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography
 } from '@mui/material';
 import { SOCIETY_BASE_PATH } from '../../../config/societyManagementMenu';
-import { fmtDateTime, fmtDay, fmtMoney } from './societyFormat';
+import { fmtDateTime, fmtDay, fmtMoney, planText } from './societyFormat';
 
 const moneyOrDash = (n) => (Number(n) ? fmtMoney(n) : '—');
 const INSTALLMENT_COLORS = {
@@ -207,7 +207,7 @@ export function OrderSummary({ data }) {
       ]} />
       <Lines title="Item Pricing" rows={[
         ['Item Price', price(detail?.listPrice)],
-        ['Payment Plan Duration', order?.paymentPlan],
+        ['Payment Plan Duration', planText(order)],
         ['Payment Plan Status', planStatus],
         ['Price After Discount', price(detail?.salePrice)]
       ]} />

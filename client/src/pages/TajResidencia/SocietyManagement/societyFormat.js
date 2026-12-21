@@ -15,6 +15,12 @@ export const orderStatusColor = (status) => {
   return 'default';
 };
 
+/** "4-Year (plan 29)" */
+export const planText = (order) => {
+  if (!order?.planCode) return order?.paymentPlan || '';
+  return order.paymentPlan ? `${order.paymentPlan} (plan ${order.planCode})` : `Plan ${order.planCode}, no longer in the Taj ERP's list`;
+};
+
 export const fmtMoney = (n) => (Number(n) || 0).toLocaleString('en-PK', { maximumFractionDigits: 2 });
 
 /** Whole rupees, as the Taj ERP shows what is payable */

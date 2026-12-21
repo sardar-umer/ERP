@@ -25,6 +25,7 @@ const tajSocietyOrderSchema = new mongoose.Schema(
     plotSize: { type: String, trim: true, default: '' },
     plotNumber: { type: String, trim: true, default: '' },
     paymentPlan: { type: String, trim: true, default: '' },
+    planCode: { type: Number, default: null }, // its plan in TajSocietyPaymentPlan; from the database backup, the API gives only the name
     installmentCount: { type: Number, default: 0 },
     agentName: { type: String, trim: true, default: '' },
     isAssociate: { type: Boolean, default: false },
@@ -45,6 +46,7 @@ tajSocietyOrderSchema.index({ checkedAt: 1 });
 tajSocietyOrderSchema.index({ detailAt: 1, orderNumber: -1 });
 tajSocietyOrderSchema.index({ installmentsAt: 1, orderNumber: -1 });
 tajSocietyOrderSchema.index({ customerCode: 1 });
+tajSocietyOrderSchema.index({ planCode: 1 });
 tajSocietyOrderSchema.index({ status: 1, orderNumber: -1 });
 tajSocietyOrderSchema.index({ agentName: 1, orderNumber: -1 });
 

@@ -4,7 +4,7 @@ import { Alert, Grid, Link } from '@mui/material';
 import { SOCIETY_BASE_PATH } from '../../../config/societyManagementMenu';
 import SocietyOrderFinder from './SocietyOrderFinder';
 import { Lines, OrderFinance, planOf } from './SocietyOrderParts';
-import { fmtDay, fmtMoney } from './societyFormat';
+import { fmtDay, fmtMoney, planText } from './societyFormat';
 
 /** Everything the Taj ERP holds about the order itself */
 function OrderRecord({ order, detail }) {
@@ -55,7 +55,7 @@ function OrderRecord({ order, detail }) {
           ['Processing fee', money(detail?.processingFee)]
         ]} />
         <Lines title="Payment plan" rows={[
-          ['Plan', order.paymentPlan],
+          ['Plan', planText(order)],
           ['Down payment (Rs)', money(detail?.downPayment)],
           ['Installment start', fmtDay(detail?.installmentStartDate)],
           ['No of installments', plan?.count],

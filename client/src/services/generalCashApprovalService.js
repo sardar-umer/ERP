@@ -1,4 +1,5 @@
 import api from './api';
+import { CASH_APPROVAL_UPLOAD_TIMEOUT } from '../utils/cashApprovalFormAttachments';
 
 const generalCashApprovalService = {
   getDepartments: async () => {
@@ -30,14 +31,14 @@ const generalCashApprovalService = {
 
   create: async (formData) => {
     const response = await api.post('/cash-approvals', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' }
+      headers: { 'Content-Type': 'multipart/form-data' }, timeout: CASH_APPROVAL_UPLOAD_TIMEOUT
     });
     return response.data;
   },
 
   update: async (id, formData) => {
     const response = await api.put(`/cash-approvals/${id}`, formData, {
-      headers: { 'Content-Type': 'multipart/form-data' }
+      headers: { 'Content-Type': 'multipart/form-data' }, timeout: CASH_APPROVAL_UPLOAD_TIMEOUT
     });
     return response.data;
   },

@@ -81,12 +81,15 @@ const lineAttachmentFilename = (_req, file, cb) => {
   cb(null, `${base}-${Date.now()}${ext}`);
 };
 
+/** Per file. Keep in step with client/src/utils/cashApprovalFormAttachments.js and deploy/nginx-sgc-erp.conf */
+const CASH_APPROVAL_ATTACHMENT_MAX_BYTES = 50 * 1024 * 1024;
+
 const cashApprovalLineUpload = multer({
   storage: multer.diskStorage({
     destination: (_req, _file, cb) => cb(null, cashApprovalLineFilesDir),
     filename: lineAttachmentFilename
   }),
-  limits: { fileSize: 10 * 1024 * 1024 },
+  limits: { fileSize: CASH_APPROVAL_ATTACHMENT_MAX_BYTES },
   fileFilter: (_req, file, cb) => {
     const allowed = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
     if (!allowed.includes(file.mimetype)) return cb(new Error('Only JPG, PNG, WEBP, or PDF files are allowed'));
@@ -130,7 +133,7 @@ const signedCheckStorage = multer.diskStorage({
 });
 const signedCheckUpload = multer({
   storage: signedCheckStorage,
-  limits: { fileSize: 10 * 1024 * 1024 },
+  limits: { fileSize: CASH_APPROVAL_ATTACHMENT_MAX_BYTES },
   fileFilter: (_req, file, cb) => {
     const allowed = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
     if (!allowed.includes(file.mimetype)) return cb(new Error('Only JPG, PNG, WEBP, or PDF files are allowed'));
@@ -149,7 +152,7 @@ const purchaseEvidenceStorage = multer.diskStorage({
 });
 const purchaseEvidenceUpload = multer({
   storage: purchaseEvidenceStorage,
-  limits: { fileSize: 10 * 1024 * 1024 },
+  limits: { fileSize: CASH_APPROVAL_ATTACHMENT_MAX_BYTES },
   fileFilter: (_req, file, cb) => {
     const allowed = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
     if (!allowed.includes(file.mimetype)) return cb(new Error('Only JPG, PNG, WEBP, or PDF files are allowed'));

@@ -1,11 +1,12 @@
 /**
  * Society Management → Inventory (view only).
- * The Taj ERP's API has no list of sectors, streets or plots, only the number of plots per type and status. The lists
- * come from the sales orders copied into Tovus: an order with a plot number gives its plot, sector, street, category
- * and list price. So a plot that was never on an order is counted under Plot Types and Plot Status only.
+ * The plots come from the Taj ERP's database backup (TajSocietyPlot), joined with the order that holds each one.
+ * Its API has no plot list, only the number of plots per type and status: Plot Types and Plot Status show those, live.
  */
 const TajSocietyOrder = require('../models/tajResidencia/TajSocietyOrder');
 const TajSocietyOrderDetail = require('../models/tajResidencia/TajSocietyOrderDetail');
+const TajSocietyPlot = require('../models/tajResidencia/TajSocietyPlot');
+const { preparePlots } = require('./tajSocietyPlots');
 const { callTajProcedure } = require('./tajErpApi');
 const { decode } = require('./tajErpValues');
 
@@ -33,13 +34,16 @@ const groupBy = (rows, keyOf) => {
   return [...groups].map(([key, list]) => ({ key, rows: list }));
 };
 
-/** Every order, and every plot once with the order that holds it now */
+/** Every order, and every plot with the order that holds it now */
 const readOrders = async () => {
-  const [orders, details] = await Promise.all([
+  await preparePlots();
+  const [orders, details, list] = await Promise.all([
     TajSocietyOrder.find({ removedFromTajAt: null })
       .select('orderNumber orderCode status orderDate customerName block blockCode itemCode orderType plotSize plotNumber').sort({ orderNumber: -1 }).lean(),
-    TajSocietyOrderDetail.find({ tajPlotId: { $ne: null } }).select('orderNumber plotStreet plotCategory listPrice').lean()
+    TajSocietyOrderDetail.find({ tajPlotId: { $ne: null } }).select('orderNumber plotStreet plotCategory listPrice').lean(),
+    TajSocietyPlot.find().select('-_id tajId itemCode plotNumber sector street size type category price status isActive possession possessionDate').lean()
   ]);
+  const streetOf = new Map(list.filter((p) => p.itemCode).map((p) => [p.itemCode, p.street]));
   const detailOf = new Map(details.map((d) => [d.orderNumber, d]));
   const all = orders.map((o) => {
     const d = detailOf.get(o.orderNumber);
@@ -55,26 +59,51 @@ const readOrders = async () => {
       plotNumber: o.plotNumber,
       size: o.plotSize,
       type: o.orderType,
-      street: d?.plotStreet || '',
+      street: d?.plotStreet || (o.plotNumber && streetOf.get(o.itemCode)) || '',
       category: decode(d?.plotCategory || ''),
       price: d?.listPrice || null,
       isRead: Boolean(d)
     };
   });
   const numbered = all.filter((o) => o.plotNumber);
-  const plots = groupBy(numbered, (o) => o.itemCode || `${o.sector}|${o.plotNumber}`).map(({ rows }) => {
+  const onOrders = new Map(groupBy(numbered, (o) => o.itemCode || `${o.sector}|${o.plotNumber}`).map(({ key, rows }) => {
     const open = rows.filter((o) => !CLOSED.includes(o.status));
     const holder = open[0] || rows[0]; // newest first
     const read = holder.isRead ? holder : rows.find((o) => o.isRead) || holder;
-    return {
+    return [key, {
       ...holder,
       street: read.street,
       category: read.category,
       price: read.price,
       isRead: read.isRead,
+      isOnOrder: open.length > 0,
       otherOrders: open.slice(1).map((o) => o.orderCode).join(', ')
+    }];
+  }));
+  // A few plot codes are used twice: the order belongs to the plot with its number
+  const twice = new Set(groupBy(list, (p) => p.itemCode).filter((g) => g.rows.length > 1).map((g) => g.key));
+  const used = new Set();
+  const plots = list.map((p) => {
+    const found = p.itemCode && onOrders.get(p.itemCode);
+    const o = found && (!twice.has(p.itemCode) || (found.plotNumber === p.plotNumber && p.isActive)) && !used.has(p.itemCode) ? found : null;
+    if (o) used.add(p.itemCode);
+    return {
+      ...(o || { orderNumber: null, orderCode: '', customerName: '', status: '', orderDate: null, isRead: false, isOnOrder: false, otherOrders: '' }),
+      itemCode: p.itemCode,
+      plotNumber: p.plotNumber || o?.plotNumber || '',
+      sector: p.sector || o?.sector || '',
+      street: p.street,
+      size: p.size || o?.size || '',
+      type: p.type || o?.type || '',
+      category: p.category,
+      price: o?.price || p.price || null,
+      plotStatus: p.isActive ? p.status : `${p.status || 'No status'} (switched off)`,
+      possession: p.possession,
+      possessionDate: p.possessionDate
     };
   });
+  // Plots on orders newer than the backup
+  onOrders.forEach((o, key) => { if (!used.has(key)) plots.push({ ...o, plotStatus: 'Not in the backup', possession: '', possessionDate: null }); });
   return { orders: all, plots };
 };
 
@@ -134,11 +163,17 @@ const COLUMN = {
   customerName: { key: 'customerName', label: 'Customer' },
   status: { key: 'status', label: 'Order Status', kind: 'status' }
 };
+/** Plots, how many of them are on an open order, and how many are not */
+const ON_ORDERS = [COLUMN.plots, { key: 'onOrders', label: 'On Orders', kind: 'number' }, { key: 'free', label: 'Not on an Order', kind: 'number' }];
+const countPlots = (rows) => {
+  const onOrders = rows.filter((p) => p.isOnOrder).length;
+  return { plots: rows.length, onOrders, free: rows.length - onOrders };
+};
 const pick = (...keys) => keys.map((k) => COLUMN[k]);
 
 /**
  * Each page: build() gives its columns and rows in their usual order.
- * filters: columns with a drop-down; needsDetails: complete only once the plot details have been read.
+ * filters: columns with a drop-down; needsDetails: prices are complete only once they have been read from the orders.
  */
 const LISTS = {
   sectors: {
@@ -146,18 +181,19 @@ const LISTS = {
     build: async () => {
       const { orders, plots } = await ordersAndPlots();
       const plotsOf = new Map(groupBy(plots, (p) => p.sector).map((g) => [g.key, g.rows]));
+      const ordersOf = new Map(groupBy(orders, (o) => o.sector).map((g) => [g.key, g.rows]));
       return {
         columns: [
           COLUMN.sector, { key: 'code', label: 'Taj ID', kind: 'number' }, { key: 'types', label: 'Plot Types' }, COLUMN.sizes,
-          { ...COLUMN.plots, label: 'Plots on Orders' }, { key: 'waiting', label: 'Orders Without a Plot No', kind: 'number' }
+          ...ON_ORDERS, { key: 'waiting', label: 'Orders Without a Plot No', kind: 'number' }
         ],
-        rows: groupBy(orders.filter((o) => o.sector), (o) => o.sector).map(({ key, rows }) => ({
+        rows: groupBy([...orders, ...plots].filter((o) => o.sector), (o) => o.sector).map(({ key, rows }) => ({
           sector: key,
-          code: Number(rows[0].sectorCode) || null,
+          code: Number(rows.find((o) => o.sectorCode)?.sectorCode) || null,
           types: distinct(rows, 'type').join(', '),
           sizes: distinct(rows, 'size').join(', '),
-          plots: plotsOf.get(key)?.length || 0,
-          waiting: rows.filter(isWaiting).length
+          ...countPlots(plotsOf.get(key) || []),
+          waiting: ordersOf.get(key)?.filter(isWaiting).length || 0
         })).sort((a, b) => compare(a.sector, b.sector))
       };
     }
@@ -165,27 +201,25 @@ const LISTS = {
   streets: {
     title: 'Streets',
     filters: ['sector'],
-    needsDetails: true,
     build: async () => {
       const plots = (await ordersAndPlots()).plots.filter((p) => p.street);
       return {
-        columns: [...pick('sector', 'street', 'sizes'), { ...COLUMN.plots, label: 'Plots on Orders' }],
+        columns: [...pick('sector', 'street', 'sizes'), ...ON_ORDERS],
         rows: groupBy(plots, (p) => `${p.sector}|${p.street}`)
-          .map(({ rows }) => ({ sector: rows[0].sector, street: rows[0].street, sizes: distinct(rows, 'size').join(', '), plots: rows.length }))
+          .map(({ rows }) => ({ sector: rows[0].sector, street: rows[0].street, sizes: distinct(rows, 'size').join(', '), ...countPlots(rows) }))
           .sort((a, b) => compare(a.sector, b.sector) || compare(a.street, b.street))
       };
     }
   },
   categories: {
     title: 'Category',
-    needsDetails: true,
     build: async () => {
       // A plot can have several: "Corner, Park Face"
       const each = (await ordersAndPlots()).plots.flatMap((p) => [...new Set(p.category.split(',').map((c) => c.trim()).filter(Boolean))].map((category) => ({ ...p, category })));
       return {
-        columns: [COLUMN.category, { key: 'sectors', label: 'Sectors' }, { ...COLUMN.plots, label: 'Plots on Orders' }],
+        columns: [COLUMN.category, { key: 'sectors', label: 'Sectors' }, ...ON_ORDERS],
         rows: groupBy(each, (p) => p.category)
-          .map(({ key, rows }) => ({ category: key, sectors: distinct(rows, 'sector').join(', '), plots: rows.length }))
+          .map(({ key, rows }) => ({ category: key, sectors: distinct(rows, 'sector').join(', '), ...countPlots(rows) }))
           .sort((a, b) => b.plots - a.plots)
       };
     }
@@ -199,7 +233,7 @@ const LISTS = {
       const plots = (await ordersAndPlots()).plots.filter((p) => p.price);
       return {
         columns: [
-          ...pick('sector', 'type', 'size', 'plots'), { key: 'lowest', label: 'Lowest Price (Rs)', kind: 'money' }, { key: 'highest', label: 'Highest Price (Rs)', kind: 'money' },
+          ...pick('sector', 'type', 'size'), { ...COLUMN.plots, label: 'Plots With a Price' }, { key: 'lowest', label: 'Lowest Price (Rs)', kind: 'money' }, { key: 'highest', label: 'Highest Price (Rs)', kind: 'money' },
           { key: 'latest', label: 'Latest Price (Rs)', kind: 'money' }, { key: 'latestOn', label: 'Latest Order Date', kind: 'date' }
         ],
         rows: groupBy(plots, (p) => [p.sector, p.type, p.size].join('|')).map(({ rows }) => {
@@ -215,11 +249,11 @@ const LISTS = {
   },
   'map-plots': {
     title: 'On Map Plots',
-    filters: ['sector', 'type', 'size', 'status'],
+    filters: ['sector', 'type', 'size', 'plotStatus', 'possession', 'status'],
     needsDetails: true,
     build: async () => ({
       columns: [
-        ...pick('plotNumber', 'sector', 'street', 'size', 'type', 'category'), { key: 'price', label: 'List Price (Rs)', kind: 'money' },
+        ...pick('plotNumber', 'sector', 'street', 'size', 'type', 'category'), { key: 'plotStatus', label: 'Plot Status' }, { key: 'possession', label: 'Possession' }, { key: 'price', label: 'List Price (Rs)', kind: 'money' },
         ...pick('orderCode', 'customerName', 'status'), { key: 'otherOrders', label: 'Also on Order', kind: 'warning' }
       ],
       rows: [...(await ordersAndPlots()).plots].sort((a, b) => compare(a.sector, b.sector) || compare(a.plotNumber, b.plotNumber))
@@ -268,7 +302,7 @@ const readList = async (name, q) => {
     columns,
     rows,
     totals: totals && !words.length ? totals : null,
-    needsDetails: Boolean(list.needsDetails) || view === 'allotted', // its streets
+    needsDetails: Boolean(list.needsDetails),
     choices: Object.fromEntries((list.filters || []).map((k) => [k, distinct(all, k)]))
   };
 };

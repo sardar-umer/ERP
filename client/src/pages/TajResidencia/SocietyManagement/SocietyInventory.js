@@ -11,16 +11,16 @@ import { fmtDay, fmtMoney, orderStatusColor } from './societyFormat';
 
 const BASE = '/taj-residencia/society-management/inventory';
 const PAGE_SIZES = [25, 50, 100, 200];
-const FILTER_LABELS = { sector: 'Sector', type: 'Plot type', size: 'Plot size', status: 'Order status' };
+const FILTER_LABELS = { sector: 'Sector', type: 'Plot type', size: 'Plot size', plotStatus: 'Plot status', possession: 'Possession', status: 'Order status' };
 const VIEWS = { allotment: [{ key: 'waiting', label: 'Waiting for a plot' }, { key: 'allotted', label: 'Allotted' }] };
-const FROM_ORDERS = 'Taken from the sales orders. The Taj ERP’s API has no plot list, so plots that were never on an order are not here.';
+const FROM_PLOTS = 'All plots of the Taj ERP, sold and unsold, from its database of 30 November 2026, with the orders as they are now.';
 const FROM_COUNTS = 'All plots, sold and unsold, as the Taj ERP counts them.';
 const NOTES = {
   'plot-types': FROM_COUNTS,
   'plot-status': FROM_COUNTS,
-  categories: `A plot with two categories, such as Corner and Park Face, counts in both. ${FROM_ORDERS}`,
-  pricing: `List prices on the sales orders, not a price list. ${FROM_ORDERS}`,
-  'map-plots': `Every plot that has a plot number. ${FROM_ORDERS}`,
+  categories: `A plot with two categories, such as Corner and Park Face, counts in both. ${FROM_PLOTS}`,
+  pricing: 'List prices on the sales orders, not a price list. Plots without a price are left out.',
+  'map-plots': `${FROM_PLOTS} Switched off = no longer used in the Taj ERP.`,
   allotment: 'View only: plots are still allotted in the Taj ERP. Cancelled, merged and bought-back orders are left out.'
 };
 const isRight = (c) => c.kind === 'number' || c.kind === 'money';
@@ -122,7 +122,7 @@ export default function SocietyInventory({ name }) {
   return (
     <Paper variant="outlined" sx={{ p: 2 }}>
       {views ? (
-        <Tabs value={query.view} onChange={(_, view) => change({ view, sector: '', type: '', size: '', status: '', sortBy: '' })} sx={{ mb: 2 }}>
+        <Tabs value={query.view} onChange={(_, view) => change({ view, sector: '', type: '', size: '', status: '', plotStatus: '', possession: '', sortBy: '' })} sx={{ mb: 2 }}>
           {views.map((v) => <Tab key={v.key} value={v.key} label={v.label} />)}
         </Tabs>
       ) : null}
@@ -144,7 +144,7 @@ export default function SocietyInventory({ name }) {
       {r && (r.reading || r.read < r.total) ? (
         <Alert severity="info" sx={{ mb: 2 }}
           action={r.reading ? null : <Button color="inherit" size="small" disabled={Boolean(busy)} onClick={readDetails} sx={{ whiteSpace: 'nowrap' }}>Read now</Button>}>
-          {r.reading ? 'Reading streets, categories and prices from the Taj ERP: ' : 'Streets, categories and prices are read for '}
+          {r.reading ? 'Reading prices from the Taj ERP: ' : 'Prices are read for '}
           {count(r.read)} of {count(r.total)} orders with a plot{r.reading ? '. You can keep working; the list fills in by itself.' : ', so this list is not complete yet. Reading the rest takes about 15 minutes, longer when the Taj ERP is busy.'}
         </Alert>
       ) : null}
@@ -185,7 +185,7 @@ export default function SocietyInventory({ name }) {
           </TableContainer>
           <TablePagination component="div" count={total} page={total ? Math.min(query.page, Math.ceil(total / query.limit) - 1) : 0} rowsPerPage={query.limit}
             rowsPerPageOptions={PAGE_SIZES} onPageChange={(_, page) => setQuery((q) => ({ ...q, page }))} onRowsPerPageChange={(e) => change({ limit: Number(e.target.value) })} />
-          <Typography variant="body2" color="text.secondary">{NOTES[name] || FROM_ORDERS}</Typography>
+          <Typography variant="body2" color="text.secondary">{NOTES[name] || FROM_PLOTS}</Typography>
         </>
       ) : null}
     </Paper>

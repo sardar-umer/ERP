@@ -5,7 +5,7 @@ import { ArrowBack as BackIcon, Refresh as RefreshIcon } from '@mui/icons-materi
 import { SOCIETY_BASE_PATH } from '../../../config/societyManagementMenu';
 import useSocietyOrder from './useSocietyOrder';
 import { OrderAlerts, OrderFinance } from './SocietyOrderParts';
-import { fmtDay, orderStatusColor } from './societyFormat';
+import { fmtDay, orderStatusColor, planText } from './societyFormat';
 
 const Field = ({ label, children }) => (
   <Grid item xs={6} sm={4} md={3}>
@@ -53,7 +53,7 @@ export default function SocietySalesOrderDetail({ orderNumber, onBack }) {
               <Field label="Plot number">{order.plotNumber}</Field>
               <Field label="Street">{detail?.plotStreet}</Field>
               <Field label="Order date">{fmtDay(order.orderDate)}</Field>
-              <Field label="Payment plan">{order.paymentPlan}</Field>
+              <Field label="Payment plan">{planText(order)}</Field>
               <Field label="Agent">{order.agentName}</Field>
               <Field label="Form number">{detail?.formNumber}</Field>
               <Field label="Reference number">{detail?.referenceNumber}</Field>

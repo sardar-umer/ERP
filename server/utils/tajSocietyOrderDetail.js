@@ -2,7 +2,7 @@
 const TajSocietyOrder = require('../models/tajResidencia/TajSocietyOrder');
 const TajSocietyOrderDetail = require('../models/tajResidencia/TajSocietyOrderDetail');
 const { callTajProcedure } = require('./tajErpApi');
-const { text, decode, parseDay } = require('./tajErpValues');
+const { tajOrderCode, text, decode, parseDay } = require('./tajErpValues');
 
 const FRESH_MS = 60 * 1000;
 const TIMEOUT_MS = 20000;
@@ -149,7 +149,7 @@ const refuseLostInstallments = async (orderNumber, rows) => {
 
 /** Read only the installments of one order and save them (quick: one call) */
 async function copyInstallments(orderNumber, { call = callTajProcedure } = {}) {
-  const { rows } = await call('SP_CRM_GetOrderInstallment', { OrderCode: orderNumber }, { timeout: TIMEOUT_MS });
+  const { rows } = await call('SP_CRM_GetOrderInstallment', { OrderCode: tajOrderCode(orderNumber) }, { timeout: TIMEOUT_MS });
   await refuseLostInstallments(orderNumber, rows);
   const now = new Date();
   await TajSocietyOrderDetail.updateOne(
@@ -163,7 +163,7 @@ async function copyInstallments(orderNumber, { call = callTajProcedure } = {}) {
 
 /** Read only what the order says about its plot and save that (quick: one call) */
 async function copyPlotDetails(orderNumber, { call = callTajProcedure } = {}) {
-  const { rows } = await call('SP_CRM_GetOrderDetails', { OrderCode: orderNumber }, { timeout: TIMEOUT_MS });
+  const { rows } = await call('SP_CRM_GetOrderDetails', { OrderCode: tajOrderCode(orderNumber) }, { timeout: TIMEOUT_MS });
   if (rows.length) {
     const { listPrice, plotStreet, plotCategory, tajPlotId, itemCode } = mapOrderDetail(orderNumber, { details: rows, installments: [], payments: [], statement: [] });
     await TajSocietyOrderDetail.updateOne({ orderNumber }, { $set: { listPrice, plotStreet, plotCategory, tajPlotId, itemCode } }, { upsert: true });
@@ -177,7 +177,7 @@ async function copyPlotDetails(orderNumber, { call = callTajProcedure } = {}) {
  * The statement is the slow one, so the other three are read one by one beside it: never more than two calls at once.
  */
 async function copyOrderDetail(orderNumber, { call = callTajProcedure } = {}) {
-  const read = async (procedure) => (await call(procedure, { OrderCode: orderNumber }, { timeout: TIMEOUT_MS })).rows;
+  const read = async (procedure) => (await call(procedure, { OrderCode: tajOrderCode(orderNumber) }, { timeout: TIMEOUT_MS })).rows;
   const readOthers = async () => ({
     details: await read('SP_CRM_GetOrderDetails'),
     installments: await read('SP_CRM_GetOrderInstallment'),
@@ -189,10 +189,16 @@ async function copyOrderDetail(orderNumber, { call = callTajProcedure } = {}) {
   const empty = !answers.details.length && !answers.installments.length;
   await refuseLostInstallments(orderNumber, answers.installments);
 
+  let fresh = mapOrderDetail(orderNumber, answers);
+  // The Taj ERP's API leaves out the details of about 400 orders; those from its database backup stay
+  if (!answers.details.length && await TajSocietyOrderDetail.exists({ orderNumber, hasDetails: true })) {
+    const { installments, payments, payableNow } = fresh;
+    fresh = { installments, payments, payableNow };
+  }
   const now = new Date();
   const detail = await TajSocietyOrderDetail.findOneAndUpdate(
     { orderNumber },
-    { $set: { ...mapOrderDetail(orderNumber, answers), installmentsAt: now, fetchedAt: now } },
+    { $set: { ...fresh, installmentsAt: now, fetchedAt: now } },
     { upsert: true, new: true }
   ).lean();
   // Keep the list in step when the status has changed since it was last read
