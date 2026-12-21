@@ -967,6 +967,7 @@ export default function BankReconciliation() {
 
     let ok = 0;
     let fail = 0;
+    const reasons = new Set();
 
     for (const txn of toClear) {
       const key = rowKey(txn);
@@ -978,21 +979,24 @@ export default function BankReconciliation() {
           buildReconcilePayload(txn, 'cleared', clearedAt)
         );
         ok += 1;
-      } catch {
+      } catch (err) {
         fail += 1;
+        if (err.response?.data?.message) reasons.add(err.response.data.message);
       }
     }
 
+    // Reload first: load() clears the messages
+    await load();
     setSelectedUnpresented(new Set());
+    const why = reasons.size ? ` ${[...reasons].slice(0, 5).join(' ')}` : '';
     if (ok && !fail) {
       setSuccess(`Cleared ${ok} selected record${ok === 1 ? '' : 's'} using each row's clearing date.`);
     } else if (ok && fail) {
       setSuccess(`Cleared ${ok} record(s); ${fail} failed.`);
-      setError(`${fail} selected record(s) could not be cleared.`);
+      setError(`${fail} selected record(s) could not be cleared.${why}`);
     } else {
-      setError('Could not clear the selected records.');
+      setError(`Could not clear the selected records.${why}`);
     }
-    await load();
     setBulkClearing(false);
   };
 

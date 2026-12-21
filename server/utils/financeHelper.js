@@ -23,6 +23,23 @@ const {
 const { co, acct, withCompany } = require('./financePosting');
 const { resolveDocumentCompanyId } = require('./financeCompanyContext');
 
+const sameMoney = (a, b) => Math.abs((Number(a) || 0) - (Number(b) || 0)) < 0.005;
+
+/**
+ * Pairs a voucher's lines with the ledger rows it already has (same account, debit and credit; each row used once).
+ * rowOfLine: the existing row of each line, or null; extraRows: rows that belong to no line.
+ */
+const matchLedgerRows = (lines, rows) => {
+  const free = [...rows];
+  const rowOfLine = lines.map((line) => {
+    const account = String(line.account?._id || line.account || '');
+    const i = free.findIndex((row) => String(row.account) === account
+      && sameMoney(row.debit, line.debit) && sameMoney(row.credit, line.credit));
+    return i === -1 ? null : free.splice(i, 1)[0];
+  });
+  return { rowOfLine, extraRows: free };
+};
+
 /**
  * Finance Helper Utility
  * Centralizes AR/AP creation and GL posting logic
@@ -315,6 +332,10 @@ const FinanceHelper = {
   /**
    * Post a Journal Entry to the General Ledger
    */
+  /**
+   * Writes a posted voucher to the general ledger: one row per line, never two. A line that already has its row
+   * (Bank Reconciliation used to create one when a draft was cleared) keeps that row and its clearance.
+   */
   postToGeneralLedger: async (journalEntryId) => {
     try {
       const entry = await JournalEntry.findById(journalEntryId).populate('lines.account');
@@ -360,12 +381,34 @@ const FinanceHelper = {
         });
       }
 
-      await GeneralLedger.insertMany(ledgerEntries);
+      const existing = await GeneralLedger.find({ journalEntry: entry._id, status: 'posted' })
+        .select('account debit credit').sort({ createdAt: 1 }).lean();
+      const { rowOfLine, extraRows } = matchLedgerRows(ledgerEntries, existing);
+      const missing = ledgerEntries.filter((_, i) => !rowOfLine[i]);
+      if (missing.length) await GeneralLedger.insertMany(missing);
+      for (let i = 0; i < ledgerEntries.length; i += 1) {
+        if (rowOfLine[i]) {
+          await GeneralLedger.updateOne({ _id: rowOfLine[i]._id }, { $set: ledgerEntries[i] });
+        }
+      }
+      if (extraRows.length) {
+        console.warn(`[General ledger] ${entry.entryNumber}: ${extraRows.length} ledger row(s) match no voucher line`);
+      }
       return true;
     } catch (error) {
       console.error('❌ Error posting to General Ledger:', error);
       throw error;
     }
+  },
+
+  /** After a draft is edited: removes the ledger rows that no longer match any of its lines */
+  dropStaleDraftLedgerRows: async (entry) => {
+    if (!entry || entry.status !== 'draft') return 0;
+    const existing = await GeneralLedger.find({ journalEntry: entry._id }).select('account debit credit').lean();
+    if (!existing.length) return 0;
+    const { extraRows } = matchLedgerRows(entry.lines || [], existing);
+    if (extraRows.length) await GeneralLedger.deleteMany({ _id: { $in: extraRows.map((r) => r._id) } });
+    return extraRows.length;
   },
 
   /**

@@ -111,14 +111,8 @@ function getVoucherStatusDisplay(row) {
     };
   }
 
-  const signed =
-    row?.signedDocumentStatus === 'signed' && Boolean(row?.signedDocumentAt);
-  const cleared = row?.clearanceStatus === 'cleared';
-
   if (journalStatus === 'reversed') return { label: 'Reversed', color: 'default' };
   if (journalStatus === 'cancelled') return { label: 'Cancelled', color: 'default' };
-  // if (cleared) return { label: 'Cleared', color: 'success' };
-  if (signed) return { label: 'Signed', color: 'info' };
   if (journalStatus === 'posted') return { label: 'Posted', color: 'success' };
   if (journalStatus === 'draft') return { label: 'Draft', color: 'warning' };
   const fallback = journalStatus
@@ -126,6 +120,16 @@ function getVoucherStatusDisplay(row) {
     : '—';
   return { label: fallback, color: 'default' };
 }
+
+/** The paper voucher was marked signed in Bank Reconciliation. This is not a finance approval. */
+const isPaperSigned = (row) =>
+  row?.signedDocumentStatus === 'signed' && Boolean(row?.signedDocumentAt);
+
+const paperSignedTooltip = (row) => [
+  `Paper document marked signed on ${formatDateForPrint(row.signedDocumentAt)}`,
+  row.signedBySignatory ? `signatory: ${row.signedBySignatory}` : '',
+  'this is not a finance approval'
+].filter(Boolean).join(' · ');
 
 /** Journal referenceType values → Voucher Type filter labels (Finance → Vouchers) */
 const VOUCHER_TYPE_FILTER_OPTIONS = [
@@ -921,7 +925,7 @@ const Vouchers = () => {
               <MenuItem value="all">All</MenuItem>
               <MenuItem value="posted">Posted</MenuItem>
               <MenuItem value="draft">Draft</MenuItem>
-              <MenuItem value="signed">Signed (document)</MenuItem>
+              <MenuItem value="signed">Paper signed</MenuItem>
               <MenuItem value="reversed">Reversed</MenuItem>
             </TextField>
           </Grid>
@@ -983,11 +987,20 @@ const Vouchers = () => {
                             variant={display.variant || (display.color === 'default' ? 'outlined' : 'filled')}
                           />
                         );
-                        return display.tooltip ? (
-                          <Tooltip title={display.tooltip} arrow>
-                            {chip}
-                          </Tooltip>
-                        ) : chip;
+                        return (
+                          <>
+                            {display.tooltip ? (
+                              <Tooltip title={display.tooltip} arrow>{chip}</Tooltip>
+                            ) : chip}
+                            {isPaperSigned(row) && (
+                              <Tooltip title={paperSignedTooltip(row)} arrow>
+                                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25, whiteSpace: 'nowrap' }}>
+                                  Paper signed
+                                </Typography>
+                              </Tooltip>
+                            )}
+                          </>
+                        );
                       })()}
                     </TableCell>
                   <TableCell>

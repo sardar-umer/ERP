@@ -1286,6 +1286,32 @@ const pendingDraftVoucherSignatures = async (entry) => {
   return assigned.filter((key) => !approved.has(key)).map((key) => AUTHORITY_LABELS[key] || key);
 };
 
+/**
+ * Refuses (statusCode 400) marking a voucher "Signed" or "Cleared" in Bank Reconciliation while its finance
+ * signatures are not complete, or while it is still a draft. Removing a mark is never refused.
+ */
+const assertVoucherSignedOff = async (entry, mark) => {
+  if (!entry) return;
+  const refuse = (reason) => {
+    const err = new Error(`Voucher ${entry.entryNumber || ''} can't be marked ${mark}: ${reason}`);
+    err.statusCode = 400;
+    throw err;
+  };
+  const linkedCashApproval = await CashApproval.findOne({
+    $or: [{ voucherEntryId: entry._id }, ...(entry.referenceId ? [{ _id: entry.referenceId }] : [])]
+  }).select('financeApprovalAuthorities financeAuthorityApprovals').lean();
+  let pending;
+  if (linkedCashApproval) {
+    // Posted vouchers of old cash approvals that never had authorities assigned stay usable
+    const assigned = CA_FINANCE_SLOTS.some((s) => linkedCashApproval.financeApprovalAuthorities?.[s.key]);
+    pending = assigned || entry.status === 'draft' ? pendingCashApprovalSignatures(linkedCashApproval) : [];
+  } else {
+    pending = await pendingDraftVoucherSignatures(entry);
+  }
+  if (pending.length) refuse(`its approvals are not complete. Pending: ${pending.join(', ')}`);
+  if (entry.status === 'draft') refuse('it is still a draft. Post it first.');
+};
+
 /** Post draft BPV/CPV linked to a cash approval so Trial Balance includes it — only once every finance authority has signed. */
 const postLinkedCashApprovalJournalIfDraft = async (entry, userId) => {
   if (!entry || entry.status !== 'draft') return entry;
@@ -1329,7 +1355,8 @@ router.put('/journal-entries/:id/clearance',
           message: 'Clearance date is required when marking as cleared. Send clearedAt (ISO or parseable date).'
         });
       }
-      await postLinkedCashApprovalJournalIfDraft(entry, req.user._id);
+      const current = await postLinkedCashApprovalJournalIfDraft(entry, req.user._id);
+      await assertVoucherSignedOff(current, 'cleared');
     }
 
     entry.clearanceStatus = clearanceStatus;
@@ -1368,9 +1395,10 @@ router.put('/journal-entries/:id/signed-document',
     const entry = await JournalEntry.findById(req.params.id);
     if (!entry) return res.status(404).json({ success: false, message: 'Journal entry not found' });
 
-    // A draft cash approval voucher can't be marked signed (and posted) before its finance authorities sign
+    // No voucher can be marked signed before its finance authorities sign
     if (signedDocumentStatus === 'signed') {
-      await postLinkedCashApprovalJournalIfDraft(entry, req.user._id);
+      const current = await postLinkedCashApprovalJournalIfDraft(entry, req.user._id);
+      await assertVoucherSignedOff(current, 'signed');
     }
 
     entry.signedDocumentStatus = signedDocumentStatus;
@@ -1801,6 +1829,7 @@ router.put('/journal-entries/:id',
       }
     } else {
       await entry.save();
+      await FinanceHelper.dropStaleDraftLedgerRows(entry);
     }
 
     let vendorAdvanceNote = '';
@@ -9218,6 +9247,27 @@ const bankReconciliationReconcileHandler = async (req, res) => {
     const GeneralLedger = require('../models/finance/GeneralLedger');
     const JournalEntry = require('../models/finance/JournalEntry');
 
+    // Not before every finance signature: checks every voucher the request touches (by ledger row, row id or body)
+    if (isCleared) {
+      const rowIds = [...transactionIds, ...(Array.isArray(linkedGlIdsBody) ? linkedGlIdsBody : [])]
+        .map((id) => String(id || '').trim());
+      const glRows = await GeneralLedger.find({ _id: { $in: rowIds.filter((id) => OBJECT_ID_RE.test(id)) } })
+        .select('journalEntry').lean();
+      const voucherIds = new Set([
+        ...glRows.map((g) => String(g.journalEntry || '')),
+        ...rowIds.map((id) => (id.match(/^([0-9a-fA-F]{24})-/) || [])[1]),
+        String(journalEntryId || '')
+      ].filter((id) => OBJECT_ID_RE.test(String(id || ''))));
+      const touched = await JournalEntry.find({ _id: { $in: [...voucherIds] } })
+        .select('entryNumber status referenceId financeApprovalAuthorities financeAuthorityApprovals').lean();
+      try {
+        for (const voucher of touched) await assertVoucherSignedOff(voucher, 'cleared');
+      } catch (signErr) {
+        if (signErr.statusCode === 400) return res.status(400).json({ success: false, message: signErr.message });
+        throw signErr;
+      }
+    }
+
     const moneyEq = (a, b) => Math.abs(Number(a || 0) - Number(b || 0)) < 0.02;
     const wantDebit = Number(debit) || 0;
     const wantCredit = Number(credit) || 0;
@@ -12040,7 +12090,8 @@ router.post('/banking/import-voucher-dates',
         let journalEntry = await JournalEntry.findOne({ $or: getVNoQueries(vNo) });
 
         if (journalEntry) {
-          // UPDATE EXISTING VOUCHER DATE & CLEARANCE
+          // UPDATE EXISTING VOUCHER DATE & CLEARANCE (an unapproved voucher is skipped, with the reason)
+          await assertVoucherSignedOff(journalEntry, 'cleared');
           const oldDate = journalEntry.date;
           const effectiveCreatedBy = req.user?._id || req.user?.id || fallbackUserId;
           if (!journalEntry.createdBy && effectiveCreatedBy) {
