@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Alert, Box, Button, Checkbox, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle,
   IconButton, InputAdornment, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead,
@@ -12,6 +12,7 @@ import {
   Search as SearchIcon,
   Undo as ReturnIcon
 } from '@mui/icons-material';
+import toast from 'react-hot-toast';
 import api from '../../services/api';
 import { formatPKR } from '../../utils/currency';
 import { formatDate } from '../../utils/dateUtils';
@@ -31,22 +32,29 @@ const isSelectable = (item) => canAct(item) && !needsForm(item);
  */
 const FinanceApprovals = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  // Where the user was when they opened a document from this list (kept on this page's own history entry)
+  const [returnTo] = useState(() => location.state?.approvalsList || null);
+  const returnRowPendingRef = useRef(Boolean(returnTo));
+  const rowRefs = useRef({});
+  const [highlightedKey, setHighlightedKey] = useState('');
   const [data, setData] = useState({ items: [], counts: {}, types: [] });
-  const [scope, setScope] = useState('all'); // 'all' | 'mine' — only offered to developer / super admin
+  const [scope, setScope] = useState(returnTo?.scope || 'all'); // 'all' | 'mine' — only offered to developer / super admin
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [message, setMessage] = useState(null);
-  const [typeFilter, setTypeFilter] = useState('all');
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(0);
-  const [rowsPerPage, setRowsPerPage] = useState(25);
+  const [typeFilter, setTypeFilter] = useState(returnTo?.typeFilter || 'all');
+  const [search, setSearch] = useState(returnTo?.search || '');
+  const [page, setPage] = useState(returnTo?.page || 0);
+  const [rowsPerPage, setRowsPerPage] = useState(returnTo?.rowsPerPage || 25);
   const [selected, setSelected] = useState(() => new Set());
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(null); // { mode: 'approve' | 'return', items: [] }
   const [comments, setComments] = useState('');
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  // quiet: refresh the rows without taking the table away, so the page does not jump to the top
+  const load = useCallback(async ({ quiet = false } = {}) => {
+    if (!quiet) setLoading(true);
     setError('');
     try {
       const res = await api.get('/finance/my-approvals', { params: { scope } });
@@ -71,9 +79,29 @@ const FinanceApprovals = () => {
     });
   }, [data.items, typeFilter, search]);
 
-  useEffect(() => { setPage(0); }, [typeFilter, search]);
+  // Approving the last rows of the last page leaves that page empty: show the one before it
+  const shownPage = Math.min(page, Math.max(0, Math.ceil(filtered.length / rowsPerPage) - 1));
+  const pageRows = filtered.slice(shownPage * rowsPerPage, shownPage * rowsPerPage + rowsPerPage);
 
-  const pageRows = filtered.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
+  const changeScope = (value) => { setScope(value); setPage(0); };
+  const changeType = (value) => { setTypeFilter(value); setPage(0); };
+
+  // Back from a document: show its row again. If it left this list, show the row now in its place.
+  useEffect(() => {
+    if (!returnRowPendingRef.current || loading) return;
+    returnRowPendingRef.current = false;
+    if (!pageRows.length) return;
+    const same = pageRows.find((item) => rowKey(item) === returnTo.rowKey);
+    const target = same || pageRows[Math.min(returnTo.rowIndex || 0, pageRows.length - 1)];
+    rowRefs.current[rowKey(target)]?.scrollIntoView({ block: 'center' });
+    if (same) setHighlightedKey(rowKey(same));
+  }, [pageRows, loading, returnTo]);
+
+  useEffect(() => {
+    if (!highlightedKey) return undefined;
+    const timer = setTimeout(() => setHighlightedKey(''), 3000);
+    return () => clearTimeout(timer);
+  }, [highlightedKey]);
   const selectedItems = data.items.filter((item) => selected.has(rowKey(item)) && isSelectable(item));
   const selectablePageRows = pageRows.filter(isSelectable);
   const selectedTotal = selectedItems.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
@@ -92,9 +120,18 @@ const FinanceApprovals = () => {
     return next;
   });
 
-  const openItem = (item) => {
-    if (item.voucherId) navigate(`/finance/vouchers/${item.voucherId}`);
-    else if (item.openUrl) navigate(item.openUrl);
+  /** Open a document and remember this place for the way back */
+  const openItem = (item, rowIndex) => {
+    const path = item.voucherId ? `/finance/vouchers/${item.voucherId}` : item.openUrl;
+    if (!path) return;
+    navigate(`${location.pathname}${location.search}`, {
+      replace: true,
+      state: {
+        ...location.state,
+        approvalsList: { scope, typeFilter, search, page: shownPage, rowsPerPage, rowKey: rowKey(item), rowIndex }
+      }
+    });
+    navigate(path);
   };
 
   const runAction = async () => {
@@ -120,11 +157,11 @@ const FinanceApprovals = () => {
     setConfirm(null);
     setComments('');
     const verb = mode === 'approve' ? 'approved' : 'returned';
-    setMessage({
-      severity: failures.length ? (ok ? 'warning' : 'error') : 'success',
-      text: `${ok} of ${items.length} ${verb}.${failures.length ? ` Not done: ${failures.join('; ')}` : ''}`
-    });
-    load();
+    const resultText = `${ok} of ${items.length} ${verb}.${failures.length ? ` Not done: ${failures.join('; ')}` : ''}`;
+    setMessage({ severity: failures.length ? (ok ? 'warning' : 'error') : 'success', text: resultText });
+    // The list keeps its place, so the message at the top may be out of sight
+    if (failures.length) toast.error(resultText, { duration: 8000 }); else toast.success(resultText);
+    load({ quiet: true });
   };
 
   const totalPending = data.items.length;
@@ -140,7 +177,7 @@ const FinanceApprovals = () => {
               : 'Documents waiting for your signature as a finance authority, plus HR loan receipts to post. Approving here is the same as approving on the voucher.'}
           </Typography>
         </Box>
-        <Button variant="outlined" startIcon={<RefreshIcon />} onClick={load} disabled={loading || busy}>Refresh</Button>
+        <Button variant="outlined" startIcon={<RefreshIcon />} onClick={() => load()} disabled={loading || busy}>Refresh</Button>
       </Stack>
 
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
@@ -153,13 +190,13 @@ const FinanceApprovals = () => {
             label="All pending approvals"
             color={scope === 'all' ? 'secondary' : 'default'}
             variant={scope === 'all' ? 'filled' : 'outlined'}
-            onClick={() => setScope('all')}
+            onClick={() => changeScope('all')}
           />
           <Chip
             label="Only mine"
             color={scope === 'mine' ? 'secondary' : 'default'}
             variant={scope === 'mine' ? 'filled' : 'outlined'}
-            onClick={() => setScope('mine')}
+            onClick={() => changeScope('mine')}
           />
         </Stack>
       )}
@@ -169,7 +206,7 @@ const FinanceApprovals = () => {
           label={`All (${totalPending})`}
           color={typeFilter === 'all' ? 'primary' : 'default'}
           variant={typeFilter === 'all' ? 'filled' : 'outlined'}
-          onClick={() => setTypeFilter('all')}
+          onClick={() => changeType('all')}
         />
         {data.types.filter((t) => data.counts[t.type]).map((t) => (
           <Chip
@@ -177,7 +214,7 @@ const FinanceApprovals = () => {
             label={`${t.label} (${data.counts[t.type]})`}
             color={typeFilter === t.type ? 'primary' : 'default'}
             variant={typeFilter === t.type ? 'filled' : 'outlined'}
-            onClick={() => setTypeFilter(t.type)}
+            onClick={() => changeType(t.type)}
           />
         ))}
       </Stack>
@@ -187,7 +224,7 @@ const FinanceApprovals = () => {
           size="small"
           placeholder="Search number, vendor, voucher…"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => { setSearch(e.target.value); setPage(0); }}
           sx={{ minWidth: { md: 320 } }}
           InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }}
         />
@@ -242,8 +279,13 @@ const FinanceApprovals = () => {
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {pageRows.map((item) => (
-                    <TableRow key={rowKey(item)} hover selected={selected.has(rowKey(item))}>
+                  {pageRows.map((item, rowIndex) => (
+                    <TableRow
+                      key={rowKey(item)}
+                      hover
+                      selected={selected.has(rowKey(item)) || highlightedKey === rowKey(item)}
+                      ref={(el) => { if (el) rowRefs.current[rowKey(item)] = el; else delete rowRefs.current[rowKey(item)]; }}
+                    >
                       <TableCell padding="checkbox">
                         <Checkbox size="small" checked={selected.has(rowKey(item))} onChange={() => toggle(item)} disabled={!isSelectable(item)} inputProps={{ 'aria-label': `Select ${item.number || item.voucherNumber}` }} />
                       </TableCell>
@@ -285,7 +327,7 @@ const FinanceApprovals = () => {
                       <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                         <Tooltip title={needsForm(item) ? 'Open receipt' : 'Open voucher'}>
                           <span>
-                            <IconButton size="small" onClick={() => openItem(item)} disabled={!item.voucherId && !item.openUrl} aria-label="Open voucher">
+                            <IconButton size="small" onClick={() => openItem(item, rowIndex)} disabled={!item.voucherId && !item.openUrl} aria-label="Open voucher">
                               <OpenIcon fontSize="small" />
                             </IconButton>
                           </span>
@@ -296,7 +338,7 @@ const FinanceApprovals = () => {
                               size="small"
                               color="success"
                               disabled={busy || !canAct(item)}
-                              onClick={() => (needsForm(item) ? openItem(item) : setConfirm({ mode: 'approve', items: [item] }))}
+                              onClick={() => (needsForm(item) ? openItem(item, rowIndex) : setConfirm({ mode: 'approve', items: [item] }))}
                               aria-label="Approve"
                             >
                               <ApproveIcon fontSize="small" />
@@ -319,7 +361,7 @@ const FinanceApprovals = () => {
             <TablePagination
               component="div"
               count={filtered.length}
-              page={page}
+              page={shownPage}
               onPageChange={(_, p) => setPage(p)}
               rowsPerPage={rowsPerPage}
               onRowsPerPageChange={(e) => { setRowsPerPage(parseInt(e.target.value, 10)); setPage(0); }}
