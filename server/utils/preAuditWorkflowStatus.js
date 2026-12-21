@@ -46,7 +46,7 @@ function mapWorkflowDocumentToPreAuditStatus(doc, workflowStatusField = 'auditSt
 
   if (
     workflowStatus === 'Returned from Audit' ||
-    (workflowStatus && workflowStatus.startsWith('Rejected (from Send to Audit)'))
+    /^Rejected \(from (Send to Audit|Forwarded to Audit Director)\)/.test(workflowStatus)
   ) {
     return 'returned_with_observations';
   }

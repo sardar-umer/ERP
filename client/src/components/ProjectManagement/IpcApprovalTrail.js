@@ -1,6 +1,7 @@
 import React from 'react';
 import { Alert, Box, Chip, Paper, Stack, Step, StepLabel, Stepper, Typography } from '@mui/material';
 import dayjs from 'dayjs';
+import { AUDIT_RED_TEXT_SX } from '../Audit/auditRedBoxStyles';
 
 /** Desks an IPC passes through, in order (same chain as Cash Approvals) */
 export const IPC_STAGES = [
@@ -93,7 +94,7 @@ export default function IpcApprovalTrail({ ipc }) {
                   <Typography variant="caption" color="text.secondary">{o.stage}{person(o.addedBy) ? ` · ${person(o.addedBy)}` : ''}</Typography>
                   {o.resolved && <Chip size="small" variant="outlined" color="success" label="Answered" />}
                 </Stack>
-                <Typography variant="body2" sx={{ mt: 0.5 }}>{o.observation}</Typography>
+                <Typography variant="body2" sx={{ mt: 0.5, ...AUDIT_RED_TEXT_SX }}>{o.observation}</Typography>
                 {o.initiatorResponse && (
                   <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
                     Response: {o.initiatorResponse}

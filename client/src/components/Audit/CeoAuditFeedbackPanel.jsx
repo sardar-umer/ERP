@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Box, Chip, Stack, Typography } from '@mui/material';
 import { getWorkflowFeedbackObservations } from '../Admin/workflowAuditReturn';
-import { AUDIT_RED_BOX_SX, AUDIT_RED_TITLE_SX, AUDIT_RED_ITEM_SX } from './auditRedBoxStyles';
+import { AUDIT_RED_BOX_SX, AUDIT_RED_TITLE_SX, AUDIT_RED_ITEM_SX, AUDIT_RED_TEXT_SX } from './auditRedBoxStyles';
 import { getInitialAuditNotes, auditPersonName } from './auditInitialNotes';
 import PreviousPoAuditHistory from './PreviousPoAuditHistory';
 import { formatDateTime } from '../../utils/dateUtils';
@@ -115,7 +115,7 @@ export default function CeoAuditFeedbackPanel({ doc, showObservations = true, sh
               )}
               {entries.map((e, i) => (
                 <Box key={`n-${i}`} sx={{ mb: 1 }}>
-                  <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{e.text}</Typography>
+                  <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', ...AUDIT_RED_TEXT_SX }}>{e.text}</Typography>
                   <Typography variant="caption" color="text.secondary">
                     {e.label}{e.by ? ` — ${e.by}` : ''}{e.at ? `, ${formatDateTime(e.at)}` : ''}
                   </Typography>
@@ -127,7 +127,7 @@ export default function CeoAuditFeedbackPanel({ doc, showObservations = true, sh
           {comments.map((c, i) => (
             <Box key={`c-${i}`} sx={{ mb: 1.5 }}>
               <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>{c.label}:</Typography>
-              <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{c.text}</Typography>
+              <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', ...AUDIT_RED_TEXT_SX }}>{c.text}</Typography>
               {(c.by || c.at) && (
                 <Typography variant="caption" color="text.secondary">
                   {c.by}{c.at ? `${c.by ? ', ' : ''}${formatDateTime(c.at)}` : ''}
@@ -151,7 +151,7 @@ export default function CeoAuditFeedbackPanel({ doc, showObservations = true, sh
                       </Typography>
                     )}
                   </Stack>
-                  <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{o.observation}</Typography>
+                  <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', ...AUDIT_RED_TEXT_SX }}>{o.observation}</Typography>
                   {renderFiles(observationFiles[i])}
                   {text(o.answer) ? (
                     <Box sx={{ mt: 1.5, p: 1.5, bgcolor: 'tint.green', borderTop: '1px solid #4caf50', borderRadius: 1 }}>

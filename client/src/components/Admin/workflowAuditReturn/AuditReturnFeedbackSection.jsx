@@ -7,6 +7,7 @@ import {
   Typography
 } from '@mui/material';
 import { AuditActionAttachmentsPanel } from '../../Audit/AuditActionAttachments';
+import { AUDIT_RED_TEXT_SX } from '../../Audit/auditRedBoxStyles';
 import { dedupeObservations, isNoteRepeatingObservations } from './workflowAuditReturnUtils';
 
 const SETTLEMENT_PANEL_SX = {
@@ -96,6 +97,11 @@ export function AuditReturnFeedbackSection({
 
   if (!showPanel) return null;
 
+  // Who sent the document back (a "Returned from Audit" step can also be a rejection: see its saved wording)
+  const sentBackBy = userDisplayName(latestReturnHistory?.changedBy);
+  const wasRejected = /rejected/i.test(String(latestReturnHistory?.toStatus || ''))
+    || /^rejected with observations/i.test(String(latestReturnHistory?.comments || '').trim());
+
   const panelSx = isSettlement ? SETTLEMENT_PANEL_SX : DEFAULT_PANEL_SX;
   const returnAlertSeverity = 'error';
   const panelTitle = isSettlement
@@ -131,9 +137,15 @@ export function AuditReturnFeedbackSection({
           {answeredIntro}
         </Alert>
       )}
+      {sentBackBy && (
+        <Typography variant="body2" sx={{ mb: showReturnNote ? 0.5 : 2, ...AUDIT_RED_TEXT_SX, fontWeight: 700 }}>
+          {wasRejected ? 'Rejected by' : 'Returned by'}: {sentBackBy}
+          {latestReturnHistory.changedAt ? ` • ${formatDateTime(latestReturnHistory.changedAt)}` : ''}
+        </Typography>
+      )}
       {showReturnNote && (
-        <Typography variant="body2" sx={{ mb: 2, whiteSpace: 'pre-wrap' }}>
-          <Box component="span" sx={{ fontWeight: 700 }}>Latest return note: </Box>
+        <Typography variant="body2" sx={{ mb: 2, whiteSpace: 'pre-wrap', ...AUDIT_RED_TEXT_SX }}>
+          <Box component="span" sx={{ fontWeight: 700 }}>{wasRejected ? 'Rejection note: ' : 'Return note: '}</Box>
           {latestReturnHistory.comments}
         </Typography>
       )}
@@ -176,7 +188,8 @@ export function AuditReturnFeedbackSection({
                     <Chip size="small" label={`Severity: ${sev}`} variant="outlined" />
                   )}
                   <Typography variant="caption" color="text.secondary">
-                    {formatDateTime(obs.addedAt)} — {userDisplayName(obs.addedBy)}
+                    {[obs.addedAt ? formatDateTime(obs.addedAt) : '', userDisplayName(obs.addedBy) ? `by ${userDisplayName(obs.addedBy)}` : '']
+                      .filter(Boolean).join(' ')}
                   </Typography>
                   {obs.resolved && (
                     <Chip
@@ -192,8 +205,8 @@ export function AuditReturnFeedbackSection({
                   variant="body2"
                   sx={{
                     whiteSpace: 'pre-wrap',
-                    fontWeight: isSettlement ? 500 : 600,
-                    ...(isSettlement ? { color: '#c62828', lineHeight: 1.7, fontSize: '12px' } : {})
+                    ...AUDIT_RED_TEXT_SX,
+                    ...(isSettlement ? { lineHeight: 1.7, fontSize: '12px' } : { fontWeight: 600 })
                   }}
                 >
                   {obs.observation}

@@ -90,8 +90,10 @@ export function findLatestWorkflowFeedbackEntry(workflowHistory) {
     [...workflowHistory].reverse().find((e) => {
       const comments = String(e?.comments || '').toLowerCase();
       const toStatus = String(e?.toStatus || '').toLowerCase();
+      // A reply saved while the document stays rejected (Rejected → Rejected) is not the rejection itself
+      if (toStatus === 'rejected' && String(e?.fromStatus || '').toLowerCase() === 'rejected') return false;
       return (
-        toStatus.includes('returned from audit') ||
+        toStatus.startsWith('returned from') ||
         toStatus.includes('rejected') ||
         comments.includes('rejected with observations') ||
         comments.includes('returned from pre audit with observations') ||

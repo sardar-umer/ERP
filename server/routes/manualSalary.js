@@ -55,7 +55,8 @@ const populateApprovers = (q) => q
   .populate('ceoApprovedBy', 'firstName lastName email digitalSignature')
   .populate('preAuditInitialApprovedBy', 'firstName lastName email digitalSignature')
   .populate('auditApprovedBy', 'firstName lastName email digitalSignature')
-  .populate('paidBy', 'firstName lastName email');
+  .populate('paidBy', 'firstName lastName email')
+  .populate('workflowHistory.changedBy', 'firstName lastName email');
 
 // @route   GET /api/hr/manual-salary
 router.get('/', asyncHandler(async (req, res) => {

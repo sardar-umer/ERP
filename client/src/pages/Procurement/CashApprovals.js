@@ -47,7 +47,10 @@ import { resolveUploadPublicUrl } from '../../components/CashApprovals/cashAppro
 import { AuditActionAttachmentsPanel } from '../../components/Audit/AuditActionAttachments';
 import { printFitToOneA4 } from '../../utils/printFitToOneA4';
 import { usePrintGate } from '../../components/Finance/PrintGate';
-import { AUDIT_RED_BOX_SX, AUDIT_RED_TITLE_SX, AUDIT_RED_ITEM_SX } from '../../components/Audit/auditRedBoxStyles';
+import { AUDIT_RED_BOX_SX, AUDIT_RED_TITLE_SX, AUDIT_RED_ITEM_SX, AUDIT_RED_TEXT_SX } from '../../components/Audit/auditRedBoxStyles';
+import { auditPersonName } from '../../components/Audit/auditInitialNotes';
+import { WorkflowAuditFeedbackPanel } from '../../components/Admin/workflowAuditReturn';
+import { formatDateTime as caFormatDateTime, userDisplayName as caUserDisplayName } from '../../components/CashApprovals/cashApprovalGeneralDocumentUtils';
 import { collectTovusDocuments, printTovusDocuments } from '../../utils/tovusPrintBrand';
 
 // ─── Status helpers ───────────────────────────────────────────────────────────
@@ -1652,6 +1655,11 @@ const CashApprovalsPage = ({ embedCaId = null, embedViewCaId = null, onEmbedClos
                   <TableCell align="center">
                     <Stack direction="row" spacing={0.5} justifyContent="center" flexWrap="wrap">
                       <Tooltip title="View"><IconButton size="small" onClick={() => handleView(ca)}><ViewIcon fontSize="small" /></IconButton></Tooltip>
+                      <Tooltip title="Workflow History">
+                        <IconButton size="small" color="info" onClick={() => setWorkflowHistoryDialog({ open: true, document: ca })}>
+                          <HistoryIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
                       {canEditCashApproval(ca) && (
                         <Tooltip title={['Rejected', 'Returned from Audit', 'Returned from CEO Office', 'Returned from CEO Secretariat'].includes(ca.status) ? 'Edit & Resubmit' : 'Edit'}>
                           <IconButton size="small" onClick={() => openCashApprovalEdit(ca)}><EditIcon fontSize="small" /></IconButton>
@@ -1903,12 +1911,20 @@ const CashApprovalsPage = ({ embedCaId = null, embedViewCaId = null, onEmbedClos
                 <Box sx={{ mb: 1, p: 2, ...AUDIT_RED_BOX_SX }}>
                   <Typography variant="subtitle2" sx={{ mb: 1, ...AUDIT_RED_TITLE_SX }}>Audit observations — respond before sending back to Pre-Audit</Typography>
                   {formDialog.data.auditReturnComments && (
-                    <Typography variant="body2" sx={{ mb: 1, whiteSpace: 'pre-wrap' }}>{formDialog.data.auditReturnComments}</Typography>
+                    <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', ...AUDIT_RED_TEXT_SX }}>{formDialog.data.auditReturnComments}</Typography>
+                  )}
+                  {auditPersonName(formDialog.data.auditReturnedBy) && (
+                    <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
+                      Returned by {auditPersonName(formDialog.data.auditReturnedBy)}
+                      {formDialog.data.auditReturnedAt ? ` • ${caFormatDateTime(formDialog.data.auditReturnedAt)}` : ''}
+                    </Typography>
                   )}
                   {formDialog.data.auditObservations.map((obs, index) => (
                     <Box key={obs._id || index} sx={{ mb: 2, p: 1.5, ...AUDIT_RED_ITEM_SX }}>
-                      <Typography variant="caption" fontWeight={600}>Observation {index + 1}</Typography>
-                      <Typography variant="body2" sx={{ my: 1 }}>{obs.observation}</Typography>
+                      <Typography variant="caption" fontWeight={600}>
+                        Observation {index + 1}{auditPersonName(obs.addedBy) ? ` — ${auditPersonName(obs.addedBy)}` : ''}
+                      </Typography>
+                      <Typography variant="body2" sx={{ my: 1, whiteSpace: 'pre-wrap', ...AUDIT_RED_TEXT_SX }}>{obs.observation}</Typography>
                       <TextField
                         fullWidth
                         size="small"
@@ -2022,14 +2038,24 @@ const CashApprovalsPage = ({ embedCaId = null, embedViewCaId = null, onEmbedClos
               {isGeneralModuleCashApproval(viewDialog.data) ? (
                 <CashApprovalGeneralDetailShell embedded hideBack ca={viewDialog.data} />
               ) : (
-                <CashApprovalDetailTabsView
-                  cashApproval={viewDialog.data}
-                  tabValue={viewDialog.tab}
-                  onTabChange={(tab) => setViewDialog((prev) => ({ ...prev, tab }))}
-                  quotations={viewDialog.quotations || []}
-                  linkedDocs={viewDialog.linkedDocs || []}
-                  showFinanceOnlyTabs={canViewFinanceOnlyTabs}
-                />
+                <>
+                  <Box className="app-print-hide" sx={{ px: 2, '@media print': { display: 'none' } }}>
+                    <WorkflowAuditFeedbackPanel
+                      document={viewDialog.data}
+                      formatDateTime={caFormatDateTime}
+                      userDisplayName={caUserDisplayName}
+                      returnedIntro={<>This cash approval was returned. Review the observations below, correct it, then resubmit.</>}
+                    />
+                  </Box>
+                  <CashApprovalDetailTabsView
+                    cashApproval={viewDialog.data}
+                    tabValue={viewDialog.tab}
+                    onTabChange={(tab) => setViewDialog((prev) => ({ ...prev, tab }))}
+                    quotations={viewDialog.quotations || []}
+                    linkedDocs={viewDialog.linkedDocs || []}
+                    showFinanceOnlyTabs={canViewFinanceOnlyTabs}
+                  />
+                </>
               )}
 
               <Box className="app-print-hide" sx={{ px: 2, pb: 2 }}>
@@ -2130,8 +2156,10 @@ const CashApprovalsPage = ({ embedCaId = null, embedViewCaId = null, onEmbedClos
               <Alert severity="info">Provide responses to audit observations (optional fields left blank are skipped).</Alert>
               {actionDialog.ca.auditObservations.map((obs, idx) => (
                 <Box key={obs._id || idx}>
-                  <Typography variant="caption" color="text.secondary">Observation {idx + 1}</Typography>
-                  <Typography variant="body2" sx={{ mb: 0.5 }}>{obs.observation}</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    Observation {idx + 1}{auditPersonName(obs.addedBy) ? ` — ${auditPersonName(obs.addedBy)}` : ''}
+                  </Typography>
+                  <Typography variant="body2" sx={{ mb: 0.5, whiteSpace: 'pre-wrap', ...AUDIT_RED_TEXT_SX }}>{obs.observation}</Typography>
                   <TextField
                     fullWidth
                     size="small"

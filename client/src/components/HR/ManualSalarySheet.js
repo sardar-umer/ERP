@@ -20,6 +20,7 @@ import ManualSalaryMonthPrefill, { monthIndex } from './ManualSalaryMonthPrefill
 import { useAuth } from '../../contexts/AuthContext';
 import toast from 'react-hot-toast';
 import { AuditActionAttachmentsPanel } from '../Audit/AuditActionAttachments';
+import { AUDIT_RED_TEXT_SX } from '../Audit/auditRedBoxStyles';
 
 const formatCurrency = (amount) => {
   if (amount === undefined || amount === null) return 'Rs 0';
@@ -50,6 +51,13 @@ const statusColor = (status) => {
 };
 
 const sameId = (a, b) => String(a?._id || a || '') === String(b || '');
+
+/** " by <name>" of the latest person who returned / rejected the record */
+const sentBackByName = (r) => {
+  const step = [...(r?.workflowHistory || [])].reverse().find((h) => /^(returned|rejected)/i.test(String(h?.toStatus || '')));
+  const name = personName(step?.changedBy);
+  return name ? ` by ${name}` : '';
+};
 
 const personName = (u) => (u && typeof u === 'object'
   ? [u.firstName, u.lastName].filter(Boolean).join(' ').trim() || u.email || ''
@@ -587,8 +595,8 @@ const ManualSalarySheet = ({ manualSalaries, loading, onRefresh }) => {
               </Stack>
               {(detailRecord.rejectionComments || detailRecord.returnComments) && (
                 <Paper variant="outlined" sx={{ p: 1.25, mt: 1.5, borderLeft: 4, borderLeftColor: 'error.main' }}>
-                  <Typography variant="body2" fontWeight={700} color="error.main">Rejected / Returned</Typography>
-                  <Typography variant="body2">{detailRecord.rejectionComments || detailRecord.returnComments}</Typography>
+                  <Typography variant="body2" fontWeight={700} color="error.main">Rejected / Returned{sentBackByName(detailRecord)}</Typography>
+                  <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', ...AUDIT_RED_TEXT_SX }}>{detailRecord.rejectionComments || detailRecord.returnComments}</Typography>
                 </Paper>
               )}
               <AuditActionAttachmentsPanel documentId={detailRecord._id} title="Attachments from Audit" sx={{ mt: 1.5, mb: 0 }} />

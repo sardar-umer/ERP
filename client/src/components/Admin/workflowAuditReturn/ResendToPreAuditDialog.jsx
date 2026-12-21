@@ -10,6 +10,8 @@ import {
   TextField,
   Typography
 } from '@mui/material';
+import { AUDIT_RED_TEXT_SX } from '../../Audit/auditRedBoxStyles';
+import { auditPersonName } from '../../Audit/auditInitialNotes';
 
 /**
  * Confirm resend to Pre-Audit: optional replies per open observation + optional note to audit.
@@ -55,9 +57,9 @@ export function ResendToPreAuditDialog({
             return (
               <Box key={k}>
                 <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 0.5 }}>
-                  Observation {idx + 1}
+                  Observation {idx + 1}{auditPersonName(obs.addedBy) ? ` — ${auditPersonName(obs.addedBy)}` : ''}
                 </Typography>
-                <Typography variant="body2" sx={{ mb: 1, whiteSpace: 'pre-wrap' }}>
+                <Typography variant="body2" sx={{ mb: 1, whiteSpace: 'pre-wrap', ...AUDIT_RED_TEXT_SX }}>
                   {obs.observation}
                 </Typography>
                 <TextField

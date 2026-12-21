@@ -46,7 +46,8 @@ export const formatDecimalPk = (amount) =>
 
 export const userDisplayName = (user) => {
   if (!user) return '';
-  if (typeof user === 'string') return user;
+  // A bare user id is not a name
+  if (typeof user === 'string') return /^[a-f\d]{24}$/i.test(user) ? '' : user;
   return [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || user.email || user.employeeId || '';
 };
 

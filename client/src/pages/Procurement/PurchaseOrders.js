@@ -81,7 +81,8 @@ import {
 import { AuditReducedChip } from '../../components/Procurement/AuditRateRevisionPanel';
 import CostCenterSelect, { loadCostCenterPolicy, isCostCenterRequiredNow } from '../../components/CostCenter/CostCenterSelect';
 import { scopeComparativeToDocumentLot } from '../../utils/comparativeQuoteItemMatch';
-import { AUDIT_RED_BOX_SX, AUDIT_RED_TITLE_SX, AUDIT_RED_ITEM_SX } from '../../components/Audit/auditRedBoxStyles';
+import { AUDIT_RED_BOX_SX, AUDIT_RED_TITLE_SX, AUDIT_RED_ITEM_SX, AUDIT_RED_TEXT_SX } from '../../components/Audit/auditRedBoxStyles';
+import { auditPersonName } from '../../components/Audit/auditInitialNotes';
 
 import PurchaseRequestDocument from '../../components/Procurement/PurchaseRequestDocument';
 import PODocumentView from './Store/PODocumentView';
@@ -1560,7 +1561,7 @@ const PurchaseOrders = () => {
                   {formDialog.data.auditRejectionComments && (
                     <Box sx={{ mb: 1.5 }}>
                       <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 0.5 }}>Rejection Comments:</Typography>
-                      <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
+                      <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', ...AUDIT_RED_TEXT_SX }}>
                         {formDialog.data.auditRejectionComments}
                       </Typography>
                     </Box>
@@ -1579,7 +1580,7 @@ const PurchaseOrders = () => {
                           />
                         )}
                       </Box>
-                      <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
+                      <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', ...AUDIT_RED_TEXT_SX }}>
                         {obs.observation}
                       </Typography>
                       {obs.answer && (
@@ -1652,7 +1653,7 @@ const PurchaseOrders = () => {
                   <Typography variant="subtitle1" sx={{ fontWeight: 'bold', mb: 1 }}>
                     Rejected — please answer before resubmitting:
                   </Typography>
-                  <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', mb: 1.5 }}>
+                  <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', mb: 1.5, ...AUDIT_RED_TEXT_SX }}>
                     {formDialog.data.auditRejectionComments || 'No remarks were written.'}
                   </Typography>
                   {(formDialog.data.auditRejectedBy || formDialog.data.auditRejectedAt) && (
@@ -1735,9 +1736,15 @@ const PurchaseOrders = () => {
                   {(formDialog.data.auditReturnComments || formDialog.data.financeReturnComments) && (
                     <Box sx={{ mb: 1.5 }}>
                       <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 0.5 }}>Return Comments:</Typography>
-                      <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
+                      <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', ...AUDIT_RED_TEXT_SX }}>
                         {formDialog.data.financeReturnComments || formDialog.data.auditReturnComments}
                       </Typography>
+                      {formDialog.data.status === 'Returned from Audit' && auditPersonName(formDialog.data.auditReturnedBy) && (
+                        <Typography variant="caption" color="text.secondary">
+                          Returned by {auditPersonName(formDialog.data.auditReturnedBy)}
+                          {formDialog.data.auditReturnedAt ? ` on ${formatDate(formDialog.data.auditReturnedAt)}` : ''}
+                        </Typography>
+                      )}
                     </Box>
                   )}
                   {formDialog.data.auditObservations.map((obs, index) => (
@@ -1754,7 +1761,12 @@ const PurchaseOrders = () => {
                           />
                         )}
                       </Box>
-                      <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', mb: 1.5 }}>
+                      {auditPersonName(obs.addedBy) && (
+                        <Typography variant="caption" color="text.secondary" display="block">
+                          By {auditPersonName(obs.addedBy)}{obs.addedAt ? ` on ${formatDate(obs.addedAt)}` : ''}
+                        </Typography>
+                      )}
+                      <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', mb: 1.5, ...AUDIT_RED_TEXT_SX }}>
                         {obs.observation}
                       </Typography>
                       {obs.answer && (

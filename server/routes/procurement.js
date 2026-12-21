@@ -6018,6 +6018,7 @@ router.get('/vendor-bills',
       AccountsPayable.find(query)
         .populate('companyId', 'name code')
         .populate('workflowHistory.changedBy', 'firstName lastName')
+        .populate('observations.addedBy', 'firstName lastName')
         .populate('approvalChain.approver', 'firstName lastName email')
         .sort({ createdAt: -1 })
         .skip((page - 1) * pageSize)
@@ -6084,6 +6085,7 @@ router.get('/vendor-bills/:id',
       .populate('companyId', 'name code')
       .populate('createdBy', 'firstName lastName email digitalSignature')
       .populate('workflowHistory.changedBy', 'firstName lastName email digitalSignature')
+      .populate('observations.addedBy', 'firstName lastName')
       .populate('approvalChain.approver', 'firstName lastName email digitalSignature')
       .lean();
     if (!b || !isProcurementGrnBill(b)) {

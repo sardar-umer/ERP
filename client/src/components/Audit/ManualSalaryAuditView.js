@@ -3,6 +3,7 @@ import { Box, Chip, Divider, Grid, Paper, Stack, Table, TableBody, TableCell, Ta
 import { formatPKR } from '../../utils/currency';
 import { formatDateTime } from '../../utils/dateUtils';
 import { AuditActionAttachmentsPanel } from './AuditActionAttachments';
+import { AUDIT_RED_BOX_SX, AUDIT_RED_TITLE_SX, AUDIT_RED_TEXT_SX } from './auditRedBoxStyles';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const personName = (u) => (u && typeof u === 'object'
@@ -99,11 +100,16 @@ export default function ManualSalaryAuditView({ record: r }) {
 
       {(r.auditObservations || []).length > 0 && (
         <>
-          <Typography variant="subtitle2" sx={{ mt: 2, mb: 1 }}>Audit observations</Typography>
+          <Typography variant="subtitle2" sx={{ mt: 2, mb: 1, ...AUDIT_RED_TITLE_SX }}>Audit observations</Typography>
           {r.auditObservations.map((o, i) => (
-            <Paper key={i} variant="outlined" sx={{ p: 1.25, mb: 1 }}>
+            <Paper key={i} elevation={0} sx={{ p: 1.25, mb: 1, ...AUDIT_RED_BOX_SX }}>
               <Chip size="small" label={o.severity} sx={{ mr: 1 }} />
-              <Typography variant="body2" component="span">{o.observation}</Typography>
+              <Typography variant="body2" component="span" sx={AUDIT_RED_TEXT_SX}>{o.observation}</Typography>
+              {personName(o.addedBy) || o.addedAt ? (
+                <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+                  {[personName(o.addedBy) ? `By ${personName(o.addedBy)}` : '', o.addedAt ? formatDateTime(o.addedAt) : ''].filter(Boolean).join(' • ')}
+                </Typography>
+              ) : null}
             </Paper>
           ))}
         </>

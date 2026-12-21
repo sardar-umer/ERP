@@ -24,6 +24,7 @@ import {
   Undo as ReturnIcon,
   Send as ForwardIcon
 } from '@mui/icons-material';
+import { AUDIT_RED_TEXT_SX } from '../Audit/auditRedBoxStyles';
 import api from '../../services/api';
 import finalSettlementService from '../../services/finalSettlementService';
 import { formatPKR } from '../../utils/currency';
@@ -153,8 +154,10 @@ export const ForwardSettlementDialog = ({ settlement, onClose, onDone }) => {
         </Typography>
         {settlement?.returnComments && settlement?.workflowStatus === 'Returned' ? (
           <Paper variant="outlined" sx={{ p: 1.25, mb: 2, borderLeft: 4, borderLeftColor: 'error.main' }}>
-            <Typography variant="body2" fontWeight={700} color="error.main">Returned</Typography>
-            <Typography variant="body2">{settlement.returnComments}</Typography>
+            <Typography variant="body2" fontWeight={700} color="error.main">
+              Returned{personName(settlement.returnedBy) ? ` by ${personName(settlement.returnedBy)}` : ''}
+            </Typography>
+            <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', ...AUDIT_RED_TEXT_SX }}>{settlement.returnComments}</Typography>
           </Paper>
         ) : null}
         <Stack spacing={2}>
@@ -279,7 +282,7 @@ export const SettlementProcessDialog = ({ settlement, onClose, onDone, onEdit, s
             <Typography variant="body2" fontWeight={700} color="error.main">
               Returned{s.returnedBy ? ` by ${personName(s.returnedBy)}` : ''}{s.returnedAt ? ` · ${fmtDateTime(s.returnedAt)}` : ''}
             </Typography>
-            <Typography variant="body2">{s.returnComments}</Typography>
+            <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', ...AUDIT_RED_TEXT_SX }}>{s.returnComments}</Typography>
           </Paper>
         ) : null}
 

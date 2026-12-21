@@ -28,12 +28,14 @@ import {
   Refresh as RefreshIcon,
   CheckCircle as CheckCircleIcon,
   Cancel as CancelIcon,
-  Edit as EditIcon
+  Edit as EditIcon,
+  History as HistoryIcon
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../../contexts/AuthContext';
 import generalCashApprovalService from '../../../services/generalCashApprovalService';
+import WorkflowHistoryDialog from '../../../components/WorkflowHistoryDialog';
 import { formatPKR } from '../../../utils/currency';
 import { formatDate } from '../../../utils/dateUtils';
 import {
@@ -63,6 +65,7 @@ const GeneralCashApprovalsList = () => {
   const [actionLoadingId, setActionLoadingId] = useState('');
   const [rejectDialog, setRejectDialog] = useState({ open: false, row: null });
   const [rejectReason, setRejectReason] = useState('');
+  const [historyRow, setHistoryRow] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -240,6 +243,11 @@ const GeneralCashApprovalsList = () => {
                             <ViewIcon fontSize="small" />
                           </IconButton>
                         </Tooltip>
+                        <Tooltip title="Workflow History">
+                          <IconButton size="small" color="info" onClick={() => setHistoryRow(row)}>
+                            <HistoryIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
                         {canEditGeneralCashApproval(row, user) && (
                           <Tooltip title={['Rejected', 'Returned from Audit', 'Returned from CEO Office', 'Returned from CEO Secretariat'].includes(row.status) ? 'Edit & Resubmit' : 'Edit'}>
                             <IconButton size="small" onClick={() => navigate(`/general/cash-approvals/${row._id}/edit`)}>
@@ -292,6 +300,8 @@ const GeneralCashApprovalsList = () => {
           </Button>
         </DialogActions>
       </Dialog>
+
+      <WorkflowHistoryDialog open={Boolean(historyRow)} onClose={() => setHistoryRow(null)} document={historyRow} />
     </Box>
   );
 };

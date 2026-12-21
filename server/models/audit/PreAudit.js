@@ -159,6 +159,14 @@ const preAuditSchema = new mongoose.Schema({
     ref: 'User'
   },
   
+  // Rejection by Audit
+  rejectedAt: Date,
+  rejectionComments: String,
+  rejectedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  },
+  
   // Response from Department
   departmentResponse: {
     response: String,

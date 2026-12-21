@@ -2,6 +2,7 @@ import React from 'react';
 import { Box, Chip, Divider, Grid, Paper, Stack, Table, TableBody, TableCell, TableRow, Typography } from '@mui/material';
 import { formatPKR } from '../../utils/currency';
 import { formatDateTime } from '../../utils/dateUtils';
+import { AUDIT_RED_TITLE_SX, AUDIT_RED_TEXT_SX } from './auditRedBoxStyles';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const personName = (u) => (u && typeof u === 'object'
@@ -108,9 +109,9 @@ export default function FinalSettlementAuditView({ record: r }) {
       </Grid>
       {(r.auditObservations || []).length > 0 ? (
         <Box sx={{ mt: 2 }}>
-          <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Earlier audit observations</Typography>
+          <Typography variant="subtitle2" sx={{ mb: 0.5, ...AUDIT_RED_TITLE_SX }}>Audit observations</Typography>
           {r.auditObservations.map((o, i) => (
-            <Typography key={i} variant="body2" color="text.secondary">
+            <Typography key={i} variant="body2" sx={AUDIT_RED_TEXT_SX}>
               • {o.observation}{o.addedBy ? ` — ${personName(o.addedBy)}` : ''}{o.addedAt ? `, ${formatDateTime(o.addedAt)}` : ''}
             </Typography>
           ))}

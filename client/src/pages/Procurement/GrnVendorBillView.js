@@ -11,6 +11,7 @@ import api from '../../services/api';
 import { getImageUrl } from '../../utils/imageService';
 import { brandPrintHtml, preloadTovusLogo, printTovusDocumentsIn } from '../../utils/tovusPrintBrand';
 import GrnCopyView from '../../components/Procurement/GrnCopyView';
+import { AUDIT_RED_TEXT_SX } from '../../components/Audit/auditRedBoxStyles';
 
 import LightDocument from '../../theme/LightDocument';
 /**
@@ -313,9 +314,11 @@ const GrnVendorBillView = () => {
       )}
       {bill.auditReturn && (
         <Alert severity="error" sx={{ mb: 2 }}>
-          Rejected by Audit{bill.auditReturn.returnedBy ? ` (${bill.auditReturn.returnedBy})` : ''}: {bill.auditReturn.reason}
+          <Typography variant="body2" sx={{ ...AUDIT_RED_TEXT_SX, whiteSpace: 'pre-wrap' }}>
+            <strong>Rejected by Audit{bill.auditReturn.returnedBy ? ` (${bill.auditReturn.returnedBy})` : ''}:</strong> {bill.auditReturn.reason}
+          </Typography>
           {(bill.auditReturn.observations || []).map((o, i) => (
-            <Typography key={i} variant="body2">• [{o.severity}] {o.observation}</Typography>
+            <Typography key={i} variant="body2" sx={AUDIT_RED_TEXT_SX}>• [{o.severity}] {o.observation}{o.addedBy ? ` — ${o.addedBy}` : ''}</Typography>
           ))}
         </Alert>
       )}

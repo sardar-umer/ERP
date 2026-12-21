@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Box, Button, Chip, Stack } from '@mui/material';
-import { ArrowBack as ArrowBackIcon, Print as PrintIcon } from '@mui/icons-material';
+import { ArrowBack as ArrowBackIcon, History as HistoryIcon, Print as PrintIcon } from '@mui/icons-material';
 import CashApprovalGeneralDocument from './CashApprovalGeneralDocument';
 import LightDocument from '../../theme/LightDocument';
 import { usePrintGate, usePrintReadiness, BlockBrowserPrint } from '../Finance/PrintGate';
 import CashApprovalCompanyChip from './CashApprovalCompanyChip';
+import WorkflowHistoryDialog from '../WorkflowHistoryDialog';
 import { WorkflowAuditFeedbackPanel } from '../Admin/workflowAuditReturn';
 import {
   formatDateTime,
@@ -29,6 +30,7 @@ const CashApprovalGeneralDetailShell = ({
   // In its Finance stage it prints only after the finance signers sign digitally (else a guide opens)
   const { guardPrint, printGateDialog } = usePrintGate();
   const printReadiness = usePrintReadiness('cash_approval', ca?._id, ca);
+  const [historyOpen, setHistoryOpen] = useState(false);
   if (!ca) return null;
 
   const handlePrint = () => {
@@ -66,6 +68,12 @@ const CashApprovalGeneralDetailShell = ({
                 )}
               </>
             )}
+            {/* Dialogs that embed this view have their own Workflow History button */}
+            {!embedded && (
+              <Button variant="outlined" startIcon={<HistoryIcon />} onClick={() => setHistoryOpen(true)}>
+                Workflow History
+              </Button>
+            )}
             <Button variant="outlined" startIcon={<PrintIcon />} onClick={handlePrint}>
               Print
             </Button>
@@ -94,6 +102,7 @@ const CashApprovalGeneralDetailShell = ({
         </Box>
       </LightDocument>
       {printGateDialog}
+      {!embedded && <WorkflowHistoryDialog open={historyOpen} onClose={() => setHistoryOpen(false)} document={ca} />}
       {/* The browser's own print (Ctrl+P) shows a notice until it is signed */}
       <BlockBrowserPrint active={!printReadiness?.ready} selector=".ca-general-print-doc" />
     </Box>

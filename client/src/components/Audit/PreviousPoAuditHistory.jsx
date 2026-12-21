@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Box, Chip, Divider, Link, Stack, Typography } from '@mui/material';
-import { AUDIT_RED, AUDIT_RED_BOX_SX, AUDIT_RED_TITLE_SX } from './auditRedBoxStyles';
+import { AUDIT_RED, AUDIT_RED_BOX_SX, AUDIT_RED_TITLE_SX, AUDIT_RED_TEXT_SX } from './auditRedBoxStyles';
 import {
   History as HistoryIcon,
   PictureAsPdf as PdfIcon,
@@ -70,7 +70,7 @@ export default function PreviousPoAuditHistory({ purchaseOrderId, sx }) {
             comments.push({ text: po.auditRejectionComments, by: po.auditRejectedBy, at: po.auditRejectedAt, label: 'Rejected' });
           }
           if (po.auditReturnComments && po.auditReturnComments.trim() !== String(po.auditRejectionComments || '').trim()) {
-            comments.push({ text: po.auditReturnComments, at: po.auditReturnedAt, label: 'Returned' });
+            comments.push({ text: po.auditReturnComments, by: po.auditReturnedBy, at: po.auditReturnedAt, label: 'Returned' });
           }
           (po.auditSteps || []).forEach((s) => {
             if (s.comments && !comments.some((c) => c.text.trim() === String(s.comments).trim())) {
@@ -86,7 +86,7 @@ export default function PreviousPoAuditHistory({ purchaseOrderId, sx }) {
               </Typography>
               {comments.map((c, i) => (
                 <Box key={`c-${i}`} sx={{ mt: 0.5 }}>
-                  <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{c.text}</Typography>
+                  <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', ...AUDIT_RED_TEXT_SX }}>{c.text}</Typography>
                   <Typography variant="caption" color="text.secondary">
                     {c.label}{userName(c.by) ? ` by ${userName(c.by)}` : ''}{c.at ? `, ${formatDateTime(c.at)}` : ''}
                   </Typography>
@@ -96,7 +96,7 @@ export default function PreviousPoAuditHistory({ purchaseOrderId, sx }) {
                 <Box sx={{ mt: 0.5 }}>
                   {observations.map((o, i) => (
                     <Box key={`o-${i}`} sx={{ mt: 0.5 }}>
-                      <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
+                      <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', ...AUDIT_RED_TEXT_SX }}>
                         Observation {i + 1}{o?.severity ? ` [${String(o.severity).toUpperCase()}]` : ''}: {obsText(o)}
                       </Typography>
                       {(userName(o?.addedBy) || o?.addedAt) && (

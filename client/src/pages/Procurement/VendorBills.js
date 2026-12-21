@@ -15,6 +15,7 @@ import { getImageUrl } from '../../utils/imageService';
 import { formatPKR } from '../../utils/currency';
 import { formatDate } from '../../utils/dateUtils';
 import GrnReviewDialog from '../../components/Procurement/Store/GrnReviewDialog';
+import { AUDIT_RED_TEXT_SX } from '../../components/Audit/auditRedBoxStyles';
 
 const ROWS_PER_PAGE_OPTIONS = [25, 50, 100, 200];
 const DEFAULT_ROWS_PER_PAGE = 100;
@@ -617,7 +618,7 @@ const VendorBills = () => {
                           )}
                           {rejected && b.auditReturn?.reason && (
                             <Typography variant="caption" color="error" sx={{ display: 'block', mt: 0.5, maxWidth: 260 }}>
-                              {b.auditReturn.reason}
+                              {b.auditReturn.returnedBy ? `${b.auditReturn.returnedBy}: ` : ''}{b.auditReturn.reason}
                             </Typography>
                           )}
                         </TableCell>
@@ -720,12 +721,12 @@ const VendorBills = () => {
             {reasonBill?.auditReturn?.returnedBy ? `By ${reasonBill.auditReturn.returnedBy}` : 'By Audit'}
             {reasonBill?.auditReturn?.returnedAt ? ` on ${formatDate(reasonBill.auditReturn.returnedAt)}` : ''}
           </Typography>
-          <Alert severity="error" sx={{ mb: 2 }}>{reasonBill?.auditReturn?.reason || 'No reason recorded'}</Alert>
+          <Alert severity="error" sx={{ mb: 2, '& .MuiAlert-message': AUDIT_RED_TEXT_SX }}>{reasonBill?.auditReturn?.reason || 'No reason recorded'}</Alert>
           {(reasonBill?.auditReturn?.observations || []).length > 0 && (
             <>
               <Typography variant="subtitle2" gutterBottom>Observations</Typography>
               {reasonBill.auditReturn.observations.map((o, i) => (
-                <Typography key={i} variant="body2" sx={{ mb: 0.5 }}>• [{o.severity}] {o.observation}</Typography>
+                <Typography key={i} variant="body2" sx={{ mb: 0.5, ...AUDIT_RED_TEXT_SX }}>• [{o.severity}] {o.observation}{o.addedBy ? ` — ${o.addedBy}` : ''}</Typography>
               ))}
             </>
           )}
@@ -815,7 +816,9 @@ const VendorBills = () => {
             <Alert severity="error" sx={{ mb: 2 }}>{resubmitBill.approval.approverName || 'Approval authority'} said: {resubmitBill.approval.rejectionReason}</Alert>
           )}
           {resubmitBill?.auditReturn?.reason && (
-            <Alert severity="error" sx={{ mb: 2 }}>Audit said: {resubmitBill.auditReturn.reason}</Alert>
+            <Alert severity="error" sx={{ mb: 2, '& .MuiAlert-message': AUDIT_RED_TEXT_SX }}>
+              Audit{resubmitBill.auditReturn.returnedBy ? ` (${resubmitBill.auditReturn.returnedBy})` : ''} said: {resubmitBill.auditReturn.reason}
+            </Alert>
           )}
           {resubmitBill?.approval?.resubmitsToApprovers && (
             <Alert severity="info" sx={{ mb: 2 }}>

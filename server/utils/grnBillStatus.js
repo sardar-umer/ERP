@@ -33,7 +33,12 @@ function auditReturnInfo(bill) {
     : '';
   const observations = (Array.isArray(bill.observations) ? bill.observations : [])
     .filter((o) => o && !o.resolved && o.observation)
-    .map((o) => ({ observation: o.observation, severity: o.severity || 'medium', addedAt: o.addedAt }));
+    .map((o) => ({
+      observation: o.observation,
+      severity: o.severity || 'medium',
+      addedAt: o.addedAt,
+      addedBy: [o.addedBy?.firstName, o.addedBy?.lastName].filter(Boolean).join(' ')
+    }));
   return {
     reason: String(entry?.comments || '').replace(/^Rejected with observations:\s*/i, '') || 'Returned by Audit',
     returnedAt: entry?.changedAt || bill.updatedAt || null,

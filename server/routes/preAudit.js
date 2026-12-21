@@ -28,6 +28,7 @@ const {
 const { isAuditDirectorUser, canActAsAuditDirector } = require('../utils/auditDirectorRole');
 const { hasAuditAccess, canPerformInitialPreAuditActions } = require('../utils/auditAccess');
 const { resolveAuditStampMeta } = require('../utils/auditStampMeta');
+const { isRejectedByAudit, addReturnedInfo } = require('../utils/auditReturnedInfo');
 
 const normalizePreAuditDepartmentName = (dept) => {
   if (!dept) return 'Admin';
@@ -70,7 +71,7 @@ const wasDirectorApproved = (doc) => Boolean(doc?.auditApprovedAt)
 
 const mapCashApprovalToPreAuditStatus = (ca) => {
   const status = ca?.status;
-  if (status === 'Returned from Audit') return 'returned_with_observations';
+  if (status === 'Returned from Audit' || isRejectedByAudit(ca)) return 'returned_with_observations';
   if (status === 'Forwarded to Audit Director') return 'forwarded_to_director';
   if (status === 'Send to CEO Office' || status === 'Pending Finance') return 'approved';
   if (wasDirectorApproved(ca)) return 'approved';
@@ -208,7 +209,8 @@ router.get('/',
     // Build filter object
     const filters = { isActive: true };
     
-    if (status) filters.status = status;
+    // The Returned tab also holds the documents Audit rejected
+    if (status) filters.status = status === 'returned_with_observations' ? { $in: [status, 'rejected'] } : status;
     if (sourceDepartment) filters.sourceDepartment = sourceDepartment;
     if (sourceModule) filters.sourceModule = sourceModule;
     if (documentType) filters.documentType = documentType;
@@ -261,7 +263,7 @@ router.get('/',
           { [config.workflowStatusField]: { $regex: /^Approved \(from Send to Audit\)/ } },
           { [config.workflowStatusField]: { $regex: /^Approved \(from Forwarded to Audit Director\)/ } },
           { [config.workflowStatusField]: 'Returned from Audit' },
-          { [config.workflowStatusField]: { $regex: /^Rejected \(from Send to Audit\)/ } }
+          { [config.workflowStatusField]: { $regex: /^Rejected \(from (Send to Audit|Forwarded to Audit Director)\)/ } }
         ];
         
         const workflowQuery = {
@@ -350,7 +352,8 @@ router.get('/',
       const poVisible = {
         $or: [
           { status: { $in: auditStatuses } },
-          { auditApprovedAt: { $ne: null }, status: { $nin: BEFORE_AUDIT_STATUSES } }
+          { auditApprovedAt: { $ne: null }, status: { $nin: BEFORE_AUDIT_STATUSES } },
+          { status: 'Rejected', auditRejectedAt: { $ne: null } }
         ]
       };
       const poQuery = { ...poVisible };
@@ -363,9 +366,12 @@ router.get('/',
         .sort({ createdAt: -1 })
         .lean();
       for (const doc of poDocs) {
+        const rejectedByAudit = isRejectedByAudit(doc);
+        // Rejected before it ever reached Audit (by an approval authority): not Audit's document
+        if (doc.status === 'Rejected' && !rejectedByAudit && !doc.auditApprovedAt) continue;
         let preAuditStatus = 'pending';
         if (doc.status === 'Pending Finance') preAuditStatus = 'approved';
-        else if (doc.status === 'Returned from Audit') preAuditStatus = 'returned_with_observations';
+        else if (doc.status === 'Returned from Audit' || rejectedByAudit) preAuditStatus = 'returned_with_observations';
         else if (doc.status === 'Forwarded to Audit Director') preAuditStatus = 'forwarded_to_director';
         else if (doc.status === 'Sent to Audit') preAuditStatus = 'pending'; // post-GRN audit queue
         else if (wasDirectorApproved(doc)) preAuditStatus = 'approved'; // moved on after Director approval
@@ -410,7 +416,8 @@ router.get('/',
       const caVisible = {
         $or: [
           { status: { $in: CA_PRE_AUDIT_VISIBLE_STATUSES } },
-          { auditApprovedAt: { $ne: null }, status: { $nin: BEFORE_AUDIT_STATUSES } }
+          { auditApprovedAt: { $ne: null }, status: { $nin: BEFORE_AUDIT_STATUSES } },
+          { status: 'Rejected', $or: [{ auditRejectedAt: { $ne: null } }, { returnedFromStatus: { $in: IN_AUDIT_STATUSES } }] }
         ]
       };
       const caQuery = { ...caVisible };
@@ -423,6 +430,8 @@ router.get('/',
         .sort({ createdAt: -1 })
         .lean();
       for (const doc of caDocs) {
+        // Rejected before it ever reached Audit (by the Manager / HOD): not Audit's document
+        if (doc.status === 'Rejected' && !doc.auditApprovedAt && !isRejectedByAudit(doc)) continue;
         const preAuditStatus = mapCashApprovalToPreAuditStatus(doc);
         workflowDocs.push({
           _id: doc._id,
@@ -573,6 +582,9 @@ router.get('/',
         const utilized = (br.lines || []).reduce((t, l) => t + (Number(l.utilized) || 0), 0);
         const docNo = `BUD-${p.projectNumber || String(p._id).slice(-6).toUpperCase()}-R${br.revision || 1}`;
         const initialApproved = initial?.status === 'Approved' ? initial : null;
+        const rejectedStep = status === 'returned_with_observations'
+          ? [director, initial].find((a) => a?.status === 'Rejected')
+          : null;
         workflowDocs.push({
           _id: p._id,
           documentNumber: docNo,
@@ -603,7 +615,16 @@ router.get('/',
           preAuditInitialApprovedAt: initialApproved?.actedAt || null,
           preAuditInitialComments: initialApproved?.remarks || '',
           initialAuditApproved: Boolean(initialApproved),
-          auditApprovedAt: director?.status === 'Approved' ? director.actedAt : null
+          auditApprovedAt: director?.status === 'Approved' ? director.actedAt : null,
+          ...(rejectedStep ? {
+            auditReturn: {
+              action: 'Returned',
+              by: rejectedStep.name || rejectedStep.user,
+              at: rejectedStep.actedAt || null,
+              comments: rejectedStep.remarks || '',
+              observations: []
+            }
+          } : {})
         });
       }
     } catch (budgetErr) {
@@ -694,7 +715,11 @@ router.get('/',
 
     // Combine Pre Audit and workflow documents with deduplication
     const rawCombinedDocs = [
-      ...preAuditDocs.map(doc => ({ ...doc, isWorkflowDocument: false })), 
+      ...preAuditDocs.map(doc => ({
+        ...doc,
+        status: doc.status === 'rejected' ? 'returned_with_observations' : doc.status,
+        isWorkflowDocument: false
+      })),
       ...workflowDocs
     ];
 
@@ -744,7 +769,8 @@ router.get('/',
     });
     
     // Apply pagination to combined results
-    const paginatedDocuments = filteredDocuments.slice(skip, skip + parseInt(limit));
+    // Returned documents also say who sent them back, when and why
+    const paginatedDocuments = await addReturnedInfo(filteredDocuments.slice(skip, skip + parseInt(limit)));
     const totalCount = filteredDocuments.length;
 
     // Calculate pagination info
@@ -1045,6 +1071,7 @@ router.get('/purchase-order/:id/previous-audit-history',
       const prev = await PurchaseOrder.findById(current.revisedFrom)
         .select('orderNumber status totalAmount revisedFrom replacementJustification auditRejectedAt auditRejectedBy auditRejectionComments auditReturnedAt auditReturnedBy auditReturnComments auditObservations auditRejectObservations workflowHistory')
         .populate('auditRejectedBy', userFields)
+        .populate('auditReturnedBy', userFields)
         .populate('auditObservations.addedBy', userFields)
         .populate('workflowHistory.changedBy', userFields)
         .lean();
@@ -1068,6 +1095,7 @@ router.get('/purchase-order/:id/previous-audit-history',
         auditRejectedBy: prev.auditRejectedBy || null,
         auditRejectionComments: prev.auditRejectionComments || '',
         auditReturnedAt: prev.auditReturnedAt || null,
+        auditReturnedBy: prev.auditReturnedBy || null,
         auditReturnComments: prev.auditReturnComments || '',
         auditObservations: prev.auditObservations || [],
         auditRejectObservations: prev.auditRejectObservations || [],
@@ -1097,6 +1125,7 @@ router.get('/:id',
       .populate('observations.addedBy', 'firstName lastName email')
       .populate('observations.resolvedBy', 'firstName lastName email')
       .populate('returnedBy', 'firstName lastName email')
+      .populate('rejectedBy', 'firstName lastName email')
       .populate('departmentResponse.respondedBy', 'firstName lastName email');
 
     if (!document) {
@@ -1107,15 +1136,16 @@ router.get('/:id',
         .populate('createdBy', 'firstName lastName email')
         .populate('auditApprovedBy', 'firstName lastName email')
         .populate('auditReturnedBy', 'firstName lastName email')
+        .populate('auditRejectedBy', 'firstName lastName email')
         .populate('auditObservations.addedBy', 'firstName lastName email')
         .populate('auditObservations.answeredBy', 'firstName lastName email')
         .populate('workflowHistory.changedBy', 'firstName lastName email employeeId digitalSignature approvalStamp')
         .lean();
       const auditVisibleStatuses = ['Pending Audit', 'Forwarded to Audit Director', 'Pending Finance', 'Returned from Audit', 'Sent to Audit'];
-      if (po && auditVisibleStatuses.includes(po.status)) {
+      if (po && (auditVisibleStatuses.includes(po.status) || isRejectedByAudit(po))) {
         let preAuditStatus = 'pending';
         if (po.status === 'Pending Finance') preAuditStatus = 'approved';
-        else if (po.status === 'Returned from Audit') preAuditStatus = 'returned_with_observations';
+        else if (po.status === 'Returned from Audit' || isRejectedByAudit(po)) preAuditStatus = 'returned_with_observations';
         else if (po.status === 'Forwarded to Audit Director') preAuditStatus = 'forwarded_to_director';
         return res.json({
           success: true,
@@ -1149,7 +1179,7 @@ router.get('/:id',
         .populate('auditObservations.answeredBy', 'firstName lastName email')
         .populate('workflowHistory.changedBy', 'firstName lastName email employeeId digitalSignature approvalStamp')
         .lean();
-      if (ca && CA_PRE_AUDIT_VISIBLE_STATUSES.includes(ca.status)) {
+      if (ca && (CA_PRE_AUDIT_VISIBLE_STATUSES.includes(ca.status) || isRejectedByAudit(ca))) {
         const preAuditStatus = mapCashApprovalToPreAuditStatus(ca);
         return res.json({
           success: true,
@@ -1268,7 +1298,9 @@ router.get('/:id',
             'Forwarded to Audit Director',
             'Returned from Audit',
             'Approved (from Send to Audit)',
-            'Approved (from Forwarded to Audit Director)'
+            'Approved (from Forwarded to Audit Director)',
+            'Rejected (from Send to Audit)',
+            'Rejected (from Forwarded to Audit Director)'
           ];
           if (workflowDoc && auditVisibleStatuses.includes(workflowStatus)) {
             const preAuditStatus = mapWorkflowDocumentToPreAuditStatus(workflowDoc, config.workflowStatusField);

@@ -106,7 +106,7 @@ import {
 } from '../../components/Audit/AuditActionAttachments';
 import PreviousPoAuditHistory from '../../components/Audit/PreviousPoAuditHistory';
 import PoItemHistoryDialog from '../../components/Audit/PoItemHistoryDialog';
-import { AUDIT_RED_BOX_SX, AUDIT_RED_TITLE_SX } from '../../components/Audit/auditRedBoxStyles';
+import { AUDIT_RED_BOX_SX, AUDIT_RED_TITLE_SX, AUDIT_RED_TEXT_SX } from '../../components/Audit/auditRedBoxStyles';
 import { getInitialAuditNotes as sharedInitialAuditNotes } from '../../components/Audit/auditInitialNotes';
 import CentralizedStoreBillInvoiceBody from '../../components/UtilityBill/CentralizedStoreBillInvoiceBody';
 import DuplicateConfirmationNote from '../../components/UtilityBill/DuplicateConfirmationNote';
@@ -2276,6 +2276,27 @@ const PreAudit = () => {
                                                   </Typography>
                                                 );
                                               })()}
+                                              {doc.auditReturn && (
+                                                <Box sx={{ mt: 0.75, pl: 1, borderLeft: '3px solid #d32f2f', maxWidth: 420, wordBreak: 'break-word' }}>
+                                                  <Typography variant="caption" component="div" sx={{ ...AUDIT_RED_TEXT_SX, fontWeight: 700 }}>
+                                                    {doc.auditReturn.action}{doc.auditReturn.by ? ` by ${doc.auditReturn.by}` : ''}
+                                                    {doc.auditReturn.at ? ` • ${formatDateTime(doc.auditReturn.at)}` : ''}
+                                                  </Typography>
+                                                  {doc.auditReturn.comments && (
+                                                    <Typography variant="caption" component="div" sx={{ ...AUDIT_RED_TEXT_SX, whiteSpace: 'pre-wrap', lineHeight: 1.4 }}>
+                                                      {doc.auditReturn.comments}
+                                                    </Typography>
+                                                  )}
+                                                  {(doc.auditReturn.observations || [])
+                                                    // the comment often only repeats the observation
+                                                    .filter((o) => !String(doc.auditReturn.comments || '').toLowerCase().includes(o.observation.toLowerCase()))
+                                                    .map((o, i) => (
+                                                      <Typography key={i} variant="caption" component="div" sx={{ ...AUDIT_RED_TEXT_SX, whiteSpace: 'pre-wrap', lineHeight: 1.4 }}>
+                                                        • {o.observation}{o.by && o.by !== doc.auditReturn.by ? ` — ${o.by}` : ''}
+                                                      </Typography>
+                                                    ))}
+                                                </Box>
+                                              )}
                                             </TableCell>
                                             <TableCell>
                                               <Chip
@@ -2856,7 +2877,7 @@ const PreAudit = () => {
                 </Typography>
                 {entries.map((e, i) => (
                   <Box key={i} sx={{ mb: 1 }}>
-                    <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{e.text}</Typography>
+                    <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', ...AUDIT_RED_TEXT_SX }}>{e.text}</Typography>
                     <Typography variant="caption" color="text.secondary">
                       {e.label}{e.by ? ` — ${e.by}` : ''}{e.at ? `, ${formatDateTime(e.at)}` : ''}
                     </Typography>
@@ -2864,7 +2885,7 @@ const PreAudit = () => {
                 ))}
                 {observations.map((o, i) => (
                   <Box key={`o-${i}`} sx={{ mb: 1 }}>
-                    <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
+                    <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', ...AUDIT_RED_TEXT_SX }}>
                       {o.severity ? `[${String(o.severity).toUpperCase()}] ` : ''}{o.observation}
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
@@ -4247,10 +4268,10 @@ const PreAudit = () => {
                               color={getSeverityColor(obs.severity)}
                             />
                             <Typography variant="caption" color="text.secondary">
-                              {formatDate(obs.addedAt)}
+                              {formatDate(obs.addedAt)}{personName(obs.addedBy) ? ` by ${personName(obs.addedBy)}` : ''}
                             </Typography>
                           </Box>
-                          <Typography variant="body2" sx={{ mb: obs.answer ? 1.5 : 0 }}>{obs.observation}</Typography>
+                          <Typography variant="body2" sx={{ mb: obs.answer ? 1.5 : 0, whiteSpace: 'pre-wrap', ...AUDIT_RED_TEXT_SX }}>{obs.observation}</Typography>
                           {obs.answer && (
                             <Box sx={{ mt: 1.5, p: 1.5, bgcolor: alpha(theme.palette.success.main, 0.1), borderRadius: 1, border: '1px solid', borderColor: 'success.light' }}>
                               <Typography variant="caption" sx={{ fontWeight: 'bold', display: 'block', mb: 0.5 }}>
@@ -4291,7 +4312,7 @@ const PreAudit = () => {
                               {obs.addedBy && ` by ${obs.addedBy?.firstName || ''} ${obs.addedBy?.lastName || ''}`}
                             </Typography>
                           </Box>
-                          <Typography variant="body2" sx={{ mb: obs.answer ? 1.5 : 0, fontWeight: 500 }}>
+                          <Typography variant="body2" sx={{ mb: obs.answer ? 1.5 : 0, whiteSpace: 'pre-wrap', ...AUDIT_RED_TEXT_SX }}>
                             {obs.observation}
                           </Typography>
                           {obs.answer && (
@@ -4745,7 +4766,7 @@ const PreAudit = () => {
                 </Typography>
                 {entries.map((e, i) => (
                   <Box key={`n-${i}`} sx={{ mb: 1 }}>
-                    <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{e.text}</Typography>
+                    <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', ...AUDIT_RED_TEXT_SX }}>{e.text}</Typography>
                     <Typography variant="caption" color="text.secondary">
                       {e.label}{e.by ? ` — ${e.by}` : ''}{e.at ? `, ${formatDateTime(e.at)}` : ''}
                     </Typography>
@@ -4753,7 +4774,7 @@ const PreAudit = () => {
                 ))}
                 {observations.map((o, i) => (
                   <Box key={`o-${i}`} sx={{ mb: 1 }}>
-                    <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
+                    <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', ...AUDIT_RED_TEXT_SX }}>
                       {o.severity ? `[${String(o.severity).toUpperCase()}] ` : ''}{o.observation}
                     </Typography>
                     {personName(o.addedBy) && (

@@ -16,6 +16,7 @@ import {
   ArrowForward as ArrowForwardIcon,
   WarningAmber as WarningAmberIcon
 } from '@mui/icons-material';
+import { AUDIT_RED, AUDIT_RED_TEXT_SX } from './Audit/auditRedBoxStyles';
 
 const formatDateForDocument = (dateString) => {
   if (!dateString) return 'N/A';
@@ -31,6 +32,16 @@ const formatDateForDocument = (dateString) => {
   } catch {
     return dateString;
   }
+};
+
+/** Rejections, returns and observations are shown in red; replies to them are not. */
+const isObservationEntry = (entry) => {
+  const to = String(entry?.toStatus || '');
+  const comments = String(entry?.comments || '');
+  if (/response to observation|reply to observation|after audit observations/i.test(comments)) return false;
+  // A reply saved while the document stays rejected
+  if (/^(rejected|returned)/i.test(to)) return to !== String(entry?.fromStatus || '');
+  return /^observation\b|with observations?:/i.test(comments.trim());
 };
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
@@ -175,6 +186,7 @@ const WorkflowHistoryDialog = ({ open, onClose, document, documentType = 'docume
                documentType === 'preAudit' ? 'Pre Audit Document' : 
                documentType === 'indent' ? 'Indent' :
                documentType === 'onboarding' ? 'Onboarding Record' :
+               document?.caNumber ? 'Cash Approval' :
                documentType === 'vendorBill' || document?.billNumber ? 'Vendor Bill' :
                 document?.orderNumber ? 'Purchase Order' : 'Document';
   const currentStatus = String(
@@ -244,7 +256,9 @@ const WorkflowHistoryDialog = ({ open, onClose, document, documentType = 'docume
           </Typography>
         )}
         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-          {documentType === 'indent'
+          {document?.caNumber && documentType !== 'indent'
+            ? 'Every step of this cash approval: who handled it, when, and what they wrote.'
+            : documentType === 'indent'
             ? 'Track all status transitions and who handled each step.'
             : documentType === 'vendorBill' || (document?.billNumber && document?.fullWorkflowHistory?.length)
               ? 'Full flow: Indent → Requisition → PO → Pre-Audit / CEO → Cash Approval / Store → Finance'
@@ -421,9 +435,12 @@ const WorkflowHistoryDialog = ({ open, onClose, document, documentType = 'docume
                     p: 1.5,
                     bgcolor: 'grey.50',
                     borderRadius: 1,
-                    borderLeft: '3px solid #1976d2'
+                    borderLeft: `3px solid ${isObservationEntry(entry) ? AUDIT_RED : '#1976d2'}`
                   }}>
-                    <Typography variant="body2" sx={{ fontSize: '13px', whiteSpace: 'pre-wrap' }}>
+                    <Typography
+                      variant="body2"
+                      sx={{ fontSize: '13px', whiteSpace: 'pre-wrap', ...(isObservationEntry(entry) ? AUDIT_RED_TEXT_SX : {}) }}
+                    >
                       {entry.comments}
                     </Typography>
                   </Box>

@@ -11,7 +11,8 @@ import AuditRateRevisionPanel, { hasAuditRateRevision } from '../../../component
 import { ChargedToPanel } from '../../../components/Procurement/ChargedToPanel';
 import { ProjectBudgetCheck } from '../../../components/Procurement/ProjectBudgetCheck';
 import { poAuthorityLabel } from '../../../utils/poAuthorityLabel';
-import { AUDIT_RED_BOX_SX, AUDIT_RED_TITLE_SX, AUDIT_RED_ITEM_SX } from '../../../components/Audit/auditRedBoxStyles';
+import { AUDIT_RED_BOX_SX, AUDIT_RED_TITLE_SX, AUDIT_RED_ITEM_SX, AUDIT_RED_TEXT_SX } from '../../../components/Audit/auditRedBoxStyles';
+import { auditPersonName } from '../../../components/Audit/auditInitialNotes';
 
 import LightDocument from '../../../theme/LightDocument';
 const formatDateForPrint = (date) => {
@@ -259,13 +260,23 @@ const PODocumentView = ({ data, hideAuditRevision = false, extras = true, onItem
           {data.auditReturnComments && (
             <Box sx={{ mb: 2 }}>
               <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 0.5 }}>Return Comments:</Typography>
-              <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', color: 'text.secondary' }}>{data.auditReturnComments}</Typography>
+              <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', ...AUDIT_RED_TEXT_SX }}>{data.auditReturnComments}</Typography>
+              {auditPersonName(data.auditReturnedBy) && (
+                <Typography variant="caption" color="text.secondary">
+                  Returned by {auditPersonName(data.auditReturnedBy)}{data.auditReturnedAt ? ` on ${formatDate(data.auditReturnedAt)}` : ''}
+                </Typography>
+              )}
             </Box>
           )}
           {data.auditRejectionComments && (
             <Box sx={{ mb: 2 }}>
               <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 0.5 }}>Rejection Comments:</Typography>
-              <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', color: 'text.secondary' }}>{data.auditRejectionComments}</Typography>
+              <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', ...AUDIT_RED_TEXT_SX }}>{data.auditRejectionComments}</Typography>
+              {auditPersonName(data.auditRejectedBy) && (
+                <Typography variant="caption" color="text.secondary">
+                  Rejected by {auditPersonName(data.auditRejectedBy)}{data.auditRejectedAt ? ` on ${formatDate(data.auditRejectedAt)}` : ''}
+                </Typography>
+              )}
             </Box>
           )}
           {(ceoRejectionReply || rejectionReply) && (
@@ -318,7 +329,7 @@ const PODocumentView = ({ data, hideAuditRevision = false, extras = true, onItem
                 Raised by Audit{obs.addedBy ? `: ${obs.addedBy?.firstName || ''} ${obs.addedBy?.lastName || ''}` : ''}
                 {obs.addedAt ? ` on ${formatDate(obs.addedAt)}` : ''}
               </Typography>
-              <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', mb: obs.answer ? 1.5 : 0 }}>{obs.observation}</Typography>
+              <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', mb: obs.answer ? 1.5 : 0, ...AUDIT_RED_TEXT_SX }}>{obs.observation}</Typography>
               {obs.answer ? (
                 <Box sx={{ mt: 1.5, p: 1.5, bgcolor: alpha(theme.palette.success.main, 0.1), borderRadius: 1, border: '1px solid', borderColor: 'success.light' }}>
                   <Typography variant="caption" sx={{ fontWeight: 'bold', display: 'block', mb: 0.5, color: 'success.dark' }}>
