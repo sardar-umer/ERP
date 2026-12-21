@@ -17,6 +17,7 @@ import {
   MenuItem,
   Autocomplete,
   CircularProgress,
+  LinearProgress,
   FormControl,
   InputLabel,
   Select,
@@ -104,6 +105,15 @@ const GeneralCashApprovalForm = () => {
 
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
+  const [uploadPercent, setUploadPercent] = useState(0);
+
+  // Leaving or refreshing the page while attachments upload loses the request: the browser asks first
+  useEffect(() => {
+    if (!saving) return undefined;
+    const warn = (e) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [saving]);
   const [error, setError] = useState('');
   const [departmentOptions, setDepartmentOptions] = useState([]);
   const [departmentsLoading, setDepartmentsLoading] = useState(false);
@@ -417,6 +427,7 @@ const GeneralCashApprovalForm = () => {
       setError(validationError);
       return;
     }
+    setUploadPercent(0);
     setSaving(true);
     setError('');
     try {
@@ -427,9 +438,9 @@ const GeneralCashApprovalForm = () => {
       const fd = buildFormData(mode, { resubmitAfterSave });
       let requestId = id;
       if (isEdit) {
-        await generalCashApprovalService.update(id, fd);
+        await generalCashApprovalService.update(id, fd, setUploadPercent);
       } else {
-        const created = await generalCashApprovalService.create(fd);
+        const created = await generalCashApprovalService.create(fd, setUploadPercent);
         requestId = created.data?._id;
       }
       if (
@@ -849,8 +860,20 @@ const GeneralCashApprovalForm = () => {
           </>
         )}
 
+        {/* Shown next to the buttons too: the message at the top is out of sight from here */}
+        {error && <Alert severity="error" sx={{ mt: 3 }}>{error}</Alert>}
+        {saving && (
+          <Box sx={{ mt: 3 }}>
+            <Typography variant="body2" sx={{ mb: 0.5 }}>
+              {uploadPercent < 100
+                ? `Uploading ${uploadPercent}%. Please keep this page open; it is not saved yet.`
+                : 'Upload done, saving. Please keep this page open.'}
+            </Typography>
+            <LinearProgress variant={uploadPercent < 100 ? 'determinate' : 'indeterminate'} value={uploadPercent} />
+          </Box>
+        )}
         <Stack direction="row" spacing={1} sx={{ mt: 3 }}>
-          <Button startIcon={<CancelIcon />} onClick={() => navigate('/general/cash-approvals')}>Cancel</Button>
+          <Button startIcon={<CancelIcon />} disabled={saving} onClick={() => navigate('/general/cash-approvals')}>Cancel</Button>
           <Button variant="outlined" startIcon={<SaveIcon />} disabled={saving} onClick={() => handleSave('draft')}>
             {isRejectedEdit ? 'Save changes' : 'Save draft'}
           </Button>

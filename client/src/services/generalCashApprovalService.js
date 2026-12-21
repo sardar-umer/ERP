@@ -1,6 +1,10 @@
 import api from './api';
 import { CASH_APPROVAL_UPLOAD_TIMEOUT } from '../utils/cashApprovalFormAttachments';
 
+const uploadProgress = (onProgress) => (onProgress
+  ? { onUploadProgress: (e) => { if (e.total) onProgress(Math.min(100, Math.round((e.loaded / e.total) * 100))); } }
+  : {});
+
 const generalCashApprovalService = {
   getDepartments: async () => {
     const response = await api.get('/cash-approvals/general/departments');
@@ -29,16 +33,17 @@ const generalCashApprovalService = {
     return response.data;
   },
 
-  create: async (formData) => {
+  // onProgress(percent): how much of the form and its attachments has been uploaded
+  create: async (formData, onProgress) => {
     const response = await api.post('/cash-approvals', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' }, timeout: CASH_APPROVAL_UPLOAD_TIMEOUT
+      headers: { 'Content-Type': 'multipart/form-data' }, timeout: CASH_APPROVAL_UPLOAD_TIMEOUT, ...uploadProgress(onProgress)
     });
     return response.data;
   },
 
-  update: async (id, formData) => {
+  update: async (id, formData, onProgress) => {
     const response = await api.put(`/cash-approvals/${id}`, formData, {
-      headers: { 'Content-Type': 'multipart/form-data' }, timeout: CASH_APPROVAL_UPLOAD_TIMEOUT
+      headers: { 'Content-Type': 'multipart/form-data' }, timeout: CASH_APPROVAL_UPLOAD_TIMEOUT, ...uploadProgress(onProgress)
     });
     return response.data;
   },
