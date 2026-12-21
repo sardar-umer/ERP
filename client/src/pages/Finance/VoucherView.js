@@ -577,7 +577,7 @@ const VoucherView = () => {
               variant="outlined"
               color="primary"
               startIcon={<EditIcon />}
-              onClick={() => navigate(`/finance/journal-entries/${entry._id}/edit`)}
+              onClick={() => navigate(`/finance/journal-entries/${entry._id}/edit`, { state: { backAfterSave: true } })}
             >
               Edit Voucher
             </Button>

@@ -40,7 +40,7 @@ import {
   CheckCircle as CheckCircleIcon,
   Error as ErrorIcon
 } from '@mui/icons-material';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import api from '../../services/api';
 import { formatPKR } from '../../utils/currency';
 import { useFinanceCompany } from '../../context/FinanceCompanyContext';
@@ -51,6 +51,9 @@ import { useAuth } from '../../contexts/AuthContext';
 const JournalEntryForm = () => {
   const navigate = useNavigate();
   const { id } = useParams();
+  const location = useLocation();
+  /** Opened from Voucher Center or a voucher: go back there, otherwise to the journal entries list */
+  const leaveForm = () => (location.state?.backAfterSave ? navigate(-1) : navigate('/finance/journal-entries'));
   const theme = useTheme();
   const isEdit = Boolean(id);
   const { selectedCompanyId } = useFinanceCompany();
@@ -418,7 +421,7 @@ const JournalEntryForm = () => {
       if (response.data.success) {
         setSuccess(isEdit ? 'Journal entry updated successfully!' : 'Journal entry created successfully!');
         setTimeout(() => {
-          navigate('/finance/journal-entries');
+          leaveForm();
         }, 1500);
       } else {
         setError(response.data.message || 'Failed to save journal entry');
@@ -432,7 +435,7 @@ const JournalEntryForm = () => {
   };
 
   const handleCancel = () => {
-    navigate('/finance/journal-entries');
+    leaveForm();
   };
 
   const { totalDebits, totalCredits } = calculateTotals();
@@ -455,7 +458,7 @@ const JournalEntryForm = () => {
         {/* Header */}
         <Paper sx={{ p: 3, mb: 3, background: `linear-gradient(135deg, ${alpha(theme.palette.primary.main, 0.1)} 0%, ${alpha(theme.palette.secondary.main, 0.1)} 100%)` }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-            <IconButton onClick={() => navigate('/finance/journal-entries')} sx={{ bgcolor: alpha(theme.palette.primary.main, 0.1) }}>
+            <IconButton onClick={() => leaveForm()} sx={{ bgcolor: alpha(theme.palette.primary.main, 0.1) }}>
               <ArrowBackIcon />
             </IconButton>
             <Avatar sx={{ bgcolor: theme.palette.primary.main }}><AccountBalanceIcon /></Avatar>

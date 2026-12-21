@@ -42,7 +42,7 @@ import {
 import Tabs from '@mui/material/Tabs';
 import Tab from '@mui/material/Tab';
 import Stack from '@mui/material/Stack';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import api from '../../services/api';
 import { formatDate } from '../../utils/dateUtils';
 import { formatPKR } from '../../utils/currency';
@@ -149,21 +149,34 @@ const BILLS_TAB = 6;
 
 const Vouchers = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  /**
+   * Where the user was when a voucher was opened from here (page, filters, row). It is kept on this page's own
+   * history entry, so Back returns to it, while opening Voucher Center from the menu starts fresh.
+   */
+  const [returnTo] = useState(() => location.state?.voucherList || null);
   const { selectedCompanyId } = useFinanceCompany();
   const { user } = useAuth();
   const isDeveloper = user?.role === 'developer' || (user?.roles && user?.roles.includes('developer'));
   const [loading, setLoading] = useState(true);
   const [entries, setEntries] = useState([]);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(returnTo?.search || '');
   /** '' | 'all' = no status filter; never send literal status=all to API historically matched nothing */
-  const [status, setStatus] = useState('all');
-  const [initialDraftCheckDone, setInitialDraftCheckDone] = useState(false);
-  const [page, setPage] = useState(0);
-  const [rowsPerPage, setRowsPerPage] = useState(100);
+  const [status, setStatus] = useState(returnTo?.status || 'all');
+  const [initialDraftCheckDone, setInitialDraftCheckDone] = useState(Boolean(returnTo));
+  const [page, setPage] = useState(returnTo?.page || 0);
+  const [rowsPerPage, setRowsPerPage] = useState(returnTo?.rowsPerPage || 100);
   const [totalCount, setTotalCount] = useState(0);
   /** Default: PAYMENT vouchers (referenceType payment on journal) */
-  const [voucherType, setVoucherType] = useState('payment');
+  const [voucherType, setVoucherType] = useState(returnTo?.voucherType ?? 'payment');
   const fetchSeqRef = React.useRef(0);
+  /** Filters of the list on screen (the boxes may hold something not applied yet) */
+  const shownFiltersRef = useRef(null);
+  /** Company the restored place belongs to; null once it no longer applies */
+  const returnCompanyRef = useRef(returnTo ? returnTo.companyId || '' : null);
+  const returnRowPendingRef = useRef(Boolean(returnTo));
+  const rowRefs = useRef({});
+  const [highlightedId, setHighlightedId] = useState('');
   const [viewDialog, setViewDialog] = useState({
     open: false,
     voucher: null,
@@ -213,11 +226,30 @@ const Vouchers = () => {
     try {
       await api.delete(`/finance/journal-entries/${voucherId}`);
       toast.success('Voucher and ledger entries deleted successfully');
-      fetchEntries(); // Refresh the list
+      fetchEntries({ quiet: true }); // Refresh the list without losing the place
     } catch (err) {
       console.error('Error deleting voucher:', err);
       toast.error(err.response?.data?.message || 'Failed to delete voucher');
     }
+  };
+
+  /** Open a voucher and remember this place for the way back */
+  const openFromList = (row, rowIndex, path) => {
+    navigate(`${location.pathname}${location.search}`, {
+      replace: true,
+      state: {
+        ...location.state,
+        voucherList: {
+          ...(shownFiltersRef.current || { search, status, voucherType }),
+          page,
+          rowsPerPage,
+          companyId: selectedCompanyId || '',
+          voucherId: row._id,
+          rowIndex
+        }
+      }
+    });
+    navigate(path, { state: { backAfterSave: true } });
   };
 
   const handleCreateVoucher = () => {
@@ -716,7 +748,7 @@ const Vouchers = () => {
     const currentStatus = opts.status !== undefined ? opts.status : status;
     const seq = ++fetchSeqRef.current;
     try {
-      setLoading(true);
+      if (!opts.quiet) setLoading(true);
       const params = new URLSearchParams();
       params.append('page', String(nextPage + 1));
       params.append('limit', String(nextRowsPerPage));
@@ -732,8 +764,15 @@ const Vouchers = () => {
       if (selectedCompanyId) params.append('companyId', selectedCompanyId);
       const res = await api.get(`/finance/journal-entries?${params.toString()}`);
       if (seq !== fetchSeqRef.current) return; // stale response
-      setEntries(res?.data?.data?.entries || []);
-      setTotalCount(res?.data?.data?.pagination?.totalCount || 0);
+      const rows = res?.data?.data?.entries || [];
+      const total = res?.data?.data?.pagination?.totalCount || 0;
+      shownFiltersRef.current = { search, status: currentStatus, voucherType };
+      setEntries(rows);
+      setTotalCount(total);
+      // The last voucher of the last page left the list (approved, deleted): show the page before it
+      if (!rows.length && total > 0 && nextPage > 0) {
+        setPage(Math.min(nextPage - 1, Math.ceil(total / nextRowsPerPage) - 1));
+      }
     } catch (err) {
       if (seq !== fetchSeqRef.current) return;
       console.error('Error loading vouchers:', err);
@@ -751,6 +790,11 @@ const Vouchers = () => {
   };
 
   useEffect(() => {
+    // Coming back to the same company (it loads a moment later after a page refresh): keep the place
+    if (returnCompanyRef.current !== null
+      && (!selectedCompanyId || selectedCompanyId === returnCompanyRef.current)) return;
+    returnCompanyRef.current = null;
+    returnRowPendingRef.current = false;
     setPage(0);
     setInitialDraftCheckDone(false);
   }, [selectedCompanyId]);
@@ -796,6 +840,22 @@ const Vouchers = () => {
       voucherType: String(entry?.referenceType || 'manual').toUpperCase()
     }))
   ), [entries]);
+
+  // Back from a voucher: show its row again. If it left this list, show the row now in its place.
+  useEffect(() => {
+    if (!returnRowPendingRef.current || loading || !selectedCompanyId || !voucherRows.length) return;
+    returnRowPendingRef.current = false;
+    const same = voucherRows.find((r) => r._id === returnTo.voucherId);
+    const target = same || voucherRows[Math.min(returnTo.rowIndex || 0, voucherRows.length - 1)];
+    rowRefs.current[target._id]?.scrollIntoView({ block: 'center' });
+    if (same) setHighlightedId(same._id);
+  }, [voucherRows, loading, selectedCompanyId, returnTo]);
+
+  useEffect(() => {
+    if (!highlightedId) return undefined;
+    const timer = setTimeout(() => setHighlightedId(''), 3000);
+    return () => clearTimeout(timer);
+  }, [highlightedId]);
 
   return (
     <Box sx={{ p: 3, '@media print': { display: 'none !important' } }} className="app-print-hide">
@@ -895,9 +955,14 @@ const Vouchers = () => {
                 <TableRow><TableCell colSpan={12} align="center"><CircularProgress size={24} /></TableCell></TableRow>
               ) : voucherRows.length === 0 ? (
                 <TableRow><TableCell colSpan={12} align="center">No vouchers found</TableCell></TableRow>
-              ) : voucherRows.map((row) => {
+              ) : voucherRows.map((row, rowIndex) => {
                 return (
-                <TableRow key={row._id} hover>
+                <TableRow
+                  key={row._id}
+                  hover
+                  selected={highlightedId === row._id}
+                  ref={(el) => { if (el) rowRefs.current[row._id] = el; else delete rowRefs.current[row._id]; }}
+                >
                   <TableCell>{formatDate(row.date)}</TableCell>
                   <TableCell>{row.entryNumber}</TableCell>
                   <TableCell>{row.voucherType}</TableCell>
@@ -931,12 +996,12 @@ const Vouchers = () => {
                   <TableCell align="center">
                       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5 }}>
                         <Tooltip title="View Voucher">
-                          <IconButton size="small" onClick={() => navigate(`/finance/vouchers/${row._id}`)}>
+                          <IconButton size="small" onClick={() => openFromList(row, rowIndex, `/finance/vouchers/${row._id}`)}>
                             <ViewIcon fontSize="small" />
                           </IconButton>
                         </Tooltip>
                         <Tooltip title="Edit Voucher">
-                          <IconButton size="small" color="primary" onClick={() => navigate(`/finance/journal-entries/${row._id}/edit`)}>
+                          <IconButton size="small" color="primary" onClick={() => openFromList(row, rowIndex, `/finance/journal-entries/${row._id}/edit`)}>
                             <EditIcon fontSize="small" />
                           </IconButton>
                         </Tooltip>
@@ -963,7 +1028,8 @@ const Vouchers = () => {
         <TablePagination
           component="div"
           count={totalCount}
-          page={page}
+          // the count is still 0 while a remembered page loads
+          page={Math.min(page, Math.max(0, Math.ceil(totalCount / rowsPerPage) - 1))}
           onPageChange={(e, newPage) => setPage(newPage)}
           rowsPerPage={rowsPerPage}
           onRowsPerPageChange={(e) => {
