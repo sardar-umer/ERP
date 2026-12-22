@@ -24,7 +24,7 @@ const TYPES = { booking: 'Booking Confirmation', acceptance: 'Acceptance Letter'
 
 // ─── The sentences ───
 
-// `sure`: these are the Taj ERP's own words. The others must be checked by the society once before a letter gets a number
+// `sure`: these are the words of the Taj ERP's own letters. A letter without it must be confirmed once before it gets a number
 const DEFAULTS = {
   booking: {
     sure: true, subject: '', signatory: '',
@@ -37,19 +37,28 @@ const DEFAULTS = {
     ].join('\n'),
     closing: 'Assuring you of our best services at all times.'
   },
+  // {size} = plot size, {date} = due date of the down payment that is still open; a line with an unknown {date} is left out
   acceptance: {
-    sure: false, subject: '', signatory: '', opening: '',
-    notes: [
-      'The allottee shall be liable to pay whatsoever taxes as and when imposed by any competent authority under the law.',
-      'To avoid any LPS, you are requested to pay the installments within the prescribed date.',
-      'Category charges are in addition to the price given above.'
+    sure: true, signatory: '',
+    subject: 'APPLICATION ACCEPTANCE AND CALL FOR REMAINING PAYMENT FOR PLOT BOOKING (SIZE {size})',
+    opening: [
+      'The Management of Taj Residencia through this letter welcomes you on becoming part of the Taj Residencia and pleased to inform you that your application as per the details given below has been accepted for further process.',
+      'You are requested to deposit the remaining downpayment by {date}',
+      '(Challan Form of remaining payment is enclosed / attached)'
     ].join('\n'),
-    closing: ''
+    notes: [
+      'Booking price is exclusive of development and category charges.',
+      'The allottee shall be liable to pay whatsoever taxes as and when imposed by any government organization or competent authority under the law.',
+      'THIS IS NOT A BOOKING CONFIRMATION. Confirmation letter shall be issued in due course subject to clearance of remaining downpayment within stipulated time period.',
+      'This booking shall be non-transferable for a period of 1 year, subject to terms and conditions signed by applicant at the time of booking application.'
+    ].join('\n'),
+    closing: 'Assuring you of our best services at all times.'
   },
   intimation: {
-    sure: false, subject: 'Transfer Letter', signatory: 'Transfer & Record Department',
-    opening: 'Taj Residencia is pleased to intimate you about the transfer of the following Plot/Booking:',
-    notes: '', closing: 'Assuring you of our best services at all times.'
+    sure: true, subject: '', signatory: '',
+    opening: 'Please refer to transfer case for below mentioned booking/plot details. We would like to notify, that the booking/plot as per the details below has been transferred in your name with all rights, deposits and liabilities.',
+    notes: 'Any inconsistency subsequently observed in documents, dues, installments and additional charges etc, shall be made good by purchaser or his/her legal heirs.',
+    closing: 'Thank you for your trust in our project.'
   }
 };
 // On the small villas this sentence takes the place of the fourth note of a booking confirmation
@@ -94,14 +103,16 @@ const priceOf = (d) => {
   const category = feature || money(d.categoryCharges);
   // Some orders have the category charges inside their sale price, some on top of it: their installments tell which
   const inside = category > 0 && Math.abs(sum(PLAN_TYPES, 'amount') + feature - d.salePrice) < 5;
-  const price = money(d.salePrice - (inside ? category : 0) + sum(LAND, 'amount'));
+  // The Taj ERP's booking price has the extra land charges in it, but not the additional land cost: that one is shown by itself
+  const price = money(d.salePrice - (inside ? category : 0) + sum(['Extra Land Charges'], 'amount'));
+  const landCost = sum(['Additional Land Cost'], 'amount');
   const processing = sum(['Processing Fee'], 'amount') || money(d.processingFee);
   const counted = [...PLAN_TYPES, ...LAND, 'Feature Price', 'Processing Fee'];
   const less = sum(counted, 'discount');
-  const total = money(price + category + processing - less);
+  const total = money(price + landCost + category + processing - less);
   const received = sum(counted, 'paid');
   return {
-    listPrice: d.listPrice, discount: d.discount, salePrice: d.salePrice, price, category, processing, less, total, received, outstanding: Math.max(0, money(total - received)), downPayment: d.downPayment
+    listPrice: d.listPrice, discount: d.discount, salePrice: d.salePrice, price, landCost, category, processing, less, total, received, outstanding: Math.max(0, money(total - received)), downPayment: d.downPayment
   };
 };
 
@@ -210,7 +221,8 @@ const prepare = () => takeOver('letters', {
   }))
 });
 
-const existing = async (type, orderNumber, transferId) => Letter.findOne({ type, orderNumber, ...(type === 'intimation' ? { transferId } : {}) }).sort({ issuedAt: -1, _id: -1 }).lean();
+// As in the Taj ERP, the acceptance and the booking confirmation of an order have the same number
+const existing = async (type, orderNumber, transferId) => Letter.findOne({ orderNumber, ...(type === 'intimation' ? { type, transferId } : { type: { $in: ['booking', 'acceptance'] } }) }).sort({ issuedAt: -1, _id: -1 }).lean();
 const letterView = (l) => (l ? { number: l.number, issuedAt: l.issuedAt, byName: l.byName, inTaj: Boolean(l.tajId) } : null);
 
 const ORDER_PAPERS = ['booking', 'acceptance', 'application', 'process', 'plan', 'plots'];
@@ -236,7 +248,15 @@ const paper = async (kind, id) => {
       const k = notes.findIndex((n) => /^The price of Bookings? in /i.test(n));
       if (k >= 0) notes[k] = VILLA_NOTE;
     }
-    out.text = { subject: text.subject, opening: text.opening, notes, closing: text.closing, signatory: text.signatory, confirmed: text.confirmed };
+    // The day the open part of the down payment is due
+    const open = detail.installments.filter((i) => i.type === 'Down Payment' && i.balance - (i.discount || 0) > 0 && i.dueDate).map((i) => new Date(i.dueDate));
+    const due = open.length ? new Date(Math.max(...open)).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : '';
+    if (kind === 'acceptance') out.downPaymentOpen = Boolean(due);
+    const fill = (v) => v.replace(/\{size\}/g, () => order.plotSize || '').replace(/\{date\}/g, () => due);
+    // Without an open down payment nothing is asked for: neither the sentence nor the remark in brackets under it
+    const asks = /\{date\}/.test(text.opening);
+    const opening = text.opening.split('\n').filter((l) => due || !asks || !(/\{date\}/.test(l) || /^\s*\(.*\)\s*$/.test(l))).join('\n');
+    out.text = { subject: fill(text.subject), opening: fill(opening), due, notes: notes.map(fill), closing: text.closing, signatory: text.signatory, confirmed: text.confirmed };
     out.letter = letterView(await existing(kind, order.orderNumber, transfer?.id));
   }
   return out;
@@ -258,7 +278,7 @@ const issue = async (body, user) => {
   if (type === 'intimation') {
     if (!transfer.done) throw refuse(409, transfer.cancelled ? 'This transfer was cancelled' : 'The letter is given when the transfer is finished');
   } else if (CLOSED.includes(order.status)) throw refuse(409, `Order ${order.orderCode} is "${order.status}": it gets no new letter`);
-  const key = type === 'intimation' ? `${type}:${transfer.id}` : `${type}:${order.orderNumber}`;
+  const key = type === 'intimation' ? `${type}:${transfer.id}` : `booking:${order.orderNumber}`;
   const person = transfer?.purchaser || data.customer;
   for (let tries = 0; tries < 5; tries += 1) {
     const eight = 10000000 + crypto.randomInt(90000000);

@@ -71,6 +71,7 @@ export function LetterWindow({ kind, id, onClose, onIssued }) {
             {data.letter ? (
               <Alert severity="info">Number {data.letter.number}, given {fmtDateTime(data.letter.issuedAt)}{data.letter.byName ? ` by ${data.letter.byName}` : ''}{data.letter.inTaj ? ' in the Taj ERP' : ''}. A reprint keeps this number.</Alert>
             ) : <Typography>This letter has not been given yet. It gets its number when it is printed.</Typography>}
+            {kind === 'acceptance' && !data.downPaymentOpen ? <Alert severity="info">No down payment is open on this order, so the letter does not ask for one. For a paid down payment, the Booking Confirmation is the usual letter.</Alert> : null}
             {why ? <Alert severity="warning">{why} A draft without a number can be printed.</Alert> : null}
             <FormControlLabel control={<Checkbox checked={logo} onChange={(e) => setLogo(e.target.checked)} />} label="Print the logo (for plain paper). Without it, the top stays free for the letterhead." />
           </Stack>
@@ -110,7 +111,7 @@ export function OrderPapers({ order }) {
       {error ? <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert> : null}
       <Grid container spacing={2}>
         <Item name={LETTER_NAMES.booking} about="Numbered letter that confirms the booking" onClick={() => setOpen('booking')} />
-        <Item name={LETTER_NAMES.acceptance} about="Numbered letter the applicant signs" onClick={() => setOpen('acceptance')} />
+        <Item name={LETTER_NAMES.acceptance} about="Accepts the application and asks for the rest of the down payment" onClick={() => setOpen('acceptance')} />
         {OTHER_PAPERS.map((p) => <Item key={p.kind} {...p} busy={busy === p.kind} onClick={() => printNow(p.kind)} />)}
       </Grid>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>The account statement and the bank challans are under Finance.</Typography>

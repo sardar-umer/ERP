@@ -9,7 +9,6 @@ After this day, society work is done only in Tovus. The rehearsal of 22 December
 | Latest Society Management code is on the live server, switches still off | Developer |
 | Approval Master → Approval Authorities: at least one user in each authority that has a stage | Society administrator |
 | Approval stages of buyback, cancellation and merger are confirmed | Management |
-| Letters → Wording: Acceptance Letter and Transfer Intimation confirmed | Society administrator |
 | Roles: "approve" ticked on Society Management for those who verify receipts, change charges and use Finance Link | Administrator |
 | Trial buyback, cancellation, upgrade and merger requests in Tovus are finished or deleted | Society staff |
 | Finance Link: start date, accounts and banks chosen, or decided that Finance vouchers start later | Finance |

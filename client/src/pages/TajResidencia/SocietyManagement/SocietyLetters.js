@@ -18,7 +18,7 @@ function WordingWindow({ text, onSaved, onClose }) {
     <FormWindow title={`Wording: ${text.name}`} button={text.confirmed ? 'Save' : 'Confirm this wording'} maxWidth="md" onSave={save} onClose={onClose}>
       <Stack spacing={2} sx={{ pt: 1 }}>
         {PARTS.map(([k, label, minRows]) => <TextField key={k} fullWidth size="small" multiline={k !== 'subject'} minRows={minRows} label={label} value={f[k]} onChange={(e) => setF((v) => ({ ...v, [k]: e.target.value }))} />)}
-        <Typography variant="body2" color="text.secondary">Name, plot, prices and date are put in by Tovus. A changed wording is used from now on, also when an old letter is printed again.</Typography>
+        <Typography variant="body2" color="text.secondary">Name, plot, prices and date are put in by Tovus. {'{size}'} becomes the plot size, and {'{date}'} the due date of the open down payment. A changed wording is used from now on, also when an old letter is printed again.</Typography>
         <ChangeLog log={text.log} />
       </Stack>
     </FormWindow>
