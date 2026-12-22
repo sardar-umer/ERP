@@ -63,7 +63,7 @@ function Check({ data, reload, onDone }) {
         {data.on ? 'The link is on: every verified receipt and every completed buyback, cancellation or merger makes its voucher at once.'
           : 'The link is switched off: no vouchers are made. The accounts can be chosen and the figures checked now.'}
       </Alert>
-      {!data.ready ? <Alert severity="warning">Choose the start date and the account for customer advances under Accounts. The comparison below is not complete without them.</Alert> : null}
+      {!data.ready ? <Alert severity="warning">{data.isAdmin ? 'Choose' : 'A Society Management administrator has to choose'} the start date and the account for customer advances under Accounts. The comparison below is not complete without them.</Alert> : null}
       <Grid container spacing={2}>
         <Grid item xs={12} md={7}>
           <TableContainer component={Paper} variant="outlined">
@@ -157,7 +157,7 @@ function Compare() {
     <>
       <Filters value={f} onChange={setF} size={3} fields={[{ key: 'from', label: 'From', type: 'date' }, { key: 'to', label: 'To', type: 'date' }]} />
       {error ? <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert> : null}
-      {data && !data.mapped ? <Alert severity="info">Choose the bank accounts under Accounts first.</Alert> : null}
+      {data && !data.mapped ? <Alert severity="info">The bank accounts have to be chosen under Accounts first.</Alert> : null}
       {!data && !error ? <CircularProgress /> : null}
       {data?.mapped ? (
         <>

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert, Autocomplete, Box, Button, Checkbox, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Grid,
   IconButton, InputAdornment, MenuItem, Paper, Stack, TextField, Tooltip, Typography, useMediaQuery
@@ -57,6 +57,24 @@ export default function SocietyTransferCreate({ open, onClose, onCreated, specia
   const [saveError, setSaveError] = useState('');
   const latestOrder = useRef(0);
 
+  const checkOrder = useCallback(async (code) => {
+    latestOrder.current += 1;
+    const mine = latestOrder.current;
+    setSearching(true);
+    setError('');
+    setSaveError('');
+    setFound(null);
+    setForm((f) => ({ ...f, feeId: '' })); // the fees belong to the order's plot size
+    try {
+      const res = await api.get(`${BASE}/transfers/check-order`, { params: { order: String(code).trim() } });
+      if (mine === latestOrder.current) setFound(res.data.data);
+    } catch (err) {
+      if (mine === latestOrder.current) setError(err.response?.data?.message || 'Could not read the order');
+    } finally {
+      if (mine === latestOrder.current) setSearching(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     latestOrder.current += 1; // an answer for the window that was closed must not show up here
@@ -70,7 +88,8 @@ export default function SocietyTransferCreate({ open, onClose, onCreated, specia
     setTyped('');
     setCustomers([]);
     api.get(`${BASE}/sales-orders/filters`).then((res) => setAgents(res.data?.data?.agents || [])).catch(() => {});
-  }, [open, special, startOrder]);
+    if (startOrder) checkOrder(startOrder); // the order was already chosen on the page
+  }, [open, special, startOrder, checkOrder]);
 
   useEffect(() => {
     const picked = form.purchaser && typed === form.purchaser.name;
@@ -93,23 +112,9 @@ export default function SocietyTransferCreate({ open, onClose, onCreated, specia
     return () => { current = false; clearTimeout(t); };
   }, [typed, open, form.purchaser]);
 
-  const search = async (e) => {
+  const search = (e) => {
     e.preventDefault();
-    latestOrder.current += 1;
-    const mine = latestOrder.current;
-    setSearching(true);
-    setError('');
-    setSaveError('');
-    setFound(null);
-    setForm((f) => ({ ...f, feeId: '' })); // the fees belong to the order's plot size
-    try {
-      const res = await api.get(`${BASE}/transfers/check-order`, { params: { order: orderCode.trim() } });
-      if (mine === latestOrder.current) setFound(res.data.data);
-    } catch (err) {
-      if (mine === latestOrder.current) setError(err.response?.data?.message || 'Could not read the order');
-    } finally {
-      if (mine === latestOrder.current) setSearching(false);
-    }
+    checkOrder(orderCode);
   };
 
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));

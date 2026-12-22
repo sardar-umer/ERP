@@ -159,7 +159,7 @@ export function SendTransferWindow({ transfer: t, inTovus, onClose, onSaved }) {
   const type = setup?.types.find((x) => x.number === 2);
   const stages = type ? setup.stages.filter((s) => s.documentType === type._id) : [];
   const authorityOf = (s) => setup.authorities.find((a) => a._id === s.authority);
-  const without = stages.filter((s) => !authorityOf(s)?.users.length);
+  const without = stages.filter((s) => !authorityOf(s)?.users.length && !authorityOf(s)?.inPreAudit);
   return (
     <SaveWindow title={`Send transfer ${t.tajId} for approval?`} saveLabel="Send for Approval" disabled={!stages.length || file?.size > MAX_MB * 1024 * 1024} onClose={onClose}
       onSave={() => api.post(`${APPROVALS_URL}/transfers/${t.tajId}`, formOf({}, file), MULTIPART)} onSaved={() => onSaved(`Transfer ${t.tajId} sent for approval`)}>

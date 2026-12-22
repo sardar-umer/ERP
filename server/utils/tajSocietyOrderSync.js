@@ -407,7 +407,7 @@ async function getOrderSyncStatus() {
     reading: isAlive(r),
     progress: isAlive(r) ? r.progress : null,
     firstReadStarted: Boolean(r),
-    firstReadDone: Boolean(r?.cursor?.mainDoneAt),
+    firstReadDone: paymentsInTovus() || Boolean(r?.cursor?.mainDoneAt), // the Tovus master has nothing left to copy
     ordersTotal,
     detailsCopied, // orders whose price, installments and payments are in Tovus
     lastSuccessAt: n?.lastSuccessAt || null,

@@ -61,6 +61,7 @@ function SocietyOrderRequests({ kind, view }) {
   const [saved, setSaved] = useState('');
   const [printing, setPrinting] = useState(null); // _id of the row
   const on = Boolean(data?.on); // carried out in Tovus
+  const readsTaj = Boolean(data?.sync); // the Taj ERP is still the master
   const [open, setOpen] = useState(null); // { window: 'create' | 'narration' | 'approve' | 'delete', row }
   const latest = useRef(0);
 
@@ -243,7 +244,7 @@ function SocietyOrderRequests({ kind, view }) {
           </TableContainer>
           <TablePagination component="div" count={total} page={total ? Math.min(query.page, Math.ceil(total / query.limit) - 1) : 0}
             rowsPerPage={query.limit} rowsPerPageOptions={[]} onPageChange={(_, page) => setQuery((q) => ({ ...q, page }))} />
-          {!isStep && !on ? (
+          {!isStep && !on && readsTaj ? (
             <Stack direction="row" alignItems="center" spacing={1}>
               <Typography variant="body2" color="text.secondary">
                 Taj ERP orders {data.sync?.lastSuccessAt ? `read ${fmtDateTime(data.sync.lastSuccessAt)}` : 'not fully read yet'}
@@ -253,8 +254,8 @@ function SocietyOrderRequests({ kind, view }) {
           ) : null}
           <Typography variant="body2" color="text.secondary">
             {on ? (isStep ? 'Requests that wait at this step of the Approval Master.' : `${data.inTovus} made in Tovus, ${total - data.inTovus} from the Taj ERP. Press Start to go on with one that the Taj ERP left open.`) : isStep
-              ? 'Only requests made in Tovus are approved here. Requests made in the Taj ERP are approved there.'
-              : `${data.inTovus} made in Tovus, ${total - data.inTovus} in the Taj ERP, whose API gives no narration, date or approval step.`}
+              ? (readsTaj ? 'Only requests made in Tovus are approved here. Requests made in the Taj ERP are approved there.' : 'Requests that wait at this step.')
+              : `${data.inTovus} made in Tovus, ${total - data.inTovus} ${readsTaj ? 'in the Taj ERP, whose API gives no narration, date or approval step' : 'from the Taj ERP'}.`}
           </Typography>
         </>
       ) : null}

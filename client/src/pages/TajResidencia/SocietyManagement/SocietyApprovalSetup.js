@@ -147,7 +147,9 @@ function NamedList({ kind }) {
   const rows = (setup?.[kind] || []).filter((r) => fits(r.name, search) && (!status || r.status === status));
   const at = Math.min(page, Math.max(0, Math.ceil(rows.length / limit) - 1));
   const stagesOf = (r) => setup.stages.filter((s) => (isType ? s.documentType : s.authority) === r._id).length;
-  const empty = !isType && setup ? setup.authorities.filter((a) => !a.users.length && stagesOf(a)).length : 0;
+  // A booking (type 1) needs no approval, and Audit approves in Pre Audit
+  const booking = setup?.types.find((t) => t.number === 1)?._id;
+  const empty = !isType && setup ? setup.authorities.filter((a) => !a.users.length && !a.inPreAudit && setup.stages.some((s) => s.authority === a._id && s.documentType !== booking)) : [];
 
   return (
     <ApprovalPage {...frame} title={isType ? 'Approval Type Management' : 'Approval Authorities Management'} addLabel={isType ? 'Add New Type' : 'Add New Role'} onAdd={setup?.isAdmin ? () => show('edit') : null}>
@@ -161,7 +163,7 @@ function NamedList({ kind }) {
         <RecordsSelect value={limit} onChange={(n) => { setLimit(n); setPage(0); }} />
         <Button onClick={() => { setSearch(''); setStatus(''); setPage(0); }}>Reset</Button>
       </Stack>
-      {empty ? <Alert severity="warning" sx={{ mb: 2 }}>{empty} {empty === 1 ? 'authority' : 'authorities'} with approval stages {empty === 1 ? 'has' : 'have'} no users yet. Documents stop at those stages until you add users.</Alert> : null}
+      {empty.length ? <Alert severity="warning" sx={{ mb: 2 }}>No users yet: {empty.map((a) => a.name).join(', ')}. Documents stop at their stages until you add users.</Alert> : null}
       {setup ? (
         <>
           <TableContainer>
@@ -173,7 +175,7 @@ function NamedList({ kind }) {
                     <TableCell>{r.number}</TableCell>
                     <TableCell>{r.name}</TableCell>
                     <TableCell><StatusChip status={r.status} /></TableCell>
-                    <TableCell>{isType ? stagesOf(r) : <Chip size="small" color={r.users.length ? 'primary' : 'default'} label={r.users.length} />}</TableCell>
+                    <TableCell>{isType ? stagesOf(r) : r.inPreAudit ? <Typography variant="caption">Approved in Audit, Pre Audit</Typography> : <Chip size="small" color={r.users.length ? 'primary' : 'default'} label={r.users.length} />}</TableCell>
                     {isType ? <TableCell>{r.pending}</TableCell> : null}
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>
                       {setup.isAdmin ? <RowButtons name={r.name} onEdit={() => show('edit', r)} onDelete={() => show('delete', r)} /> : null}
@@ -236,7 +238,7 @@ export function ApprovalStagesPage() {
                         <TableCell>{s.name}</TableCell>
                         <TableCell>{s.order}</TableCell>
                         <TableCell>{t.name}</TableCell>
-                        <TableCell>{authority?.name}{authority && !authority.users.length ? <Typography variant="caption" color="warning.main" display="block">No users yet</Typography> : null}</TableCell>
+                        <TableCell>{authority?.name}{authority && !authority.users.length && !authority.inPreAudit ? <Typography variant="caption" color="warning.main" display="block">No users yet</Typography> : null}</TableCell>
                         <TableCell><Chip size="small" color={s.canUpload ? 'success' : 'default'} label={s.canUpload ? 'Yes' : 'No'} /></TableCell>
                         <TableCell sx={{ whiteSpace: 'nowrap' }}>{setup.isAdmin ? <RowButtons name={`${s.name}, stage ${s.order} of ${t.name}`} onEdit={() => show('edit', s)} onDelete={() => show('delete', s)} /> : null}</TableCell>
                       </TableRow>

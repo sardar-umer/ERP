@@ -2309,7 +2309,7 @@ const PreAudit = () => {
                                             </TableCell>
                                             <TableCell>
                                               <Chip
-                                                label={doc.sourceModule}
+                                                label={String(doc.sourceModule || '').replace(/_/g, ' ')}
                                                 size="small"
                                                 variant="outlined"
                                                 sx={{ height: 22, textTransform: 'capitalize', fontSize: '0.7rem' }}
@@ -2842,7 +2842,7 @@ const PreAudit = () => {
               {viewDialog.document.sourceModule && (
                 <Chip
                   size="small"
-                  label={viewDialog.document.sourceModule}
+                  label={String(viewDialog.document.sourceModule || '').replace(/_/g, ' ')}
                   variant="outlined"
                   sx={{ height: 22, textTransform: 'capitalize', fontSize: '0.7rem' }}
                 />

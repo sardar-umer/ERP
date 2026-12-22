@@ -396,8 +396,8 @@ router.get('/sales-orders/:orderNumber', requireSocietyAccess, async (req, res) 
       detailError = err.message; // the order itself can still be shown
     }
     const { cnicDigits, ...order } = await TajSocietyOrder.findOne({ orderNumber }).select(ORDER_HIDDEN).lean();
-    const customer = await TajSocietyCustomer.findOne({ code: order.customerCode, cnicDigits }).select('tajId').lean();
-    return res.json({ success: true, data: { order: { ...order, customerTajId: customer?.tajId || null }, detail, stale, detailError } });
+    const customer = await TajSocietyCustomer.findOne({ code: order.customerCode, cnicDigits }).select('tajId landline').lean();
+    return res.json({ success: true, data: { order: { ...order, customerTajId: customer?.tajId || null, landline: customer?.landline || '' }, detail, stale, detailError } });
   } catch (err) {
     return fail(res, err);
   }

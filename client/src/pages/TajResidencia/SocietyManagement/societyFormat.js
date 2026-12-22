@@ -18,7 +18,7 @@ export const orderStatusColor = (status) => {
 /** "4-Year (plan 29)" */
 export const planText = (order) => {
   if (!order?.planCode) return order?.paymentPlan || '';
-  return order.paymentPlan ? `${order.paymentPlan} (plan ${order.planCode})` : `Plan ${order.planCode}, no longer in the Taj ERP's list`;
+  return order.paymentPlan ? `${order.paymentPlan} (plan ${order.planCode})` : `Plan ${order.planCode}, not in the list of plans`;
 };
 
 export const fmtMoney = (n) => (Number(n) || 0).toLocaleString('en-PK', { maximumFractionDigits: 2 });

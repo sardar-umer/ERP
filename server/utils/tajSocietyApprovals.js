@@ -101,18 +101,19 @@ const oneOf = async (kind, id, label) => {
 };
 
 const getSetup = async () => {
-  const [types, authorities, stages, pending] = await Promise.all([
+  const [types, authorities, stages, pending, auditIds] = await Promise.all([
     live('type').select('number name status subject').sort({ number: 1 }).lean(),
     live('authority').select('number name status users').sort({ number: 1 }).lean(),
     live('stage').select('number name documentType authority order canUpload').sort({ order: 1, number: 1 }).lean(),
-    Doc.aggregate([{ $match: { state: 'pending' } }, { $group: { _id: '$documentType', n: { $sum: 1 } } }])
+    Doc.aggregate([{ $match: { state: 'pending' } }, { $group: { _id: '$documentType', n: { $sum: 1 } } }]),
+    paymentsInTovus() ? audit().authorityIds() : [] // their stages are approved in Audit, Pre Audit: they need no users here
   ]);
   const users = await User.find({ _id: { $in: authorities.flatMap((a) => a.users || []) }, isActive: true }).select('firstName lastName email department position').lean();
   const userOf = new Map(users.map((u) => [String(u._id), person(u)]));
   const waiting = new Map(pending.map((p) => [String(p._id), p.n]));
   return {
     types: types.map((t) => ({ ...t, pending: waiting.get(String(t._id)) || 0 })),
-    authorities: authorities.map((a) => ({ ...a, users: (a.users || []).map((u) => userOf.get(String(u))).filter(Boolean) })),
+    authorities: authorities.map((a) => ({ ...a, users: (a.users || []).map((u) => userOf.get(String(u))).filter(Boolean), ...(auditIds.includes(String(a._id)) ? { inPreAudit: true } : {}) })),
     stages
   };
 };

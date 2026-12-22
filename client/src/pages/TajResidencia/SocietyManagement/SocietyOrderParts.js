@@ -208,7 +208,7 @@ export function OrderSummary({ data }) {
         ) : order?.customerName],
         ['CNIC', order?.cnic],
         ['Mobile No', detail?.mobile],
-        ['Landline', order ? 'Not in the Taj API' : '']
+        ['Landline', order?.landline]
       ]} />
       <Lines title="Order Details" rows={[
         ['Order Code', order?.orderCode],

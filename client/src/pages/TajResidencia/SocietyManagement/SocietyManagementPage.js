@@ -104,10 +104,10 @@ const BUILT_PAGES = {
   ...Object.fromEntries(flattenSocietyMenu().filter((p) => p.path.startsWith(`${SOCIETY_BASE_PATH}/inventory/`)).map((p) => [p.path, SocietyInventory]))
 };
 
-const STATUS = {
-  ready: { label: 'Taj ERP API ready', color: 'success' },
-  needs_sp: { label: 'Waiting for Taj ERP API', color: 'warning' }
-};
+/** A page, or a menu with at least one page, that works in Tovus. The others are still used in the Taj ERP. */
+const isBuilt = (item) => (item.children?.length
+  ? flattenSocietyMenu().some((p) => p.path.startsWith(`${item.path}/`) && BUILT_PAGES[p.path])
+  : Boolean(BUILT_PAGES[item.path]));
 
 /** One page for every Society Management menu: the section overview, or a page that is being moved over. */
 export default function SocietyManagementPage() {
@@ -147,22 +147,12 @@ export default function SocietyManagementPage() {
           <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
             <SocietyIcon color="primary" />
             <Typography variant="h5" fontWeight={700}>{title}</Typography>
-            {page?.apiStatus && !BuiltPage ? (
-              <Chip size="small" label={STATUS[page.apiStatus]?.label || page.apiStatus} color={STATUS[page.apiStatus]?.color || 'default'} />
-            ) : null}
           </Stack>
         </>
       ) : null}
 
       {!page && !isHome ? (
         <Alert severity="warning">This Society Management page does not exist.</Alert>
-      ) : null}
-
-      {isHome ? (
-        <Alert severity="info" sx={{ mb: 2 }}>
-          Society Management is being moved here from the Taj ERP. Data comes through the Taj ERP API first;
-          after that, everything runs in Tovus.
-        </Alert>
       ) : null}
 
       {children.length ? (
@@ -177,10 +167,9 @@ export default function SocietyManagementPage() {
                       <OpenIcon color="action" />
                     </Stack>
                     {c.children?.length ? (
-                      <Typography variant="caption" color="text.secondary">{c.children.length} pages</Typography>
-                    ) : c.apiStatus ? (
-                      <Chip size="small" sx={{ mt: 1 }} label={STATUS[c.apiStatus]?.label} color={STATUS[c.apiStatus]?.color} variant="outlined" />
+                      <Typography variant="caption" color="text.secondary">{c.children.length} {c.children.length === 1 ? 'page' : 'pages'}</Typography>
                     ) : null}
+                    {isBuilt(c) ? null : <Chip size="small" sx={{ mt: 1, ml: c.children?.length ? 1 : 0 }} label="Not in Tovus yet" variant="outlined" />}
                   </CardContent>
                 </CardActionArea>
               </Card>
@@ -193,20 +182,10 @@ export default function SocietyManagementPage() {
 
       {page && !page.children?.length && !BuiltPage ? (
         <Paper variant="outlined" sx={{ p: 3 }}>
-          <Typography fontWeight={600} gutterBottom>Being moved from the Taj ERP</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            {page.apiStatus === 'ready'
-              ? 'The Taj ERP already provides this data through its API. This page fills in once the data link and table plan are approved.'
-              : 'The Taj ERP developer still has to provide an API for this page. It fills in once that is ready.'}
+          <Typography fontWeight={600} gutterBottom>Not in Tovus yet</Typography>
+          <Typography variant="body2" color="text.secondary">
+            This page has not been built in Tovus. Its work is still done in the Taj ERP.
           </Typography>
-          <Stack spacing={0.5}>
-            <Typography variant="body2"><b>Taj ERP page:</b> {page.legacyUrl} (page {page.pageId})</Typography>
-            {page.procedure ? (
-              <Typography variant="body2">
-                <b>Data source:</b> {page.procedure}{page.extraProcedures?.length ? `, ${page.extraProcedures.join(', ')}` : ''}
-              </Typography>
-            ) : null}
-          </Stack>
         </Paper>
       ) : null}
     </Box>
