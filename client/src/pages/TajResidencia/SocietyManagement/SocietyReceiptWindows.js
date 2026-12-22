@@ -4,10 +4,11 @@ import {
   Alert, Box, Button, Checkbox, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Grid, Link, MenuItem,
   Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography
 } from '@mui/material';
-import { AttachFile as FileIcon } from '@mui/icons-material';
+import { AttachFile as FileIcon, Print as PrintIcon } from '@mui/icons-material';
 import api from '../../../services/api';
 import { SOCIETY_BASE_PATH } from '../../../config/societyManagementMenu';
 import SocietyCustomerPicker from './SocietyCustomerPicker';
+import { printDeposit } from './societyLetterPrint';
 import { fmtDateTime, fmtDay, fmtMoney } from './societyFormat';
 
 export const RECEIPTS_URL = '/taj-residencia/society-management/receipts';
@@ -436,6 +437,10 @@ export function ReceiptDetails({ receiptId, canUnapply, canUnverify, onUnapply, 
       setError('Could not open the file');
     }
   };
+  const print = () => {
+    const result = printDeposit({ ...r, number: receiptNumber(r), customer: { name: r.customerName, code: r.customerCode, mobile: r.contact?.mobile, email: r.contact?.email } });
+    if (result?.ok === false) setError(result.message);
+  };
   const facts = r ? [
     ['Customer', `${r.customerName || 'No name'} (code ${r.customerCode})`], ['Bank', r.bank], ['Type', r.type], ['Drawee bank', r.draweeBank],
     ['Deposit date', fmtDay(r.depositDate)], ['Credit date', fmtDay(r.creditDate)], ['Bank reference', r.bankReference], ['Bank sequence', r.bankSequence],
@@ -464,6 +469,7 @@ export function ReceiptDetails({ receiptId, canUnapply, canUnverify, onUnapply, 
               ))}
             </Grid>
             {r.verifiedByFinance && canUnverify ? <Button size="small" color="error" onClick={() => onUnverify(r)} sx={{ mb: 2, mr: 1 }}>Take back verification</Button> : null}
+            <Button size="small" startIcon={<PrintIcon />} onClick={print} sx={{ mb: 2, mr: 1 }}>Print</Button>
             {r.file?.id ? <Button size="small" startIcon={<FileIcon />} onClick={openFile} sx={{ mb: 2 }}>{r.file.name}</Button> : null}
             <Typography fontWeight={600} sx={{ mb: 1 }}>Applied to ({r.lines.length})</Typography>
             <TableContainer component={Paper} variant="outlined" sx={{ mb: 2 }}>

@@ -17,6 +17,7 @@ import {
   Typography
 } from '@mui/material';
 import centralizedStoreService from '../../services/centralizedStoreService';
+import StoreItemHeadField from './StoreItemHeadField';
 
 export const mapCategoryToUtilityType = (categoryName = '') => {
   const n = String(categoryName).toLowerCase();
@@ -46,6 +47,7 @@ export const emptyCentralizedStoreItemForm = () => ({
   location: 'Main Office',
   company: '',
   department: '',
+  expenseAccount: '',
   defaultAmount: 0,
   description: ''
 });
@@ -65,6 +67,7 @@ const CentralizedStoreAddItemDialog = ({
   items = [],
   companies = [],
   departments = [],
+  accounts = [],
   utilityTypes: utilityTypesProp = [],
   initialCategory = '',
   initialSubCategory = '',
@@ -202,6 +205,7 @@ const CentralizedStoreAddItemDialog = ({
         location: String(form.location || '').trim(),
         company: form.company || null,
         department: form.department || '',
+        expenseAccount: form.expenseAccount || '',
         defaultAmount: Number(form.defaultAmount) || 0,
         description: String(form.description || '').trim()
       });
@@ -359,7 +363,7 @@ const CentralizedStoreAddItemDialog = ({
                 <Select
                   value={form.company || ''}
                   label="Company"
-                  onChange={(e) => setForm((prev) => ({ ...prev, company: e.target.value }))}
+                  onChange={(e) => setForm((prev) => ({ ...prev, company: e.target.value, expenseAccount: '' }))}
                 >
                   <MenuItem value="">
                     <em>None</em>
@@ -394,6 +398,16 @@ const CentralizedStoreAddItemDialog = ({
                   ))}
                 </Select>
               </FormControl>
+            </Grid>
+            <Grid item xs={12}>
+              <StoreItemHeadField
+                accounts={accounts}
+                categories={categories}
+                categoryId={finalCategoryId}
+                companyId={form.company}
+                value={form.expenseAccount}
+                onChange={(v) => setForm((prev) => ({ ...prev, expenseAccount: v }))}
+              />
             </Grid>
             <Grid item xs={12}>
               <TextField

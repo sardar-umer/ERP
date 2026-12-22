@@ -470,6 +470,7 @@ async function landPaymentsOf(sourceId) {
 }
 
 module.exports = {
+  resolveSigners,
   landAccountOptions,
   createLandPayments,
   discardLandPayments,

@@ -576,8 +576,13 @@ const receiptFilter = async (q) => {
   if (Object.hasOwn(STATES, word(q.state))) and.push(STATES[word(q.state)]);
   if (q.source === 'tovus') and.push({ number: { $exists: true } });
   if (q.verified === 'yes') and.push({ verifiedByFinance: true });
-  // Buy Back, Merged, Rebate and Credit Notes never reach a bank: nothing to verify
-  if (q.verified === 'no') and.push({ verifiedByFinance: { $ne: true }, amount: { $gt: 0 }, bankId: { $nin: await Bank.distinct('tajId', { noMoney: true }) } });
+  // Buy Back, Rebate and Credit Notes never reach a bank, but those entered in Tovus get a voucher: Finance checks them too
+  if (q.verified === 'no') {
+    and.push({
+      verifiedByFinance: { $ne: true }, amount: { $gt: 0 },
+      $or: [{ bankId: { $nin: await Bank.distinct('tajId', { noMoney: true }) } }, { bankId: { $in: finance.NOT_CASH }, number: { $exists: true }, isLocked: { $ne: true } }]
+    });
+  }
   if (q.suspense === '1') and.push({ customerName: { $regex: '^\\s*suspense\\b', $options: 'i' } });
   if (word(q.code)) and.push({ customerCode: word(q.code) });
   const from = day(q.from); const to = day(q.to);
@@ -619,8 +624,10 @@ const details = async (id) => {
     ? await Receipt.findOne(receipt.parentId ? { _id: receipt.parentId } : { tajId: receipt.parentTajId }).select('customerName customerCode').lean() : null;
   const parts = await Receipt.find({ deletedAt: null, $or: [{ parentId: receipt._id }, ...(receipt.tajId ? [{ parentTajId: receipt.tajId }] : [])] })
     .select('number tajId customerName customerCode amount left enteredAt enteredByName').sort({ enteredAt: 1 }).limit(200).lean();
+  const contact = await Customer.findOne({ tajId: receipt.customerTajId }).select('-_id mobile email').lean();
   return {
     ...receipt,
+    contact,
     parent,
     parts,
     isSuspense: isSuspense(receipt),

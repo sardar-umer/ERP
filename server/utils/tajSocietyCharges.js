@@ -160,6 +160,34 @@ const remove = async (orderNumber, voucherCode, body, user) => {
 /** Two customers can have the same code; then the CNIC tells them apart */
 const customerOf = (order) => Customer.findOne({ code: order.customerCode, cnicDigits: order.cnicDigits }).select('tajId code cnicDigits email mobile landline peopleAt addresses').lean();
 
+// Parts of the plot's own price; everything else on an order is a charge on top of it
+const PRICE_TYPES = [
+  'Principal', 'Down Payment', 'Lumsum', 'Yearly Payment', 'Confirmation', 'On Posession', '3 Months After Posession', '6 Months After Possession', 'Annual Balloon Payment'
+];
+const near = (a, b) => Math.abs(a - b) <= 5;
+
+/** The "Plot Financial Summary" of the statement: list price + charges + surcharge - adjustment - not scheduled = total due of its table */
+const summaryOf = (detail, rows) => {
+  const total = (key, list = rows) => money(list.reduce((s, r) => s + r[key], 0));
+  const plain = total('amount', rows.filter((r) => PRICE_TYPES.includes(r.type)));
+  const category = total('amount', rows.filter((r) => r.type === 'Feature Price'));
+  const listPrice = detail.listPrice || money(plain + category);
+  const lower = listPrice > detail.salePrice && detail.salePrice > 0 ? detail.salePrice : listPrice;
+  // The charge for a plot's category is inside the list price of some orders and on top of it on others
+  const price = category && (near(plain, listPrice) || near(plain, lower)) ? plain : money(plain + category);
+  // The discount of an order is on its installments, or its installments were made from the lower price
+  const alreadyLess = lower < listPrice && near(price, lower) ? money(listPrice - lower) : 0;
+  return {
+    listPrice,
+    charges: money(total('amount') - Math.min(price, listPrice)),
+    surcharge: money(total('surcharge') - total('surchargeDiscount')),
+    adjustment: money(total('discount') + alreadyLess),
+    notScheduled: Math.max(0, money(listPrice - price - alreadyLess)), // a part of the price that has no installments
+    totalDue: total('due'), payments: total('paid'), netPayable: total('balance'),
+    overdue: detail.payableNow ?? detail.dues.payable
+  };
+};
+
 /** Customer account statement, the figures of the Taj ERP's SP_RPT_CustomerAccountStatement */
 const statement = async (v) => {
   const orderNumber = orderNumberOf(v);
@@ -169,11 +197,11 @@ const statement = async (v) => {
   const address = await addressOf(customer || { code: order.customerCode, cnicDigits: order.cnicDigits });
   const rows = detail.installments.filter((i) => i.inDues).map((i) => ({
     voucherCode: i.voucherCode, type: i.type, dueDate: i.dueDate, amount: i.amount, discount: i.discount || 0,
-    surcharge: i.surcharge || 0, surchargeDiscount: i.surchargeDiscount || 0, paid: i.paid || 0,
+    surcharge: i.surcharge || 0, surchargeDiscount: i.surchargeDiscount || 0, paid: money((i.paid || 0) + (i.surchargePaid || 0)),
+    due: money(i.amount + (i.surcharge || 0) - (i.surchargeDiscount || 0) - (i.discount || 0)),
     balance: money(i.balance - (i.discount || 0) + (i.surcharge || 0) - (i.surchargeDiscount || 0) - (i.surchargePaid || 0)),
-    payments: detail.payments.filter((p) => p.voucherCode === i.voucherCode).map((p) => ({ instrument: p.instrument, paidOn: p.paidOn, amount: p.amount })).reverse()
+    payments: detail.payments.filter((p) => p.voucherCode === i.voucherCode).map((p) => ({ instrument: p.instrument, paidOn: p.paidOn, amount: p.amount }))
   }));
-  const received = money(rows.reduce((s, r) => s + r.paid, 0));
   return {
     order: {
       orderNumber, orderCode: order.orderCode, status: order.status, orderDate: order.orderDate, customerName: order.customerName, customerCode: order.customerCode,
@@ -182,8 +210,7 @@ const statement = async (v) => {
     customer: { address, email: customer?.email || '', mobile: detail.mobile || customer?.mobile || '' },
     plotCategory: detail.plotCategory,
     hasDetails: detail.hasDetails,
-    listPrice: detail.listPrice, discount: detail.discount, salePrice: detail.salePrice,
-    received, masterBalance: money(detail.salePrice - received), payable: detail.payableNow ?? detail.dues.payable, dues: detail.dues,
+    summary: summaryOf(detail, rows),
     rows, printedOn: new Date()
   };
 };

@@ -47,6 +47,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import centralizedStoreService from '../../../services/centralizedStoreService';
 import { formatPKR } from '../../../utils/currency';
+import StoreItemHeadField, { headsForCompany } from '../../../components/UtilityBill/StoreItemHeadField';
 import { usePagination } from '../../../hooks/usePagination';
 import TablePaginationWrapper from '../../../components/TablePaginationWrapper';
 import CentralizedStoreAddItemDialog, {
@@ -134,13 +135,7 @@ const CentralizedStoreManagement = () => {
 
   const availableCategoryAccounts = useMemo(() => {
     const sourceAccounts = allAccounts.length > 0 ? allAccounts : expenseAccounts;
-    if (!catDialog.company || catDialog.company === 'all') {
-      return sourceAccounts;
-    }
-    return sourceAccounts.filter((acc) => {
-      const compId = acc.companyId?._id || acc.companyId;
-      return String(compId) === String(catDialog.company) || !compId;
-    });
+    return headsForCompany(sourceAccounts, catDialog.company);
   }, [allAccounts, expenseAccounts, catDialog.company]);
 
 
@@ -258,6 +253,7 @@ const CentralizedStoreManagement = () => {
       location: form.location,
       company: form.company,
       department: form.department,
+      expenseAccount: form.expenseAccount || '',
       defaultAmount: Number(form.defaultAmount) || 0,
       description: form.description
     };
@@ -289,6 +285,7 @@ const CentralizedStoreManagement = () => {
       location: item.location || '',
       company: item.company?._id || item.company || '',
       department: item.department || '',
+      expenseAccount: item.expenseAccount?._id || item.expenseAccount || '',
       defaultAmount: item.defaultAmount || 0,
       description: item.description || ''
     });
@@ -359,7 +356,7 @@ const CentralizedStoreManagement = () => {
       <Select
         value={form.company || ''}
         label="Company"
-        onChange={(e) => setForm((prev) => ({ ...prev, company: e.target.value }))}
+        onChange={(e) => setForm((prev) => ({ ...prev, company: e.target.value, expenseAccount: '' }))}
       >
         <MenuItem value="">
           <em>None</em>
@@ -380,6 +377,7 @@ const CentralizedStoreManagement = () => {
       ...prev,
       category: categoryId,
       subCategory: '',
+      expenseAccount: '',
       utilityType: mapCategoryToUtilityType(cat?.name),
       meterNumber: usesMeter ? prev.meterNumber : ''
     }));
@@ -421,7 +419,7 @@ const CentralizedStoreManagement = () => {
             <Select
               value={form.subCategory || ''}
               label="Sub Category"
-              onChange={(e) => setForm(prev => ({ ...prev, subCategory: e.target.value }))}
+              onChange={(e) => setForm(prev => ({ ...prev, subCategory: e.target.value, expenseAccount: '' }))}
             >
               <MenuItem value="">
                 <em>None</em>
@@ -522,6 +520,16 @@ const CentralizedStoreManagement = () => {
         </Grid>
         <Grid item xs={12} md={4}>
           {renderDepartmentField(form, setForm)}
+        </Grid>
+        <Grid item xs={12}>
+          <StoreItemHeadField
+            accounts={allAccounts}
+            categories={categories}
+            categoryId={finalCat}
+            companyId={form.company}
+            value={form.expenseAccount}
+            onChange={(v) => setForm((prev) => ({ ...prev, expenseAccount: v }))}
+          />
         </Grid>
         <Grid item xs={12}>
           <TextField
@@ -704,6 +712,7 @@ const CentralizedStoreManagement = () => {
         items={items}
         companies={companies}
         departments={departments}
+        accounts={allAccounts}
         utilityTypes={utilityTypes}
         title="Add item"
       />
@@ -883,9 +892,9 @@ const CentralizedStoreManagement = () => {
               <Select
                 value={catDialog.company || ''}
                 label="Company (Chart of Accounts Filter)"
-                onChange={(e) => setCatDialog((prev) => ({ ...prev, company: e.target.value }))}
+                onChange={(e) => setCatDialog((prev) => ({ ...prev, company: e.target.value, chartOfAccount: '' }))}
               >
-                <MenuItem value=""><em>All Companies / General</em></MenuItem>
+                <MenuItem value=""><em>None (common accounts only)</em></MenuItem>
                 {companies.map((comp) => (
                   <MenuItem key={comp._id} value={comp._id}>
                     {comp.name} {comp.companyCode ? `(${comp.companyCode})` : ''}
@@ -921,8 +930,8 @@ const CentralizedStoreManagement = () => {
               </Select>
               <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, ml: 1, display: 'block' }}>
                 {catDialog.company
-                  ? `Showing accounts for selected company (${availableCategoryAccounts.length} accounts including sub-accounts)`
-                  : `Showing all chart of accounts (${availableCategoryAccounts.length} accounts including sub-accounts)`}
+                  ? `Accounts of the selected company and common accounts (${availableCategoryAccounts.length})`
+                  : `Common accounts only (${availableCategoryAccounts.length}). Select a company to see its own accounts.`}
               </Typography>
             </FormControl>
           </Stack>

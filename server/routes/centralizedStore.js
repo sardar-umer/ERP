@@ -9,6 +9,7 @@ const UtilityStoreItem = require('../models/hr/UtilityStoreItem');
 const Department = require('../models/hr/Department');
 const Account = require('../models/finance/Account');
 const FinanceHelper = require('../utils/financeHelper');
+const { companyHeadMapper, missingHeadMessage, headLabel } = require('../utils/companyExpenseHead');
 const { importUtilityBills2026 } = require('../utils/importUtilityBills2026');
 
 const PlacementCompany = require('../models/hr/Company');
@@ -40,6 +41,31 @@ const populateItem = (q) => q
   .populate('expenseAccount', 'accountNumber name type')
   .populate('createdBy', 'firstName lastName email')
   .populate('updatedBy', 'firstName lastName email');
+
+/** The head set on a category, else on its parent */
+const categoryHead = async (categoryId) => {
+  const cat = await UtilityStoreCategory.findById(categoryId).populate('parentCategory', 'chartOfAccount').lean();
+  return cat?.chartOfAccount || cat?.parentCategory?.chartOfAccount || null;
+};
+
+/** An item with a company uses that company's own head (utils/companyExpenseHead) → { head } or { error } */
+const headForItemCompany = async (accountId, companyId, itemName) => {
+  if (!accountId || !companyId) return { head: accountId || null };
+  const result = await companyHeadMapper(companyId)(accountId);
+  if (result.missing) return { error: missingHeadMessage(result, `Item "${itemName}"`) };
+  return { head: result.head?._id || null };
+};
+
+/** A category's head must be of the category's company, or a common one */
+const categoryHeadProblem = async (accountId, companyId) => {
+  if (!accountId) return null;
+  const acc = await Account.findById(accountId).select('accountNumber name companyId').lean();
+  if (!acc) return 'The chosen account was not found';
+  if (!acc.companyId || String(acc.companyId) === String(companyId || '')) return null;
+  return companyId
+    ? `"${headLabel(acc)}" belongs to another company. Choose an account of the category's company.`
+    : `"${headLabel(acc)}" belongs to one company. Choose that company on the category, or choose a common account.`;
+};
 
 /** Default expense account for utility items (6200). */
 const ensureDefaultExpenseAccount = async () => {
@@ -245,6 +271,8 @@ router.post(
       if (!parentCategory && !chartOfAccount) {
         return res.status(400).json({ success: false, message: 'Chart of Account is required for top-level categories' });
       }
+      const headProblem = await categoryHeadProblem(chartOfAccount, company);
+      if (headProblem) return res.status(400).json({ success: false, message: headProblem });
       let cat = await UtilityStoreCategory.create({
         name: name.trim(),
         description: description || '',
@@ -287,6 +315,10 @@ router.put(
       if (req.body.parentCategory !== undefined) cat.parentCategory = req.body.parentCategory || null;
       if (req.body.chartOfAccount !== undefined) cat.chartOfAccount = req.body.chartOfAccount || null;
       if (req.body.company !== undefined) cat.company = req.body.company || null;
+      if (cat.isModified('chartOfAccount') || cat.isModified('company')) {
+        const headProblem = await categoryHeadProblem(cat.chartOfAccount, cat.company);
+        if (headProblem) return res.status(400).json({ success: false, message: headProblem });
+      }
       
       if (!cat.parentCategory && !cat.chartOfAccount) {
         return res.status(400).json({ success: false, message: 'Chart of Account is required for top-level categories' });
@@ -354,12 +386,8 @@ router.post(
       let expenseAccountId = expenseAccount;
       if (!expenseAccountId) {
         // Fallback to Category/Subcategory COA first
-        const catObj = await UtilityStoreCategory.findById(category).populate('parentCategory');
-        if (catObj && catObj.chartOfAccount) {
-          expenseAccountId = catObj.chartOfAccount;
-        } else if (catObj && catObj.parentCategory && catObj.parentCategory.chartOfAccount) {
-          expenseAccountId = catObj.parentCategory.chartOfAccount;
-        } else {
+        expenseAccountId = await categoryHead(category);
+        if (!expenseAccountId) {
           const def = await ensureDefaultExpenseAccount();
           if (!def) {
             return res.status(400).json({ success: false, message: 'Expense account 6200 not found in Chart of Accounts' });
@@ -367,6 +395,9 @@ router.post(
           expenseAccountId = def._id;
         }
       }
+      const own = await headForItemCompany(expenseAccountId, company, name.trim());
+      if (own.error) return res.status(400).json({ success: false, message: own.error });
+      expenseAccountId = own.head;
       const item = await UtilityStoreItem.create({
         category,
         name: name.trim(),
@@ -406,12 +437,21 @@ router.put(
         'name', 'code', 'utilityType', 'meterNumber', 'referenceNumber', 'location', 'company', 'department',
         'description', 'defaultAmount', 'sortOrder', 'isActive', 'category', 'expenseAccount'
       ];
+      const categoryChanged = req.body.category !== undefined && String(req.body.category) !== String(item.category);
       fields.forEach((f) => {
         if (req.body[f] !== undefined) item[f] = req.body[f];
       });
+      if (!item.company) item.company = null;
       if (req.body.name) item.name = String(req.body.name).trim();
-      if (req.body.expenseAccount === null || req.body.expenseAccount === '') {
-        item.expenseAccount = null; // Let it fall back dynamically or just be empty
+      // No head chosen, or the item moved to another category without one: take the category's head
+      const headCleared = req.body.expenseAccount === null || req.body.expenseAccount === '';
+      if (headCleared || (categoryChanged && !req.body.expenseAccount)) {
+        item.expenseAccount = await categoryHead(item.category);
+      }
+      if (['company', 'category', 'expenseAccount'].some((f) => req.body[f] !== undefined)) {
+        const own = await headForItemCompany(item.expenseAccount, item.company, item.name);
+        if (own.error) return res.status(400).json({ success: false, message: own.error });
+        item.expenseAccount = own.head;
       }
       item.updatedBy = getActorId(req);
       await item.save();

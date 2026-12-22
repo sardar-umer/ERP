@@ -13,6 +13,7 @@ const JournalEntry = require('../models/finance/JournalEntry');
 const FinanceHelper = require('./financeHelper');
 const { co, acct, withCompany } = require('./financePosting');
 const { resolveDocumentCompanyId } = require('./financeCompanyContext');
+const { applyCompanyHeadsToBill, companyHeadMapper } = require('./companyExpenseHead');
 const { getBillNarration, withVoucherNarration } = require('./documentNarration');
 const { createAndEmitNotification } = require('../services/realtimeNotificationService');
 
@@ -215,10 +216,12 @@ const postJournalForUtilityAp = async (apEntry, bill, createdByUserId) => {
   // Each row's expense goes to its own cost center (Finance copy of the row's store cost center)
   const toFinanceCc = require('./storeBillLineCostCenters').financeCostCenterMapper(companyId);
 
+  const toCompanyHead = companyHeadMapper(companyId);
+
   let journalLines;
   if (useSplitDebits) {
     journalLines = await Promise.all(lineItems.map(async (li) => {
-      let accObj = li.expenseAccount ? await A.map(li.expenseAccount) : null;
+      let accObj = li.expenseAccount ? (await toCompanyHead(li.expenseAccount)).head : null;
       if (!accObj && li.expenseAccountNumber) accObj = await A.resolve(String(li.expenseAccountNumber));
       const accId = accObj?._id || debitAccount._id;
       const costCenter = await toFinanceCc(li.costCenter || apEntry.costCenter || bill.costCenter);
@@ -388,6 +391,13 @@ const postUtilityBillToFinance = async (bill, createdByUserId) => {
     return { posted: false, skipped: true, reason: 'zero_amount' };
   }
 
+  // Every row posts to the bill company's own head; a missing one stops the posting with a clear message
+  const companyId = await resolveUtilityBillCompanyId(bill);
+  const headProblem = await applyCompanyHeadsToBill(bill, companyId);
+  if (headProblem) {
+    return { posted: false, error: headProblem };
+  }
+
   const lineItems = buildUtilityBillLineItems(bill);
   if (!lineItems.length) {
     return { posted: false, skipped: true, reason: 'no_line_items' };
@@ -410,7 +420,6 @@ const postUtilityBillToFinance = async (bill, createdByUserId) => {
 
   try {
     const expenseJournalLines = buildExpenseJournalLines(lineItems);
-    const companyId = await resolveUtilityBillCompanyId(bill);
     // Each row's expense goes to its own cost center (Finance copy of the row's store cost center)
     if (expenseJournalLines) {
       const toFinanceCc = require('./storeBillLineCostCenters').financeCostCenterMapper(companyId);
@@ -491,6 +500,15 @@ const postUtilityBillToFinance = async (bill, createdByUserId) => {
     console.error('postUtilityBillToFinance failed:', err);
     return { posted: false, error: err.message || 'finance_post_failed' };
   }
+};
+
+/**
+ * Before a bill moves on (submit, back to audit, final approval): put the company's own heads on its rows.
+ * Returns the message to show when the company has no head for a row, else null.
+ */
+const utilityBillHeadProblem = async (bill) => {
+  if (!bill || bill.consolidatedIntoBillId) return null;
+  return applyCompanyHeadsToBill(bill, await resolveUtilityBillCompanyId(bill));
 };
 
 const isUtilityBillAuditFinalApproved = (auditStatus) => {
@@ -634,6 +652,7 @@ const repairStaleUtilityBillsFinanceStatus = async (utilityBills, userId) => {
 };
 
 module.exports = {
+  utilityBillHeadProblem,
   paymentDeductionsOf,
   resolveUtilityBillCompanyId,
   UTILITY_EXPENSE_ACCOUNT,

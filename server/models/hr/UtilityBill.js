@@ -488,6 +488,19 @@ utilityBillSchema.pre('save', async function(next) {
   }
 });
 
+// Store bill rows carry the head of their store item: use the bill company's own head where it has one.
+// A head the company does not have is not refused here (the draft can be saved) but when the bill is submitted.
+utilityBillSchema.pre('save', async function(next) {
+  try {
+    if (this.isNew || this.isModified('site') || this.isModified('billLines')) {
+      await require('../../utils/utilityBillFinance').utilityBillHeadProblem(this);
+    }
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Pre-save middleware to update status
 utilityBillSchema.pre('save', function(next) {
   if (this.isModified('auditStatus')) {

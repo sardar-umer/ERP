@@ -30,7 +30,7 @@ const tajSocietyOrderRequestSchema = new mongoose.Schema(
     refund: { type: Boolean, default: null }, // cancellation: is the rest given back? null = not decided yet
     // Money that stays with the society for a customer, to pay for another plot: becomes a receipt
     kept: { type: [{ _id: false, tajId: Number, code: String, name: String, cnic: String, amount: Number, receiptId: mongoose.Schema.Types.ObjectId }], default: undefined },
-    cheques: { type: [{ title: String, number: String, amount: Number, issueDate: Date, at: Date, byName: String }], default: undefined },
+    cheques: { type: [{ title: String, number: String, amount: Number, issueDate: Date, at: Date, byName: String, voucher: mongoose.Schema.Types.ObjectId }], default: undefined },
     paid: { type: Number, default: null }, // on the order when it was completed
     plot: { type: { _id: false, itemCode: String, plotNumber: String, sector: String }, default: undefined }, // taken off the order
     finishing: { type: Boolean, default: false }, // approved, being carried out

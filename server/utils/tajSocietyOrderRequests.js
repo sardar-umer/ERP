@@ -106,7 +106,7 @@ const orderRequests = ({ kind, list, steps, hasAmount = false, prepare = async (
     if (!/^\d{1,9}$/.test(code)) throw refuse(400, 'Enter the order code');
     const narration = typed(body?.narration, 'notes', 2000);
     if (!narration) throw refuse(400, 'Enter the notes');
-    const amount = (hasAmount && typed(body?.amount, 'amount', 20)) || '0';
+    const amount = (hasAmount && typed(typeof body?.amount === 'number' ? String(body.amount) : body?.amount, 'amount', 20)) || '0';
     if (!/^-?\d{1,12}(\.\d{1,2})?$/.test(amount)) throw refuse(400, 'Enter the premium or discount as an amount');
 
     const orderNumber = Number(code);

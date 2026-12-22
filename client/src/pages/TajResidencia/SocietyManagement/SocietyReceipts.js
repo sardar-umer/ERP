@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import {
   Alert, Box, Button, Chip, CircularProgress, Grid, IconButton, LinearProgress, Link, MenuItem, Paper, Snackbar, Stack, Table, TableBody, TableCell,
   TableContainer, TableHead, TablePagination, TableRow, TextField, Tooltip, Typography
@@ -9,8 +9,8 @@ import {
   SwapHoriz as MoveIcon, VerifiedUser as VerifyIcon
 } from '@mui/icons-material';
 import api from '../../../services/api';
+import { SOCIETY_BASE_PATH } from '../../../config/societyManagementMenu';
 import SocietyCustomerPicker from './SocietyCustomerPicker';
-import SocietyFinanceLink from './SocietyFinanceLink';
 import { ApplyWindow, MoveWindow, ReasonWindow, VerifyWindow, RECEIPTS_URL, ReceiptDetails, ReceiptForm, receiptNumber } from './SocietyReceiptWindows';
 import { fmtDay, fmtMoney } from './societyFormat';
 
@@ -140,7 +140,7 @@ export default function SocietyReceipts({ name }) {
           ))}
           <Stack direction="row" spacing={1}>
             <Button variant="outlined" startIcon={exporting ? <CircularProgress size={16} /> : <ExportIcon />} disabled={exporting || !total} onClick={download}>Export</Button>
-            {isCheck && setup?.isAdmin ? <Button variant="outlined" onClick={() => setOpen({ window: 'finance' })}>Finance link</Button> : null}
+            {isCheck && setup?.canVerify ? <Button variant="outlined" component={RouterLink} to={`${SOCIETY_BASE_PATH}/finance-link`}>Finance link</Button> : null}
             {canEdit ? <Button variant="contained" startIcon={<AddIcon />} onClick={() => setOpen({ window: 'form', receipt: null })}>Add New Bank Deposit</Button> : null}
           </Stack>
         </Stack>
@@ -253,7 +253,6 @@ export default function SocietyReceipts({ name }) {
           text="The deposit goes back to the list of those not verified. A voucher made for it in Finance is reversed."
           onConfirm={async (reason) => { await api.post(`${RECEIPTS_URL}/${open.receipt._id}/unverify`, { reason }); done('Verification taken back'); }} />
       ) : null}
-      {open?.window === 'finance' ? <SocietyFinanceLink onClose={() => setOpen(null)} onSaved={() => done('Finance accounts saved')} /> : null}
       {open?.window === 'delete' ? (
         <ReasonWindow title={`Delete deposit ${open.receipt.instrument}`} action="Delete" onClose={() => setOpen(null)}
           text={`Rs ${fmtMoney(open.receipt.amount)} of ${open.receipt.customerName}. It goes off the list; who deleted it and why is kept.`}

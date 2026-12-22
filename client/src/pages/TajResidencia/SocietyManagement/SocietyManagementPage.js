@@ -26,6 +26,10 @@ import SocietyInventory from './SocietyInventory';
 import SocietyDues from './SocietyDues';
 import SocietyPaymentPlans from './SocietyPaymentPlans';
 import SocietyRecords from './SocietyRecords';
+import SocietyFinance from './SocietyFinance';
+import SocietyLetters from './SocietyLetters';
+import SocietyDocuments from './SocietyDocuments';
+import SocietyReports from './SocietyReports';
 import SocietyReceipts from './SocietyReceipts';
 import { MergerApprovePage, MergerCreatePage } from './SocietyMergers';
 import { ApprovalAuthoritiesPage, ApprovalStagesPage, ApprovalTypesPage } from './SocietyApprovalSetup';
@@ -57,6 +61,10 @@ const BUILT_PAGES = {
   [`${SOCIETY_BASE_PATH}/payment-plans`]: SocietyPaymentPlans,
   [`${SOCIETY_BASE_PATH}/bank-deposits`]: SocietyReceipts,
   [`${SOCIETY_BASE_PATH}/bank-reconciliation`]: SocietyReceipts,
+  [`${SOCIETY_BASE_PATH}/finance-link`]: SocietyFinance,
+  [`${SOCIETY_BASE_PATH}/letters`]: SocietyLetters,
+  [`${SOCIETY_BASE_PATH}/documents`]: SocietyDocuments,
+  [`${SOCIETY_BASE_PATH}/reports`]: SocietyReports,
   [`${SOCIETY_BASE_PATH}/taj-records`]: SocietyRecords,
   [`${SOCIETY_BASE_PATH}/up-downgrade/create`]: UpgradeCreatePage,
   [`${SOCIETY_BASE_PATH}/up-downgrade/supervisor`]: UpgradeSupervisorPage,

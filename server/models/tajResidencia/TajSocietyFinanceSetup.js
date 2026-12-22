@@ -12,6 +12,10 @@ const tajSocietyFinanceSetupSchema = new mongoose.Schema(
     refundsAccount: { type: ObjectId, ref: 'Account', default: null }, // owed to customers until their cheque is paid
     premiumAccount: { type: ObjectId, ref: 'Account', default: null }, // buyback premium (expense)
     feesAccount: { type: ObjectId, ref: 'Account', default: null }, // penalties, merger fees, buyback discount (income)
+    rebatesAccount: { type: ObjectId, ref: 'Account', default: null }, // credit notes and rebates given on plots (expense)
+    // Optional: without them these stay in customer advances
+    transferFeesAccount: { type: ObjectId, ref: 'Account', default: null }, // transfer and file opening fees (income)
+    surchargeAccount: { type: ObjectId, ref: 'Account', default: null },
     banks: [{
       _id: false,
       bankId: Number, // TajSocietyBank.tajId

@@ -3,7 +3,7 @@
  *   buyback       Dr advances (paid, less what is kept for another plot), Dr premium    Cr refunds payable   (discount: Cr income)
  *   cancellation  Dr advances                                                           Cr penalty income, Cr refunds payable
  *   merger        Dr advances                                                           Cr merger fee income (the rest stays in advances)
- * The cheque itself is an ordinary payment voucher of Finance against refunds payable.
+ * The cheque is a payment voucher against refunds payable: tajSocietyFinanceDesk.js.
  * Same switch and rules as the receipts (tajSocietyReceiptFinance.js): off by default, and a problem never stops the request.
  */
 const mongoose = require('mongoose');
@@ -32,6 +32,11 @@ const linesOf = (kind, r) => {
   const stays = r.refund ? r.penalty : r.paid;
   return [['advancesAccount', r.paid - kept], ['feesAccount', -stays], ['refundsAccount', stays + kept - r.paid]];
 };
+
+const amountOn = (key, sign) => (kind, r) => money(linesOf(kind, r).filter(([k]) => k === key).reduce((s, [, v]) => s + sign * v, 0));
+const advancesOf = amountOn('advancesAccount', 1); // taken out of customer advances
+const payableOf = amountOn('refundsAccount', -1); // owed to the customer
+const whyNot = async (kind, r) => (await plan(kind, r)).reason || '';
 
 const plan = async (kind, r) => {
   const rows = linesOf(kind, r).map(([key, v]) => [key, money(v)]).filter(([, v]) => v);
@@ -95,11 +100,11 @@ const WAITING = { 'finance.status': { $in: [...BOOKABLE, 'posting'] } };
 const waiting = async () => (await Promise.all([Request.countDocuments(WAITING), Merger.countDocuments(WAITING)])).reduce((a, b) => a + b, 0);
 const bookWaiting = async (user) => {
   const rows = [
-    ...(await Request.find(WAITING).select('kind').limit(100).lean()), ...(await Merger.find(WAITING).select('_id').limit(100).lean()).map((m) => ({ ...m, kind: 'merger' }))
+    ...(await Request.find(WAITING).select('kind').sort({ 'finance.at': 1 }).limit(100).lean()), ...(await Merger.find(WAITING).select('_id').sort({ 'finance.at': 1 }).limit(100).lean()).map((m) => ({ ...m, kind: 'merger' }))
   ];
   let booked = 0;
   for (const r of rows) if (await book(r.kind, r._id, user) === 'posted') booked += 1;
   return { tried: rows.length, booked };
 };
 
-module.exports = { book, waiting, bookWaiting };
+module.exports = { WAITING, advancesOf, payableOf, whyNot, book, waiting, bookWaiting };

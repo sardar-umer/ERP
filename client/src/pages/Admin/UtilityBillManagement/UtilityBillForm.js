@@ -376,6 +376,7 @@ const UtilityBillForm = () => {
   const [financeEmployees, setFinanceEmployees] = useState([]);
   const [storeCategories, setStoreCategories] = useState([]);
   const [storeItems, setStoreItems] = useState([]);
+  const [storeAccounts, setStoreAccounts] = useState([]);
   const [selectedBillCategory, setSelectedBillCategory] = useState(null);
   const [selectedBillSubCategory, setSelectedBillSubCategory] = useState(null);
   const [pendingStoreItem, setPendingStoreItem] = useState(null);
@@ -516,6 +517,7 @@ const UtilityBillForm = () => {
       setEmployees(payload.employees || []);
       setStoreCategories(catalogRes?.data?.categories || []);
       setStoreItems(catalogRes?.data?.items || []);
+      setStoreAccounts(catalogRes?.data?.accounts || []);
       setStoreUtilityTypes(catalogRes?.data?.utilityTypes || []);
       setCompaniesList(companiesRes?.data?.data || []);
       setProjectsList(projectsRes?.data?.data || []);
@@ -2594,6 +2596,7 @@ const UtilityBillForm = () => {
         companies={companiesList}
         departments={departments}
         utilityTypes={storeUtilityTypes}
+        accounts={storeAccounts}
         initialCategory={selectedBillCategory?._id || ''}
         initialSubCategory={selectedBillSubCategory?._id || ''}
         initialDepartment={formData.department || (isGeneralStoreBill ? 'General' : 'Admin')}

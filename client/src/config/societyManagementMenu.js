@@ -244,7 +244,7 @@ export const SOCIETY_MENU = [
       { key: 'supervisor', name: 'Transfer Supervisor', apiStatus: 'ready' },
       { key: 'finance', name: 'Finance', apiStatus: 'ready' },
       { key: 'finance-supervisor', name: 'Finance Supervisor', apiStatus: 'ready' },
-      { key: 'intimation-letter', name: 'Intimation Letter', apiStatus: 'ready' } // the letter itself waits for its wording
+      { key: 'intimation-letter', name: 'Intimation Letter', apiStatus: 'ready' }
     ]
   },
   {
@@ -323,8 +323,13 @@ export const SOCIETY_MENU = [
   { key: 'bank-deposits', name: 'Bank Deposits' },
   // ... and Finance Management → Bank Reconcilation
   { key: 'bank-reconciliation', name: 'Bank Reconciliation' },
+  { key: 'finance-link', name: 'Finance Link' }, // not in the Taj ERP: the society's money in Tovus Finance
   // Last in the Taj ERP's menu too. Worked out in Tovus from the copied installments
   { key: 'statement-of-dues', name: 'Statement of Dues' },
+  // In the Taj ERP: buttons on the sales order, its document manager and its report page
+  { key: 'letters', name: 'Letters' },
+  { key: 'documents', name: 'Documents' },
+  { key: 'reports', name: 'Reports' },
   // Not a Taj ERP menu: everything its databases held on the day of the backup, view only
   { key: 'taj-records', name: 'Taj Records' }
   // The file ends here (cut off inside Transfer → Audit Supervisor): menus after Transfer follow in the full file

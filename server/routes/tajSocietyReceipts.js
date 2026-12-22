@@ -2,8 +2,7 @@ const express = require('express');
 const multer = require('multer');
 const receipts = require('../utils/tajSocietyReceipts');
 const { MAX_FILE_MB } = require('../utils/tajSocietyApprovals');
-const finance = require('../utils/tajSocietyReceiptFinance');
-const { requireSocietyAccess, requireSocietyUpdate, requireSocietyAdmin, canUseSociety, isSocietyAdmin } = require('../middleware/societyAccess');
+const { requireSocietyAccess, requireSocietyUpdate, canUseSociety, isSocietyAdmin } = require('../middleware/societyAccess');
 
 /** Society Management → Bank Deposits: /api/taj-residencia/society-management/receipts */
 const router = express.Router();
@@ -33,9 +32,6 @@ const requireApprove = (req, res, next) => {
 router.use(requireSocietyAccess);
 
 router.get('/setup', answer(async (req) => ({ ...await receipts.setup(), canEdit: canUseSociety(req.user, 'update'), canVerify: canUseSociety(req.user, 'approve'), isAdmin: isSocietyAdmin(req.user) })));
-router.get('/finance', requireSocietyAdmin, answer(() => finance.getSetup()));
-router.put('/finance', requireSocietyAdmin, answer((req) => finance.saveSetup(req.body, receipts.nameOf(req.user))));
-router.post('/finance/book', requireSocietyAdmin, answer((req) => finance.bookWaiting(req.user)));
 router.get('/', answer((req) => receipts.list(req.query, {
   page: Math.max(1, Math.floor(Number(req.query.page)) || 1),
   limit: PAGE_SIZES.includes(Number(req.query.limit)) ? Number(req.query.limit) : 25

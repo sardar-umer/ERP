@@ -6,6 +6,8 @@ import {
 import { SOCIETY_BASE_PATH } from '../../../config/societyManagementMenu';
 import SocietyOrderFinder from './SocietyOrderFinder';
 import SocietyJointOwners from './SocietyJointOwners';
+import { OrderPapers } from './SocietyPapers';
+import { DocumentList } from './SocietyDocuments';
 import { Lines, OrderFinance, planOf } from './SocietyOrderParts';
 import { fmtDay, fmtMoney } from './societyFormat';
 
@@ -93,10 +95,12 @@ function Overview({ order, detail }) {
 
 const VIEWS = [
   { value: 'overview', label: 'Overview', render: ({ order, detail }) => <Overview order={order} detail={detail} /> },
-  { value: 'finance', label: 'Finance', render: ({ order, detail, refresh }) => (detail ? <OrderFinance order={order} detail={detail} onChanged={refresh} /> : null) }
+  { value: 'finance', label: 'Finance', render: ({ order, detail, refresh }) => (detail ? <OrderFinance order={order} detail={detail} onChanged={refresh} /> : null) },
+  { value: 'letters', label: 'Letters', render: ({ order }) => <OrderPapers order={order} /> },
+  { value: 'documents', label: 'Documents', render: ({ order }) => <DocumentList order={order.orderNumber} /> }
 ];
 
-/** Society Management → Ops → Sales Ops: an order's overview and finance */
+/** Society Management → Ops → Sales Ops: an order's overview, finance, letters and documents */
 export default function SocietySalesOps() {
   return <SocietyOrderFinder views={VIEWS} />;
 }

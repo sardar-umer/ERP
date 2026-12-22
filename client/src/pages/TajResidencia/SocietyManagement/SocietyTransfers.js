@@ -13,13 +13,13 @@ import { SOCIETY_BASE_PATH } from '../../../config/societyManagementMenu';
 import SocietyTransferCreate from './SocietyTransferCreate';
 import { APPROVAL_STATES, DecideWindow, DetailsWindow, SendTransferWindow } from './SocietyApprovalDocuments';
 import { CHARGES_URL } from './SocietyCharges';
+import { LetterWindow, printTransferForm } from './SocietyPapers';
 import { PhotoLink, TransferCancelWindow, TransferEditWindow, TransferFinishWindow } from './SocietyTransferWindows';
 import { printChallan } from './societyStatementPrint';
 import { fmtDateTime, fmtDay, fmtMoney } from './societyFormat';
 
 const BASE = '/taj-residencia/society-management/transfers';
 const NO_SAVING = 'Not available yet: the Taj ERP has no API for approving transfers. Approve it in the Taj ERP.';
-const NO_LETTER = 'Not available yet: the wording of the intimation letter has to be given first.';
 const STEPS = ['T&R', 'T&R Supervisor', 'Finance', 'Finance Supervisor'];
 const STAGES = [...STEPS, 'Legal, Tax or Audit'];
 // A thin line between the columns, and a stronger one between transfers: each takes several lines of text
@@ -157,10 +157,17 @@ function TovusActions({ transfer: t, canEdit, canCancel, letter, onOpen, onError
       setPrinting(false);
     }
   };
-  if (CLOSED_STATES[t.state]) return null;
+  const printForm = async () => {
+    setPrinting(true);
+    onError('');
+    try { await printTransferForm(t.tajId); } catch (err) { onError(err.response?.data?.message || 'Could not prepare the form'); } finally { setPrinting(false); }
+  };
+  const letterButton = <Button size="small" variant="outlined" startIcon={<PrintIcon />} onClick={() => onOpen('letter', t)} aria-label={`Letter of transfer ${t.tajId}`}>Letter</Button>;
+  if (CLOSED_STATES[t.state]) return t.state === 'finished' ? letterButton : null;
   return (
     <Stack spacing={0.75} alignItems="flex-start">
-      {letter ? <Tooltip title={NO_LETTER}><span><Button size="small" variant="outlined" startIcon={<PrintIcon />} disabled>Letter</Button></span></Tooltip> : null}
+      {letter ? letterButton : null}
+      <Button size="small" startIcon={<PrintIcon />} disabled={printing} onClick={printForm} aria-label={`Transfer form of transfer ${t.tajId}`}>Form</Button>
       {t.at === 'finish' && canEdit ? <Button size="small" variant="contained" color="success" onClick={() => onOpen('finish', t)} aria-label={`Finish transfer ${t.tajId}`}>Finish</Button> : null}
       {unpaid.map((f) => (
         <Button key={f.voucherCode} size="small" startIcon={<ChallanIcon />} disabled={printing} onClick={() => print(f.voucherCode)} sx={{ textAlign: 'left' }}>Challan: {f.type}</Button>
@@ -376,9 +383,7 @@ function SocietyTransfers({ step = null, at = '', special = false, letter = fals
                     </TableCell>
                     <TableCell>
                       {inTovus ? <TovusActions transfer={t} canEdit={Boolean(data.canEdit)} canCancel={Boolean(data.canCancel)} letter={letter} onOpen={onOpen} onError={setError} /> : letter ? (
-                        <Tooltip title={NO_LETTER}>
-                          <span><Button size="small" variant="outlined" startIcon={<PrintIcon />} disabled aria-label={`Print letter of transfer ${t.tajId}`}>Letter</Button></span>
-                        </Tooltip>
+                        <Button size="small" variant="outlined" startIcon={<PrintIcon />} onClick={() => onOpen('letter', t)} aria-label={`Letter of transfer ${t.tajId}`}>Letter</Button>
                       ) : t.stage === (step ?? 0) ? (
                         <Tooltip title={NO_SAVING}>
                           <Stack direction="row" component="span" sx={{ display: 'inline-flex' }}>
@@ -422,6 +427,7 @@ function SocietyTransfers({ step = null, at = '', special = false, letter = fals
       {open?.window === 'details' ? <DetailsWindow doc={open.row.approval} onClose={windowProps.onClose} /> : null}
       {open?.window === 'approve' || open?.window === 'reject' ? <DecideWindow doc={open.row.approval} action={open.window} {...windowProps} /> : null}
       {open?.window === 'edit' ? <TransferEditWindow transfer={open.row} {...windowProps} /> : null}
+      {open?.window === 'letter' ? <LetterWindow kind="intimation" id={open.row.tajId} onClose={() => setOpen(null)} /> : null}
       {open?.window === 'cancel' ? <TransferCancelWindow transfer={open.row} {...windowProps} /> : null}
       {open?.window === 'finish' ? <TransferFinishWindow transfer={open.row} {...windowProps} /> : null}
       {isCreate ? <SocietyTransferCreate open={creating} onClose={() => setCreating(false)} onCreated={(message) => { setCreating(false); setSaved(message); load(); }} /> : null}

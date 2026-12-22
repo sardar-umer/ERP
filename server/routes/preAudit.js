@@ -22,6 +22,7 @@ const UtilityStoreCategory = require('../models/hr/UtilityStoreCategory');
 const UtilityStoreItem = require('../models/hr/UtilityStoreItem');
 const {
   postUtilityBillToFinance,
+  utilityBillHeadProblem,
   isUtilityBillAuditFinalApproved,
   normalizeActorId
 } = require('../utils/utilityBillFinance');
@@ -1963,6 +1964,12 @@ router.put('/:id/approve',
           success: false,
           message: 'Document is already approved'
         });
+      }
+
+      // Store bills: every row needs a head in the bill company's chart, or Finance cannot receive the bill
+      if (workflowDocument.constructor.modelName === 'UtilityBill') {
+        const headProblem = await utilityBillHeadProblem(workflowDocument);
+        if (headProblem) return res.status(400).json({ success: false, message: headProblem });
       }
 
       // Store the source status for display

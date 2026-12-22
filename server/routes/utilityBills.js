@@ -22,6 +22,7 @@ const {
 } = require('../utils/utilityBillApproverEligibility');
 const {
   postUtilityBillToFinance,
+  utilityBillHeadProblem,
   isUtilityBillAuditFinalApproved,
   repairStaleUtilityBillsFinanceStatus,
   syncLinkedUtilityBillsFromApPayment,
@@ -1402,6 +1403,9 @@ router.post('/:id/submit', requireBillPermission('update'), async (req, res) => 
       return res.status(400).json({ success: false, message: 'Selected approval authorities are not valid' });
     }
 
+    const headProblem = await utilityBillHeadProblem(bill);
+    if (headProblem) return res.status(400).json({ success: false, message: headProblem });
+
     const previousStatus = bill.approvalStatus;
     bill.approvalStatus = 'Submitted';
     bill.approvalChain = slots.map((s) => ({
@@ -1611,6 +1615,9 @@ router.post('/:id/resend-to-audit', requireBillPermission('update'), async (req,
       }
     }
 
+    const headProblem = await utilityBillHeadProblem(bill);
+    if (headProblem) return res.status(400).json({ success: false, message: headProblem });
+
     const previousAudit = bill.auditStatus;
     bill.auditStatus = 'Send to Audit';
     const note = String(req.body?.resubmitComments || '').trim();
@@ -1676,6 +1683,8 @@ router.post('/:id/resubmit-to-finance', requireBillPermission('update'), async (
 
     // Rebuild the AP bill from the corrected utility bill
     const amount = getUtilityBillPostAmount(bill);
+    const headProblem = await utilityBillHeadProblem(bill);
+    if (headProblem) return res.status(400).json({ success: false, message: headProblem });
     const lineItems = buildUtilityBillLineItems(bill);
     if (!(amount > 0) || !lineItems.length) {
       return res.status(400).json({ success: false, message: 'The bill has no amount — check its lines before resubmitting' });
@@ -1686,7 +1695,7 @@ router.post('/:id/resubmit-to-finance', requireBillPermission('update'), async (
     ap.companyId = companyId || ap.companyId;
     ap.company = [...new Set((bill.billLines || []).map((l) => l.site).filter(Boolean))].join(', ') || bill.site || ap.company;
     ap.project = [...new Set((bill.billLines || []).map((l) => l.location).filter(Boolean))].join(', ') || bill.location || ap.project;
-    ap.lineItems = lineItems.map((li) => ({ ...li, amount: Math.round(li.quantity * li.unitPrice * 100) / 100 }));
+    ap.lineItems = lineItems.map((li) => ({ ...li, account: li.expenseAccount?._id || li.expenseAccount || undefined, amount: Math.round(li.quantity * li.unitPrice * 100) / 100 }));
     if (bill.costCenter) ap.costCenter = bill.costCenter;
     ap.totalAmount = amount;
     ap.subtotal = amount;

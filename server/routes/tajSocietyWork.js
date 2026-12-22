@@ -7,11 +7,17 @@ const forms = require('../utils/tajSocietyForms');
 const stock = require('../utils/tajSocietyInventoryEdit');
 const orders = require('../utils/tajSocietyOrderEdit');
 const customers = require('../utils/tajSocietyCustomers');
+const letters = require('../utils/tajSocietyLetters');
+const documents = require('../utils/tajSocietyDocuments');
+const reports = require('../utils/tajSocietyReports');
+const financeLink = require('../utils/tajSocietyFinanceDesk');
+const receipts = require('../utils/tajSocietyReceipts');
+const receiptFinance = require('../utils/tajSocietyReceiptFinance');
 const { MAX_FILE_MB } = require('../utils/tajSocietyApprovals');
-const { requireSocietyAccess, requireSocietyUpdate, canUseSociety } = require('../middleware/societyAccess');
+const { requireSocietyAccess, requireSocietyUpdate, requireSocietyAdmin, canUseSociety, isSocietyAdmin } = require('../middleware/societyAccess');
 
 /**
- * Credit notes, plot restrictions, liens, form series, inventory and changes to orders, once Tovus keeps them:
+ * Credit notes, plot restrictions, liens, form series, inventory and changes to orders, once Tovus keeps them; letters, documents and reports:
  * /api/taj-residencia/society-management/work/…
  */
 const router = express.Router();
@@ -118,5 +124,39 @@ router.put('/orders/:order/restricted-till', requireApprove, answer((req) => ord
 // ─── Customer's picture ───
 router.post('/customers/:id/photo', save, oneFile, answer((req) => customers.savePhoto(req.params.id, req.file, req.user)));
 router.get('/customers/:id/photo', file((req) => customers.photoOf(req.params.id)));
+
+// ─── Letters: one that has its number is printed again, also before the switch-over ───
+router.get('/letters', show((req) => letters.list(req.query)));
+router.get('/letters/texts', show(async (req) => ({ ...await letters.texts(), canWrite: isSocietyAdmin(req.user) })));
+router.put('/letters/texts/:type', requireSocietyAdmin, answer((req) => letters.saveText(req.params.type, req.body, req.user)));
+router.get('/letters/paper/:kind/:id(\\d+)', show((req) => letters.paper(req.params.kind, req.params.id)));
+router.post('/letters', save, answer((req) => letters.issue(req.body, req.user)));
+
+// ─── Documents of the orders ───
+router.get('/documents', show((req) => documents.list(req.query)));
+router.post('/documents', save, oneFile, answer((req) => documents.add(req.body, req.file, req.user)));
+router.post('/documents/:id/file', save, oneFile, answer((req) => documents.attach(req.params.id, req.file, req.user)));
+router.get('/documents/:id/file', file((req) => documents.fileOf(req.params.id)));
+router.post('/documents/:id/delete', requireApprove, answer((req) => documents.remove(req.params.id, req.body, req.user)));
+
+// ─── Reports ───
+router.get('/reports', answer(() => reports.setup()));
+router.get('/reports/:key', answer((req) => reports.read(req.params.key, req.query)));
+router.get('/reports/:key/export', excel('Society-Report', (req) => reports.exportExcel(req.params.key, req.query)));
+
+// ─── Finance link: accounts are chosen by an administrator, the rest needs the "approve" right ───
+const admin = requireSocietyAdmin;
+router.use('/finance', requireApprove);
+router.get('/finance/check', wrap(async (req, res) => { res.json({ success: true, data: { ...await financeLink.check(), on: receiptFinance.isOn(), isAdmin: isSocietyAdmin(req.user) } }); }));
+router.get('/finance/vouchers', show((req) => financeLink.vouchers(req.query)));
+router.post('/finance/vouchers', answer((req) => receiptFinance.bookWaiting(req.user)));
+router.get('/finance/compare', answer((req) => financeLink.compare(req.query)));
+router.get('/finance/refunds', show((req) => financeLink.refunds(req.query)));
+router.post('/finance/refunds/:id/:cheque', answer((req) => financeLink.bookRefund(req.params.id, req.params.cheque, req.body, req.user)));
+router.post('/finance/fees', answer((req) => financeLink.bookFees(req.body, req.user)));
+router.post('/finance/opening', admin, answer((req) => financeLink.bookOpening(req.body, req.user)));
+router.get('/finance/setup', admin, answer(() => receiptFinance.getSetup()));
+router.put('/finance/setup', admin, answer((req) => receiptFinance.saveSetup(req.body, receipts.nameOf(req.user))));
+router.post('/finance/accounts', admin, answer((req) => financeLink.openAccounts(req.user)));
 
 module.exports = router;

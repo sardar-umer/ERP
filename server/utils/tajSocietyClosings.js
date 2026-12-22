@@ -280,6 +280,8 @@ const saveCheques = async (kind, id, body, user) => {
   const r = await load(kind, id);
   if (!['in_progress', 'completed'].includes(r.state)) throw refuse(409, `This request is ${r.state}`);
   const old = new Map((r.cheques || []).map((c) => [String(c._id), c]));
+  const vouchers = await mongoose.model('JournalEntry').find({ _id: { $in: (r.cheques || []).map((c) => c.voucher).filter(Boolean) }, status: { $in: ['draft', 'posted'] }, isReversed: { $ne: true } }).select('entryNumber').lean();
+  const voucherOf = (c) => vouchers.find((v) => String(v._id) === String(c?.voucher));
   const cheques = (Array.isArray(body?.cheques) ? body.cheques.slice(0, 50) : []).map((c) => {
     const title = word(c?.title, 150);
     const number = word(c?.number, 50);
@@ -290,7 +292,11 @@ const saveCheques = async (kind, id, body, user) => {
     const amount = amountIn(c.amount, `the amount of cheque ${number}`);
     if (!amount) throw refuse(400, `Enter the amount of cheque ${number}`);
     const before = old.get(String(c._id));
-    return { _id: before?._id || new mongoose.Types.ObjectId(), title, number, amount, issueDate, at: before?.at || new Date(), byName: before?.byName || nameOf(user) };
+    return { _id: before?._id || new mongoose.Types.ObjectId(), title, number, amount, issueDate, at: before?.at || new Date(), byName: before?.byName || nameOf(user), ...(before?.voucher ? { voucher: before.voucher } : {}) };
+  });
+  (r.cheques || []).filter(voucherOf).forEach((c) => {
+    const now = cheques.find((x) => String(x._id) === String(c._id));
+    if (!now || now.number !== c.number || now.amount !== c.amount || now.title !== c.title || now.issueDate.getTime() !== new Date(c.issueDate).getTime()) throw refuse(409, `Cheque ${c.number} has payment voucher ${voucherOf(c).entryNumber}: cancel that voucher in Finance before changing it`);
   });
   if (new Set(cheques.map((c) => c.number.toLowerCase())).size !== cheques.length) throw refuse(400, 'A cheque number is there twice');
   const next = { ...r, cheques };

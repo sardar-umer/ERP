@@ -88,7 +88,7 @@ function ChequesWindow({ request: r, url, onSaved, onClose }) {
   return (
     <FormWindow title={`Cheques of ${r.label}, order ${r.orderCode}`} button="Save" maxWidth="md" onSave={save} onClose={onClose}>
       <Stack spacing={2} sx={{ pt: 1 }}>
-        <Typography variant="body2" color="text.secondary">A record of the cheques given out. The payment voucher itself is made in main Finance.</Typography>
+        <Typography variant="body2" color="text.secondary">A record of the cheques given out. After the request is completed, Finance makes the payment voucher of each cheque in Finance Link, Refund cheques.</Typography>
         {rows.map((c, i) => (
           // eslint-disable-next-line react/no-array-index-key
           <Stack key={c._id || i} direction={{ xs: 'column', sm: 'row' }} spacing={1}>

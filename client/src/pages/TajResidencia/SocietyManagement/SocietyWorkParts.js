@@ -50,8 +50,8 @@ export const useWorkList = (path, filters) => {
   return { data, loading, error, load, paging, setPaging, query };
 };
 
-/** The table with its pages. columns: [{ key, label, align, render(row) }] */
-export function WorkTable({ list, columns, rowKey, empty }) {
+/** The table with its pages. columns: [{ key, label, align, render(row) }]; footer = a last row, such as totals */
+export function WorkTable({ list, columns, rowKey, empty, footer }) {
   const { data, loading, paging, setPaging } = list;
   const rows = data?.rows || [];
   const total = data?.total || 0;
@@ -70,6 +70,7 @@ export function WorkTable({ list, columns, rowKey, empty }) {
               </TableRow>
             ))}
             {data && !rows.length ? <TableRow><TableCell colSpan={columns.length} align="center" sx={{ py: 5, color: 'text.secondary' }}>{empty}</TableCell></TableRow> : null}
+            {footer}
           </TableBody>
         </Table>
       </TableContainer>
