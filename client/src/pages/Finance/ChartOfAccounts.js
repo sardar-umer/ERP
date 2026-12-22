@@ -76,6 +76,7 @@ const ChartOfAccounts = () => {
     limit: 100
   });
   const [summaryAccounts, setSummaryAccounts] = useState([]);
+  const [previousYearsResult, setPreviousYearsResult] = useState(0);
   const [newAccountDialog, setNewAccountDialog] = useState(false);
   const [accountTypesGrouped, setAccountTypesGrouped] = useState({
     Asset: ['Cash and cash equivalents', 'Accounts receivable (A/R)', 'Current assets', 'Fixed assets', 'Non-current assets'],
@@ -298,6 +299,7 @@ const ChartOfAccounts = () => {
     if (filters.search) params.append('search', filters.search);
     params.append('page', String(page));
     params.append('limit', String(limit));
+    params.append('withBalances', 'true');
     return params;
   };
 
@@ -307,6 +309,7 @@ const ChartOfAccounts = () => {
       const response = await api.get(`/finance/accounts?${params}`);
       if (response.data.success) {
         setSummaryAccounts(response.data.data.accounts || []);
+        setPreviousYearsResult(Number(response.data.data.previousYearsResult) || 0);
       }
     } catch {
       setSummaryAccounts([]);
@@ -885,6 +888,8 @@ const ChartOfAccounts = () => {
           <Alert severity="info" sx={{ mb: 2 }}>
             Showing Chart of Accounts for <strong>{selectedCompany.name}</strong>
             {selectedCompany.companyCode ? ` (${selectedCompany.companyCode})` : ''}.
+            {' '}Balances come from posted vouchers up to today; revenue and expenses count from 1 July.
+            {previousYearsResult ? ` ${previousYearsResult > 0 ? 'Profit' : 'Loss'} of earlier years, ${formatPKR(Math.abs(previousYearsResult))}, is in Retained Earnings on the Trial Balance.` : ''}
           </Alert>
         ) : null}
 
@@ -1228,6 +1233,7 @@ const ChartOfAccounts = () => {
                     fullWidth
                     label="Opening balance"
                     type="number"
+                    helperText="Not posted to the books. Enter it in Finance → Opening Balances to show it here and in the reports."
                     value={newAccountForm.openingBalance}
                     onChange={(e) => setNewAccountForm((f) => ({ ...f, openingBalance: e.target.value }))}
                     inputProps={{ step: '0.01' }}

@@ -450,6 +450,45 @@ router.get('/accounts/detail-types',
   })
 );
 
+/**
+ * Balances for the Chart of Accounts, by the Trial Balance's rules: posted vouchers of the company up to the
+ * end of today, revenue and expenses from the start of the financial year. Each on its normal side: assets and
+ * expenses debit − credit, the others credit − debit. (Account.balance is a running figure and is not reliable.)
+ * Returns { balanceOf(account), previousYearsResult } — the latter is the profit (+) or loss (−) of earlier years.
+ */
+const chartOfAccountsBalances = async (company) => {
+  const { currentFyStart, isProfitLossType } = require('../utils/fiscalYear');
+  const asOf = new Date();
+  asOf.setHours(23, 59, 59, 999);
+  const signed = { $subtract: [{ $ifNull: ['$lines.debit', 0] }, { $ifNull: ['$lines.credit', 0] }] };
+  const rows = await JournalEntry.aggregate([
+    { $match: { status: 'posted', date: { $lte: asOf }, ...(company?._id ? { companyId: company._id } : {}) } },
+    { $unwind: '$lines' },
+    {
+      $group: {
+        _id: '$lines.account',
+        total: { $sum: signed },
+        earlierYears: { $sum: { $cond: [{ $lt: ['$date', currentFyStart(asOf)] }, signed, 0] } }
+      }
+    }
+  ]);
+  const byAccount = new Map(rows.map((row) => [String(row._id), row]));
+  const r2 = (n) => (Math.round((Number(n) || 0) * 100) / 100) || 0;
+  const profitLossAccounts = await Account.find({ _id: { $in: rows.map((row) => row._id) } }).select('type').lean();
+  const previousYearsResult = r2(-profitLossAccounts
+    .filter((a) => isProfitLossType(a.type))
+    .reduce((t, a) => t + byAccount.get(String(a._id)).earlierYears, 0));
+  return {
+    previousYearsResult,
+    balanceOf: (account) => {
+      const row = byAccount.get(String(account._id));
+      if (!row) return 0;
+      const debitBalance = row.total - (isProfitLossType(account.type) ? row.earlierYears : 0);
+      return r2(['Asset', 'Expense'].includes(account.type) ? debitBalance : -debitBalance);
+    }
+  };
+};
+
 // @route   GET /api/finance/accounts
 // @desc    Get all accounts with filtering and pagination
 // @access  Private (Finance and Admin)
@@ -527,11 +566,20 @@ router.get('/accounts',
 
     const total = await Account.countDocuments(query);
 
+    // Only the Chart of Accounts asks for balances; the account pickers don't need them
+    let previousYearsResult;
+    if (req.query.withBalances === 'true') {
+      const balances = await chartOfAccountsBalances(company);
+      accounts.forEach((account) => { account.balance = balances.balanceOf(account); }); // shown only, never saved
+      previousYearsResult = balances.previousYearsResult;
+    }
+
     res.json({
       success: true,
       data: {
         company,
         accounts,
+        previousYearsResult,
         pagination: {
           currentPage: parseInt(page),
           totalPages: Math.ceil(total / limit),
@@ -9999,11 +10047,26 @@ router.get('/reports/aged-payables',
   })
 );
 
+// Customer receivable accounts in posted vouchers up to a date (employee loans and advances are not customers)
+const receivableLedgerBalance = async (jeMatch, asOf) => {
+  const accountIds = await Account.find({
+    type: 'Asset',
+    $or: [{ detailType: 'Accounts Receivable' }, { accountNumber: '1100', name: /receivable/i }]
+  }).distinct('_id');
+  const [row] = await JournalEntry.aggregate([
+    { $match: jeMatch({ status: 'posted', date: { $lte: asOf }, 'lines.account': { $in: accountIds } }) },
+    { $unwind: '$lines' },
+    { $match: { 'lines.account': { $in: accountIds } } },
+    { $group: { _id: null, debit: { $sum: '$lines.debit' }, credit: { $sum: '$lines.credit' } } }
+  ]);
+  return (row?.debit || 0) - (row?.credit || 0);
+};
+
 router.get('/reports/aged-receivables',
   authorize('super_admin', 'admin', 'finance_manager'),
   asyncHandler(async (req, res) => {
     const asOf = agingAsOf(req);
-    const { q } = await financeScope(req);
+    const { q, jeMatch } = await financeScope(req);
 
     // AR invoices post to the ledger when booked (status starts at draft), so only cancelled / paid are excluded
     // Overpaid invoices come in as credits (negative), so the report adds up to the receivable account
@@ -10029,6 +10092,27 @@ router.get('/reports/aged-receivables',
         balance: inv.balanceDue
       };
     }).filter((d) => Math.abs(d.balance) > 0.009);
+
+    // Same total as the Trial Balance and Balance Sheet: what the receivable accounts hold beyond the invoices
+    // (opening balances, manual vouchers) is a line of its own
+    const ledger = await receivableLedgerBalance(jeMatch, asOf);
+    const outsideInvoices = Math.round((ledger - docs.reduce((t, d) => t + d.balance, 0)) * 100) / 100;
+    if (Math.abs(outsideInvoices) > 0.009) {
+      // Invoices carry today's payments, so for an earlier date the difference also holds payments received after it
+      const isPastDate = asOf < new Date();
+      docs.push({
+        partyKey: 'ledger',
+        partyId: null,
+        partyName: isPastDate ? 'Vouchers without an invoice, and payments after this date' : 'Vouchers without an invoice',
+        _id: null,
+        number: 'General Ledger',
+        date: asOf,
+        dueDate: null,
+        total: outsideInvoices,
+        paid: 0,
+        balance: outsideInvoices
+      });
+    }
 
     res.json({ success: true, data: buildAgingByParty(docs, asOf) });
   })

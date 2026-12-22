@@ -170,9 +170,12 @@ export default function AgedBalancesReport({ kind }) {
                           </TableHead>
                           <TableBody>
                             {p.items.map((it) => (
-                              <TableRow key={it._id}>
+                              <TableRow key={it._id || it.number}>
                                 <TableCell>
-                                  <Link component="button" underline="hover" onClick={() => openDoc(it._id)} sx={{ fontFamily: 'monospace' }}>
+                                  <Link
+                                    component="button" underline="hover" sx={{ fontFamily: 'monospace' }}
+                                    onClick={() => (it._id ? openDoc(it._id) : navigate('/finance/general-ledger'))}
+                                  >
                                     {it.number || '—'}
                                   </Link>
                                 </TableCell>

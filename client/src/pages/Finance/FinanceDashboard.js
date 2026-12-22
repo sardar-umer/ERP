@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Box, Typography, Button, Grid, Stack, Chip, Paper,
   CircularProgress, Divider, IconButton, Tooltip, List,
@@ -96,8 +96,11 @@ export default function FinanceDashboard() {
   };
   const closeMenu = () => { setMenuAnchor(null); setMenuSection(null); };
 
-  const [arData,   setArData]   = useState(null);
-  const [apData,   setApData]   = useState(null);
+  // Receivables / payables with the company they belong to: never shown under another company
+  const [aging,    setAging]    = useState(null);
+  const loadNo = useRef(0);
+  const arData = aging?.companyId === selectedCompanyId ? aging.ar : null;
+  const apData = aging?.companyId === selectedCompanyId ? aging.ap : null;
   const [taxes,    setTaxes]    = useState([]);
   const [period,   setPeriod]   = useState(null);
   // Books balance from the dashboard actions (every posted voucher line of the company, or of each company)
@@ -108,6 +111,8 @@ export default function FinanceDashboard() {
   const today = new Date().toISOString().split('T')[0];
 
   const loadAll = useCallback(async () => {
+    loadNo.current += 1;
+    const thisLoad = loadNo.current;
     setLoading(true);
     const results = await Promise.allSettled([
       api.get('/finance/reports/aged-receivables',    { params: { asOfDate: today } }),
@@ -115,8 +120,12 @@ export default function FinanceDashboard() {
       api.get('/finance/taxes', { params: { active: true } }),
       api.get('/finance/fiscal-periods'),
     ]);
-    if (results[0].status === 'fulfilled') setArData(results[0].value.data.data);
-    if (results[1].status === 'fulfilled') setApData(results[1].value.data.data);
+    if (thisLoad !== loadNo.current) return; // another company was chosen meanwhile
+    setAging({
+      companyId: selectedCompanyId,
+      ar: results[0].status === 'fulfilled' ? results[0].value.data.data : null,
+      ap: results[1].status === 'fulfilled' ? results[1].value.data.data : null
+    });
     if (results[2].status === 'fulfilled') setTaxes(results[2].value.data.data || []);
     if (results[3].status === 'fulfilled') {
       const periods = results[3].value.data.data || [];
@@ -127,7 +136,7 @@ export default function FinanceDashboard() {
       );
     }
     setLoading(false);
-  }, [today]);
+  }, [today, selectedCompanyId]);
 
   useEffect(() => { if (selectedCompanyId) loadAll(); }, [loadAll, selectedCompanyId]);
 
@@ -153,7 +162,7 @@ export default function FinanceDashboard() {
 
 
   // Full-page spinner only on first load; a company switch keeps the page and refreshes in place
-  if (loading && !arData && !apData) {
+  if (loading && !aging) {
     return (
       <Box display="flex" justifyContent="center" alignItems="center" minHeight={400}>
         <CircularProgress />
