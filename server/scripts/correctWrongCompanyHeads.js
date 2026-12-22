@@ -1,12 +1,16 @@
 /**
- * One-time correction of vouchers posted on an account outside the company's own chart (Dec 2026), Step 1:
- * the groups of docs/finance/Entries_on_Wrong_Company_Accounts_2026-12-22.xlsx whose right account already exists.
+ * One-time correction of vouchers posted on an account outside the company's own chart (Dec 2026), from the list
+ * docs/finance/Entries_on_Wrong_Company_Accounts_2026-12-22.xlsx:
+ *  step 1  groups whose right account already existed
+ *  step 2  groups whose company had no such account: --add-accounts adds the missing accounts first
  *
  * One correction voucher (JV) per group, in the same company: debit the right account, credit the wrong one (the other
  * way round for a line that was a credit), line by line, with the bill's own department and cost center. The old
  * vouchers are not touched. The vouchers are DRAFTS: they count only when Sr Manager Accounts and GM Finance have signed.
  *
- * Usage: node server/scripts/correctWrongCompanyHeads.js --uri <mongodb uri> [--direct] [--date YYYY-MM-DD] [--preview file.xlsx] [--write]
+ * Usage: node server/scripts/correctWrongCompanyHeads.js --uri <mongodb uri> [--direct] [--step 1|2]
+ *          [--add-accounts] [--date YYYY-MM-DD] [--preview file.xlsx] [--write]
+ * With --add-accounts only the missing accounts are added (with --write), no voucher is made.
  * Without --write nothing is written. Every group is checked first, and nothing is written when one has changed since the
  * list. Safe to run again: a group that has its correction voucher is skipped.
  */
@@ -22,6 +26,8 @@ const URI = arg('--uri');
 const WRITE = process.argv.includes('--write');
 const DIRECT = process.argv.includes('--direct');
 const PREVIEW = arg('--preview');
+const STEP = Number(arg('--step') || 1);
+const ADD_ACCOUNTS = process.argv.includes('--add-accounts');
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const fmt = (n) => r2(n).toLocaleString('en-PK');
 const M = (n) => mongoose.model(n);
@@ -33,10 +39,12 @@ const TIGES = 'The Integrity Global Education System';
 const TAJ = 'Taj Residencia';
 const TENACIOUS = 'The Tenacious';
 const ROYAL = 'Royal Crete Services';
+const COMMCRAFT = 'Commcraft (Private) Limited';
+const PRESIDENT = 'President Personal';
 const COMMON = null; // the shared group chart: accounts with no company
 
 // [group, company, wrong account, its owner, right account, lines, debit, credit]; "(common)" = right account of the group chart
-const GROUPS = [
+const STEP_1 = [
   ['G02', CICON, '2001 Accounts Payable', SGC, '2001 Accounts Payable', 2, 0, 1271201],
   ['G03', CICON, '5008 ELECTRICITY CHARGES', SGC, '5021 Electricity Charges -Utilities Expenses', 2, 195471, 0],
   ['G04', CICON, '5010 Internet / Broadband Charges', SGC, '5022 Internet Charges', 1, 10536, 0],
@@ -60,6 +68,45 @@ const GROUPS = [
   ['C12', TIGES, '6100 Rent Expense', COMMON, '5004 Rent or lease payments', 4, 1990192, 0],
   ['C13', TIGES, '6200 Utilities Charges', COMMON, '6200 Utilities (Electricity/Gas)', 8, 172962, 0]
 ];
+const STEP_2 = [
+  ['G01', COMMCRAFT, '5014 Advertisment & Marketing Expense', SGC, '5014 Advertisement & Marketing Expense', 6, 1213684.9, 0],
+  ['G13', TAJ, '5006 Entertainment Expenses', SGC, '5006 Entertainment Expenses', 1, 2180000, 0],
+  ['G14', TAJ, '5010 Internet / Broadband Charges', SGC, '5010 Internet Charges', 14, 95220, 0],
+  ['G18', TIGES, '5005 Security Expenses', SGC, '5005 Security Expenses', 2, 17050, 0],
+  ['G20', TIGES, '5010 Internet / Broadband Charges', SGC, '5010 Internet Charges', 6, 44303, 0],
+  ['G21', TIGES, '5012 Water Charges', SGC, '5012 Water Charges', 2, 23408, 0],
+  ['G22', TIGES, '5016 Miscellaneous Expense', ROYAL, '5016 Miscellaneous Expense', 19, 75193, 0],
+  ['G23', TENACIOUS, '5004 Fee Subscription & Membership', SGC, '5017 Fee Subscription & Membership', 2, 14491.58, 0],
+  ['C04', PRESIDENT, '6900 Travel & Conveyance', COMMON, '6900 Travel & Conveyance', 1, 865000, 0],
+  ['C08', TAJ, '6100 Rent Expense', COMMON, '6100 Rent Expense', 1, 1732000, 0],
+  ['C10', TAJ, '6300 Fuel & Transport', COMMON, '6300 Fuel & Transport', 5, 7373990, 0],
+  ['C11', TAJ, '7300 Miscellaneous Expense', COMMON, '7300 Miscellaneous Expense', 2, 244854, 0],
+  ['C14', TIGES, '6700 Office Supplies & Stationery', COMMON, '6700 Office Supplies & Stationery', 2, 49990, 0],
+  ['C15', TENACIOUS, '6100 Rent Expense', COMMON, '6100 Rent Expense', 1, 374000, 0],
+  ['C17', TENACIOUS, '6900 Travel & Conveyance', COMMON, '6900 Travel & Conveyance', 1, 8850, 0]
+];
+const GROUPS = STEP === 2 ? STEP_2 : STEP_1;
+
+// Accounts missing in a company's chart: [company, number and name, detail type]. The number is the one the bills used, where free.
+// Taj's Security Expenses has no old entry; the waiting bill OTH651598 needs it.
+const MISSING_ACCOUNTS = [
+  [COMMCRAFT, '5014 Advertisement & Marketing Expense', 'Advertising/Promotional'],
+  [TAJ, '5005 Security Expenses', 'Office/General Administrative Expenses'],
+  [TAJ, '5006 Entertainment Expenses', 'Meals and entertainment'],
+  [TAJ, '5010 Internet Charges', 'Utilities'],
+  [TAJ, '6100 Rent Expense', 'Rent or Lease of Buildings'],
+  [TAJ, '6300 Fuel & Transport', 'Auto'],
+  [TAJ, '7300 Miscellaneous Expense', 'Office/General Administrative Expenses'],
+  [TIGES, '5005 Security Expenses', 'Office/General Administrative Expenses'],
+  [TIGES, '5010 Internet Charges', 'Utilities'],
+  [TIGES, '5012 Water Charges', 'Utilities'],
+  [TIGES, '5016 Miscellaneous Expense', 'Office/General Administrative Expenses'],
+  [TIGES, '6700 Office Supplies & Stationery', 'Supplies and materials'],
+  [TENACIOUS, '5017 Fee Subscription & Membership', 'Dues and Subscriptions'],
+  [TENACIOUS, '6100 Rent Expense', 'Rent or Lease of Buildings'],
+  [TENACIOUS, '6900 Travel & Conveyance', 'Travel expenses - general and admin expense'],
+  [PRESIDENT, '6900 Travel & Conveyance', 'Travel expenses - general and admin expense']
+];
 
 const loadModels = (dir) => fs.readdirSync(dir).forEach((f) => {
   const p = path.join(dir, f);
@@ -77,12 +124,49 @@ const voucherDate = () => {
   return date;
 };
 
+const scriptUser = async () => {
+  const user = await M('User').findOne({ role: { $in: ['super_admin', 'developer'] }, isActive: { $ne: false } }).select('_id').lean();
+  if (!user) throw new Error('No super admin or developer user found');
+  return user;
+};
+
+/** Adds the missing accounts. Stops before adding any when a number or a name is already used for another account. */
+const addAccounts = async (companyId) => {
+  const Account = M('Account');
+  const plain = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const plan = [];
+  for (const [companyName, text, detailType] of MISSING_ACCOUNTS) {
+    const [, accountNumber, name] = text.match(/^(\S+) (.+)$/);
+    const chart = await Account.find({ companyId: companyId(companyName) }).select('accountNumber name isActive').lean();
+    const same = chart.find((a) => a.accountNumber === accountNumber && a.name === name && a.isActive !== false);
+    const clash = same ? null : chart.find((a) => a.accountNumber === accountNumber || (a.isActive !== false && plain(a.name) === plain(name)));
+    plan.push({ companyName, companyId: companyId(companyName), accountNumber, name, detailType, same, clash });
+    console.log(`${companyName} | ${text} | ${same ? 'already there' : clash ? `CLASH with ${label(clash)}` : 'to add'}`);
+  }
+  const todo = plan.filter((p) => !p.same);
+  const clashes = todo.filter((p) => p.clash);
+  console.log(`\n${todo.length} accounts to add, ${plan.length - todo.length} already there, ${clashes.length} clashes`);
+  if (!WRITE || !todo.length) return;
+  if (clashes.length) throw new Error('Nothing was added: settle the clashes first');
+  const user = await scriptUser();
+  for (const p of todo) {
+    await Account.create({
+      companyId: p.companyId, accountNumber: p.accountNumber, name: p.name, type: 'Expense', category: 'Expenses', detailType: p.detailType,
+      department: 'general', module: 'general', metadata: { createdBy: user._id }
+    });
+  }
+  console.log(`${todo.length} accounts added`);
+};
+
 /** One group: its lines as they stand in the books, and what is wrong with it, if anything */
 const readGroup = async ([id, companyName, wrong, owner, right, count, debit, credit], companyId) => {
   const Account = M('Account');
   const oneAccount = async (text, ownerId, what) => {
     const [, accountNumber, name] = text.match(/^(\S+) (.+)$/);
     const found = await Account.find({ companyId: ownerId, accountNumber, name: name.trim() }).lean();
+    if (!found.length && what === 'right account' && MISSING_ACCOUNTS.some(([c, t]) => t === text && String(companyId(c)) === String(ownerId))) {
+      return { accountNumber, name, type: 'Expense', toAdd: true };
+    }
     if (found.length !== 1) throw new Error(`${id}: ${found.length} accounts found for the ${what} ${text}`);
     return found[0];
   };
@@ -98,9 +182,10 @@ const readGroup = async ([id, companyName, wrong, owner, right, count, debit, cr
   }).sort({ date: 1, entryNumber: 1 }).lean();
   const lines = entries.flatMap((e) => e.lines.filter((l) => String(l.account) === String(from._id)).map((l) => ({ entry: e, line: l })));
   const sum = (k) => r2(lines.reduce((t, l) => t + (l.line[k] || 0), 0));
-  const problem = lines.length !== count || sum('debit') !== debit || sum('credit') !== credit
+  const changed = lines.length !== count || sum('debit') !== debit || sum('credit') !== credit
     ? `changed since the list: ${lines.length} lines, debit ${fmt(sum('debit'))}, credit ${fmt(sum('credit'))}; the list has ${count}, ${fmt(debit)}, ${fmt(credit)}`
     : '';
+  const problem = changed || (to.toAdd ? `${label(to)} must be added first (--add-accounts)` : '');
   const existing = await M('JournalEntry').findOne({ reference: `${PREFIX}${id}`, status: { $in: ['draft', 'posted'] }, isReversed: { $ne: true } })
     .select('entryNumber status').lean();
   return { id, companyName, company, from, to, owner, lines, debit, credit, problem, existing };
@@ -155,7 +240,7 @@ const writePreview = async (groups, date, file) => {
     return row.number;
   };
   const amountOf = (g) => r2(g.debit + g.credit);
-  const all = make('Vouchers', 'Correction vouchers, Step 1: preview', `One draft voucher per row, dated ${date.toISOString().slice(0, 10)}. They count only after Sr Manager Accounts and GM Finance sign.`,
+  const all = make('Vouchers', `Correction vouchers, Step ${STEP}: preview`, `One draft voucher per row, dated ${date.toISOString().slice(0, 10)}. They count only after Sr Manager Accounts and GM Finance sign.`,
     ['Group', 'Company', 'Debit account', 'Credit account', 'Credit account belongs to', 'Lines', 'Amount (Rs)'], [8, 36, 38, 38, 32, 8, 18]);
   const detail = make('Lines', 'Every line of the vouchers', 'Each row is one line of an old bill: its amount moves from the credit account to the debit account.',
     ['Group', 'Company', 'Old entry', 'Date', 'Description', 'Debit account', 'Credit account', 'Amount (Rs)'], [8, 32, 14, 13, 60, 34, 34, 16]);
@@ -180,17 +265,24 @@ const writePreview = async (groups, date, file) => {
 
 (async () => {
   if (!URI) throw new Error('--uri is required');
+  if (![1, 2].includes(STEP)) throw new Error('--step must be 1 or 2');
   await mongoose.connect(URI, { serverSelectionTimeoutMS: 15000, autoIndex: false, autoCreate: false, ...(DIRECT ? { directConnection: true } : {}) });
   loadModels(path.join(__dirname, '..', 'models'));
   console.log(WRITE ? 'WRITE (drafts)\n' : 'DRY RUN\n');
   const date = voucherDate();
 
-  const companies = await M('PlacementCompany').find({ name: { $in: [...new Set(GROUPS.flatMap((g) => [g[1], g[3]]).filter(Boolean))] } }).select('name').lean();
+  const companies = await M('PlacementCompany').find({ name: { $in: [...new Set([...STEP_1, ...STEP_2].flatMap((g) => [g[1], g[3]]).filter(Boolean))] } }).select('name').lean();
   const companyId = (name) => {
     const found = companies.filter((c) => c.name === name);
     if (found.length !== 1) throw new Error(`${found.length} companies are named ${name}`);
     return found[0]._id;
   };
+
+  if (ADD_ACCOUNTS) {
+    await addAccounts(companyId);
+    await mongoose.disconnect();
+    return;
+  }
 
   const groups = [];
   for (const g of GROUPS) groups.push(await readGroup(g, companyId));
@@ -202,15 +294,14 @@ const writePreview = async (groups, date, file) => {
 
   const todo = groups.filter((g) => !g.existing);
   const changed = todo.filter((g) => g.problem);
-  console.log(`\n${todo.length} vouchers to make, ${groups.length - todo.length} already made, ${changed.length} changed since the list`);
+  console.log(`\n${todo.length} vouchers to make, ${groups.length - todo.length} already made, ${changed.length} not ready`);
   if (WRITE && todo.length) {
-    if (changed.length) throw new Error('Nothing was written: check the changed groups first');
+    if (changed.length) throw new Error('Nothing was written: check the groups that are not ready');
     const { resolveSigners } = require('../utils/landPayment');
     const FinanceHelper = require('../utils/financeHelper');
     const FiscalPeriod = M('FiscalPeriod');
     const signers = await resolveSigners();
-    const user = await M('User').findOne({ role: { $in: ['super_admin', 'developer'] }, isActive: { $ne: false } }).select('_id').lean();
-    if (!user) throw new Error('No super admin or developer user found');
+    const user = await scriptUser();
     for (const g of todo) await FiscalPeriod.validatePostingDate(date, g.company);
     for (const g of todo) {
       const entry = await FinanceHelper.createDraftJournalEntry({ ...voucherOf(g, date, user._id, signers), journalCode: 'GEN' });
