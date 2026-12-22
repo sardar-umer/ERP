@@ -10120,9 +10120,16 @@ router.put('/quotations/:id', [
   }
 
   if (quotation.indent && !canOperateAssignedProcurementRequisition(req.user, quotation.indent)) {
+    const assigneeId = procurementAssigneeId(quotation.indent);
+    const assignee = assigneeId ? await User.findById(assigneeId).select('firstName lastName email').lean() : null;
+    const assigneeName = assignee
+      ? [assignee.firstName, assignee.lastName].filter(Boolean).join(' ').trim() || assignee.email
+      : '';
     return res.status(403).json({
       success: false,
-      message: 'Only the assigned procurement user or an assignment manager can update this quotation.'
+      message: assigneeName
+        ? `This requisition is assigned to ${assigneeName}, so only they or an assignment manager can update its quotations. To work on it yourself, ask your manager to assign it to you in Task Assignment.`
+        : 'This requisition is not assigned to anyone. Ask your manager to assign it to you in Task Assignment, then update the quotation.'
     });
   }
 

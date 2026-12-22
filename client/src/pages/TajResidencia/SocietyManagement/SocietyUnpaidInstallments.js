@@ -11,11 +11,11 @@ import { fmtDateTime, fmtDay, fmtRupees } from './societyFormat';
 const TEAL = '#36c6d3';
 const dash = (n) => (Number(n) ? fmtRupees(n) : '—');
 
-/** Installments past their due date that still owe something, with surcharge */
+/** Installments due up to today that still owe something, with surcharge (transfer and file opening fees are not dues) */
 export const dueRows = (detail) => {
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
   return detail.installments
-    .filter((i) => i.dueDate && i.dueDate.slice(0, 10) < today)
+    .filter((i) => i.inDues && i.dueDate && i.dueDate.slice(0, 10) <= today)
     .map((i) => {
       const netSurcharge = i.surcharge - i.surchargeDiscount - (i.surchargePaid || 0);
       return { ...i, netSurcharge, payable: i.balance - i.discount + netSurcharge };
@@ -79,6 +79,7 @@ export default function SocietyUnpaidInstallments({ orderNumber, onBack, onSheet
             <Lines title="Dues (Rs)" rows={[
               ['Overdue', fmtRupees(detail.dues.overdue)],
               ['Surcharge', fmtRupees(detail.dues.surcharge)],
+              ...(detail.dues.paidAhead ? [['Paid ahead', `-${fmtRupees(detail.dues.paidAhead)}`]] : []),
               ['Payable now', <Typography key="p" component="span" fontWeight={700} color={payable > 0 ? 'error.main' : 'success.main'}>{fmtRupees(payable)}</Typography>],
               ['Not due yet', fmtRupees(detail.dues.notDue)]
             ]} />

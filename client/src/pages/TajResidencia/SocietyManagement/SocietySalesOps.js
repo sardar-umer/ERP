@@ -1,11 +1,11 @@
 import React from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import {
-  Button, Grid, Link, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography
+  Grid, Link, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography
 } from '@mui/material';
-import { Add as AddIcon } from '@mui/icons-material';
 import { SOCIETY_BASE_PATH } from '../../../config/societyManagementMenu';
 import SocietyOrderFinder from './SocietyOrderFinder';
+import SocietyJointOwners from './SocietyJointOwners';
 import { Lines, OrderFinance, planOf } from './SocietyOrderParts';
 import { fmtDay, fmtMoney } from './societyFormat';
 
@@ -84,30 +84,7 @@ function Overview({ order, detail }) {
           ]} />
         </Grid>
         <Grid item xs={12} lg={6}>
-          <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 1 }}>
-            <Typography variant="h5">Joint Owners</Typography>
-            <Button size="small" variant="contained" startIcon={<AddIcon />} disabled>Add Joint Owner</Button>
-          </Stack>
-          <TableContainer component={Paper} variant="outlined">
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Customer Code</TableCell>
-                  <TableCell>Customer Name</TableCell>
-                  <TableCell>Mobile Number</TableCell>
-                  <TableCell>Owner CNIC</TableCell>
-                  <TableCell>Action</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                <TableRow>
-                  <TableCell colSpan={5} align="center" sx={{ py: 4, color: 'text.secondary' }}>
-                    Joint owners are not available yet: the Taj ERP has no API for them. Check them in the Taj ERP for now.
-                  </TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
-          </TableContainer>
+          <SocietyJointOwners order={order} />
         </Grid>
       </Grid>
     </>
@@ -116,7 +93,7 @@ function Overview({ order, detail }) {
 
 const VIEWS = [
   { value: 'overview', label: 'Overview', render: ({ order, detail }) => <Overview order={order} detail={detail} /> },
-  { value: 'finance', label: 'Finance', render: ({ detail }) => (detail ? <OrderFinance detail={detail} /> : null) }
+  { value: 'finance', label: 'Finance', render: ({ order, detail, refresh }) => (detail ? <OrderFinance order={order} detail={detail} onChanged={refresh} /> : null) }
 ];
 
 /** Society Management → Ops → Sales Ops: an order's overview and finance */

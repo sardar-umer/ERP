@@ -5,9 +5,10 @@ import {
   TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow, TableSortLabel, TextField, Tooltip, Typography
 } from '@mui/material';
 import {
-  ArrowBack as BackIcon, FileDownload as ExportIcon, Sync as SyncIcon, Visibility as ViewIcon
+  ArrowBack as BackIcon, Edit as EditIcon, FileDownload as ExportIcon, PersonAdd as AddIcon, Sync as SyncIcon, Visibility as ViewIcon
 } from '@mui/icons-material';
 import api from '../../../services/api';
+import SocietyCustomerForm, { CustomerPeople, useCustomerSetup } from './SocietyCustomerForm';
 import { fmtDateTime } from './societyFormat';
 
 const BASE = '/taj-residencia/society-management/customers';
@@ -34,9 +35,11 @@ const LoginChip = ({ set }) => (
   <Chip size="small" variant="outlined" color={set ? 'success' : 'default'} label={set ? 'Login set' : 'Not found'} />
 );
 
-function CustomerDetail({ tajId, onBack }) {
+function CustomerDetail({ tajId, setup, onBack }) {
   const [customer, setCustomer] = useState(null);
   const [error, setError] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [saves, setSaves] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -46,7 +49,7 @@ function CustomerDetail({ tajId, onBack }) {
       .then((res) => { if (active) setCustomer(res.data?.data || null); })
       .catch((err) => { if (active) setError(err.response?.data?.message || 'Could not load the customer'); });
     return () => { active = false; };
-  }, [tajId]);
+  }, [tajId, saves]);
 
   const fields = customer ? [
     ['Code', customer.code],
@@ -70,7 +73,10 @@ function CustomerDetail({ tajId, onBack }) {
       {!customer && !error ? <Box sx={{ py: 6, textAlign: 'center' }}><CircularProgress /></Box> : null}
       {customer ? (
         <Paper variant="outlined" sx={{ p: 3 }}>
-          <Typography variant="h6" fontWeight={700} sx={{ mb: 2 }}>{customer.name || 'No name'}</Typography>
+          <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2 }}>
+            <Typography variant="h6" fontWeight={700}>{customer.name || 'No name'}</Typography>
+            {setup.on && setup.canSave ? <Button size="small" variant="contained" startIcon={<EditIcon />} onClick={() => setEditing(true)}>Change</Button> : null}
+          </Stack>
           {customer.removedFromTajAt ? (
             <Alert severity="warning" sx={{ mb: 2 }}>
               This customer is no longer in the Taj ERP (since {fmtDateTime(customer.removedFromTajAt)}).
@@ -90,14 +96,26 @@ function CustomerDetail({ tajId, onBack }) {
           </Grid>
         </Paper>
       ) : null}
+      {customer ? <CustomerPeople customer={customer} /> : null}
+      {customer?.changeLog?.length ? (
+        <Paper variant="outlined" sx={{ p: 2.5, mt: 2 }}>
+          <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1 }}>Changes</Typography>
+          {[...customer.changeLog].reverse().map((l) => (
+            <Typography key={`${l.at}${l.note}`} variant="body2" sx={{ overflowWrap: 'anywhere' }}>{fmtDateTime(l.at)} · {l.byName} · {l.note}</Typography>
+          ))}
+        </Paper>
+      ) : null}
+      {editing ? <SocietyCustomerForm customer={customer} setup={setup} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); setSaves((n) => n + 1); }} /> : null}
     </Box>
   );
 }
 
-/** Society Management → Customer: the Tovus copy of the Taj ERP customers (read only) */
+/** Society Management → Customer: copied from the Taj ERP; kept in Tovus from the switch-over on */
 export default function SocietyCustomers() {
   const [searchParams, setSearchParams] = useSearchParams();
   const viewId = searchParams.get('view');
+  const setup = useCustomerSetup();
+  const [adding, setAdding] = useState(false);
 
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   // What the list shows: filters apply shortly after typing stops, always from page 1
@@ -197,7 +215,7 @@ export default function SocietyCustomers() {
   }));
   const setFilter = (key) => (e) => setFilters((f) => ({ ...f, [key]: e.target.value }));
 
-  if (viewId) return <CustomerDetail tajId={viewId} onBack={() => setSearchParams({})} />;
+  if (viewId) return <CustomerDetail tajId={viewId} setup={setup} onBack={() => setSearchParams({})} />;
 
   const customers = data?.customers || [];
   const sync = data?.sync;
@@ -208,23 +226,26 @@ export default function SocietyCustomers() {
       <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" useFlexGap spacing={1} sx={{ mb: 2 }}>
         <Typography variant="body2" color="text.secondary">
           {data ? `${fmt(data.total)} ${filtered ? 'matching ' : ''}${data.total === 1 ? 'customer' : 'customers'}` : 'Customers'}
-          {sync?.lastSuccessAt ? ` · last synced ${fmtDateTime(sync.lastSuccessAt)}` : ''}
+          {sync?.lastSuccessAt && !setup.on ? ` · last synced ${fmtDateTime(sync.lastSuccessAt)}` : ''}
         </Typography>
         <Stack direction="row" spacing={1}>
           <Button size="small" variant="outlined" onClick={exportExcel} disabled={exporting || !data?.total}
             startIcon={exporting ? <CircularProgress size={14} /> : <ExportIcon />}>
             Export
           </Button>
-          <Button size="small" variant="contained" onClick={startSync} disabled={syncing}
-            startIcon={syncing ? <CircularProgress size={14} /> : <SyncIcon />}>
-            {syncing ? 'Syncing…' : 'Sync now'}
-          </Button>
+          {setup.on ? null : (
+            <Button size="small" variant="contained" onClick={startSync} disabled={syncing}
+              startIcon={syncing ? <CircularProgress size={14} /> : <SyncIcon />}>
+              {syncing ? 'Syncing…' : 'Sync now'}
+            </Button>
+          )}
+          {setup.on && setup.canSave ? <Button size="small" variant="contained" startIcon={<AddIcon />} onClick={() => setAdding(true)}>New customer</Button> : null}
         </Stack>
       </Stack>
 
       {error ? <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert> : null}
       {notice ? <Alert severity="success" sx={{ mb: 2 }} onClose={() => setNotice('')}>{notice}</Alert> : null}
-      {sync?.lastError && !syncing ? (
+      {sync?.lastError && !syncing && !setup.on ? (
         <Alert severity="warning" sx={{ mb: 2 }}>
           The last sync failed, so this list may be out of date. {sync.lastError}
         </Alert>
@@ -307,6 +328,7 @@ export default function SocietyCustomers() {
           showLastButton
         />
       </Paper>
+      {adding ? <SocietyCustomerForm setup={setup} onClose={() => setAdding(false)} onSaved={(c) => { setAdding(false); setSearchParams({ view: String(c.tajId) }); }} /> : null}
     </Box>
   );
 }

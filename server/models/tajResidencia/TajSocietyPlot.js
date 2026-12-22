@@ -14,6 +14,9 @@ const tajSocietyPlotSchema = new mongoose.Schema(
     size: { type: String, default: '' },
     type: { type: String, default: '' }, // Residential, Commercial...
     category: { type: String, default: '' }, // "Corner, Park Face"
+    sizeCode: { type: String, default: '', index: true }, // its size and price in TajSocietyPlotPrice
+    bookingOrder: { type: Number, default: null }, // order being saved for it; emptied when that is done
+    bookingAt: { type: Date, default: null },
     price: { type: Number, default: 0 }, // 0 for most: the price is on the order
     status: { type: String, default: '' }, // Sold, Active, Hold, Reserve, InActive, Generated
     isActive: { type: Boolean, default: true }, // false = switched off in the Taj ERP

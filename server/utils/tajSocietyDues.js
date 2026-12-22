@@ -14,7 +14,7 @@ const allDues = () => {
     const today = todayInPakistan();
     const details = await TajSocietyOrderDetail.find({ installmentsAt: { $ne: null } }).select([
       'orderNumber', 'mobile',
-      ...['dueDate', 'amount', 'paid', 'balance', 'surcharge', 'surchargeDiscount', 'surchargePaid', 'discount'].map((f) => `installments.${f}`)
+      ...['type', 'dueDate', 'amount', 'paid', 'balance', 'surcharge', 'surchargeDiscount', 'surchargePaid', 'discount'].map((f) => `installments.${f}`)
     ].join(' ')).lean();
     return new Map(details.map((d) => [d.orderNumber, { ...duesOf(d.installments, today), mobile: d.mobile || '' }]));
   };

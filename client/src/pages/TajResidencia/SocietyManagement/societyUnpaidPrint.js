@@ -47,6 +47,7 @@ export const unpaidPrintHtml = ({ order, detail, payable, rows }) => {
   ${pairs([
     [['Sale price', detail.hasDetails ? fmtRupees(detail.salePrice) : ''], ['Overdue', fmtRupees(dues.overdue)]],
     [['Received', fmtRupees(totals.received)], ['Surcharge', fmtRupees(dues.surcharge)]],
+    ...(dues.paidAhead ? [[['', ''], ['Paid ahead', `-${fmtRupees(dues.paidAhead)}`]]] : []),
     [['Not due yet', fmtRupees(dues.notDue)], ['Payable now', fmtRupees(payable)]]
   ])}
   <h2>Unpaid installments due until today</h2>

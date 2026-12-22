@@ -14,6 +14,7 @@ const Order = require('../models/tajResidencia/TajSocietyOrder');
 const OrderDetail = require('../models/tajResidencia/TajSocietyOrderDetail');
 const mongoose = require('mongoose');
 const { duesOf, todayInPakistan } = require('./tajSocietyOrderDetail');
+const { TYPES, CLOSED } = require('./tajSocietyChargeTypes');
 const { forgetDues } = require('./tajSocietyDues');
 const { withFile, readFile } = require('./tajSocietyApprovals');
 const { csvCell } = require('./tajSocietySurcharge');
@@ -30,24 +31,8 @@ const escapeRegex = (v) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const word = (v, max = 100) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const isId = (v) => typeof v === 'string' && /^[a-f\d]{24}$/i.test(v);
 
-/** The Taj ERP's payment types that can be chosen on a deposit (MERPFMS.PaymentType, active ones) */
-const TYPES = {
-  1: 'Principal', 2: 'Development Charges', 3: 'Surcharge-Principal', 4: 'Surcharge-Development', 6: 'Processing Fee', 7: 'Discount-Principal',
-  8: 'Discount-Development', 9: 'Down Payment', 10: 'Lumsum', 11: 'Arrears', 12: 'Possession Charges', 13: 'Transfer Fee', 14: 'Feature Price',
-  15: 'Refund', 16: 'Suspense', 17: 'Surcharge Adjustment', 18: 'Additional Land Cost', 19: 'Premium', 22: 'Reduced Land Cost', 23: 'Merger Fee',
-  24: 'Sales Tax', 25: 'Connection Charges - Water', 26: 'Connection Charges - Sewerage', 27: 'Connection Charges - Electricity (Single Phase)',
-  28: 'Connection Charges - Electricity (Three Phase)', 29: 'Security Charges (Refundable)', 30: 'Design Approval Charges', 31: 'Relocation Charges',
-  32: 'Extra Land Charges', 33: 'Advance Tax', 34: 'Reinstatement Charges', 35: 'Yearly Payment', 36: 'Confirmation',
-  37: '6 Months After Possession', 38: 'On Posession', 39: '3 Months After Posession', 40: 'Annual Balloon Payment',
-  41: 'Upgradation & Relocation Charges', 42: 'Second Possession Charges', 43: 'Non Utilization Charges Annually', 44: 'File Opening Fee',
-  45: 'Registry Facilitation Charges', 46: 'Duplicate Letter Charges'
-};
-// Nothing can be received on these; the Taj ERP does not offer their vouchers either
-const CLOSED = ['Merged', 'Cancel/Refund', 'CANCELLED', 'Buyback completed', 'DORMANT', 'Cancellation Inprogress'];
 const NOT_POSTED = ['', 'Pending'];
-const DOWN_PAYMENT = 'Down Payment';
-// Left out of what an order owes, as on the Taj ERP's account statement
-const NOT_IN_DUES = ['Transfer Fee', 'File Opening Fee'];
+const POSTS_ORDER = ['Down Payment', 'Lumsum'];
 
 const mustBeOn = () => {
   if (!paymentsInTovus()) throw refuse(409, 'Payments are still received in the Taj ERP. Receiving in Tovus starts on the day of the switch-over.');
@@ -80,7 +65,7 @@ const checkLines = (order, installments, lines) => {
 };
 
 const withFigures = (installments, payments) => ({
-  installments, payments, payableNow: duesOf(installments.filter((i) => !NOT_IN_DUES.includes(i.type)), todayInPakistan()).payable
+  installments, payments, payableNow: duesOf(installments, todayInPakistan()).payable
 });
 const addTo = (installments, line, sign) => installments.map((i) => (i.voucherCode === line.voucherCode ? {
   ...i,
@@ -105,8 +90,8 @@ const putOnOrder = async (receipt, orderNumber, lines) => {
     );
   });
   if (!saved) throw refuse(404, `The installments of order ${orderNumber} are not in Tovus`);
-  // As in the Taj ERP: a down payment makes the order a posted one
-  if (lines.some((l) => l.type === DOWN_PAYMENT)) await Order.updateOne({ orderNumber, status: { $in: NOT_POSTED } }, { $set: { status: 'POSTED' } });
+  // As in the Taj ERP: a down payment, or a lump sum, makes the order a posted one
+  if (lines.some((l) => POSTS_ORDER.includes(l.type))) await Order.updateOne({ orderNumber, status: { $in: NOT_POSTED } }, { $set: { status: 'POSTED' } });
 };
 
 const takeOffOrder = async (orderNumber, lines) => {
@@ -675,4 +660,4 @@ const exportCsv = async (q, res) => {
   res.end(chunk);
 };
 
-module.exports = { setup, list, details, vouchers, add, edit, remove, apply, unapply, move, verify, unverify, fileOf, exportCsv, nameOf };
+module.exports = { setup, list, details, vouchers, add, edit, remove, apply, unapply, move, verify, unverify, fileOf, exportCsv, nameOf, withFigures, openOf };

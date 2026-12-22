@@ -77,7 +77,7 @@ function OrderRecord({ order, detail }) {
 
 const VIEWS = [
   { value: 'order', label: 'Order', render: ({ order, detail }) => <OrderRecord order={order} detail={detail} /> },
-  { value: 'finance', label: 'Installments and payments', render: ({ detail }) => (detail ? <OrderFinance detail={detail} /> : null) }
+  { value: 'finance', label: 'Installments and payments', render: ({ order, detail, refresh }) => (detail ? <OrderFinance order={order} detail={detail} onChanged={refresh} /> : null) }
 ];
 
 /** Society Management → Ops → Order Master: the full record of an order (view only) */

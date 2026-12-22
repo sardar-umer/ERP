@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const TajSocietyCustomer = require('../models/tajResidencia/TajSocietyCustomer');
 const TajErpSyncState = require('../models/tajResidencia/TajErpSyncState');
 const { callTajProcedure } = require('./tajErpApi');
+const { refuseTajCopy } = require('./tajSocietyMaster');
 
 const LIST = 'society_customers';
 const PROCEDURE = 'SP_CRM_GetCustomerListing';
@@ -117,6 +118,7 @@ const saveCustomers = async (docs, { full }) => {
  * One run at a time; a lock older than 10 minutes is a crashed run.
  */
 async function beginCustomerSync({ full = false, trigger = 'manual' } = {}) {
+  refuseTajCopy(); // a full read would mark the customers added in Tovus as removed
   await TajErpSyncState.updateOne({ list: LIST }, { $setOnInsert: { list: LIST } }, { upsert: true });
   const runId = crypto.randomUUID();
   const startedAt = new Date();

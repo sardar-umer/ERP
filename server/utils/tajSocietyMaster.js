@@ -8,7 +8,7 @@
 const paymentsInTovus = () => String(process.env.SOCIETY_PAYMENTS_IN_TOVUS || '').trim().toLowerCase() === 'true';
 
 const refuseTajCopy = () => {
-  if (paymentsInTovus()) throw Object.assign(new Error('Payments are kept in Tovus now: orders are no longer read from the Taj ERP.'), { statusCode: 409 });
+  if (paymentsInTovus()) throw Object.assign(new Error('Society Management is kept in Tovus now: nothing is read from the Taj ERP any more.'), { statusCode: 409 });
 };
 
 module.exports = { paymentsInTovus, refuseTajCopy };

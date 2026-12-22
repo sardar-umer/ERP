@@ -9,10 +9,11 @@ import {
 } from '@mui/icons-material';
 import api from '../../../services/api';
 import { SOCIETY_BASE_PATH } from '../../../config/societyManagementMenu';
+import { useChargeSetup } from './SocietyCharges';
+import { ApplySurchargeWindow, SurchargeRuns } from './SocietySurchargeRuns';
 import { fmtDateTime, fmtDay, fmtMoney } from './societyFormat';
 
 const BASE = '/taj-residencia/society-management/surcharge';
-const NO_SAVING = 'Not available yet: the Taj ERP has no API for saving surcharges. Apply it in the Taj ERP.';
 const COLUMNS = [
   { key: 'order', label: 'Order' },
   { label: 'Customer' },
@@ -42,7 +43,7 @@ const Tile = ({ label, value, hint, color }) => (
   </Grid>
 );
 
-/** Society Management → Surcharge: overdue installments and the surcharge they get up to a date (calculated, not saved) */
+/** Society Management → Surcharge: overdue installments and the surcharge they get up to a date, which can be saved and undone */
 export default function SocietySurcharge() {
   const [options, setOptions] = useState({ sectors: [], types: [], sizes: [], installmentTypes: ['Principal'] });
   const [copy, setCopy] = useState(null);
@@ -55,6 +56,9 @@ export default function SocietySurcharge() {
   const [searching, setSearching] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
+  const setup = useChargeSetup();
+  const [applying, setApplying] = useState(''); // 'add' or 'overwrite': its window is open
+  const [savedRun, setSavedRun] = useState(null);
   const latest = useRef(0);
 
   const loadOptions = useCallback(async () => {
@@ -150,6 +154,13 @@ export default function SocietySurcharge() {
   const totals = result?.totals;
   const rows = result?.rows || [];
   const incomplete = copy && copy.ordersCopied < copy.ordersTotal;
+  const cannotSave = !setup.on ? 'Surcharges are still kept in the Taj ERP: saving starts on the day of the switch-over.'
+    : !setup.canChange ? 'Your role needs the "approve" right on Society Management for this.' : '';
+  const saved = (text) => {
+    setApplying('');
+    setSavedRun({ text, at: Date.now() });
+    if (sent) run({ ...sent, page: 0 });
+  };
 
   return (
     <Box>
@@ -236,13 +247,21 @@ export default function SocietySurcharge() {
                 startIcon={exporting ? <CircularProgress size={14} /> : <ExportIcon />}>
                 Export CSV
               </Button>
-              <Tooltip title={NO_SAVING}><span><Button variant="contained" disabled startIcon={<AddIcon />}>Add Surcharge</Button></span></Tooltip>
-              <Tooltip title={NO_SAVING}><span><Button variant="contained" disabled startIcon={<OverwriteIcon />}>Overwrite Surcharge</Button></span></Tooltip>
+              {[['add', 'Add Surcharge', <AddIcon key="a" />], ['overwrite', 'Overwrite Surcharge', <OverwriteIcon key="o" />]].map(([mode, label, icon]) => (
+                <Tooltip key={mode} title={cannotSave}>
+                  <span>
+                    <Button variant="contained" color={mode === 'overwrite' ? 'error' : 'primary'} startIcon={icon} onClick={() => setApplying(mode)}
+                      disabled={Boolean(cannotSave) || searching || changed || !totals?.installments}>{label}</Button>
+                  </span>
+                </Tooltip>
+              ))}
             </Stack>
           </Grid>
         </Grid>
       </Paper>
 
+      {applying ? <ApplySurchargeWindow mode={applying} search={sent} totals={totals} onSaved={saved} onClose={() => setApplying('')} /> : null}
+      {savedRun ? <Alert severity="success" sx={{ mb: 2 }} onClose={() => setSavedRun(null)}>{savedRun.text}</Alert> : null}
       {error ? <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert> : null}
       {changed ? <Alert severity="info" sx={{ mb: 2 }}>The form has changed. Press "Search Overdue" to see the new result.</Alert> : null}
       {result?.ordersNotFound.length ? (
@@ -339,13 +358,15 @@ export default function SocietySurcharge() {
             />
           </Paper>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
-            Calculation only: nothing is saved in the Taj ERP. Surcharge = {sent.basis === 'amount' ? 'full installment amount' : 'unpaid balance'} × days after the due date × {sent.rate}%.
-            {totals.oldestReadAt ? ` Balances were read from the Taj ERP ${fmtDateTime(totals.oldestReadAt)} or later.` : ''}
+            Nothing is saved until you press Add or Overwrite Surcharge. New surcharge = {sent.basis === 'amount' ? 'full installment amount' : 'unpaid balance'} × days after the due date × {sent.rate}%.
+            {!setup.on && totals.oldestReadAt ? ` Balances were read from the Taj ERP ${fmtDateTime(totals.oldestReadAt)} or later.` : ''}
           </Typography>
         </Box>
       ) : null}
 
-      {copy && !reading && !incomplete && !copy.lastError ? (
+      {setup.on ? <SurchargeRuns canChange={setup.canChange} reload={savedRun?.at} onSaved={saved} /> : null}
+
+      {!setup.on && copy && !reading && !incomplete && !copy.lastError ? (
         <Button size="small" startIcon={<SyncIcon />} onClick={startCopy} sx={{ mt: 2 }}>
           Update all balances{copy.lastSuccessAt ? ` (last ${fmtDateTime(copy.lastSuccessAt)})` : ''}
         </Button>

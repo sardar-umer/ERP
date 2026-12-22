@@ -147,8 +147,9 @@ async function checkOrderForTransfer(orderCode) {
   await check('Overdue installments', async (say) => {
     await copyInstallments(orderNumber);
     const detail = await TajSocietyOrderDetail.findOne({ orderNumber }).select('installments').lean();
-    const overdue = (detail?.installments || []).filter((i) => i.balance > 1 && i.dueDate && i.dueDate < todayInPakistan());
-    const sum = money(overdue.reduce((s, i) => s + i.balance, 0));
+    const owed = (i) => i.balance - (i.discount || 0); // the copied balance still has the discount in it
+    const overdue = (detail?.installments || []).filter((i) => owed(i) > 1 && i.dueDate && i.dueDate < todayInPakistan());
+    const sum = money(overdue.reduce((s, i) => s + owed(i), 0));
     say(!overdue.length, overdue.length
       ? `Rs ${sum.toLocaleString('en-PK')} overdue in ${overdue.length} installment${overdue.length === 1 ? '' : 's'}`
       : 'Nothing overdue');

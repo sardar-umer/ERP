@@ -16,7 +16,7 @@ const TEAL = '#36c6d3'; // the Taj ERP's own color, so staff recognise the page
 
 /**
  * The Ops pages: search an order, pick it from the list, see it in tabs.
- * views: [{ value, label, render: ({ order, detail }) => node }], the first one opens.
+ * views: [{ value, label, render: ({ order, detail, refresh }) => node }], the first one opens.
  */
 export default function SocietyOrderFinder({ views }) {
   const firstView = views[0].value;
@@ -197,7 +197,7 @@ export default function SocietyOrderFinder({ views }) {
             </Typography>
           </Box>
           <OrderAlerts data={data} />
-          {views.find((v) => v.value === tab)?.render({ order: data.order, detail: data.detail })}
+          {views.find((v) => v.value === tab)?.render({ order: data.order, detail: data.detail, refresh })}
         </>
       ) : null}
     </Box>

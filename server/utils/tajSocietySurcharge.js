@@ -2,6 +2,7 @@
  * Surcharge on overdue installments, calculated from the Tovus copy (the Taj ERP has no API for it, nor for saving one).
  * The Taj ERP's own rule, checked in Dec 2026 against over 1,000 of its surcharges:
  *   full installment amount x days from the due date to the end date x daily rate, on any installment not fully paid.
+ * An installment settled by a discount is paid: the copied balance still has the discount in it, so it is taken off here.
  * It charges the full amount also when part of it is paid; basis 'balance' charges the unpaid part only.
  */
 const TajSocietyOrder = require('../models/tajResidencia/TajSocietyOrder');
@@ -103,12 +104,13 @@ const rowsPipeline = async (q) => {
         dueDate: '$i.dueDate',
         amount: '$i.amount',
         paid: '$i.paid',
-        balance: '$i.balance',
+        balance: { $subtract: ['$i.balance', { $ifNull: ['$i.discount', 0] }] },
         surcharge: { $ifNull: ['$i.surcharge', 0] },
         surchargeDiscount: { $ifNull: ['$i.surchargeDiscount', 0] },
         days: { $round: [{ $divide: [{ $subtract: [q.endDate, '$i.dueDate'] }, DAY_MS] }, 0] }
       }
     },
+    { $match: { balance: { $gt: MIN_BALANCE } } },
     { $addFields: { newSurcharge: { $round: [{ $divide: [{ $multiply: [`$${q.basis}`, '$days', q.rate] }, 100] }, 2] } } },
     { $addFields: { difference: { $round: [{ $subtract: ['$newSurcharge', '$surcharge'] }, 2] } } }
   ];
@@ -200,6 +202,12 @@ async function exportOverdue(body) {
   return `\uFEFF${lines.map((l) => l.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
 
+/** Every row of a search, for saving the surcharge, with the search as it was understood */
+async function surchargeRows(body) {
+  const { page, limit, sortBy, sortDir, ...search } = parseQuery(body);
+  return { rows: await TajSocietyOrderDetail.aggregate(await rowsPipeline({ ...search, page, limit })).allowDiskUse(true), search };
+}
+
 /** Choices for the dropdowns */
 async function surchargeOptions() {
   const here = { removedFromTajAt: null };
@@ -213,4 +221,4 @@ async function surchargeOptions() {
   return { sectors: tidy(sectors), types: tidy(types), sizes: tidy(sizes), installmentTypes: tidy([...new Set([...installmentTypes, 'Principal'])]) };
 }
 
-module.exports = { csvCell, searchOverdue, exportOverdue, surchargeOptions, parseQuery };
+module.exports = { csvCell, surchargeRows, searchOverdue, exportOverdue, surchargeOptions, parseQuery };

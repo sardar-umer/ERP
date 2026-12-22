@@ -27,6 +27,14 @@ const tajSocietyCustomerSchema = new mongoose.Schema(
     userName: { type: String, trim: true, default: '' },
     hasLogin: { type: Boolean, default: false },
 
+    // Kept here once the customer is saved in Tovus; until then they are the Taj ERP's records (TajSocietyHistory)
+    peopleAt: { type: Date, default: null },
+    addresses: [{ _id: false, id: String, type: { type: String }, text: String, city: String, country: String, isCurrent: Boolean }],
+    contacts: [{ _id: false, id: String, relation: String, name: String, cnic: String, mobile: String, email: String, gender: String }], // next of kin
+    enteredByName: { type: String, default: '' }, // added in Tovus by
+    changeLog: [{ _id: false, at: Date, by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, byName: String, note: String }],
+    rev: { type: Number },
+
     sourceHash: { type: String, default: '' }, // unchanged rows are not written again
     removedFromTajAt: { type: Date, default: null } // no longer in the Taj ERP's full list
   },

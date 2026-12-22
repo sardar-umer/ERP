@@ -11,6 +11,7 @@ const tajSocietyOrderDetailSchema = new Schema(
     orderNumber: { type: Number, required: true, unique: true },
     hasDetails: { type: Boolean, default: false }, // a few old orders have no details in the Taj ERP
     listPrice: { type: Number, default: 0 },
+    categoryCharges: { type: Number }, // booked in Tovus: what the plot's category adds to the list price
     discount: { type: Number, default: 0 },
     discountPercent: { type: Number, default: 0 },
     discountValue: { type: Number, default: 0 },
@@ -38,6 +39,7 @@ const tajSocietyOrderDetailSchema = new Schema(
     restrictedTill: { type: Date, default: null },
     enteredBy: { type: String, default: '' },
     comments: { type: String, default: '' },
+    nextOfKin: { type: { _id: false, relation: String, name: String, cnic: String, mobile: String }, default: undefined },
 
     installments: [{
       _id: false,
@@ -52,6 +54,18 @@ const tajSocietyOrderDetailSchema = new Schema(
       surchargePaid: Number, // received in Tovus (the Taj ERP has it only on the payment)
       discount: Number,
       narration: String
+    }],
+    // Charges added, changed or deleted in Tovus, newest last. The Taj ERP kept this only in its page log
+    chargeLog: [{
+      _id: false,
+      at: Date,
+      by: { type: Schema.Types.ObjectId, ref: 'User' },
+      byName: String,
+      action: String, // Added, Changed, Deleted, Surcharge added, Surcharge overwritten, Surcharge undone
+      voucherCode: String,
+      note: String, // what changed, old → new
+      reason: String,
+      run: String // its surcharge run, so a run that was cut off is never counted twice
     }],
     payments: [{
       _id: false,
@@ -69,5 +83,7 @@ const tajSocietyOrderDetailSchema = new Schema(
   },
   { timestamps: true }
 );
+
+tajSocietyOrderDetailSchema.index({ 'installments.voucherCode': 1 });
 
 module.exports = mongoose.model('TajSocietyOrderDetail', tajSocietyOrderDetailSchema);

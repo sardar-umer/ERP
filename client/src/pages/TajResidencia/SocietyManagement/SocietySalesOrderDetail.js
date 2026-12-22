@@ -59,12 +59,13 @@ export default function SocietySalesOrderDetail({ orderNumber, onBack }) {
               <Field label="Reference number">{detail?.referenceNumber}</Field>
               <Field label="Created on">{fmtDay(order.createdDate)}</Field>
               <Field label="Created by">{detail?.enteredBy}</Field>
+              {detail?.nextOfKin?.name ? <Field label="Next of kin">{`${detail.nextOfKin.name}${detail.nextOfKin.relation ? ` (${detail.nextOfKin.relation})` : ''}`}</Field> : null}
               {detail?.restrictedTill ? <Field label="Restricted till">{fmtDay(detail.restrictedTill)}</Field> : null}
               {detail?.comments ? <Field label="Comments">{detail.comments}</Field> : null}
             </Grid>
           </Paper>
 
-          {detail ? <OrderFinance detail={detail} /> : null}
+          {detail ? <OrderFinance order={order} detail={detail} onChanged={refresh} /> : null}
         </>
       ) : null}
     </Box>

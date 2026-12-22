@@ -4,10 +4,13 @@ import {
   Alert, Autocomplete, Box, Button, Chip, CircularProgress, Grid, LinearProgress, Link, Paper, Stack, Table, TableBody,
   TableCell, TableContainer, TableHead, TablePagination, TableRow, TableSortLabel, TextField, Typography
 } from '@mui/material';
-import { FileDownload as ExportIcon, Sync as SyncIcon } from '@mui/icons-material';
+import { Add as AddIcon, FileDownload as ExportIcon, SellOutlined as PriceIcon, Sync as SyncIcon } from '@mui/icons-material';
 import api from '../../../services/api';
 import { SOCIETY_BASE_PATH } from '../../../config/societyManagementMenu';
 import SocietySalesOrderDetail from './SocietySalesOrderDetail';
+import SocietyNewBooking from './SocietyNewBooking';
+import SocietyPriceList from './SocietyPriceList';
+import { useChargeSetup } from './SocietyCharges';
 import { fmtDateTime, fmtDay, orderStatusColor } from './societyFormat';
 
 const BASE = '/taj-residencia/society-management/sales-orders';
@@ -34,10 +37,12 @@ const COLUMNS = [
 const fmt = (n) => (Number(n) || 0).toLocaleString('en-PK');
 const clean = (filters) => Object.fromEntries(Object.entries(filters).filter(([, v]) => String(v || '').trim()));
 
-/** Society Management → Sales Order: the Tovus copy of the Taj ERP orders (read only) */
+/** Society Management → Sales Order: copied from the Taj ERP; booked in Tovus from the switch-over on */
 export default function SocietySalesOrders() {
   const [searchParams, setSearchParams] = useSearchParams();
   const viewOrder = searchParams.get('view');
+  const page = searchParams.get('page'); // 'new' | 'prices'
+  const rights = useChargeSetup();
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   // What the list shows: filters apply shortly after typing stops, always from page 1
   const [query, setQuery] = useState({ filters: {}, page: 0, limit: 100, sortBy: 'order', sortDir: 'desc' });
@@ -133,6 +138,8 @@ export default function SocietySalesOrders() {
   const setFilter = (key, value) => setFilters((f) => ({ ...f, [key]: value }));
 
   if (viewOrder) return <SocietySalesOrderDetail orderNumber={viewOrder} onBack={() => setSearchParams({})} />;
+  if (page === 'new') return <SocietyNewBooking onBack={() => setSearchParams({})} onBooked={(orderNumber) => { load(); setSearchParams({ view: String(orderNumber) }); }} />;
+  if (page === 'prices') return <SocietyPriceList canChange={rights.on && rights.canChange} onBack={() => setSearchParams({})} />;
 
   const orders = data?.orders || [];
   const filtered = Object.keys(query.filters).length > 0;
@@ -144,8 +151,8 @@ export default function SocietySalesOrders() {
       <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" useFlexGap spacing={1} sx={{ mb: 2 }}>
         <Typography variant="body2" color="text.secondary">
           {data ? `${fmt(data.total)} ${filtered ? 'matching ' : ''}${data.total === 1 ? 'order' : 'orders'}` : 'Orders'}
-          {sync?.lastSuccessAt ? ` · new orders checked ${fmtDateTime(sync.lastSuccessAt)}` : ''}
-          {sync?.firstReadDone && sync.detailsCopied < sync.ordersTotal
+          {sync?.lastSuccessAt && !rights.on ? ` · new orders checked ${fmtDateTime(sync.lastSuccessAt)}` : ''}
+          {!rights.on && sync?.firstReadDone && sync.detailsCopied < sync.ordersTotal
             ? ` · installments copied for ${fmt(sync.detailsCopied)} of ${fmt(sync.ordersTotal)} orders (continues every night)`
             : ''}
         </Typography>
@@ -154,15 +161,18 @@ export default function SocietySalesOrders() {
             startIcon={exporting ? <CircularProgress size={14} /> : <ExportIcon />}>
             Export
           </Button>
-          <Button size="small" variant="contained" onClick={startSync} disabled={checkingNew}
-            startIcon={checkingNew ? <CircularProgress size={14} /> : <SyncIcon />}>
-            {checkingNew ? 'Syncing…' : 'Sync now'}
-          </Button>
+          {rights.on ? <Button size="small" variant="outlined" startIcon={<PriceIcon />} onClick={() => setSearchParams({ page: 'prices' })}>Price list</Button> : (
+            <Button size="small" variant="contained" onClick={startSync} disabled={checkingNew}
+              startIcon={checkingNew ? <CircularProgress size={14} /> : <SyncIcon />}>
+              {checkingNew ? 'Syncing…' : 'Sync now'}
+            </Button>
+          )}
+          {rights.on && rights.canAdd ? <Button size="small" variant="contained" startIcon={<AddIcon />} onClick={() => setSearchParams({ page: 'new' })}>New booking</Button> : null}
         </Stack>
       </Stack>
 
       {error ? <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert> : null}
-      {sync?.lastError && !checkingNew && !reading ? (
+      {sync?.lastError && !checkingNew && !reading && !rights.on ? (
         <Alert severity="warning" sx={{ mb: 2 }}>The last sync failed, so this list may be out of date. {sync.lastError}</Alert>
       ) : null}
       {firstRead ? (
@@ -172,7 +182,7 @@ export default function SocietySalesOrders() {
           This takes about 2 hours, longer when the Taj ERP is busy; you can keep working.
         </Alert>
       ) : null}
-      {!firstRead && !checkingNew && sync?.firstReadStarted && !sync.firstReadDone ? (
+      {!rights.on && !firstRead && !checkingNew && sync?.firstReadStarted && !sync.firstReadDone ? (
         <Alert severity="warning" sx={{ mb: 2 }}>
           Older orders are still missing here because the first read was interrupted. Press "Sync now" to go on.
         </Alert>

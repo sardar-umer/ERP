@@ -16,6 +16,7 @@ const mergers = require('../utils/tajSocietyMergers');
 const paymentPlans = require('../utils/tajSocietyPaymentPlans');
 const { ofTransfers } = require('../utils/tajSocietyApprovals');
 const inventory = require('../utils/tajSocietyInventory');
+const customers = require('../utils/tajSocietyCustomers');
 const records = require('../utils/tajSocietyRecords');
 const { runPlotReading, getPlotReadingStatus } = require('../utils/tajSocietyPlotSync');
 const TajSocietyTransfer = require('../models/tajResidencia/TajSocietyTransfer');
@@ -33,6 +34,8 @@ const ExcelJS = require('exceljs');
 const router = express.Router();
 router.use('/approval-master', require('./tajSocietyApprovals'));
 router.use('/receipts', require('./tajSocietyReceipts'));
+router.use('/charges', require('./tajSocietyCharges'));
+router.use('/bookings', require('./tajSocietyBookings'));
 const SOCIETY_ROLES = ['super_admin', 'taj_residencia_manager'];
 
 const STATUS_ORDER = ['Sold', 'Active', 'Hold', 'Reserve', 'Generated', 'InActive', 'Not set'];
@@ -108,7 +111,7 @@ const customerSort = (q) => {
   return { [field]: dir, tajId: dir };
 };
 
-const CUSTOMER_HIDDEN = '-sourceHash -cnicDigits -phoneDigits -codeNumber -__v';
+const CUSTOMER_HIDDEN = '-sourceHash -cnicDigits -phoneDigits -codeNumber -peopleAt -addresses -contacts -changeLog -__v';
 
 // @route GET /api/taj-residencia/society-management/customers
 router.get('/customers', requireSocietyAccess, async (req, res) => {
@@ -177,15 +180,34 @@ router.get('/customers/sync', requireSocietyAccess, async (req, res) => {
   }
 });
 
+// @route GET /api/taj-residencia/society-management/customers/setup (may this user add or change customers, and the choices)
+router.get('/customers/setup', requireSocietyAccess, (req, res) => {
+  res.json({ success: true, data: { ...customers.setup(), canSave: canUseSociety(req.user, 'update') } });
+});
+
+const saveCustomer = (work) => async (req, res) => {
+  try {
+    res.json({ success: true, data: await work(req) });
+  } catch (err) {
+    fail(res, err);
+  }
+};
+// @route POST /api/taj-residencia/society-management/customers
+router.post('/customers', requireSocietyUpdate, saveCustomer((req) => customers.add(req.body, req.user)));
+// @route PUT /api/taj-residencia/society-management/customers/:tajId
+router.put('/customers/:tajId', requireSocietyUpdate, saveCustomer((req) => customers.edit(req.params.tajId, req.body, req.user)));
+
 // @route GET /api/taj-residencia/society-management/customers/:tajId
 router.get('/customers/:tajId', requireSocietyAccess, async (req, res) => {
   try {
     const tajId = Number(req.params.tajId);
     const customer = Number.isInteger(tajId)
-      ? await TajSocietyCustomer.findOne({ tajId }).select(CUSTOMER_HIDDEN).lean()
+      ? await TajSocietyCustomer.findOne({ tajId }).select('-sourceHash -phoneDigits -codeNumber -changeLog.by -__v').lean()
       : null;
     if (!customer) return res.status(404).json({ success: false, message: 'Customer not found' });
-    return res.json({ success: true, data: customer });
+    const people = await customers.peopleOf(customer);
+    const { cnicDigits, peopleAt, ...shown } = customer;
+    return res.json({ success: true, data: { ...shown, ...people, rev: customer.rev ?? 0 } });
   } catch (err) {
     return fail(res, err);
   }
@@ -708,12 +730,12 @@ const orderFacts = async (orderNumbers) => {
   const [orders, details] = await Promise.all([
     TajSocietyOrder.find({ orderNumber: { $in: orderNumbers } }).select('orderNumber orderType').lean(),
     TajSocietyOrderDetail.find({ orderNumber: { $in: orderNumbers }, installmentsAt: { $ne: null } })
-      .select('orderNumber installments.type installments.balance installments.dueDate').lean()
+      .select('orderNumber installments.type installments.balance installments.discount installments.dueDate').lean()
   ]);
   const types = new Map(orders.map((o) => [o.orderNumber, o.orderType]));
   const statuses = new Map(details.filter((d) => d.installments.length).map((d) => {
     // The transfer fee has its own column; an overpaid charge does not settle another one
-    const open = d.installments.filter((i) => i.balance > 1 && i.type !== 'Transfer Fee');
+    const open = d.installments.filter((i) => i.balance - (i.discount || 0) > 1 && i.type !== 'Transfer Fee');
     const overdue = open.some((i) => i.dueDate && i.dueDate < today);
     return [d.orderNumber, overdue ? 'Overdue' : open.length ? 'Up to date' : 'Fully paid'];
   }));

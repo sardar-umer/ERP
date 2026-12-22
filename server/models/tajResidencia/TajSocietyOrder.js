@@ -30,6 +30,10 @@ const tajSocietyOrderSchema = new mongoose.Schema(
     agentName: { type: String, trim: true, default: '' },
     isAssociate: { type: Boolean, default: false },
     comments: { type: String, trim: true, default: '' },
+    // Not set = as in the Taj ERP (TajSocietyHistory, order_owner)
+    jointOwners: { type: [{ _id: false, tajId: Number, code: String, name: String, cnic: String, mobile: String }], default: undefined },
+    ownerLog: { type: [{ _id: false, at: Date, byName: String, note: String }], default: undefined },
+    rev: { type: Number },
 
     sourceHash: { type: String, default: '' },
     checkedAt: { type: Date, default: null }, // last time it was read from the Taj ERP

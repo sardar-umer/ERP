@@ -4,6 +4,7 @@ const TajSocietyOrderDetail = require('../models/tajResidencia/TajSocietyOrderDe
 const { callTajProcedure } = require('./tajErpApi');
 const { tajOrderCode, text, decode, parseDay } = require('./tajErpValues');
 const { paymentsInTovus, refuseTajCopy } = require('./tajSocietyMaster');
+const { NOT_IN_DUES } = require('./tajSocietyChargeTypes');
 
 const FRESH_MS = 60 * 1000;
 const TIMEOUT_MS = 20000;
@@ -95,22 +96,29 @@ const installmentStatus = (i, today) => {
   return i.paid > 0 ? 'Partly paid' : 'Not due yet';
 };
 
+const inDues = (i) => !NOT_IN_DUES.includes(i.type);
+
 /**
- * What is owed today, the Taj ERP's way: balances of the installments past their due date, less discounts, plus surcharge.
- * The balance alone is not what is owed: the Taj ERP leaves discounted amounts in it. (Checked against its own
- * "payable now": same to the rupee on 24 of 25 orders, 20 Dec 2026.)
+ * What is owed today, as on the Taj ERP's account statement: everything due up to today, less discounts and payments,
+ * plus surcharge. Transfer and file opening fees are left out (`fees`), and money already paid on installments that are
+ * not due yet counts (`paidAhead`). The balance alone is not what is owed: the Taj ERP leaves discounted amounts in it.
  */
-const duesOf = (installments, today) => {
-  const late = installments.filter((i) => i.dueDate && i.dueDate < today);
+const duesOf = (all, today) => {
+  const installments = all.filter(inDues);
+  const late = installments.filter((i) => i.dueDate && i.dueDate <= today);
+  const later = installments.filter((i) => !late.includes(i));
   const owed = (i) => (i.balance || 0) - (i.discount || 0);
   const unpaid = late.filter((i) => owed(i) > 1);
   const overdue = money(late.reduce((s, i) => s + owed(i), 0));
   const surcharge = money(sum(late, 'surcharge') - sum(late, 'surchargeDiscount') - sum(late, 'surchargePaid'));
+  const paidAhead = sum(later, 'paid');
   return {
     overdue,
     surcharge,
-    payable: Math.max(0, money(overdue + surcharge)),
-    notDue: money(installments.filter((i) => !late.includes(i)).reduce((s, i) => s + owed(i), 0)),
+    paidAhead,
+    payable: Math.max(0, money(overdue + surcharge - paidAhead)),
+    notDue: money(later.reduce((s, i) => s + owed(i), 0)),
+    fees: money(all.filter((i) => !inDues(i)).reduce((s, i) => s + owed(i), 0)),
     lateCount: unpaid.length,
     oldestDue: unpaid.reduce((first, i) => (!first || i.dueDate < first ? i.dueDate : first), null)
   };
@@ -120,15 +128,17 @@ const present = (detail) => {
   const today = todayInPakistan();
   const typeOf = new Map(detail.installments.map((i) => [i.voucherCode, i.type]));
   const { _id, __v, createdAt, updatedAt, ...rest } = detail;
+  const dues = duesOf(detail.installments, today);
   return {
     ...rest,
+    payableNow: paymentsInTovus() ? dues.payable : detail.payableNow, // kept in Tovus: today's, not the day of the last copy
     installments: detail.installments
-      .map((i) => ({ ...i, status: installmentStatus(i, today) }))
+      .map((i) => ({ ...i, status: installmentStatus(i, today), inDues: inDues(i) }))
       .sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)),
     payments: detail.payments
       .map((p) => ({ ...p, type: typeOf.get(p.voucherCode) || '' }))
       .sort((a, b) => ((b.paidOn || b.recordedOn || 0) - (a.paidOn || a.recordedOn || 0))),
-    dues: duesOf(detail.installments, today),
+    dues,
     totals: {
       charged: sum(detail.installments, 'amount'),
       paid: sum(detail.installments, 'paid'),
