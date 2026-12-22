@@ -237,9 +237,16 @@ const paymentsWithoutBill = async () => {
   ]);
   if (!rows.length) return [];
   const ar = await require('./tajFinancePosting').receivableAccount();
-  const entries = await M('JournalEntry').find({ _id: { $in: rows.map((x) => x.financePosting.journalEntry) } }).select('lines.account lines.credit').lean();
+  const entries = await M('JournalEntry').find({ _id: { $in: rows.map((x) => x.financePosting.journalEntry) } }).select('entryNumber lines.account lines.credit').lean();
   const credit = new Map(entries.map((e) => [String(e._id), r2(e.lines.filter((l) => String(l.account) === String(ar._id)).reduce((t, l) => t + (l.credit || 0), 0))]));
-  return rows.map((x) => ({ billNumber: x.referenceNumber || '', resident: x.name || 'resident', amount: credit.get(String(x.financePosting.journalEntry)) || 0, date: x.createdAt }));
+  // Corrected since by a posted voucher (its lines carry the payment's entry number): no longer open
+  const fixes = await M('JournalEntry').find({ status: 'posted', isReversed: { $ne: true }, reference: /^TAJ-CORR-/ }).select('lines.account lines.debit lines.reference').lean();
+  const corrected = (number) => r2(fixes.flatMap((e) => e.lines).filter((l) => l.reference === number && String(l.account) === String(ar._id)).reduce((t, l) => t + (l.debit || 0), 0));
+  const numberOf = new Map(entries.map((e) => [String(e._id), e.entryNumber]));
+  return rows.map((x) => {
+    const id = String(x.financePosting.journalEntry);
+    return { billNumber: x.referenceNumber || '', resident: x.name || 'resident', amount: r2((credit.get(id) || 0) - corrected(numberOf.get(id))), date: x.createdAt };
+  }).filter((x) => x.amount !== 0);
 };
 
 module.exports = { NOTE, planSettlement, settleForBill, settleAll, appliedBy, paymentsWithoutBill };
