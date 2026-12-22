@@ -2375,9 +2375,23 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
                   <Typography variant="h5" sx={{ fontWeight: 'bold', color: 'warning.main' }}>
                     {formatPKR(summary.totalOutstanding)}
                   </Typography>
-                  <Typography variant="caption" color="textSecondary">
-                    {summary.totalBills} bills
+                  <Typography variant="caption" color="textSecondary" component="div">
+                    {summary.asOf
+                      ? `All unpaid up to ${formatDate(summary.asOf)}, same as the Trial Balance`
+                      : 'Unpaid bills of this search'}
                   </Typography>
+                  {(summary.awaitingSignatures || 0) > 0.009 && (
+                    <Typography variant="caption" color="textSecondary" component="div">
+                      Includes {formatPKR(summary.awaitingSignatures)} with a payment waiting for signatures
+                    </Typography>
+                  )}
+                  {(Math.abs(summary.notPosted || 0) > 0.009 || Math.abs(summary.otherEntries || 0) > 0.009) && (
+                    <Typography variant="caption" color="textSecondary" component="div">
+                      Bills {formatPKR(summary.billsOutstanding)}
+                      {Math.abs(summary.notPosted || 0) > 0.009 && `, less ${summary.notPostedCount} not posted to the ledger ${formatPKR(summary.notPosted)}`}
+                      {Math.abs(summary.otherEntries || 0) > 0.009 && `, vouchers without a bill${new Date(summary.asOf) < new Date() ? ' and later payments' : ''} ${formatPKR(summary.otherEntries)}`}
+                    </Typography>
+                  )}
                 </Box>
                 <Avatar sx={{ bgcolor: 'warning.main' }}>
                   <ShoppingCartIcon />

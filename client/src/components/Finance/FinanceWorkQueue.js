@@ -56,16 +56,17 @@ const Panel = ({ title, subtitle, action, children, sx }) => (
 /** One stacked bar across the ageing buckets, with a legend underneath */
 const AgingStrip = ({ totals }) => {
   const total = totals?.balance || 0;
-  if (!total) return <Typography sx={{ fontSize: 13, color: MUTED, py: 1 }}>Nothing outstanding.</Typography>;
+  const bar = BUCKETS.reduce((t, b) => t + Math.max(0, totals?.[b.key] || 0), 0); // a credit has no width
+  if (!total && !bar) return <Typography sx={{ fontSize: 13, color: MUTED, py: 1 }}>Nothing outstanding.</Typography>;
   return (
     <Box>
       <Stack direction="row" sx={{ height: 12, borderRadius: 6, overflow: 'hidden', bgcolor: 'grey.100' }}>
         {BUCKETS.map((b) => {
           const v = totals[b.key] || 0;
-          if (!v) return null;
+          if (v <= 0) return null;
           return (
             <Tooltip key={b.key} title={`${b.label === 'Not due' ? 'Not due yet' : `${b.label} days overdue`}: ${full(v)}`}>
-              <Box sx={{ width: `${(v / total) * 100}%`, bgcolor: b.color, transition: 'width .6s' }} />
+              <Box sx={{ width: `${(v / bar) * 100}%`, bgcolor: b.color, transition: 'width .6s' }} />
             </Tooltip>
           );
         })}
@@ -115,7 +116,7 @@ const PartyPanel = ({ title, subtitle, aging, color, emptyText, onOpen, onAll })
                       </Tooltip>
                     </Stack>
                     <Box sx={{ mt: 0.5, height: 5, borderRadius: 3, bgcolor: 'grey.100', overflow: 'hidden' }}>
-                      <Box sx={{ height: '100%', width: `${(p.balance / max) * 100}%`, bgcolor: color, borderRadius: 3 }} />
+                      <Box sx={{ height: '100%', width: `${Math.max(0, p.balance / max) * 100}%`, bgcolor: color, borderRadius: 3 }} />
                     </Box>
                     <Typography sx={{ fontSize: 11, color: overdue > 0.5 ? 'accent.dc2626' : MUTED, mt: 0.25 }}>
                       {p.items?.length || 0} document{p.items?.length === 1 ? '' : 's'}{overdue > 0.5 ? ` · ${compact(overdue)} overdue` : ' · nothing overdue'}
@@ -139,7 +140,9 @@ const DueThisWeek = ({ ar, ap, onOpen }) => {
     end.setDate(end.getDate() + 7);
     const pick = (aging, dir) => (aging?.parties || []).flatMap((p) => (p.items || [])
       .filter((i) => i.dueDate && new Date(i.dueDate) <= end)
-      .map((i) => ({ ...i, party: p.name, dir })));
+      // A bill with a payment waiting for signatures needs no new payment
+      .map((i) => ({ ...i, balance: i.balance - (i.awaitingSignature || 0), party: p.name, dir }))
+      .filter((i) => Math.abs(i.balance) > 0.009));
     return [...pick(ar, 'in'), ...pick(ap, 'out')].sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate));
   }, [ar, ap]);
   const sum = (dir, overdue) => rows.filter((r) => r.dir === dir && Boolean(r.overdue) === overdue).reduce((t, r) => t + r.balance, 0);

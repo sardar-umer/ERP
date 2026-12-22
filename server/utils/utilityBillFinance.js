@@ -175,7 +175,8 @@ const hasUtilityBillJournal = async (apEntry) => {
   const count = await JournalEntry.countDocuments({
     $or: [
       { reference: billNumber, status: 'posted' },
-      { referenceId: apEntry._id, referenceType: 'bill', status: 'posted' }
+      // A draft waiting for signatures counts too: a second entry would book the bill twice once it is signed
+      { referenceId: apEntry._id, referenceType: 'bill', status: { $in: ['posted', 'draft'] }, isReversed: { $ne: true } }
     ]
   });
   return count > 0;

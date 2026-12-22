@@ -110,6 +110,13 @@ export default function AgedBalancesReport({ kind }) {
         </Button>
       </Stack>
 
+      {!loading && data?.position && (
+        <Alert severity="info" icon={false} sx={{ mb: 2 }}>
+          Total is the Accounts Payable balance, same as the Trial Balance: {fmt(data.position.ledger) || '0.00'}. Unpaid bills are {fmt(data.position.bills) || '0.00'}
+          {data.position.awaitingSignatures > 0.009 && `, of which ${fmt(data.position.awaitingSignatures)} has a payment waiting for signatures and stays payable until it is signed`}.
+        </Alert>
+      )}
+
       <TableContainer component={Paper} variant="outlined">
         <Table size="small">
           <TableHead>
@@ -194,6 +201,7 @@ export default function AgedBalancesReport({ kind }) {
                                       label={it.status === 'partial' ? 'Partial' : 'Pending'}
                                       color={it.status === 'partial' ? 'info' : 'default'}
                                     />
+                                    {it.awaitingSignature > 0.009 && <Chip size="small" sx={{ height: 20 }} label="Payment to be signed" color="warning" variant="outlined" />}
                                     {it.overdue && <Chip size="small" sx={{ height: 20 }} label="Overdue" color="error" variant="outlined" />}
                                   </Stack>
                                 </TableCell>

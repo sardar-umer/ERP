@@ -2,7 +2,7 @@ const express = require('express');
 const { asyncHandler } = require('../middleware/errorHandler');
 const JournalEntry = require('../models/finance/JournalEntry');
 const Account = require('../models/finance/Account');
-const AccountsPayable = require('../models/finance/AccountsPayable');
+const { payablePosition, openAmount } = require('../utils/payablePosition');
 const AccountsReceivable = require('../models/finance/AccountsReceivable');
 const PlacementCompany = require('../models/hr/Company');
 const Employee = require('../models/hr/Employee');
@@ -95,7 +95,7 @@ const financePanel = async () => {
   }).select('_id companyId').lean();
   const cashIds = cashAccounts.map((a) => a._id);
 
-  const [plMonthly, cashMonthly, cashByCompany, apOpen, arOpen, companies] = await Promise.all([
+  const [plMonthly, cashMonthly, cashByCompany, payable, arOpen, companies] = await Promise.all([
     JournalEntry.aggregate([
       { $match: { status: 'posted', ...notClosingEntry, date: { $gte: first, $lte: now } } },
       { $unwind: '$lines' },
@@ -129,8 +129,7 @@ const financePanel = async () => {
       { $match: { 'lines.account': { $in: cashIds } } },
       { $group: { _id: '$companyId', balance: { $sum: { $subtract: ['$lines.debit', '$lines.credit'] } } } }
     ]) : [],
-    AccountsPayable.find({ status: { $nin: ['cancelled', 'paid', 'draft'] }, voidedAt: null, balanceDue: { $gt: 0.005 } })
-      .select('balanceDue dueDate').lean(),
+    payablePosition({ q: (x) => x, jeMatch: (x) => x }, now),
     // Receivables are in the ledger from the day they are booked (status starts at draft) and balanceDue is never stored
     AccountsReceivable.aggregate([
       { $match: { status: { $ne: 'cancelled' } } },
@@ -171,6 +170,8 @@ const financePanel = async () => {
     .filter((x) => Math.abs(x.balance) > 0.5)
     .sort((a, b) => b.balance - a.balance);
 
+  // Total = the payable account of all companies, as in their Trial Balances; the bills give what is overdue
+  const apOpen = payable.openBills.map((b) => ({ dueDate: b.dueDate, balanceDue: openAmount(b) })).filter((b) => b.balanceDue > 0.005);
   const overdue = (list) => list.filter((b) => b.dueDate && new Date(b.dueDate) < now);
   return {
     cash: {
@@ -186,7 +187,7 @@ const financePanel = async () => {
       netProfit: sumOf(ytd, 'netProfit')
     },
     trend,
-    payables: { total: sumOf(apOpen, 'balanceDue'), count: apOpen.length, overdue: sumOf(overdue(apOpen), 'balanceDue'), overdueCount: overdue(apOpen).length },
+    payables: { total: payable.ledger, count: apOpen.length, overdue: sumOf(overdue(apOpen), 'balanceDue'), overdueCount: overdue(apOpen).length },
     receivables: { total: sumOf(arOpen, 'balanceDue'), count: arOpen.length, overdue: sumOf(overdue(arOpen), 'balanceDue'), overdueCount: overdue(arOpen).length },
     monthStart: thisMonthStart,
     lastMonthStart

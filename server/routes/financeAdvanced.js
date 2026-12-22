@@ -48,6 +48,7 @@ const PayrollPeriodPaymentHelper = require('../utils/payrollPeriodPayment');
 const PayrollBankLetterService = require('../utils/payrollBankLetterService');
 const { requireCompanyFromRequest, findHistoricalCompany, resolveCompanyForFinanceRoute, companyQuery, voucherCompanyQuery, resolveDocumentCompanyId, isHistoricalCompany } = require('../utils/financeCompanyContext');
 const { financeScope, assertDocCompany, loadScopedDoc } = require('../utils/financeRouteScope');
+const { payablePosition, openAmount, awaitingSignature, openAmountExpr, OPEN_BILL } = require('../utils/payablePosition');
 const { co, acct, withCompany } = require('../utils/financePosting');
 const { seedChartOfAccountsForCompany } = require('../utils/companyChartOfAccounts');
 const GoodsReceive = require('../models/procurement/GoodsReceive');
@@ -5134,29 +5135,41 @@ router.get('/accounts-payable',
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     
+    // Outstanding and overdue are a position at the end date: bills from before the start date count too
+    const { billDate, ...otherFilters } = baseFilters;
+    const wholeCompany = !['status', 'vendor', 'vendorId', 'employeeId', 'billType', 'costCenter'].some((k) => req.query[k]) && !String(search || '').trim();
+    const asOf = billDate?.$lte || agingAsOf(req);
+    const positionFilters = companyQuery({
+      ...(wholeCompany ? OPEN_BILL : otherFilters),
+      ...(billDate?.$lte ? { $and: [...((!wholeCompany && otherFilters.$and) || []), { $or: [{ billDate: { $lte: billDate.$lte } }, { billDate: null }] }] } : {})
+    }, company);
+    const position = wholeCompany ? await payablePosition(await financeScope(req), asOf) : null;
+
     const summaryResult = await AccountsPayable.aggregate([
-      { $match: filters },
+      { $match: positionFilters },
+      { $match: OPEN_BILL },
       {
         $project: {
+          billDate: 1,
           totalAmount: { $ifNull: ['$totalAmount', 0] },
           amountPaid: { $ifNull: ['$amountPaid', 0] },
           advanceApplied: { $ifNull: ['$advanceApplied', 0] },
           advancePending: { $ifNull: ['$advancePending', 0] },
           paymentPending: { $ifNull: ['$paymentPending', 0] },
           dueDate: 1,
-          openBalance: {
-            $subtract: [
-              { $subtract: ['$totalAmount', '$amountPaid'] },
-              { $add: ['$advanceApplied', { $ifNull: ['$advancePending', 0] }, { $ifNull: ['$paymentPending', 0] }] }
-            ]
-          }
+          openBalance: openAmountExpr
         }
       },
       {
         $group: {
           _id: null,
           totalOutstanding: { $sum: '$openBalance' },
-          totalPaid: { $sum: { $add: ['$amountPaid', '$advanceApplied'] } },
+          totalPaid: {
+            $sum: billDate?.$gte
+              ? { $cond: [{ $gte: ['$billDate', billDate.$gte] }, { $add: ['$amountPaid', '$advanceApplied'] }, 0] }
+              : { $add: ['$amountPaid', '$advanceApplied'] }
+          },
+          awaitingSignatures: { $sum: { $max: [0, { $min: ['$openBalance', { $add: ['$paymentPending', '$advancePending'] }] }] } },
           totalOverdue: {
             $sum: {
               $cond: [
@@ -5208,6 +5221,16 @@ router.get('/accounts-payable',
       totalPaid: 0,
       totalBills: totalCount,
       ...(summaryResult[0] || {}),
+      // Without a filter: the payable account itself, so it equals the Trial Balance, Balance Sheet and dashboard
+      ...(position ? {
+        totalOutstanding: position.ledger,
+        asOf: position.asOf,
+        billsOutstanding: position.bills,
+        awaitingSignatures: position.awaitingSignatures,
+        notPosted: position.notPosted,
+        notPostedCount: position.notPostedCount,
+        otherEntries: position.other
+      } : {}),
       pendingUtilityBills: pendingUtilityBills || 0,
       dueUtilityWarningCount: dueUtilityWarnings.length,
       dueUtilityWarnings
@@ -7268,7 +7291,7 @@ router.get('/vendors',
     const { q } = await financeScope(req);
     const financeAgg = supplierIds.length
       ? await AccountsPayable.aggregate([
-        { $match: q({ 'vendor.vendorId': { $in: supplierIds } }) },
+        { $match: q({ ...OPEN_BILL, 'vendor.vendorId': { $in: supplierIds } }) },
         {
           $group: {
             _id: '$vendor.vendorId',
@@ -7480,9 +7503,10 @@ router.get('/vendors/:supplierId',
           .lean()
       : [];
 
-    const totalBilled = bills.reduce((s, b) => s + (b.totalAmount || 0), 0);
-    const totalPaid = bills.reduce((s, b) => s + (b.amountPaid || 0), 0);
-    const totalAdvanceApplied = bills.reduce((s, b) => s + (b.advanceApplied || 0), 0);
+    const counted = bills.filter((b) => !OPEN_BILL.status.$nin.includes(b.status) && !b.voidedAt); // as in the vendors list
+    const totalBilled = counted.reduce((s, b) => s + (b.totalAmount || 0), 0);
+    const totalPaid = counted.reduce((s, b) => s + (b.amountPaid || 0), 0);
+    const totalAdvanceApplied = counted.reduce((s, b) => s + (b.advanceApplied || 0), 0);
     const advanceBalance = advances.reduce(
       (s, a) => s + Math.max(0, (a.amount || 0) - (a.appliedAmount || 0)),
       0
@@ -9972,6 +9996,7 @@ const buildAgingByParty = (docs, asOf) => {
       total: r2(d.total), paid: r2(d.paid), balance: r2(d.balance),
       daysOverdue: Math.max(0, daysOverdue), bucket,
       status: d.paid > 0.009 ? 'partial' : 'pending',
+      awaitingSignature: r2(d.awaitingSignature),
       overdue: daysOverdue > 0
     });
     parties.set(d.partyKey, party);
@@ -9994,17 +10019,10 @@ router.get('/reports/aged-payables',
   authorize('super_admin', 'admin', 'finance_manager'),
   asyncHandler(async (req, res) => {
     const asOf = agingAsOf(req);
-    const { q } = await financeScope(req);
+    const { q, jeMatch } = await financeScope(req);
+    const position = await payablePosition({ q, jeMatch }, asOf, { populate: true });
 
-    const bills = await AccountsPayable.find(q({
-      status: { $nin: ['draft', 'paid', 'cancelled'] },
-      voidedAt: null,
-      $or: [{ billDate: { $lte: asOf } }, { billDate: null }]
-    }))
-      .select('billNumber vendorInvoiceNumber billDate dueDate vendor payeeEmployee totalAmount duePaymentAmount amountPaid advanceApplied advancePending paymentPending status')
-      .populate('payeeEmployee', 'firstName lastName employeeId');
-
-    const docs = bills.map((b) => {
+    const docs = position.openBills.map((b) => {
       const emp = b.payeeEmployee;
       const empName = emp ? `${emp.firstName || ''} ${emp.lastName || ''}`.trim() : '';
       const name = b.vendor?.name || empName || 'Unknown vendor';
@@ -10019,11 +10037,40 @@ router.get('/reports/aged-payables',
         dueDate: b.dueDate,
         total: b.totalAmount,
         paid: (Number(b.amountPaid) || 0) + (Number(b.advanceApplied) || 0),
-        balance: b.balanceDue
+        balance: openAmount(b),
+        awaitingSignature: awaitingSignature(b)
       };
-    }).filter((d) => d.balance > 0.009);
+    });
 
-    res.json({ success: true, data: buildAgingByParty(docs, asOf) });
+    // Same total as the Trial Balance and Balance Sheet: what makes the bills differ from the account is shown as rows of its own
+    position.notPostedBills.forEach((b) => docs.push({
+      partyKey: 'not-posted',
+      partyName: 'Less: bills not posted to the ledger',
+      _id: b._id,
+      number: b.billNumber || b.vendorInvoiceNumber || '',
+      date: b.billDate,
+      dueDate: null,
+      total: -openAmount(b),
+      paid: 0,
+      balance: -openAmount(b)
+    }));
+    if (Math.abs(position.other) > 0.009) {
+      // Bills carry today's payments, so for an earlier date the difference also holds payments made after it
+      docs.push({
+        partyKey: 'ledger',
+        partyName: asOf < new Date() ? 'Vouchers without a bill, and payments after this date' : 'Vouchers without a bill (advances, old entries)',
+        _id: null,
+        number: 'General Ledger',
+        date: asOf,
+        dueDate: null,
+        total: position.other,
+        paid: 0,
+        balance: position.other
+      });
+    }
+
+    const { openBills, notPostedBills, ...figures } = position;
+    res.json({ success: true, data: { ...buildAgingByParty(docs, asOf), position: figures } });
   })
 );
 
