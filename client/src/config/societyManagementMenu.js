@@ -38,6 +38,7 @@ export const SOCIETY_MENU = [
   {
     key: 'app',
     name: 'App Management',
+    hidden: true, // not in the sidebar or on the overview page for now: remove this line to show it again
     pageId: 341,
     legacyUrl: '#',
     children: [
@@ -94,6 +95,7 @@ export const SOCIETY_MENU = [
   {
     key: 'recovery',
     name: 'Recovery Management',
+    hidden: true, // not in the sidebar or on the overview page for now: remove this line to show it again
     pageId: 53,
     legacyUrl: '#',
     children: [
@@ -345,7 +347,7 @@ export const flattenSocietyMenu = (items = SOCIETY_MENU, base = SOCIETY_BASE_PAT
 });
 
 /** Sidebar entries in the shape permissions.js uses ({ name, path, subItems }) */
-export const societySidebarItems = (items = SOCIETY_MENU, base = SOCIETY_BASE_PATH) => items.map((item) => {
+export const societySidebarItems = (items = SOCIETY_MENU, base = SOCIETY_BASE_PATH) => items.filter((item) => !item.hidden).map((item) => {
   const path = `${base}/${item.key}`;
   return item.children?.length
     ? { name: item.name, path, subItems: societySidebarItems(item.children, path) }

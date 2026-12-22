@@ -118,7 +118,7 @@ export default function SocietyManagementPage() {
 
   // Section pages (Society Management itself, or a menu with submenus): list what is under it
   const children = isHome
-    ? flattenSocietyMenu(SOCIETY_MENU).filter((p) => p.trail.length === 1)
+    ? flattenSocietyMenu(SOCIETY_MENU).filter((p) => p.trail.length === 1 && !p.hidden)
     : page?.children?.length
       ? flattenSocietyMenu().filter((p) => p.path.startsWith(`${page.path}/`) && p.trail.length === page.trail.length + 1)
       : [];
