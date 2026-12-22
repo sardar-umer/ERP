@@ -247,7 +247,7 @@ export default function SocietyCheckListTransfers() {
         />
       </Paper>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
-        Transfers come from the Taj ERP{sync?.lastSuccessAt ? `, read ${fmtDateTime(sync.lastSuccessAt)}` : ''}. The check list is kept in Tovus only and does not change the Taj ERP.
+        {data?.inTovus ? 'The last approval of a transfer waits until its mandatory items are ticked.' : `Transfers come from the Taj ERP${sync?.lastSuccessAt ? `, read ${fmtDateTime(sync.lastSuccessAt)}` : ''}. The check list is kept in Tovus only and does not change the Taj ERP.`}
       </Typography>
 
       {open ? <CheckListDialog transfer={open} canEdit={Boolean(data?.canEdit)} onSaved={onSaved} onClose={() => { setOpen(null); load(); }} /> : null}

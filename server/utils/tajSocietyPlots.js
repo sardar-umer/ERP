@@ -3,6 +3,8 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const TajSocietyPlot = require('../models/tajResidencia/TajSocietyPlot');
+const Price = require('../models/tajResidencia/TajSocietyPlotPrice');
+const PRICE_ROWS = require('./tajSocietyPlotPriceData');
 
 const FILE = path.join(__dirname, 'tajSocietyPlotData.json.gz');
 
@@ -38,4 +40,17 @@ const preparePlots = () => {
   return ready;
 };
 
-module.exports = { preparePlots };
+let pricesReady = null;
+const importPrices = async () => {
+  await Price.init();
+  // Only what is not here yet: a price changed in Tovus stays
+  await Price.bulkWrite(PRICE_ROWS.map(([code, sector, sectorCode, type, size, price, processingFee, isActive]) => ({
+    updateOne: { filter: { code }, update: { $setOnInsert: { sector, sectorCode, type, size, price, processingFee, isActive } }, upsert: true }
+  })), { ordered: false });
+};
+const preparePrices = () => {
+  pricesReady = pricesReady || importPrices().catch((err) => { pricesReady = null; throw err; });
+  return pricesReady;
+};
+
+module.exports = { preparePlots, preparePrices };

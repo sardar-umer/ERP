@@ -15,14 +15,15 @@ const tajSocietyMergerSchema = new mongoose.Schema(
       block: String,
       plotSize: String,
       plotNumber: String,
+      previousStatus: String, // given back when the request is rejected
       paid: { type: Number, required: true } // without transfer and other handling fees
     }],
     paid: { type: Number, required: true },
     fee: { type: Number, default: 0 },
     amount: { type: Number, required: true }, // paid - fee = the sum of the targets
-    targets: [{ _id: false, tajId: { type: Number, required: true }, code: String, name: String, cnic: String, amount: { type: Number, required: true } }],
+    targets: [{ _id: false, tajId: { type: Number, required: true }, code: String, name: String, cnic: String, amount: { type: Number, required: true }, receiptId: mongoose.Schema.Types.ObjectId }],
 
-    state: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending' },
+    state: { type: String, enum: ['pending', 'approved', 'rejected', 'deleted'], default: 'pending' },
     holdsOrders: { type: Boolean, default: true }, // pending or approved: its orders cannot be in another merger
     revision: { type: Number, default: 1 }, // goes up with each edit, so nobody approves something they have not seen
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
@@ -32,7 +33,11 @@ const tajSocietyMergerSchema = new mongoose.Schema(
     decidedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     decidedByName: { type: String, default: '' },
     decidedAt: { type: Date, default: null },
-    decisionNote: { type: String, default: '', maxlength: 500 }
+    decisionNote: { type: String, default: '', maxlength: 1000 },
+    finishing: { type: Boolean, default: false }, // approved, being carried out
+    log: { type: [{ _id: false, at: Date, byName: String, note: String }], default: undefined },
+    // Its voucher in main Finance: posting, posted, pending, failed; none = nothing to book; off = the link was off
+    finance: { status: String, reason: String, at: Date, entry: mongoose.Schema.Types.ObjectId },
   },
   { timestamps: true }
 );

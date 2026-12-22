@@ -13,6 +13,7 @@ export default function SocietyFinanceLink({ onSaved, onClose }) {
   const [data, setData] = useState(null);
   const [startDate, setStartDate] = useState('');
   const [advances, setAdvances] = useState('');
+  const [others, setOthers] = useState({});
   const [banks, setBanks] = useState({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -24,6 +25,7 @@ export default function SocietyFinanceLink({ onSaved, onClose }) {
       setData(d);
       setStartDate(d.setup?.startDate?.slice(0, 10) || '');
       setAdvances(d.setup?.advancesAccount || '');
+      setOthers({ refundsAccount: d.setup?.refundsAccount || '', premiumAccount: d.setup?.premiumAccount || '', feesAccount: d.setup?.feesAccount || '' });
       setBanks(Object.fromEntries((d.setup?.banks || []).map((b) => [b.bankId, b])));
     } catch (err) {
       setError(messageOf(err, 'Could not load the accounts'));
@@ -43,7 +45,7 @@ export default function SocietyFinanceLink({ onSaved, onClose }) {
     }
   };
   const save = () => send(async () => {
-    await api.put(URL, { startDate, advancesAccount: advances, banks: Object.entries(banks).map(([bankId, b]) => ({ ...b, bankId: Number(bankId) })) });
+    await api.put(URL, { startDate, advancesAccount: advances, ...others, banks: Object.entries(banks).map(([bankId, b]) => ({ ...b, bankId: Number(bankId) })) });
     onSaved();
   });
   const bookNow = () => send(async () => {
@@ -78,6 +80,9 @@ export default function SocietyFinanceLink({ onSaved, onClose }) {
             <Stack direction="row" flexWrap="wrap" useFlexGap spacing={2} sx={{ mb: 2, pt: 0.5 }}>
               <TextField size="small" type="date" label="Start date" value={startDate} onChange={(e) => setStartDate(e.target.value)} InputLabelProps={{ shrink: true }} helperText="Money credited before it was booked by hand" />
               {pick(advances, setAdvances, 'Advances from customers', (a) => a.companyId === data.residencia && a.type === 'Liability')}
+              {[['refundsAccount', 'Refunds payable (buyback, cancellation)', 'Liability'], ['premiumAccount', 'Buyback premium', 'Expense'], ['feesAccount', 'Penalties and merger fees', 'Revenue']].map(([key, label, type]) => (
+                <React.Fragment key={key}>{pick(others[key], (v) => setOthers((o) => ({ ...o, [key]: v })), label, (a) => a.companyId === data.residencia && a.type === type)}</React.Fragment>
+              ))}
             </Stack>
             <TableContainer>
               <Table size="small">

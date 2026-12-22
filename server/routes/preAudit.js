@@ -647,6 +647,13 @@ router.get('/',
       console.error('Error fetching final settlements for pre-audit:', fsErr);
     }
 
+    // Society Management: plot transfers, buybacks, cancellations and mergers at their Internal Audit stage
+    try {
+      workflowDocs.push(...await require('../utils/tajSocietyTransferAudit').listForPreAudit(req.user));
+    } catch (stErr) {
+      console.error('Error fetching society transfers for pre-audit:', stErr);
+    }
+
     // Vendor Bills in audit queue (Pending Audit, Forwarded to Audit Director, Returned from Audit, Approved)
     try {
       const AccountsPayableModel = require('../models/finance/AccountsPayable');
@@ -792,6 +799,20 @@ router.get('/',
     });
   })
 );
+
+// @route   PUT /api/pre-audit/society-transfers/:id/approve|return|reject
+// @desc    Plot transfer, buyback, cancellation or merger of Society Management at its Internal Audit stage (rights are checked in the util)
+const societyTransferAction = (run) => [authMiddleware, async (req, res) => {
+  try {
+    res.json({ success: true, ...await run(require('../utils/tajSocietyTransferAudit'), req) });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ success: false, message: err.message });
+  }
+}];
+router.put('/society-transfers/:id/approve', ...societyTransferAction((audit, req) => audit.approve(req.params.id, req.user, req.body.approvalComments)));
+['return', 'reject'].forEach((action) => router.put(`/society-transfers/:id/${action}`, ...societyTransferAction((audit, req) => audit.sendBack(req.params.id, req.user, {
+  comments: req.body.returnComments || req.body.rejectionComments, observations: req.body.observations
+}))));
 
 // @route   GET /api/pre-audit/centralized-store-items
 // @desc    Read-only centralized store catalog for audit director reference
@@ -1504,6 +1525,19 @@ router.put('/:id/forward',
           return res.json({ success: true, message, data: { _id: record._id, isFinalSettlement: true, workflowStatus: record.workflowStatus } });
         } catch (err) {
           return res.status(err.statusCode || 400).json({ success: false, message: err.message });
+        }
+      }
+    }
+
+    // Society plot transfer: Pending Audit -> Forwarded to Audit Director
+    {
+      const societyAudit = require('../utils/tajSocietyTransferAudit');
+      if (await societyAudit.isSocietyTransfer(req.params.id)) {
+        try {
+          const { message } = await societyAudit.forward(req.params.id, req.user, forwardComments);
+          return res.json({ success: true, message, data: { _id: req.params.id, isSocietyTransfer: true } });
+        } catch (err) {
+          return res.status(err.statusCode || 500).json({ success: false, message: err.message });
         }
       }
     }

@@ -8,13 +8,15 @@ import { Check as ApproveIcon, Close as RejectIcon, EditNote as EditIcon, ListAl
 import api from '../../../services/api';
 import { SOCIETY_BASE_PATH } from '../../../config/societyManagementMenu';
 import { MERGERS_URL, MergerDecisionWindow, MergerDetailsWindow, MergerWindow } from './SocietyMergerWindows';
+import { ClosingActions, ClosingStatus, ClosingWindow, isClosingWindow } from './SocietyClosingWindows';
 import { fmtDateTime, fmtMoney } from './societyFormat';
 
 const PAGE_SIZES = [25, 50, 100, 200];
-const STATES = { pending: ['Pending', 'warning'], approved: ['Approved', 'success'], rejected: ['Rejected', 'error'] };
+const STATES = { pending: ['Pending', 'warning'], approved: ['Approved', 'success'], rejected: ['Rejected', 'error'], deleted: ['Withdrawn', 'default'] };
 const TABLE_LINES = { '& th, & td': { border: 1, borderColor: 'divider', verticalAlign: 'top' }, '& th': { fontWeight: 700 } };
 
 const mergedInto = (r) => {
+  if (!r.targets.length && r.taj?.lines.length) return r.taj.lines.map((t) => [t.customer, t.name, fmtMoney(t.amount)].filter(Boolean).join(' | ')).join(', ');
   if (r.targets.length) return r.targets.map((t) => [t.code, t.name, r.source === 'tovus' ? fmtMoney(t.amount) : ''].filter(Boolean).join(' | ')).join(', ');
   return r.targetsUnclear ? `Customer codes as written in the Taj ERP: ${r.targetsUnclear}` : 'Not given by the Taj ERP';
 };
@@ -60,6 +62,7 @@ function SocietyMergers({ canDecide }) {
   const rows = data?.requests || [];
   const total = data?.total || 0;
   const canEdit = Boolean(data?.canEdit);
+  const on = Boolean(data?.on); // carried out in Tovus
 
   return (
     <Paper variant="outlined" sx={{ p: 2 }}>
@@ -111,14 +114,20 @@ function SocietyMergers({ canDecide }) {
                       </TableCell>
                       <TableCell sx={{ overflowWrap: 'anywhere', ...(own || r.targets.length ? {} : { color: 'text.secondary' }) }}>{mergedInto(r)}</TableCell>
                       <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
-                        {own ? fmtMoney(r.amount) : '—'}
+                        {own ? fmtMoney(r.amount) : r.taj?.lines.length ? fmtMoney(r.taj.lines.reduce((s, t) => s + t.amount, 0)) : '—'}
                         {!own && r.paid !== null ? <Typography variant="caption" color="text.secondary" display="block">Paid {fmtMoney(r.paid)}</Typography> : null}
                       </TableCell>
-                      <TableCell align="right">{own ? fmtMoney(r.fee) : '—'}</TableCell>
-                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{fmtDateTime(r.createdAt)}</TableCell>
-                      <TableCell><Chip size="small" color={color} label={label} /></TableCell>
+                      <TableCell align="right">{own ? fmtMoney(r.fee) : r.taj ? fmtMoney(r.taj.fee) : '—'}</TableCell>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{fmtDateTime(r.createdAt || r.taj?.createdAt)}</TableCell>
+                      <TableCell>{on && own ? <ClosingStatus row={r} /> : <Chip size="small" color={color} label={label} />}</TableCell>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                        {own && r.state === 'pending' && canEdit ? (
+                        {on && own ? (
+                          <ClosingActions row={r} canEdit={canEdit} onOpen={openWindow}>
+                            {canEdit && r.state === 'pending' && (r.canSend || (r.approval?.state === 'pending' && r.approval.stage === 0)) ? <Tooltip title="Edit"><IconButton size="small" color="warning" aria-label={`Edit ${name}`} onClick={() => openWindow('edit', r)}><EditIcon fontSize="small" /></IconButton></Tooltip> : null}
+                          </ClosingActions>
+                        ) : null}
+                        {on && !own && r.state === 'pending' && canEdit ? <Tooltip title="Go on with this merger in Tovus"><Button size="small" variant="outlined" aria-label={`Start merger of order ${r.orders[0].orderCode}`} onClick={() => openWindow('create', r)}>Start</Button></Tooltip> : null}
+                        {!on && own && r.state === 'pending' && canEdit ? (
                           <>
                             {canDecide ? (
                               <>
@@ -129,7 +138,7 @@ function SocietyMergers({ canDecide }) {
                             <Tooltip title="Edit"><IconButton size="small" color="warning" aria-label={`Edit ${name}`} onClick={() => openWindow('edit', r)}><EditIcon /></IconButton></Tooltip>
                           </>
                         ) : null}
-                        {own ? <Tooltip title="Details"><IconButton size="small" color="primary" aria-label={`Details of ${name}`} onClick={() => openWindow('details', r)}><DetailsIcon /></IconButton></Tooltip> : null}
+                        {!on && own ? <Tooltip title="Details"><IconButton size="small" color="primary" aria-label={`Details of ${name}`} onClick={() => openWindow('details', r)}><DetailsIcon /></IconButton></Tooltip> : null}
                       </TableCell>
                     </TableRow>
                   );
@@ -140,20 +149,22 @@ function SocietyMergers({ canDecide }) {
           </TableContainer>
           <TablePagination component="div" count={total} page={Math.min(query.page, Math.max(0, Math.ceil(total / query.limit) - 1))} rowsPerPage={query.limit} rowsPerPageOptions={PAGE_SIZES}
             onPageChange={(_, page) => setQuery((q) => ({ ...q, page }))} onRowsPerPageChange={(e) => { const limit = Number(e.target.value); setQuery((q) => ({ ...q, limit, page: 0 })); }} />
-          <Stack direction="row" alignItems="center" spacing={1}>
+          {on ? null : <Stack direction="row" alignItems="center" spacing={1}>
             <Typography variant="body2" color="text.secondary">Taj ERP mergers {data.sync?.lastSuccessAt ? `read ${fmtDateTime(data.sync.lastSuccessAt)}` : 'not read yet'}</Typography>
             <Button size="small" startIcon={<RefreshIcon />} disabled={refreshing} onClick={() => load({ refresh: true })}>Refresh</Button>
-          </Stack>
+          </Stack>}
           <Typography variant="body2" color="text.secondary">
-            {data.inTovus} made in Tovus, {total - data.inTovus} in the Taj ERP, whose API does not give the request number, merger fee, date or the amount per customer. Those are approved in the Taj ERP.
+            {on ? `${data.inTovus} made in Tovus, ${total - data.inTovus} orders from the Taj ERP. Press Start to go on with a merger that the Taj ERP left open.` : null}
+            {on ? null : `${data.inTovus} made in Tovus, ${total - data.inTovus} in the Taj ERP, whose API does not give the request number, merger fee, date or the amount per customer. Those are approved in the Taj ERP.`}
           </Typography>
         </>
       ) : null}
 
-      {open?.window === 'create' ? <MergerWindow onClose={close} onSaved={onSaved} /> : null}
-      {open?.window === 'edit' ? <MergerWindow request={open.row} onClose={close} onSaved={onSaved} /> : null}
-      {open?.window === 'details' ? <MergerDetailsWindow request={open.row} onClose={close} /> : null}
-      {open?.window === 'approve' || open?.window === 'reject' ? <MergerDecisionWindow request={open.row} action={open.window} onClose={close} onSaved={onSaved} /> : null}
+      {open?.window === 'create' ? <MergerWindow on={on} taj={open.row?.taj} onClose={close} onSaved={onSaved} /> : null}
+      {open?.window === 'edit' ? <MergerWindow on={on} request={open.row} onClose={close} onSaved={onSaved} /> : null}
+      {on && isClosingWindow(open?.window) ? <ClosingWindow window={open.window} row={open.row} url={MERGERS_URL} onClose={close} onSaved={onSaved} /> : null}
+      {!on && open?.window === 'details' ? <MergerDetailsWindow request={open.row} onClose={close} /> : null}
+      {!on && (open?.window === 'approve' || open?.window === 'reject') ? <MergerDecisionWindow request={open.row} action={open.window} onClose={close} onSaved={onSaved} /> : null}
     </Paper>
   );
 }

@@ -75,6 +75,7 @@ import IpcReviewDialog from '../../components/ProjectManagement/IpcReviewDialog'
 import BudgetReviewDialog from '../../components/ProjectManagement/BudgetReviewDialog';
 import ManualSalaryAuditView from '../../components/Audit/ManualSalaryAuditView';
 import FinalSettlementAuditView from '../../components/Audit/FinalSettlementAuditView';
+import SocietyTransferAuditView from '../../components/Audit/SocietyTransferAuditView';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../services/api';
@@ -442,6 +443,8 @@ const PreAudit = () => {
         approveResponse = await api.put(`/hr/manual-salary/${doc._id}/audit-approve`, {
           approvalComments
         });
+      } else if (doc.isSocietyTransfer) {
+        approveResponse = await api.put(`/pre-audit/society-transfers/${doc._id}/approve`, { approvalComments });
       } else if (doc.isFinalSettlement) {
         approveResponse = await api.put(`/final-settlements/${doc._id}/audit-approve`, {
           approvalComments
@@ -516,6 +519,7 @@ const PreAudit = () => {
     if (!doc) return '';
     if (doc.isManualSalary) return 'Manual Salary';
     if (doc.isFinalSettlement) return 'Final Settlement';
+    if (doc.isSocietyTransfer) return doc.documentType;
     if (doc.isProjectIpc) return 'IPC';
     if (doc.isProjectBudget) return 'Project Budget';
     if (doc.isCashApproval) return 'Cash Approval';
@@ -554,6 +558,8 @@ const PreAudit = () => {
         await api.put(`/hr/manual-salary/${doc._id}/audit-return`, {
           returnComments
         });
+      } else if (doc.isSocietyTransfer) {
+        await api.put(`/pre-audit/society-transfers/${doc._id}/return`, { returnComments });
       } else if (doc.isFinalSettlement) {
         await api.put(`/final-settlements/${doc._id}/audit-return`, {
           returnComments
@@ -630,6 +636,9 @@ const PreAudit = () => {
           observations: observations.length > 0 ? observations : undefined
         });
         setSuccess('Manual salary returned to HR with your observations.');
+      } else if (doc.isSocietyTransfer) {
+        await api.put(`/pre-audit/society-transfers/${doc._id}/reject`, { rejectionComments, observations });
+        setSuccess(`${doc.documentType} returned with your observations.`);
       } else if (doc.isFinalSettlement) {
         await api.put(`/final-settlements/${doc._id}/audit-reject`, {
           rejectionComments: rejectionComments || 'Returned with observations',
@@ -2370,7 +2379,7 @@ const PreAudit = () => {
                                                         setBudgetReviewId(doc._id);
                                                         return;
                                                       }
-                                                      if (doc.isManualSalary || doc.isFinalSettlement) {
+                                                      if (doc.isManualSalary || doc.isFinalSettlement || doc.isSocietyTransfer) {
                                                         setViewDialog({ open: true, document: doc, fullDocument: doc.originalDocument, loading: false });
                                                         return;
                                                       }
@@ -2607,7 +2616,7 @@ const PreAudit = () => {
                                                             </IconButton>
                                                           </Tooltip>
                                                         )}
-                                                        {!doc.isProjectIpc && !doc.isProjectBudget && !doc.isManualSalary && !doc.isFinalSettlement && (
+                                                        {!doc.isProjectIpc && !doc.isProjectBudget && !doc.isManualSalary && !doc.isFinalSettlement && !doc.isSocietyTransfer && (
                                                         <Tooltip title="Add Observation">
                                                           <IconButton
                                                             size="small"
@@ -2754,7 +2763,7 @@ const PreAudit = () => {
             borderBottom: (t) => `1px solid ${t.palette.divider}`
           }}>
             <Typography variant="h6" sx={{ fontWeight: 600, color: 'text.primary' }}>
-              {viewDialog.document?.isVendorBill
+              {viewDialog.document?.isSocietyTransfer ? viewDialog.document.documentType : viewDialog.document?.isVendorBill
                 ? 'Vendor Bill & Supporting Documents'
                 : viewDialog.document?.isCashApproval
                   ? `${isCashApprovalBillDoc(viewDialog.document) ? 'Cash Approval Bill' : 'Cash Approval'} Details`
@@ -2910,6 +2919,8 @@ const PreAudit = () => {
               {/* Show Purchase Order + Comparative Statement + Quotations when it's a PO (for audit) */}
               {(viewDialog.document.isManualSalary && viewDialog.fullDocument) ? (
                 <ManualSalaryAuditView record={viewDialog.fullDocument} />
+              ) : (viewDialog.document.isSocietyTransfer && viewDialog.fullDocument) ? (
+                <SocietyTransferAuditView doc={viewDialog.fullDocument} />
               ) : (viewDialog.document.isFinalSettlement && viewDialog.fullDocument) ? (
                 <FinalSettlementAuditView record={viewDialog.fullDocument} />
               ) : (viewDialog.document.isPurchaseOrder && viewDialog.fullDocument) ? (

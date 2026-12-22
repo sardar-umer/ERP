@@ -10,6 +10,8 @@ import {
 import api from '../../../services/api';
 import SocietyCustomerForm, { CustomerPeople, useCustomerSetup } from './SocietyCustomerForm';
 import { fmtDateTime } from './societyFormat';
+import { FileButton } from './SocietyWorkParts';
+import { WORK_URL, messageOf, uploadForm } from './societyWork';
 
 const BASE = '/taj-residencia/society-management/customers';
 const EMPTY_FILTERS = { code: '', name: '', cnic: '', mobile: '', userName: '', login: '' };
@@ -34,6 +36,43 @@ const clean = (filters) => Object.fromEntries(Object.entries(filters).filter(([,
 const LoginChip = ({ set }) => (
   <Chip size="small" variant="outlined" color={set ? 'success' : 'default'} label={set ? 'Login set' : 'Not found'} />
 );
+
+/** The customer's picture, and the button to add or replace it */
+function Picture({ customer, canSave, onSaved }) {
+  const [url, setUrl] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const id = customer.photo?.id;
+  const path = `${WORK_URL}/customers/${customer.tajId}/photo`;
+  useEffect(() => {
+    if (!id) return undefined;
+    let made = '';
+    let here = true;
+    api.get(path, { responseType: 'blob' }).then(({ data }) => { if (here) { made = window.URL.createObjectURL(data); setUrl(made); } }).catch(() => { if (here) setError('Could not load the picture'); });
+    return () => { here = false; if (made) window.URL.revokeObjectURL(made); };
+  }, [id, path]);
+  const save = async (file) => {
+    setSaving(true);
+    setError('');
+    try {
+      await api.post(path, uploadForm({}, file));
+      onSaved();
+    } catch (err) {
+      setError(messageOf(err, 'Could not save the picture'));
+      setSaving(false);
+    }
+  };
+  if (!id && !canSave) return null;
+  return (
+    <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 2 }}>
+      {url ? <Box component="img" src={url} alt={customer.name} sx={{ width: 96, height: 112, objectFit: 'cover', borderRadius: 1, border: 1, borderColor: 'divider' }} /> : null}
+      <Box>
+        {canSave ? <FileButton label={id ? 'Replace picture' : 'Add picture'} accept=".jpg,.jpeg,.png" onPick={save} disabled={saving} /> : null}
+        {error ? <Typography variant="body2" color="error">{error}</Typography> : null}
+      </Box>
+    </Stack>
+  );
+}
 
 function CustomerDetail({ tajId, setup, onBack }) {
   const [customer, setCustomer] = useState(null);
@@ -82,6 +121,7 @@ function CustomerDetail({ tajId, setup, onBack }) {
               This customer is no longer in the Taj ERP (since {fmtDateTime(customer.removedFromTajAt)}).
             </Alert>
           ) : null}
+          <Picture customer={customer} canSave={setup.on && setup.canSave} onSaved={() => setSaves((n) => n + 1)} />
           <Grid container spacing={2}>
             {fields.map(([label, value]) => (
               <Grid item xs={12} sm={6} md={4} key={label}>

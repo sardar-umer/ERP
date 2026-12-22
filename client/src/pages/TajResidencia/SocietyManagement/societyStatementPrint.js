@@ -7,7 +7,7 @@ const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').
 const show = (v) => esc(v) || '—';
 const dash = (n) => (Number(n) ? fmtRupees(n) : '—');
 
-const page = ({ title, docRef, css, body, noFit }) => `<!DOCTYPE html>
+export const statementPage = ({ title, docRef, css, body, noFit }) => `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8" />
@@ -51,7 +51,7 @@ export const statementHtml = (s) => {
       <td class="num">${p ? fmtRupees(p.amount) : dash(r.paid)}</td><td>${p ? show(p.instrument) : '—'}</td><td class="day">${p ? fmtDay(p.paidOn) : '—'}</td>
       ${k ? '' : `${cell(dash(r.discount))}${cell(dash(r.surcharge))}${cell(dash(r.surchargeDiscount))}${cell(fmtRupees(r.balance))}`}</tr>`).join('');
   }).join('');
-  return page({
+  return statementPage({
     title: 'Customer Account Statement',
     docRef: `Order ${order.orderCode}`,
     noFit: rows.length > 24,
@@ -127,7 +127,7 @@ export const challanHtml = (c) => {
     </table>
     <div class="signs"><span>Depositor's signature</span><span>Bank stamp and signature</span><span>Printed ${esc(fmtDateTime(c.printedOn))}</span></div>
   </section>`;
-  return page({
+  return statementPage({
     title: 'Payment Challan',
     docRef: `${c.number} · Order ${c.order.orderCode}`,
     css: `.info { table-layout: fixed; } .info th { width: 17%; } .info th, .info td { padding: 3px 6px !important; }

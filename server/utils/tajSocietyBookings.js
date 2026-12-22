@@ -13,7 +13,9 @@ const Plan = require('../models/tajResidencia/TajSocietyPaymentPlan');
 const History = require('../models/tajResidencia/TajSocietyHistory');
 const change = require('./tajSocietyChange');
 const nextNumbers = require('./tajSocietyNumbers');
-const { preparePlots } = require('./tajSocietyPlots');
+const { preparePlots, preparePrices } = require('./tajSocietyPlots');
+const { agents } = require('./tajSocietyAgents');
+const forms = require('./tajSocietyForms');
 const { list: listPlans } = require('./tajSocietyPaymentPlans');
 const { peopleOf } = require('./tajSocietyCustomers');
 const { nextVoucherCodes } = require('./tajSocietyCharges');
@@ -22,7 +24,6 @@ const { todayInPakistan } = require('./tajSocietyOrderDetail');
 const { forgetDues } = require('./tajSocietyDues');
 const { paymentsInTovus } = require('./tajSocietyMaster');
 const { CHARGE_TYPES, CLOSED } = require('./tajSocietyChargeTypes');
-const PRICE_ROWS = require('./tajSocietyPlotPriceData');
 
 // What a plot's category adds to its price (%), as in the Taj ERP. A plot can have several: "Corner, Park Face"
 const CATEGORY_PERCENT = { corner: 10, boulevard: 10, 'park face': 10, 'golf view': 10, 'boulevard >100feet': 15 };
@@ -65,35 +66,18 @@ const addDays = (day, days) => new Date(day.getTime() + days * DAY);
 
 // ─── Price list and plots ───
 
-let ready = null;
-const prepare = () => {
-  ready = ready || (async () => {
-    await Price.init();
-    // Only what is not here yet: a price changed in Tovus stays
-    await Price.bulkWrite(PRICE_ROWS.map(([code, sector, sectorCode, type, size, price, processingFee, isActive]) => ({
-      updateOne: { filter: { code }, update: { $setOnInsert: { sector, sectorCode, type, size, price, processingFee, isActive } }, upsert: true }
-    })), { ordered: false });
-    await preparePlots();
-  })().catch((err) => { ready = null; throw err; });
-  return ready;
-};
+const prepare = async () => { await preparePrices(); await preparePlots(); };
 
 /** A booking that was cut off half way (e.g. by a restart) gives its plot back */
 const freeCutOff = async () => {
-  const held = await Plot.find({ bookingOrder: { $ne: null }, bookingAt: { $lt: new Date(Date.now() - STALE_MS) } }).select('bookingOrder').lean();
+  const held = await Plot.find({ bookingOrder: { $ne: null }, bookingAt: { $lt: new Date(Date.now() - STALE_MS) } }).select('bookingOrder itemCode plotNumber').lean();
   for (const p of held) {
-    const booked = await Order.exists({ orderNumber: p.bookingOrder });
-    if (!booked) await OrderDetail.deleteOne({ orderNumber: p.bookingOrder });
+    // An order that is given another plot (Order Master) exists already: the plot is its own only once it is written there
+    const order = await Order.findOne({ orderNumber: p.bookingOrder }).select('itemCode plotNumber').lean();
+    const booked = Boolean(order) && order.itemCode === p.itemCode && order.plotNumber === p.plotNumber;
+    if (!order) await OrderDetail.deleteOne({ orderNumber: p.bookingOrder });
     await Plot.updateOne({ _id: p._id, bookingOrder: p.bookingOrder }, { $set: { bookingOrder: null, bookingAt: null, ...(booked ? {} : { status: 'Active' }) } });
   }
-};
-
-const agents = async () => {
-  const rows = await History.find({ kind: 'agent', status: 'Active', deletedInTaj: { $ne: true } }).select('tajId people more').lean();
-  const seen = new Set();
-  // Written on orders as in the Taj ERP: "Kashif Khan - Counter Sales"
-  return rows.map((r) => ({ id: r.tajId, name: [r.people[0]?.name, r.more?.Under].filter(Boolean).join(' - '), shortName: r.people[0]?.name || '' }))
-    .filter((a) => a.name && !seen.has(a.name) && seen.add(a.name)).sort((a, b) => a.name.localeCompare(b.name));
 };
 
 const setup = async () => {
@@ -279,6 +263,7 @@ const create = async (body, user) => {
   if (kin === undefined) throw refuse(400, 'Choose the next of kin from the customer\'s list');
   const rows = readRows(body.rows, c);
   await refuseUsedNumbers({ formNumber, referenceNumber });
+  await forms.checkForOrder({ formNumber, referenceNumber });
 
   const [orderNumber] = await nextNumbers('order', {
     highest: async () => (await Order.findOne().sort({ orderNumber: -1 }).select('orderNumber').lean())?.orderNumber,
@@ -327,6 +312,8 @@ const create = async (body, user) => {
   }
   if (plot) await Plot.updateOne({ tajId: plot.tajId, bookingOrder: orderNumber }, { $set: { bookingOrder: null, bookingAt: null } });
   forgetDues();
+  // The booking is made; if this is cut off, the order still has the form's number
+  await forms.useForOrder(formNumber, { orderNumber, customerCode: customer.code }, user).catch((err) => console.error(`Society form ${formNumber} of order ${orderNumber}:`, err.message));
   return { orderNumber };
 };
 
@@ -385,4 +372,4 @@ const removeOwner = async (orderNumber, body, user) => {
   });
 };
 
-module.exports = { setup, plots, prices, editPrice, preview, create, owners, addOwner, removeOwner, makeSchedule, percentOf, PRICE_TYPES };
+module.exports = { takenIn, numberKey, refuseUsedNumbers, planName, freeCutOff, setup, plots, prices, editPrice, preview, create, owners, addOwner, removeOwner, makeSchedule, percentOf, PRICE_TYPES };

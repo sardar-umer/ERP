@@ -71,6 +71,7 @@ export default function TrialBalance() {
         accountName: r.accountName,
         type: r.accountType,
         accountType: r.accountType,
+        isEarlierYears: !!r.isEarlierYears,
         openingBalance: r.openingBalance || 0,
         totalDebit: r.totalDebit || 0,
         totalCredit: r.totalCredit || 0,
@@ -235,15 +236,16 @@ export default function TrialBalance() {
               <TableBody>
                 {pagedAccounts.map((acc, idx) => (
                   <TableRow
-                    key={acc._id || acc.accountNumber}
-                    hover
+                    key={acc._id || acc.accountNumber || acc.accountName}
+                    hover={!acc.isEarlierYears}
                     onClick={() => {
+                      if (acc.isEarlierYears) return; // a worked-out line, not an account with a ledger
                       setSelectedAccount(acc);
                       loadLedger(acc);
                     }}
                     sx={{
-                      cursor: 'pointer',
-                      bgcolor: selectedAccount?._id === acc._id ? '#fff6bf' : (page * rowsPerPage + idx) % 2 ? '#fffef7' : 'inherit'
+                      cursor: acc.isEarlierYears ? 'default' : 'pointer',
+                      bgcolor: selectedAccount && selectedAccount._id === acc._id ? '#fff6bf' : (page * rowsPerPage + idx) % 2 ? '#fffef7' : 'inherit'
                     }}
                   >
                     <TableCell sx={{ py: 0.45, fontSize: 12, textTransform: 'capitalize', color: 'text.secondary' }}>

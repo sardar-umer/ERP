@@ -24,7 +24,22 @@ const tajSocietyOrderRequestSchema = new mongoose.Schema(
     },
     narration: { type: String, required: true, trim: true, maxlength: 2000 },
 
-    state: { type: String, enum: ['in_progress', 'completed', 'deleted'], default: 'in_progress' },
+    // ─── Once society payments are kept in Tovus (utils/tajSocietyClosings.js) ───
+    previousStatus: { type: String, default: '' }, // the order's, given back when the request is rejected or withdrawn
+    penalty: { type: Number, default: 0 }, // cancellation: kept by the society
+    refund: { type: Boolean, default: null }, // cancellation: is the rest given back? null = not decided yet
+    // Money that stays with the society for a customer, to pay for another plot: becomes a receipt
+    kept: { type: [{ _id: false, tajId: Number, code: String, name: String, cnic: String, amount: Number, receiptId: mongoose.Schema.Types.ObjectId }], default: undefined },
+    cheques: { type: [{ title: String, number: String, amount: Number, issueDate: Date, at: Date, byName: String }], default: undefined },
+    paid: { type: Number, default: null }, // on the order when it was completed
+    plot: { type: { _id: false, itemCode: String, plotNumber: String, sector: String }, default: undefined }, // taken off the order
+    finishing: { type: Boolean, default: false }, // approved, being carried out
+    revision: { type: Number, default: 1 }, // goes up with each change of the money
+    log: { type: [{ _id: false, at: Date, byName: String, note: String }], default: undefined },
+    // Its voucher in main Finance: posting, posted, pending, failed; none = nothing to book; off = the link was off
+    finance: { status: String, reason: String, at: Date, entry: mongoose.Schema.Types.ObjectId },
+
+    state: { type: String, enum: ['in_progress', 'completed', 'rejected', 'deleted'], default: 'in_progress' },
     stage: { type: Number, default: 0 }, // approvals given = the step it waits at
     approvals: [{
       _id: false,
@@ -36,7 +51,7 @@ const tajSocietyOrderRequestSchema = new mongoose.Schema(
 
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     createdByName: { type: String, default: '' },
-    closedAt: { type: Date, default: null }, // completed or deleted
+    closedAt: { type: Date, default: null }, // completed, rejected or deleted
     // A deleted request stays on record
     deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     deletedByName: { type: String, default: '' },

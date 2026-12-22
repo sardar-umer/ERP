@@ -24,7 +24,15 @@ const tajSocietyPlotSchema = new mongoose.Schema(
     rdaNumber: { type: String, default: '' },
     possession: { type: String, default: '' }, // latest step: Possession Handed Over, Construction In Progress...
     possessionDate: { type: Date, default: null },
-    asOf: { type: Date, default: null } // day of the backup it comes from
+    asOf: { type: Date, default: null }, // day of the backup it comes from
+    // For changing it in Tovus; from the archive (utils/tajSocietyInventoryEdit.js)
+    sectorCode: { type: String, default: '' },
+    streetCode: { type: String, default: '' },
+    description: { type: String, default: '' }, // why it is reserved or on hold
+    map: { type: String, default: '' }, // version of the society's map it is on
+    area: { type: String, default: '' },
+    log: { type: [{ _id: false, at: Date, byName: String, note: String }], default: undefined },
+    rev: { type: Number }
   },
   { timestamps: true }
 );

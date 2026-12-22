@@ -9,6 +9,7 @@ const tajSocietyApprovalSetupSchema = new mongoose.Schema(
     number: { type: Number, required: true }, // the ID shown; authorities and stages keep the Taj ERP's
     name: { type: String, trim: true, default: '', maxlength: 150 },
     status: { type: String, enum: ['active', 'inactive'], default: 'active' },
+    subject: { type: String, default: undefined }, // type: 'buyback', 'cancellation' or 'merger', whose requests go through it
     // authority
     users: [{ type: ObjectId, ref: 'User' }],
     // stage

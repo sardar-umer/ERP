@@ -209,4 +209,22 @@ const edit = async (id, body, user) => {
 
 const setup = () => ({ on: paymentsInTovus(), relations: RELATIONS, addressTypes: ADDRESS_TYPES, genders: GENDERS });
 
-module.exports = { setup, add, edit, peopleOf, addressOf };
+// The approvals need this file for transfers: loaded only when a picture is there
+const files = () => require('./tajSocietyApprovals');
+const savePhoto = async (id, upload, user) => {
+  mustBeOn();
+  if (!upload || !/\.(jpe?g|png)$/i.test(upload.originalname)) throw refuse(400, 'Choose a picture (JPG or PNG)');
+  const tajId = Number(id) || 0;
+  if (!await Customer.exists({ tajId })) throw refuse(404, 'Customer not found');
+  await files().withFile(upload, user, (photo) => change(Customer, { tajId }, (c) => ({
+    photo, changeLog: [...(c.changeLog || []), { at: new Date(), by: user._id, byName: nameOf(user), note: c.photo?.id ? 'Picture replaced' : 'Picture added' }]
+  })));
+  return { tajId };
+};
+const photoOf = async (id) => {
+  const c = await Customer.findOne({ tajId: Number(id) || 0 }).select('photo').lean();
+  if (!c?.photo?.id) throw refuse(404, 'This customer has no picture in Tovus');
+  return files().readFile(String(c.photo.id));
+};
+
+module.exports = { savePhoto, photoOf, setup, add, edit, peopleOf, addressOf };

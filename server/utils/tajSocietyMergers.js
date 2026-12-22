@@ -1,6 +1,8 @@
 /**
  * Order Merger: requests are made and approved in Tovus; nothing is written to the Taj ERP.
  * Orders the Taj ERP itself has merged are listed with them: it gives their status and the customers' codes, not the fee.
+ * Once society payments are kept in Tovus, a merger is carried out here too (tajSocietyClosings.js), and nothing is read
+ * from the Taj ERP any more.
  */
 const mongoose = require('mongoose');
 const TajSocietyMerger = require('../models/tajResidencia/TajSocietyMerger');
@@ -11,7 +13,11 @@ const TajSocietyCustomer = require('../models/tajResidencia/TajSocietyCustomer')
 const TajSocietyLien = require('../models/tajResidencia/TajSocietyLien');
 const { copyInstallments } = require('./tajSocietyOrderDetail');
 const { fetchMissingOrders, ordersByStatus, saveOrders } = require('./tajSocietyOrderSync');
+const TajSocietyApprovalDocument = require('../models/tajResidencia/TajSocietyApprovalDocument');
+const TajSocietyTransfer = require('../models/tajResidencia/TajSocietyTransfer');
 const backgroundCopy = require('./tajBackgroundCopy');
+const { paymentsInTovus } = require('./tajSocietyMaster');
+const closings = require('./tajSocietyClosings');
 
 const IN_PROGRESS = 'Merger In Progress'; // StatusID 17
 const MERGED = 'Merged';
@@ -96,15 +102,33 @@ const withTajTargets = async (orders) => {
   });
 };
 
+/** A merger the Taj ERP left open, ready for the Create window: its client, orders, fee and customers */
+const startOf = async (row, notes) => {
+  const fields = '-_id tajId code name cnic';
+  const order = await TajSocietyOrder.findOne({ orderNumber: row.orders[0].orderNumber }).select('customerCode cnicDigits').lean();
+  const [client, orders, found] = await Promise.all([
+    TajSocietyCustomer.findOne({ code: order.customerCode, cnicDigits: order.cnicDigits }).select(fields).lean(),
+    TajSocietyOrder.find({ orderCode: { $in: notes?.orders || [] }, status: IN_PROGRESS }).select('orderNumber').lean(),
+    TajSocietyCustomer.find({ code: { $in: (notes?.lines || []).map((l) => l.customer) } }).select(fields).lean()
+  ]);
+  const targets = (notes?.lines || []).map((l) => {
+    const same = found.filter((c) => c.code === l.customer);
+    const c = same.length === 1 ? same[0] : same.find((x) => x.name === l.name);
+    return c && { ...c, amount: l.amount };
+  }).filter(Boolean);
+  return { ...(notes || { fee: 0, lines: [] }), start: { client, orders: orders.length ? orders.map((o) => o.orderNumber) : [row.orders[0].orderNumber], targets } };
+};
+
 // ─── List ───
 
-const listRequests = async ({ search = '', state = '', page, limit }) => {
+const listRequests = async ({ search = '', state = '', page, limit, user }) => {
+  const on = paymentsInTovus();
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const number = /^\d+$/.test(search) ? search : '';
   const own = /^tm-?\s*(\d+)$/i.exec(search);
   const matches = (codes, names) => !words.length || (number ? codes.some((c) => String(c).startsWith(number)) : words.every((w) => names.join(' ').toLowerCase().includes(w)));
 
-  const statuses = { pending: [IN_PROGRESS], approved: [MERGED], rejected: [] }[state] || [IN_PROGRESS, MERGED];
+  const statuses = { pending: [IN_PROGRESS], approved: [MERGED], rejected: [], deleted: [] }[state] || [IN_PROGRESS, MERGED];
   const [mine, taj, taken] = await Promise.all([
     TajSocietyMerger.find(state ? { state } : {}).select(HIDDEN).sort({ requestNumber: -1 }).lean(),
     statuses.length
@@ -138,8 +162,17 @@ const listRequests = async ({ search = '', state = '', page, limit }) => {
     targets: o.targets,
     targetsUnclear: o.targetsUnclear
   }]));
+  if (on) {
+    const [own2, notes] = await Promise.all([
+      closings.withApproval('merger', shown.filter((r) => r.source === 'tovus'), user),
+      closings.tajNotes('merger', tajShown.filter((o) => o.status === IN_PROGRESS).map((o) => o.orderCode))
+    ]);
+    own2.forEach((r) => ready.set(String(r._id), r));
+    for (const r of ready.values()) if (r.source === 'taj' && r.state === 'pending') r.taj = await startOf(r, notes.get(r.orders[0].orderCode));
+  }
   return {
-    requests: shown.map((r) => (r.source === 'tovus' ? r : ready.get(r.orderNumber))),
+    on,
+    requests: shown.map((r) => (r.source === 'tovus' ? ready.get(String(r._id)) || r : ready.get(r.orderNumber))),
     total: rows.length,
     inTovus: mineFound.length
   };
@@ -160,11 +193,13 @@ const clientOrders = async (tajId, requestId = null) => {
   const orders = await TajSocietyOrder.find({ customerCode: client.code, cnicDigits: client.cnicDigits, removedFromTajAt: null })
     .select('orderNumber orderCode status block plotSize plotNumber').sort({ orderNumber: -1 }).lean();
   const numbers = orders.map((o) => o.orderNumber);
-  const [details, mergers, requests, liens] = await Promise.all([
+  const on = paymentsInTovus();
+  const [details, mergers, requests, liens, transfers] = await Promise.all([
     TajSocietyOrderDetail.find({ orderNumber: { $in: numbers } }).select('orderNumber installments.type installments.paid').lean(),
     TajSocietyMerger.find({ 'orders.orderNumber': { $in: numbers }, holdsOrders: true }).select('requestNumber state orders.orderNumber').lean(),
     TajSocietyOrderRequest.find({ orderNumber: { $in: numbers }, state: 'in_progress' }).select('orderNumber kind').lean(),
-    TajSocietyLien.find({ orderNumber: { $in: numbers } }).lean()
+    TajSocietyLien.find({ orderNumber: { $in: numbers } }).lean(),
+    on ? TajSocietyTransfer.find({ orderNumber: { $in: numbers }, removedFromTajAt: null }).select('orderNumber tajId').lean() : []
   ]);
   const paid = new Map(details.map((d) => [d.orderNumber, paidOf(d.installments)]));
   return {
@@ -177,6 +212,13 @@ const clientOrders = async (tajId, requestId = null) => {
       if (merger) blocked = `In merger request TM-${merger.requestNumber} (${merger.state})`;
       else if (request) blocked = `Has an open ${request.kind} request`;
       else if (CLOSED.test(o.status)) blocked = `The order is "${o.status}"`;
+      else if (on) {
+        // As in the Taj ERP: only posted orders. One it left "in progress" can be taken over
+        const transfer = transfers.find((t) => t.orderNumber === o.orderNumber);
+        if (!['POSTED', IN_PROGRESS].includes(o.status)) blocked = `The order is "${o.status || 'without status'}", not POSTED`;
+        else if (transfer) blocked = `Transfer ${transfer.tajId} is in progress`;
+        else if (lien) blocked = `Under lien: ${lien.bank || 'bank not recorded'}`;
+      }
       return { ...o, paid: paid.get(o.orderNumber) ?? null, blocked, lien: lien ? lien.bank || 'Under lien' : '' };
     })
   };
@@ -185,7 +227,7 @@ const clientOrders = async (tajId, requestId = null) => {
 /** Read what was paid from the Taj ERP now: money must not be decided on an old copy */
 const readPaidNow = async (orderNumber) => {
   try {
-    await copyInstallments(orderNumber);
+    if (!paymentsInTovus()) await copyInstallments(orderNumber); // otherwise Tovus has them itself
   } catch (err) {
     throw refuse(502, `The payments of order ${orderNumber} could not be read from the Taj ERP, so nothing was saved. Try again. ${err.message}`);
   }
@@ -240,14 +282,26 @@ const prepare = async (body, requestId = null) => {
 const isRepeated = (err, field) => err.code === 11000 && Object.keys(err.keyPattern || {}).includes(field);
 const ORDER_TAKEN = 'One of these orders was just put in another merger request. Load the page again.';
 
+/** The orders with the status they get back when the merger is rejected; those already in the request keep theirs */
+const withPrevious = async (orders, before = []) => {
+  const now = await TajSocietyOrder.find({ orderNumber: { $in: orders.map((o) => o.orderNumber) } }).select('orderNumber orderCode status').lean();
+  return Promise.all(orders.map(async (o) => ({
+    ...o,
+    previousStatus: before.find((x) => x.orderNumber === o.orderNumber)?.previousStatus || await closings.statusBefore('merger', now.find((x) => x.orderNumber === o.orderNumber))
+  })));
+};
+
 const create = async (body, user) => {
   const data = await prepare(body);
+  const on = paymentsInTovus();
+  if (on) data.orders = await withPrevious(data.orders);
   for (let tries = 0; tries < 5; tries += 1) {
     const last = await TajSocietyMerger.findOne().sort({ requestNumber: -1 }).select('requestNumber').lean();
     try {
       const { _id, requestNumber } = await TajSocietyMerger.create({
         ...data, requestNumber: (last?.requestNumber || 0) + 1, createdBy: user._id, createdByName: nameOf(user)
       });
+      if (on) await closings.sendNew('merger', _id, user);
       return { _id, requestNumber };
     } catch (err) {
       if (isRepeated(err, 'orders.orderNumber')) throw refuse(409, ORDER_TAKEN);
@@ -268,11 +322,16 @@ const openRequest = async (id, revision) => {
 const CHANGED = 'This merger request was just changed or decided. Load the page again.';
 
 const edit = async (id, body, user) => {
-  const { _id, revision } = await openRequest(id, body?.revision);
+  const found = await openRequest(id, body?.revision);
+  const { _id, revision } = found;
+  const on = paymentsInTovus();
+  const doc = on ? await TajSocietyApprovalDocument.findOne({ openRequest: _id }).lean() : null;
+  if (found.finishing || (doc && (doc.state !== 'pending' || doc.stage > 0))) throw refuse(409, 'This merger already has an approval, so it cannot be changed. Reject or withdraw it and make a new one.');
   const data = await prepare(body, _id);
+  if (on) data.orders = await withPrevious(data.orders, found.orders);
   try {
     const done = await TajSocietyMerger.updateOne(
-      { _id, state: 'pending', revision },
+      { _id, state: 'pending', revision, finishing: { $ne: true } },
       { $set: { ...data, editedByName: nameOf(user), editedAt: new Date() }, $inc: { revision: 1 } }
     );
     if (!done.modifiedCount) throw refuse(409, CHANGED);
@@ -280,9 +339,26 @@ const edit = async (id, body, user) => {
     if (isRepeated(err, 'orders.orderNumber')) throw refuse(409, ORDER_TAKEN);
     throw err;
   }
+  if (!on || !doc) return;
+  const now = await TajSocietyMerger.findById(_id).lean();
+  const gone = found.orders.filter((o) => !now.orders.some((x) => x.orderNumber === o.orderNumber));
+  await closings.release('merger', now, user, 'taken out of the merger', gone);
+  await closings.hold('merger', now, user);
+  await TajSocietyApprovalDocument.updateOne({ _id: doc._id }, {
+    $set: { name: closings.titleOf('merger', now), 'request.orders': now.orders.map(({ orderNumber, orderCode }) => ({ orderNumber, orderCode })), 'request.customer': person(now.client) }
+  });
+};
+
+/** What was paid on the orders must still be what the request was made with */
+const checkPaid = async (request) => {
+  for (const o of request.orders) {
+    const paid = await readPaidNow(o.orderNumber);
+    if (paid !== o.paid) throw refuse(409, `The amount paid on order ${o.orderCode} is now ${rs(paid)}, not ${rs(o.paid)}. Edit the request, or reject it and make a new one.`);
+  }
 };
 
 const decide = async (id, body, user, state) => {
+  if (paymentsInTovus()) throw refuse(409, 'This is approved in the Approval Master now. Load the page again.');
   const note = typeof body?.note === 'string' ? body.note.trim().slice(0, 500) : '';
   const found = await openRequest(id, body?.revision);
   if (state === 'rejected' && !note) throw refuse(400, 'Enter why the request is rejected');
@@ -303,4 +379,16 @@ const decide = async (id, body, user, state) => {
   if (!done.modifiedCount) throw refuse(409, CHANGED);
 };
 
-module.exports = { refreshIfOld, listRequests, clientOrders, create, edit, decide, splitCodes, codesText, paidOf };
+const exists = async (id) => {
+  if (!mongoose.isValidObjectId(id) || !await TajSocietyMerger.exists({ _id: id })) throw refuse(404, 'This merger request does not exist');
+};
+const act = (work) => async (id, body, user) => { closings.mustBeOn(); await exists(id); await work('merger', id, body, user); };
+
+module.exports = {
+  send: act((kind, id, body, user) => closings.send(kind, id, user)),
+  finish: act((kind, id, body, user) => closings.finish(kind, id, user)),
+  withdraw: act(closings.withdraw),
+  checkPaid,
+  refreshIfOld: (options) => (paymentsInTovus() ? null : refreshIfOld(options)),
+  listRequests, clientOrders, create, edit, decide, splitCodes, codesText, paidOf
+};

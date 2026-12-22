@@ -1,12 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import {
-  Alert, Box, Button, Chip, CircularProgress, LinearProgress, Link, MenuItem, Paper, Stack, Tab, Table, TableBody, TableCell, TableContainer,
+  Alert, Box, Button, Chip, CircularProgress, IconButton, LinearProgress, Link, MenuItem, Paper, Stack, Tab, Table, TableBody, TableCell, TableContainer,
   TableHead, TablePagination, TableRow, TableSortLabel, Tabs, TextField, Tooltip, Typography
 } from '@mui/material';
-import { FileDownload as ExportIcon } from '@mui/icons-material';
+import { Add as AddIcon, DeleteOutline as DeleteIcon, Edit as EditIcon, FileDownload as ExportIcon } from '@mui/icons-material';
 import api from '../../../services/api';
 import { SOCIETY_BASE_PATH } from '../../../config/societyManagementMenu';
+import { DeleteItemWindow, ItemWindow, PlotWindow } from './SocietyInventoryWindows';
+import { OrderPlotWindow } from './SocietyOrderEditWindows';
+import SocietyPriceList from './SocietyPriceList';
+import { useWorkSetup } from './SocietyWorkParts';
 import { fmtDay, fmtMoney, orderStatusColor } from './societyFormat';
 
 const BASE = '/taj-residencia/society-management/inventory';
@@ -22,6 +26,16 @@ const NOTES = {
   pricing: 'List prices on the sales orders, not a price list. Plots without a price are left out.',
   'map-plots': `${FROM_PLOTS} Switched off = no longer used in the Taj ERP.`,
   allotment: 'View only: plots are still allotted in the Taj ERP. Cancelled, merged and bought-back orders are left out.'
+};
+// The lists kept in Tovus from the switch-over on: what they are called, and the column with the name
+const ITEMS = { sectors: ['sector', 'Sector', 'sector'], streets: ['street', 'Street', 'street'], categories: ['category', 'Category', 'category'], 'plot-types': ['type', 'Plot type', 'type'] };
+const NOTES_ON = {
+  'plot-types': 'Plots switched off are left out.',
+  'plot-status': 'Plots switched off are left out.',
+  categories: 'A plot with two categories, such as Corner and Park Face, counts in both.',
+  pricing: 'Prices on the sales orders. New bookings take theirs from the price list.',
+  'map-plots': 'Press a plot number to see its history, change it, reserve it or mark its possession.',
+  allotment: 'Free plots of the order\'s own size and type are offered. Cancelled, merged and bought-back orders are left out.'
 };
 const isRight = (c) => c.kind === 'number' || c.kind === 'money';
 const count = (n) => (Number(n) || 0).toLocaleString('en-PK');
@@ -49,6 +63,9 @@ export default function SocietyInventory({ name }) {
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(''); // 'export' | 'read'
   const [error, setError] = useState('');
+  const [setup, readSetup] = useWorkSetup('/inventory/setup');
+  const [open, setOpen] = useState(null); // { what: 'item' | 'delete' | 'plot' | 'allot' | 'prices', ... }
+  const [message, setMessage] = useState('');
   const latest = useRef(0);
 
   const load = useCallback(async () => {
@@ -115,10 +132,31 @@ export default function SocietyInventory({ name }) {
     }
   };
 
+  const { on, may } = setup;
+  const [kind, label, nameKey] = ITEMS[name] || [];
+  const changed = () => { load(); readSetup(); };
+  const saved = (text) => { setOpen(null); setMessage(text); changed(); };
+  const start = (what) => { setMessage(''); setOpen(what); };
+  const itemOf = (row) => ({ ...row, name: row[nameKey] });
+  const actionsOf = (row) => {
+    if (kind && row.itemKey) {
+      return (
+        <Stack direction="row" justifyContent="flex-end">
+          <IconButton size="small" aria-label={`Change ${row[nameKey]}`} onClick={() => start({ what: 'item', item: itemOf(row) })}><EditIcon fontSize="small" /></IconButton>
+          <IconButton size="small" aria-label={`Delete ${row[nameKey]}`} onClick={() => start({ what: 'delete', item: itemOf(row) })}><DeleteIcon fontSize="small" /></IconButton>
+        </Stack>
+      );
+    }
+    if (name === 'allotment' && (query.view === 'waiting' || may.change)) return <Button size="small" onClick={() => start({ what: 'allot', orderNumber: row.orderNumber })}>{query.view === 'waiting' ? 'Give a plot' : 'Change'}</Button>;
+    return null;
+  };
+  const hasActions = on && ((kind && may.change) || (name === 'allotment' && may.save));
+  const isPlot = (c, row) => on && name === 'map-plots' && c.key === 'plotNumber' && row.plotId;
   const total = data?.total || 0;
   const columns = data?.columns || [];
   const first = query.page * query.limit;
   const r = data?.reading;
+  if (open?.what === 'prices') return <SocietyPriceList canChange={may.change} onBack={() => { setOpen(null); changed(); }} backLabel="Back to pricing" />;
   return (
     <Paper variant="outlined" sx={{ p: 2 }}>
       {views ? (
@@ -136,19 +174,23 @@ export default function SocietyInventory({ name }) {
           </TextField>
         ))}
         <Box sx={{ flex: 1 }} />
+        {on && may.save && kind ? <Button variant="contained" startIcon={<AddIcon />} onClick={() => start({ what: 'item' })}>New {label.toLowerCase()}</Button> : null}
+        {on && may.save && name === 'map-plots' ? <Button variant="contained" startIcon={<AddIcon />} onClick={() => start({ what: 'plot', id: 'new' })}>New plot</Button> : null}
+        {on && name === 'pricing' ? <Button variant="contained" onClick={() => start({ what: 'prices' })}>Price list</Button> : null}
         <Button variant="outlined" onClick={exportExcel} disabled={Boolean(busy) || !total}
           startIcon={busy === 'export' ? <CircularProgress size={16} /> : <ExportIcon />}>Export</Button>
       </Stack>
       <Box sx={{ height: 4, mb: 1 }}>{loading ? <LinearProgress /> : null}</Box>
       {error ? <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert> : null}
-      {r && (r.reading || r.read < r.total) ? (
+      {message ? <Alert severity="success" sx={{ mb: 2 }} onClose={() => setMessage('')}>{message}</Alert> : null}
+      {!on && r && (r.reading || r.read < r.total) ? (
         <Alert severity="info" sx={{ mb: 2 }}
           action={r.reading ? null : <Button color="inherit" size="small" disabled={Boolean(busy)} onClick={readDetails} sx={{ whiteSpace: 'nowrap' }}>Read now</Button>}>
           {r.reading ? 'Reading prices from the Taj ERP: ' : 'Prices are read for '}
           {count(r.read)} of {count(r.total)} orders with a plot{r.reading ? '. You can keep working; the list fills in by itself.' : ', so this list is not complete yet. Reading the rest takes about 15 minutes, longer when the Taj ERP is busy.'}
         </Alert>
       ) : null}
-      {r?.lastError ? <Alert severity="warning" sx={{ mb: 2 }}>{r.lastError}</Alert> : null}
+      {!on && r?.lastError ? <Alert severity="warning" sx={{ mb: 2 }}>{r.lastError}</Alert> : null}
 
       {data ? (
         <>
@@ -162,32 +204,39 @@ export default function SocietyInventory({ name }) {
                       <TableSortLabel active={query.sortBy === c.key} direction={query.sortBy === c.key ? query.sortDir : 'asc'} onClick={() => sortBy(c.key)}>{c.label}</TableSortLabel>
                     </TableCell>
                   ))}
+                  {hasActions ? <TableCell /> : null}
                 </TableRow>
               </TableHead>
               <TableBody>
                 {data.rows.map((row, i) => (
                   <TableRow key={first + i} hover>
                     <TableCell>{first + i + 1}</TableCell>
-                    {columns.map((c) => <TableCell key={c.key} align={isRight(c) ? 'right' : 'left'}><Cell column={c} row={row} /></TableCell>)}
+                    {columns.map((c) => <TableCell key={c.key} align={isRight(c) ? 'right' : 'left'}>{isPlot(c, row) ? <Link component="button" type="button" onClick={() => start({ what: 'plot', id: row.plotId })}>{row.plotNumber || 'No number'}</Link> : <Cell column={c} row={row} />}</TableCell>)}
+                    {hasActions ? <TableCell align="right" sx={{ py: 0, whiteSpace: 'nowrap' }}>{actionsOf(row)}</TableCell> : null}
                   </TableRow>
                 ))}
                 {data.totals ? (
                   <TableRow sx={{ '& td': { fontWeight: 700 } }}>
                     <TableCell />
                     {columns.map((c) => <TableCell key={c.key} align={isRight(c) ? 'right' : 'left'}><Cell column={c} row={data.totals} /></TableCell>)}
+                    {hasActions ? <TableCell /> : null}
                   </TableRow>
                 ) : null}
                 {!data.rows.length ? (
-                  <TableRow><TableCell colSpan={columns.length + 1} align="center" sx={{ py: 4, color: 'text.secondary' }}>Nothing to show.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={columns.length + 2} align="center" sx={{ py: 4, color: 'text.secondary' }}>Nothing to show.</TableCell></TableRow>
                 ) : null}
               </TableBody>
             </Table>
           </TableContainer>
           <TablePagination component="div" count={total} page={total ? Math.min(query.page, Math.ceil(total / query.limit) - 1) : 0} rowsPerPage={query.limit}
             rowsPerPageOptions={PAGE_SIZES} onPageChange={(_, page) => setQuery((q) => ({ ...q, page }))} onRowsPerPageChange={(e) => change({ limit: Number(e.target.value) })} />
-          <Typography variant="body2" color="text.secondary">{NOTES[name] || FROM_PLOTS}</Typography>
+          <Typography variant="body2" color="text.secondary">{on ? NOTES_ON[name] || 'All plots, sold and unsold, with their orders.' : NOTES[name] || FROM_PLOTS}</Typography>
         </>
       ) : null}
+      {open?.what === 'item' ? <ItemWindow kind={kind} label={label} item={open.item} setup={setup} onSaved={saved} onClose={() => setOpen(null)} /> : null}
+      {open?.what === 'delete' ? <DeleteItemWindow kind={kind} label={label} item={open.item} onSaved={saved} onClose={() => setOpen(null)} /> : null}
+      {open?.what === 'plot' ? <PlotWindow plotId={open.id} setup={setup} onChanged={changed} onClose={() => setOpen(null)} /> : null}
+      {open?.what === 'allot' ? <OrderPlotWindow orderNumber={open.orderNumber} onSaved={saved} onClose={() => setOpen(null)} /> : null}
     </Paper>
   );
 }

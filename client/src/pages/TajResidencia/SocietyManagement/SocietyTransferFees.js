@@ -23,18 +23,36 @@ const compare = (a, b) => (typeof a === 'number' && typeof b === 'number' ? a - 
 const same = (f) => [f.typeName.trim().toLowerCase(), f.plotSize, f.plotType].join('|');
 const choices = (fees, key) => [...new Set(fees.map((f) => f[key]).filter(Boolean))].sort(compare);
 
-/** New fee: shows at once what is already charged for the same plots. Cannot be saved until the Taj ERP has an API for it. */
-function FeeDialog({ open, onClose, fees }) {
+/** New fee, or a changed one (fee): shows at once what is already charged for the same plots. Can be saved once Tovus keeps the fees. */
+function FeeDialog({ open, onClose, fees, fee: old, plotTypes, canSave, onSaved }) {
   const [form, setForm] = useState(EMPTY_FEE);
-  useEffect(() => { if (open) setForm(EMPTY_FEE); }, [open]);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (!open) return;
+    setForm(old ? { typeName: old.typeName, plotSize: old.plotSize, plotType: old.plotType, fee: String(old.fee) } : EMPTY_FEE);
+    setError('');
+  }, [open, old]);
+  const save = async () => {
+    setSaving(true);
+    setError('');
+    try {
+      await (old ? api.put(`${BASE}/${old.tajId}`, form) : api.post(BASE, form));
+      onSaved(`${form.typeName.trim()}, ${form.plotSize}: Rs ${fmtMoney(form.fee)} was saved`);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not save the fee');
+    } finally {
+      setSaving(false);
+    }
+  };
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
-  const existing = fees.filter((f) => same(f) === same(form));
+  const existing = fees.filter((f) => f.tajId !== old?.tajId && same(f) === same(form));
   const others = fees.filter((f) => f.plotSize === form.plotSize && f.plotType === form.plotType);
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="transfer-fee-title">
       <DialogTitle id="transfer-fee-title" sx={{ pr: 6 }}>
-        Add transfer fee
+        {old ? 'Change transfer fee' : 'Add transfer fee'}
         <IconButton aria-label="Close" onClick={onClose} sx={{ position: 'absolute', right: 12, top: 12 }}><CloseIcon /></IconButton>
       </DialogTitle>
       <DialogContent dividers>
@@ -47,13 +65,13 @@ function FeeDialog({ open, onClose, fees }) {
           </Grid>
           <Grid item xs={12} sm={6}>
             <Autocomplete
-              size="small" options={choices(fees, 'plotSize')} value={form.plotSize || null} onChange={(_, v) => set('plotSize', v || '')}
+              size="small" disabled={Boolean(old)} options={choices(fees, 'plotSize')} value={form.plotSize || null} onChange={(_, v) => set('plotSize', v || '')}
               renderInput={(params) => <TextField {...params} required label="Product name (plot size)" />}
             />
           </Grid>
           <Grid item xs={12} sm={6}>
-            <TextField select fullWidth size="small" required label="Plot type" value={form.plotType} onChange={(e) => set('plotType', e.target.value)}>
-              {PLOT_TYPES.map((t) => <MenuItem key={t} value={t}>{t}</MenuItem>)}
+            <TextField select fullWidth size="small" required disabled={Boolean(old)} label="Plot type" value={form.plotType} onChange={(e) => set('plotType', e.target.value)}>
+              {plotTypes.map((t) => <MenuItem key={t} value={t}>{t}</MenuItem>)}
             </TextField>
           </Grid>
           <Grid item xs={12}>
@@ -81,20 +99,25 @@ function FeeDialog({ open, onClose, fees }) {
         ) : null}
       </DialogContent>
       <DialogActions sx={{ px: 3, py: 1.5 }}>
-        <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>Fees are still added in the Taj ERP. Nothing is saved here yet.</Typography>
-        <Button onClick={onClose}>Close</Button>
-        <Tooltip title={NO_SAVING}><span><Button variant="contained" disabled>Create transfer fee</Button></span></Tooltip>
+        <Typography variant="body2" color={error ? 'error' : 'text.secondary'} sx={{ flex: 1 }}>
+          {error || (canSave ? 'Transfers already created keep their fee.' : 'Fees are still added in the Taj ERP. Nothing is saved here yet.')}
+        </Typography>
+        <Button onClick={onClose} disabled={saving}>Close</Button>
+        <Tooltip title={canSave ? '' : NO_SAVING}>
+          <span><Button variant="contained" onClick={save} disabled={!canSave || saving || !form.typeName.trim() || !form.plotSize || form.fee === ''}>{saving ? 'Saving…' : old ? 'Save changes' : 'Create transfer fee'}</Button></span>
+        </Tooltip>
       </DialogActions>
     </Dialog>
   );
 }
 
-/** Society Management → Transfer → Transfer Fee: what a transfer costs, per type and plot (view only) */
+/** Society Management → Transfer → Transfer Fee: what a transfer costs, per type and plot */
 export default function SocietyTransferFees() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [adding, setAdding] = useState(false);
+  const [open, setOpen] = useState(null); // { fee } or { fee: null } for a new one
+  const [saved, setSaved] = useState('');
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [size, setSize] = useState('');
@@ -125,6 +148,9 @@ export default function SocietyTransferFees() {
   }, [refreshing, load]);
 
   const all = useMemo(() => data?.fees || [], [data]);
+  const inTovus = Boolean(data?.inTovus);
+  const canSave = Boolean(data?.canEdit);
+  const plotTypes = data?.plotTypes || PLOT_TYPES;
   const repeated = useMemo(() => {
     const seen = new Map();
     all.forEach((f) => seen.set(same(f), [...(seen.get(same(f)) || []), f.fee]));
@@ -176,7 +202,7 @@ export default function SocietyTransferFees() {
           </TextField>
           <TextField select size="small" label="Plot type" value={plotType} onChange={(e) => setPlotType(e.target.value)} InputLabelProps={{ shrink: true }} SelectProps={{ displayEmpty: true }} sx={{ width: { sm: 150 } }}>
             <MenuItem value="">All types</MenuItem>
-            {PLOT_TYPES.map((t) => <MenuItem key={t} value={t}>{t}</MenuItem>)}
+            {plotTypes.map((t) => <MenuItem key={t} value={t}>{t}</MenuItem>)}
           </TextField>
         </Stack>
         <Stack direction="row" spacing={1} alignItems="center">
@@ -184,11 +210,12 @@ export default function SocietyTransferFees() {
             {refreshing ? 'Reading…' : 'Refresh'}
           </Button>
           <Button size="small" variant="outlined" onClick={exportExcel} disabled={exporting || !fees.length} startIcon={exporting ? <CircularProgress size={14} /> : <ExportIcon />}>Export</Button>
-          <Button size="small" variant="contained" startIcon={<AddIcon />} onClick={() => setAdding(true)} sx={{ whiteSpace: 'nowrap' }}>Add Transfer Fee</Button>
+          <Button size="small" variant="contained" startIcon={<AddIcon />} disabled={inTovus && !canSave} onClick={() => { setSaved(''); setOpen({ fee: null }); }} sx={{ whiteSpace: 'nowrap' }}>Add Transfer Fee</Button>
         </Stack>
       </Stack>
 
       {error ? <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert> : null}
+      {saved ? <Alert severity="success" sx={{ mb: 2 }} onClose={() => setSaved('')}>{saved}</Alert> : null}
       {sync?.lastError ? (
         <Alert severity="warning" sx={{ mb: 2 }}>
           The Taj ERP did not give the fees{sync.lastSuccessAt ? `, so these are from ${fmtDateTime(sync.lastSuccessAt)}` : ''}. {sync.lastError}
@@ -228,8 +255,8 @@ export default function SocietyTransferFees() {
                     <TableCell>{f.plotType}</TableCell>
                     <TableCell align="right" sx={{ fontWeight: 700, color: f.fee ? 'text.primary' : 'text.secondary' }}>{fmtMoney(f.fee)}</TableCell>
                     <TableCell align="right">
-                      <Tooltip title={NO_SAVING}>
-                        <span><IconButton size="small" disabled aria-label={`Edit ${f.typeName} ${f.plotSize}`}><EditIcon fontSize="small" /></IconButton></span>
+                      <Tooltip title={canSave ? 'Change' : inTovus ? 'Your role needs the "approve" right for this' : NO_SAVING}>
+                        <span><IconButton size="small" disabled={!canSave} onClick={() => { setSaved(''); setOpen({ fee: f }); }} aria-label={`Edit ${f.typeName} ${f.plotSize}`}><EditIcon fontSize="small" /></IconButton></span>
                       </Tooltip>
                     </TableCell>
                   </TableRow>
@@ -249,10 +276,11 @@ export default function SocietyTransferFees() {
           onPageChange={(_, p) => setPage(p)} onRowsPerPageChange={(e) => setLimit(Number(e.target.value))} />
       </Paper>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
-        {sync?.lastSuccessAt ? `Read from the Taj ERP ${fmtDateTime(sync.lastSuccessAt)}. ` : ''}View only: fees are still changed in the Taj ERP.
-        Its API gives fees one plot size at a time, so a fee for a size that no order has is not listed here.
+        {inTovus ? 'A changed fee is used for new transfers only.'
+          : `${sync?.lastSuccessAt ? `Read from the Taj ERP ${fmtDateTime(sync.lastSuccessAt)}. ` : ''}View only: fees are still changed in the Taj ERP. Its API gives fees one plot size at a time, so a fee for a size that no order has is not listed here.`}
       </Typography>
-      <FeeDialog open={adding} onClose={() => setAdding(false)} fees={all} />
+      <FeeDialog open={Boolean(open)} fee={open?.fee || null} onClose={() => setOpen(null)} fees={all} plotTypes={plotTypes} canSave={canSave}
+        onSaved={(message) => { setOpen(null); setSaved(message); load(false); }} />
     </Box>
   );
 }

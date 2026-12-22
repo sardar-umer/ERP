@@ -8,6 +8,7 @@ import { Link as RouterLink } from 'react-router-dom';
 import api from '../../../services/api';
 import { SOCIETY_BASE_PATH } from '../../../config/societyManagementMenu';
 import { APPROVALS_URL, ApprovalPage, RECORDS, SaveWindow, TABLE_LINES, useApprovalSetup } from './SocietyApprovalParts';
+import { ClosingFacts } from './SocietyClosingParts';
 import { fmtDateTime, fmtMoney } from './societyFormat';
 
 export const APPROVAL_STATES = { pending: ['Pending', 'warning'], approved: ['Approved', 'success'], rejected: ['Rejected', 'error'], deleted: ['Deleted', 'default'] };
@@ -81,8 +82,8 @@ function DocumentWindow({ row, types, onClose, onSaved }) {
 
 const TAJ_STEPS = ['T&R', 'T&R Supervisor', 'Finance', 'Finance Supervisor', 'Legal, Tax or Audit'];
 
-/** What an approver needs to know about a transfer, as it is in the Taj ERP now */
-function TransferFacts({ transfer: t }) {
+/** What an approver needs to know about a transfer, as it is now */
+export function TransferFacts({ transfer: t }) {
   const { now } = t;
   const person = (p) => `${p.name || 'No name'} (code ${p.code || '—'}, ${p.cnic || 'no CNIC'})`;
   const lines = [
@@ -92,7 +93,9 @@ function TransferFacts({ transfer: t }) {
       ['Type and size', [now.typeName, now.plotSize].filter(Boolean).join(', ') || '—'],
       ['Transfer fee', `Rs ${fmtMoney(now.fee)}, paid ${fmtMoney(now.feePaid)}, discount ${fmtMoney(now.feeDiscount)}`],
       ['Tax', now.taxNote || 'not recorded'],
-      ['In the Taj ERP', now.isActive ? `waiting at ${TAJ_STEPS[now.stage]}` : 'no longer in progress: finished or cancelled there']
+      ...(now.jointPurchasers?.length ? [['Joint purchasers', now.jointPurchasers.map(person).join('; ')]] : []),
+      ...(now.through ? [['Through', now.through]] : []),
+      ...(now.inTovus ? [] : [['In the Taj ERP', now.isActive ? `waiting at ${TAJ_STEPS[now.stage]}` : 'no longer in progress: finished or cancelled there']])
     ] : [])
   ];
   return (
@@ -108,7 +111,7 @@ function TransferFacts({ transfer: t }) {
 }
 
 /** The document's way through its stages */
-const Stages = ({ doc: d }) => (
+export const Stages = ({ doc: d }) => (
   <Stepper orientation="vertical" activeStep={d.stage}>
     {d.stages.map((s, i) => {
       const done = d.history.find((h) => h.stage === i);
@@ -135,6 +138,7 @@ const Summary = ({ doc: d }) => (
     <Typography variant="body2">Type: <b>{d.typeName}</b></Typography>
     <Typography variant="body2">Added by <b>{d.createdByName}</b>, {fmtDateTime(d.createdAt)}</Typography>
     {d.transfer ? <TransferFacts transfer={d.transfer} /> : null}
+    {d.request ? <ClosingFacts request={d.request} /> : null}
     {d.state === 'deleted' ? <Typography variant="body2">Deleted by <b>{d.deletedByName}</b>, {fmtDateTime(d.closedAt)}</Typography> : null}
     {d.file?.id ? <Typography component="div" variant="body2">File: <FileLink file={d.file} /></Typography> : <Typography variant="body2" color="text.secondary">No file attached</Typography>}
   </>
@@ -149,7 +153,7 @@ export const DetailsWindow = ({ doc, onClose }) => (
 );
 
 /** Starts the approval of a transfer */
-export function SendTransferWindow({ transfer: t, onClose, onSaved }) {
+export function SendTransferWindow({ transfer: t, inTovus, onClose, onSaved }) {
   const { setup, error } = useApprovalSetup();
   const [file, setFile] = useState(null);
   const type = setup?.types.find((x) => x.number === 2);
@@ -164,7 +168,7 @@ export function SendTransferWindow({ transfer: t, onClose, onSaved }) {
       {setup && !stages.length ? <Alert severity="error">The document type &quot;Transfer&quot; has no approval stages. Add them in Approval Stages first.</Alert> : null}
       {stages.length ? <Typography variant="body2">It goes through {stages.length} stages, first to <b>{authorityOf(stages[0])?.name}</b>.</Typography> : null}
       {without.length ? <Alert severity="warning">Nobody can approve yet for: {without.map((s) => authorityOf(s)?.name).join(', ')}. Add users in Approval Authorities, or the transfer stops there.</Alert> : null}
-      <Alert severity="info">This approval is kept in Tovus. The transfer still has to be approved in the Taj ERP too.</Alert>
+      {inTovus ? null : <Alert severity="info">This approval is kept in Tovus. The transfer still has to be approved in the Taj ERP too.</Alert>}
       <FilePick label="Attach File" file={file} onChange={setFile} />
     </SaveWindow>
   );
@@ -176,11 +180,13 @@ export function DecideWindow({ doc, action, onClose, onSaved }) {
   const approve = action === 'approve';
   const stage = doc.stages[doc.stage];
   const next = doc.stages[doc.stage + 1];
-  let effect = 'The document is then rejected and goes no further.';
-  if (approve) effect = next ? `It then goes to ${next.authorityName} (${next.name}).` : 'This is the last stage: the document is then approved.';
+  let effect = doc.transfer?.now?.inTovus ? 'The transfer goes back to the transfer desk, which corrects it and sends it again, or cancels it.' : 'The document is then rejected and goes no further.';
+  if (approve) effect = next ? `It then goes to ${next.authorityName} (${next.name}).` : doc.transfer?.now?.inTovus ? `This is the last stage: ${doc.transfer.purchaser.name} is then the owner of order ${doc.transfer.orderCode}.` : 'This is the last stage: the document is then approved.';
+  if (doc.request && !approve) effect = 'The request is then closed and its order gets its old status back.';
+  if (doc.request && approve && !next) effect = `This is the last stage: ${doc.request.label} is then carried out, and that cannot be undone here.`;
   return (
     <SaveWindow title={`${approve ? 'Approve' : 'Reject'} "${doc.name}"?`} saveLabel={approve ? 'Approve' : 'Reject'} color={approve ? 'primary' : 'error'} disabled={(!approve && !note.trim()) || file?.size > MAX_MB * 1024 * 1024}
-      onClose={onClose} onSave={() => api.post(`${APPROVALS_URL}/documents/${doc._id}/${action}`, formOf({ stage: doc.stage, note }, file), MULTIPART)} onSaved={() => onSaved(`"${doc.name}" ${approve ? 'approved' : 'rejected'}`)}>
+      onClose={onClose} onSave={() => api.post(`${APPROVALS_URL}/documents/${doc._id}/${action}`, formOf({ stage: doc.stage, note, ...(doc.request?.now ? { revision: doc.request.now.revision } : {}) }, file), MULTIPART)} onSaved={() => onSaved(`"${doc.name}" ${approve ? 'approved' : 'rejected'}`)}>
       <Summary doc={doc} />
       <Alert severity="info">You decide as {stage.authorityName} (stage {doc.stage + 1} of {doc.stages.length}, {stage.name}). {effect}</Alert>
       <TextField fullWidth multiline minRows={2} required={!approve} label={approve ? 'Note (optional)' : 'Reason'} value={note} inputProps={{ maxLength: 1000 }} onChange={(e) => setNote(e.target.value)} />
@@ -226,7 +232,7 @@ function DocumentList({ mine }) {
   const windowProps = { onClose: () => setOpen(null), onSaved: (text) => { setOpen(null); setMessage(text); load(); } };
   const search = (e) => { e.preventDefault(); setQuery((q) => ({ ...q, ...form, page: 0 })); };
   const rows = data?.documents || [];
-  const canChange = (d) => setup?.canEdit && d.state === 'pending' && (d.isMine || setup.isAdmin);
+  const canChange = (d) => setup?.canEdit && !d.request && d.state === 'pending' && (d.isMine || setup.isAdmin);
   const inNone = mine && setup && query.view === 'waiting' && !rows.length;
 
   return (

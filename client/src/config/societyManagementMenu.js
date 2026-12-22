@@ -144,11 +144,15 @@ export const SOCIETY_MENU = [
     pageId: 157,
     legacyUrl: '#',
     children: [
-      { key: 'order-master', name: 'Order Master', pageId: 386, legacyUrl: '/SocietyManagement/OrderEdit/Index', apiStatus: 'ready', procedure: 'SP_CRM_GetOrderDetails' }, // view only: no API for saving yet
+      { key: 'order-master', name: 'Order Master', pageId: 386, legacyUrl: '/SocietyManagement/OrderEdit/Index', apiStatus: 'ready', procedure: 'SP_CRM_GetOrderDetails' }, // changed in Tovus from the switch-over on
       { key: 'sales-ops', name: 'Sales Ops', pageId: 387, legacyUrl: '/SocietyManagement/SalesOps/Index', apiStatus: 'ready', procedure: 'SP_CRM_GetOrderDetails' } // joint owners: no API yet
     ]
   },
   { key: 'lien', name: 'Lien Marking', pageId: 202, legacyUrl: '/SocietyManagement/Lien/Index', apiStatus: 'ready', procedure: 'SP_CRM_GetLienOrdersList' },
+  // In the Taj ERP: a page of its own, not on its menu
+  { key: 'plot-restriction', name: 'Plot Restriction' },
+  { key: 'credit-notes', name: 'Credit Notes' },
+  { key: 'form-series', name: 'Form Series' },
   {
     key: 'transfer',
     name: 'Transfer',
@@ -268,7 +272,7 @@ export const SOCIETY_MENU = [
     ]
   },
   {
-    // View only, worked out from the copied sales orders: the Taj ERP's API gives only the number of plots
+    // Until the switch-over view only, worked out from the copied sales orders; kept in Tovus after it
     key: 'inventory',
     name: 'Inventory',
     children: [

@@ -258,7 +258,8 @@ generalLedgerSchema.statics.buildLedgerRowsFromJournalEntries = async function(a
 // Static methods for ledger operations
 /**
  * Net movement (debit - credit) for an account before a date.
- * Always JE-dated — same rule as trial-balance-v2 Opening (do not use GL.date).
+ * Always JE-dated — same rule as trial-balance-v2 Opening (do not use GL.date):
+ * a revenue or expense account opens at zero each financial year, so only this year's entries count.
  */
 generalLedgerSchema.statics.getAccountOpeningBalance = async function(accountId, beforeDate, companyId = null) {
   if (!beforeDate) return 0;
@@ -267,9 +268,14 @@ generalLedgerSchema.statics.getAccountOpeningBalance = async function(accountId,
     : accountId;
 
   const JournalEntry = require('./JournalEntry');
+  const { currentFyStart, isProfitLossType } = require('../../utils/fiscalYear');
+  const accountDoc = await mongoose.model('Account').findById(accOid).select('type').lean();
   const jeMatch = {
     status: 'posted',
-    date: { $lt: beforeDate }
+    date: {
+      $lt: beforeDate,
+      ...(isProfitLossType(accountDoc?.type) ? { $gte: currentFyStart(beforeDate) } : {})
+    }
   };
   if (companyId && mongoose.Types.ObjectId.isValid(String(companyId))) {
     jeMatch.companyId = new mongoose.Types.ObjectId(String(companyId));

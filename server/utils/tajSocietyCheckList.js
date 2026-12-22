@@ -112,7 +112,7 @@ const markItem = async ({ transferId, itemId, body, user }) => {
 
   const tajId = Number(transferId);
   const transfer = Number.isInteger(tajId) ? await TajSocietyTransfer.findOne({ tajId, removedFromTajAt: null }).lean() : null;
-  if (!transfer) throw refuse(404, 'This transfer is no longer in progress in the Taj ERP');
+  if (!transfer) throw refuse(404, 'This transfer is no longer in progress');
   const item = await TajSocietyCheckItem.findOne({ _id: validId(itemId), isActive: true }).lean();
   if (!item || item.transferType !== transfer.typeName) throw refuse(409, 'This item is no longer on the check list of this transfer. Load the page again.');
 

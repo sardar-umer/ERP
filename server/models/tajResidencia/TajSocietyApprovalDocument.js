@@ -23,6 +23,18 @@ const tajSocietyApprovalDocumentSchema = new mongoose.Schema(
       default: undefined
     },
     openTransfer: { type: Number, default: null }, // its tajId while pending or approved, so it is sent only once
+    // For a buyback, cancellation or merger: which one (TajSocietyOrderRequest or TajSocietyMerger)
+    request: {
+      type: new mongoose.Schema({
+        kind: { type: String, enum: ['buyback', 'cancellation', 'merger'], required: true },
+        id: { type: ObjectId, required: true },
+        label: String, // BB-75031, CN-74749, TM-12
+        orders: [{ _id: false, orderNumber: Number, orderCode: String }],
+        customer: { name: String, code: String, cnic: String }
+      }, { _id: false }),
+      default: undefined
+    },
+    openRequest: { type: ObjectId, default: null }, // its id while pending or approved, so it is sent only once
     // The stages as they were when it was added: later changes to the setup do not touch it
     stages: [{ _id: false, name: String, authority: { type: ObjectId, ref: 'TajSocietyApprovalSetup' }, authorityName: String, canUpload: Boolean }],
     state: { type: String, enum: ['pending', 'approved', 'rejected', 'deleted'], default: 'pending' },
@@ -38,6 +50,15 @@ const tajSocietyApprovalDocumentSchema = new mongoose.Schema(
       note: { type: String, default: '', maxlength: 1000 },
       file
     }],
+    // Checked in Audit → Pre Audit, at the stage of this number
+    audit: {
+      type: new mongoose.Schema({
+        stage: Number,
+        initialBy: { type: ObjectId, ref: 'User' }, initialByName: String, initialAt: Date, initialComments: String,
+        forwardedBy: { type: ObjectId, ref: 'User' }, forwardedByName: String, forwardedAt: Date, forwardComments: String
+      }, { _id: false }),
+      default: undefined
+    },
     createdBy: { type: ObjectId, ref: 'User', required: true },
     createdByName: { type: String, default: '' },
     closedAt: { type: Date, default: null },
@@ -50,5 +71,7 @@ tajSocietyApprovalDocumentSchema.index({ state: 1, waitingFor: 1 });
 tajSocietyApprovalDocumentSchema.index({ 'history.by': 1 });
 tajSocietyApprovalDocumentSchema.index({ 'transfer.tajId': 1, number: -1 });
 tajSocietyApprovalDocumentSchema.index({ openTransfer: 1 }, { unique: true, partialFilterExpression: { openTransfer: { $type: 'number' } }, name: 'one_approval_per_transfer' });
+tajSocietyApprovalDocumentSchema.index({ 'request.id': 1, number: -1 });
+tajSocietyApprovalDocumentSchema.index({ openRequest: 1 }, { unique: true, partialFilterExpression: { openRequest: { $type: 'objectId' } }, name: 'one_approval_per_request' });
 
 module.exports = mongoose.model('TajSocietyApprovalDocument', tajSocietyApprovalDocumentSchema);

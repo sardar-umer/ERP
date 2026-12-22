@@ -9,8 +9,10 @@ const { listDues } = require('../utils/tajSocietyDues');
 const duesSheet = require('../utils/tajSocietyDuesSheet');
 const { getLiens } = require('../utils/tajSocietyLiens');
 const { refreshIfOld, checkOrderForTransfer } = require('../utils/tajSocietyTransfers');
-const { listFees, refreshFeesIfOld } = require('../utils/tajSocietyTransferFees');
+const { listFees, saveFee, refreshFeesIfOld, PLOT_TYPES } = require('../utils/tajSocietyTransferFees');
 const checkList = require('../utils/tajSocietyCheckList');
+const transferWork = require('../utils/tajSocietyTransferWork');
+const { paymentsInTovus } = require('../utils/tajSocietyMaster');
 const orderRequests = require('../utils/tajSocietyOrderRequests');
 const mergers = require('../utils/tajSocietyMergers');
 const paymentPlans = require('../utils/tajSocietyPaymentPlans');
@@ -36,6 +38,8 @@ router.use('/approval-master', require('./tajSocietyApprovals'));
 router.use('/receipts', require('./tajSocietyReceipts'));
 router.use('/charges', require('./tajSocietyCharges'));
 router.use('/bookings', require('./tajSocietyBookings'));
+router.use('/transfers', require('./tajSocietyTransfers'));
+router.use('/work', require('./tajSocietyWork'));
 const SOCIETY_ROLES = ['super_admin', 'taj_residencia_manager'];
 
 const STATUS_ORDER = ['Sold', 'Active', 'Hold', 'Reserve', 'Generated', 'InActive', 'Not set'];
@@ -44,9 +48,9 @@ const STATUS_ORDER = ['Sold', 'Active', 'Hold', 'Reserve', 'Generated', 'InActiv
 // Plot inventory by type and status (SP_InventoryDashBoardStats)
 router.get('/dashboard', authorize(...SOCIETY_ROLES), async (req, res) => {
   try {
-    const { rows, fetchedAt, cached } = await callTajProcedure('SP_InventoryDashBoardStats', {}, {
-      cacheMs: req.query.refresh ? 0 : 2 * 60 * 1000
-    });
+    const { rows, fetchedAt, cached } = paymentsInTovus()
+      ? { rows: (await inventory.tajCounts()).map((c) => ({ ItemTypeTitle: c.type, Status: c.status, TotalPlots: c.plots })), fetchedAt: new Date(), cached: false }
+      : await callTajProcedure('SP_InventoryDashBoardStats', {}, { cacheMs: req.query.refresh ? 0 : 2 * 60 * 1000 });
 
     // One cell per type + status (the procedure can return the same pair twice)
     const byType = new Map();
@@ -70,7 +74,7 @@ router.get('/dashboard', authorize(...SOCIETY_ROLES), async (req, res) => {
 
     res.json({
       success: true,
-      data: { total, statuses, statusTotals, types, fetchedAt, cached, source: 'Taj ERP · SP_InventoryDashBoardStats' }
+      data: { total, statuses, statusTotals, types, fetchedAt, cached, source: paymentsInTovus() ? 'Inventory' : 'Taj ERP · SP_InventoryDashBoardStats' }
     });
   } catch (err) {
     res.status(err.statusCode || 500).json({ success: false, message: err.message });
@@ -407,7 +411,7 @@ router.get('/mergers', requireSocietyAccess, async (req, res) => {
     const sync = await mergers.refreshIfOld({ force: Boolean(req.query.refresh) });
     const limit = PAGE_SIZES.includes(Number(req.query.limit)) ? Number(req.query.limit) : 25;
     const page = Math.max(1, Math.floor(Number(req.query.page)) || 1);
-    const data = await mergers.listRequests({ search: queryText(req.query.search), state: queryText(req.query.state), page, limit });
+    const data = await mergers.listRequests({ search: queryText(req.query.search), state: queryText(req.query.state), page, limit, user: req.user });
     res.json({ success: true, data: { ...data, canEdit: canUseSociety(req.user, 'update'), sync } });
   } catch (err) {
     fail(res, err);
@@ -443,6 +447,18 @@ Object.entries({ approve: 'approved', reject: 'rejected' }).forEach(([action, st
   router.post(`/mergers/:id/${action}`, requireSocietyUpdate, async (req, res) => {
     try {
       await mergers.decide(req.params.id, req.body, req.user, state);
+      res.json({ success: true });
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+});
+
+// @route POST /mergers/:id/send, /finish, /withdraw { reason } (once society payments are kept in Tovus)
+['send', 'finish', 'withdraw'].forEach((action) => {
+  router.post(`/mergers/:id/${action}`, requireSocietyUpdate, async (req, res) => {
+    try {
+      await mergers[action](req.params.id, req.body, req.user);
       res.json({ success: true });
     } catch (err) {
       fail(res, err);
@@ -680,12 +696,13 @@ router.post('/surcharge/copy', requireSocietyAccess, async (req, res) => {
 const STAGES = ['T&R', 'T&R Supervisor', 'Finance', 'Finance Supervisor', 'Legal, Tax or Audit'];
 
 /** Transfers in progress; special=yes → only the Special Transfer ones */
-const currentTransfers = (q) => ({ removedFromTajAt: null, ...(q.special === 'yes' ? { isSpecial: true } : {}) });
+const currentTransfers = (q) => ({ ...(q.closed ? { state: { $in: ['finished', 'cancelled', 'converted'].includes(q.closed) ? [q.closed] : ['finished', 'cancelled', 'converted'] } } : { removedFromTajAt: null }), ...(q.special === 'yes' ? { isSpecial: true } : {}) });
 
 /** stage=2 → waiting at that step; reached=2 → also the ones that went on from there (what the Taj ERP lists) */
 const transferFilter = (q) => {
   const and = [currentTransfers(q)];
-  const step = (v) => (/^[0-4]$/.test(String(v ?? '')) ? Number(v) : null);
+  // Kept in Tovus: the approval says where it stands, not the Taj ERP's four steps
+  const step = (v) => (!paymentsInTovus() && /^[0-4]$/.test(String(v ?? '')) ? Number(v) : null);
   if (step(q.stage) !== null) and.push({ stage: step(q.stage) });
   else if (step(q.reached) !== null) and.push({ stage: { $gte: step(q.reached) } });
   const order = queryText(q.order);
@@ -739,11 +756,20 @@ const orderFacts = async (orderNumbers) => {
     const overdue = open.some((i) => i.dueDate && i.dueDate < today);
     return [d.orderNumber, overdue ? 'Overdue' : open.length ? 'Up to date' : 'Fully paid'];
   }));
-  copyTransferOrders(orderNumbers.filter((n) => !types.has(n) || !details.some((d) => d.orderNumber === n)));
+  if (!paymentsInTovus()) copyTransferOrders(orderNumbers.filter((n) => !types.has(n) || !details.some((d) => d.orderNumber === n)));
   return (orderNumber) => ({ plotType: types.get(orderNumber) || null, installmentStatus: statuses.get(orderNumber) || null });
 };
 
-const TRANSFER_HIDDEN = '-__v -createdAt -updatedAt -removedFromTajAt';
+const TRANSFER_HIDDEN = '-__v -createdAt -updatedAt';
+
+/** at=37,34 (authorities) or new, finish; passed=1 → also those that went on from there */
+const tovusPlace = (q) => ({ at: queryText(q.at).split(',').filter((v) => /^(\d{1,4}|new|finish)$/.test(v)), passed: q.passed === '1' });
+/** The Special Transfer page's two lists: before (stage=0) and after (reached=1) the first approval */
+const tovusTransfers = (q, { rows }) => {
+  if (q.at) return rows;
+  if (q.stage === '0') return rows.filter((t) => !t.stage);
+  return q.reached === '1' ? rows.filter((t) => t.stage) : rows;
+};
 
 // @route GET /api/taj-residencia/society-management/transfers[?refresh=1][&special=yes][&orderFacts=1]
 router.get('/transfers', requireSocietyAccess, async (req, res) => {
@@ -752,14 +778,35 @@ router.get('/transfers', requireSocietyAccess, async (req, res) => {
     const limit = PAGE_SIZES.includes(Number(req.query.limit)) ? Number(req.query.limit) : 25;
     const page = Math.max(1, Math.floor(Number(req.query.page)) || 1);
     const filter = transferFilter(req.query);
-    const [rows, total, byStage, types] = await Promise.all([
-      TajSocietyTransfer.find(filter).select(TRANSFER_HIDDEN).sort({ tajId: -1 }).skip((page - 1) * limit).limit(limit).lean(),
-      TajSocietyTransfer.countDocuments(filter),
-      TajSocietyTransfer.aggregate([{ $match: currentTransfers(req.query) }, { $group: { _id: '$stage', n: { $sum: 1 } } }]),
-      TajSocietyTransfer.distinct('typeName', currentTransfers(req.query))
-    ]);
+    const inTovus = paymentsInTovus();
+    const types = await TajSocietyTransfer.distinct('typeName', currentTransfers(req.query));
+    let rows;
+    let total;
+    let stageCounts;
+    let places;
+    if (inTovus && !req.query.closed) {
+      // A few hundred at most: where each one stands is in its approval
+      const everyone = await transferWork.openTransfers(currentTransfers(req.query), req.user);
+      const found = tovusTransfers(req.query, await transferWork.openTransfers(filter, req.user, tovusPlace(req.query)));
+      total = found.length;
+      rows = found.slice((page - 1) * limit, page * limit);
+      const queue = everyone.all.filter((t) => !t.stage).length;
+      stageCounts = [queue, everyone.all.length - queue, 0, 0, 0];
+      places = await transferWork.placesOf(everyone.all);
+    } else {
+      const [found, n, byStage] = await Promise.all([
+        TajSocietyTransfer.find(filter).select(TRANSFER_HIDDEN).sort({ tajId: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+        TajSocietyTransfer.countDocuments(filter),
+        TajSocietyTransfer.aggregate([{ $match: currentTransfers(req.query) }, { $group: { _id: '$stage', n: { $sum: 1 } } }])
+      ]);
+      rows = found;
+      total = n;
+      stageCounts = STAGES.map((_, i) => byStage.find((s) => s._id === i)?.n || 0);
+    }
     const facts = req.query.orderFacts ? await orderFacts(rows.map((t) => t.orderNumber).filter(Boolean)) : () => ({});
     const approvals = await ofTransfers(rows.map((t) => t.tajId), req.user);
+    const orders = inTovus ? await TajSocietyOrder.find({ orderNumber: { $in: rows.map((t) => t.orderNumber) } }).select('orderNumber status').lean() : [];
+    const statusOf = new Map(orders.map((o) => [o.orderNumber, o.status]));
     // Customer codes repeat in the Taj ERP, so the CNIC has to agree too
     const people = rows.flatMap((t) => [t.seller, t.purchaser]);
     const customers = await TajSocietyCustomer.find({ code: { $in: people.map((p) => p.code).filter(Boolean) } }).select('tajId code cnicDigits').lean();
@@ -768,13 +815,16 @@ router.get('/transfers', requireSocietyAccess, async (req, res) => {
     res.json({
       success: true,
       data: {
-        transfers: rows.map((t) => ({ ...t, ...facts(t.orderNumber), seller: withId(t.seller), purchaser: withId(t.purchaser), approval: approvals.get(t.tajId) || null })),
+        transfers: rows.map((t) => ({ ...t, ...facts(t.orderNumber), orderStatus: statusOf.get(t.orderNumber) || '', seller: withId(t.seller), purchaser: withId(t.purchaser), approval: approvals.get(t.tajId) || null })),
         canEdit: canUseSociety(req.user, 'update'),
+        canCancel: inTovus && canUseSociety(req.user, 'approve'),
+        inTovus,
+        places,
         total,
         page,
         limit,
         copyingOrders: Boolean(req.query.orderFacts) && copyingOrders,
-        stageCounts: STAGES.map((_, i) => byStage.find((s) => s._id === i)?.n || 0),
+        stageCounts,
         types: types.filter(Boolean).sort((a, b) => a.localeCompare(b)),
         sync
       }
@@ -787,7 +837,15 @@ router.get('/transfers', requireSocietyAccess, async (req, res) => {
 // @route GET /api/taj-residencia/society-management/transfers/export (same filters as the list, all pages)
 router.get('/transfers/export', requireSocietyAccess, async (req, res) => {
   try {
-    const rows = await TajSocietyTransfer.find(transferFilter(req.query)).sort({ tajId: -1 }).lean();
+    const rows = paymentsInTovus() && !req.query.closed
+      ? tovusTransfers(req.query, await transferWork.openTransfers(transferFilter(req.query), req.user, tovusPlace(req.query)))
+      : await TajSocietyTransfer.find(transferFilter(req.query)).sort({ tajId: -1 }).lean();
+    const waitingAt = (t) => {
+      if (t.state && t.removedFromTajAt) return { finished: 'Finished', cancelled: 'Cancelled', converted: 'Converted' }[t.state];
+      if (!paymentsInTovus()) return STAGES[t.stage];
+      if (t.at === 'finish') return 'Approved, to be finished';
+      return t.at === 'new' ? 'Not sent or sent back' : t.approval.stages[t.approval.stage].authorityName;
+    };
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet('Transfers', { views: [{ state: 'frozen', ySplit: 1 }] });
     const column = (header, key, width, extra) => ({ header, key, width, ...extra });
@@ -805,7 +863,7 @@ router.get('/transfers/export', requireSocietyAccess, async (req, res) => {
       special: t.isSpecial ? 'Yes' : 'No',
       sellerName: t.seller.name, sellerCode: t.seller.code, sellerCnic: t.seller.cnic, sellerMobile: t.seller.mobile,
       purchaserName: t.purchaser.name, purchaserCode: t.purchaser.code, purchaserCnic: t.purchaser.cnic, purchaserMobile: t.purchaser.mobile,
-      waiting: STAGES[t.stage]
+      waiting: waitingAt(t)
     }));
     const buffer = await workbook.xlsx.writeBuffer();
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -821,7 +879,7 @@ router.get('/transfers/check-order', requireSocietyAccess, async (req, res) => {
   try {
     const order = queryText(req.query.order);
     if (!/^\d{1,9}$/.test(order)) return res.status(400).json({ success: false, message: 'Enter an order number' });
-    const data = await checkOrderForTransfer(order);
+    const data = paymentsInTovus() ? await transferWork.checkOrder(order) : await checkOrderForTransfer(order);
     if (!data) return res.status(404).json({ success: false, message: `The Taj ERP has no order ${order}` });
     return res.json({ success: true, data });
   } catch (err) {
@@ -833,11 +891,23 @@ router.get('/transfers/check-order', requireSocietyAccess, async (req, res) => {
 router.get('/transfer-fees', requireSocietyAccess, async (req, res) => {
   try {
     const sync = await refreshFeesIfOld({ force: Boolean(req.query.refresh) });
-    res.json({ success: true, data: { fees: await listFees(), sync } });
+    res.json({ success: true, data: { fees: await listFees(), sync, plotTypes: Object.values(PLOT_TYPES), inTovus: paymentsInTovus(), canEdit: paymentsInTovus() && canUseSociety(req.user, 'approve') } });
   } catch (err) {
     fail(res, err);
   }
 });
+
+// @route POST /transfer-fees, PUT /transfer-fees/:id { typeName, plotSize, plotType, fee }
+const saveTransferFee = async (req, res) => {
+  if (!canUseSociety(req.user, 'approve')) return res.status(403).json({ success: false, message: 'Your role needs the "approve" right on Society Management for this.' });
+  try {
+    return res.json({ success: true, data: await saveFee(req.params.id ?? null, req.body, req.user) });
+  } catch (err) {
+    return fail(res, err);
+  }
+};
+router.post('/transfer-fees', requireSocietyAccess, saveTransferFee);
+router.put('/transfer-fees/:id', requireSocietyAccess, saveTransferFee);
 
 // @route GET /api/taj-residencia/society-management/transfer-fees/export[?ids=1043,1044] (these fees, in this order)
 router.get('/transfer-fees/export', requireSocietyAccess, async (req, res) => {
@@ -881,16 +951,18 @@ router.get('/check-list', requireSocietyAccess, async (req, res) => {
     const all = await checkList.withCheckLists(found);
     const stateCounts = Object.fromEntries(checkList.STATES.map((s) => [s, all.filter((t) => t.checkList.state === s).length]));
     const rows = checkList.STATES.includes(req.query.state) ? all.filter((t) => t.checkList.state === req.query.state) : all;
+    const places = paymentsInTovus() ? new Map((await transferWork.openTransfers({ removedFromTajAt: null }, req.user)).all.map((t) => [t.tajId, t.at === 'new' ? 'Not sent or sent back' : t.at === 'finish' ? 'Approved, to be finished' : t.approval.stages[t.approval.stage].authorityName])) : null;
     const limit = PAGE_SIZES.includes(Number(req.query.limit)) ? Number(req.query.limit) : 25;
     const page = Math.max(1, Math.floor(Number(req.query.page)) || 1);
     res.json({
       success: true,
       data: {
-        transfers: rows.slice((page - 1) * limit, page * limit).map((t) => ({ ...t, waitingAt: STAGES[t.stage] })),
+        transfers: rows.slice((page - 1) * limit, page * limit).map((t) => ({ ...t, waitingAt: places ? places.get(t.tajId) : STAGES[t.stage] })),
         total: rows.length,
         matching: all.length,
         stateCounts,
         types,
+        inTovus: paymentsInTovus(),
         canEdit: canUseSociety(req.user, 'update'),
         sync
       }
@@ -962,11 +1034,12 @@ Object.entries(orderRequests).forEach(([path, requests]) => {
       const sync = typeof view === 'number' ? null : await requests.refreshIfOld({ force: Boolean(req.query.refresh) });
       const data = await requests.list({
         view,
-        state: ['in_progress', 'completed', 'deleted'].includes(req.query.state) ? req.query.state : '',
+        state: ['in_progress', 'completed', 'rejected', 'deleted'].includes(req.query.state) ? req.query.state : '',
         order: queryText(req.query.order),
         customer: queryText(req.query.customer),
         limit: PAGE_SIZES.includes(Number(req.query.limit)) ? Number(req.query.limit) : 25,
-        page: Math.max(1, Math.floor(Number(req.query.page)) || 1)
+        page: Math.max(1, Math.floor(Number(req.query.page)) || 1),
+        user: req.user
       });
       res.json({ success: true, data: { ...data, sync, canEdit: canUseSociety(req.user, 'update') } });
     } catch (err) {
@@ -992,6 +1065,18 @@ Object.entries(orderRequests).forEach(([path, requests]) => {
     } catch (err) {
       fail(res, err);
     }
+  });
+
+  // @route POST .../buybacks/:id/send, /finish, /settle { refund?, penalty?, kept }, /cheques { cheques } (once society payments are kept in Tovus)
+  ['send', 'finish', 'settle', 'cheques'].forEach((action) => {
+    router.post(`/${path}/:id/${action}`, requireSocietyUpdate, async (req, res) => {
+      try {
+        await requests[action](req.params.id, req.body, req.user);
+        res.json({ success: true });
+      } catch (err) {
+        fail(res, err);
+      }
+    });
   });
 
   // @route POST .../buybacks/:id/delete { reason? } (stays in the history)

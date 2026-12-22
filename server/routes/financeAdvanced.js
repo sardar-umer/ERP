@@ -6910,7 +6910,11 @@ router.get('/reports/trial-balance-v2',
     }
     const companyMatch = company?._id ? { companyId: company._id } : {};
 
-    // Opening = balance before period start
+    const { currentFyStart, isProfitLossType } = require('../utils/fiscalYear');
+    const fyStart = currentFyStart(from);
+
+    // Opening = balance before period start; the part from earlier financial years is kept apart,
+    // because revenue and expenses open at zero each year
     const openingRows = await JournalEntry.aggregate([
       { $match: { status: 'posted', date: { $lt: from }, ...companyMatch } },
       { $unwind: '$lines' },
@@ -6918,12 +6922,22 @@ router.get('/reports/trial-balance-v2',
         $group: {
           _id: '$lines.account',
           openingDebit: { $sum: '$lines.debit' },
-          openingCredit: { $sum: '$lines.credit' }
+          openingCredit: { $sum: '$lines.credit' },
+          earlierYears: {
+            $sum: {
+              $cond: [
+                { $lt: ['$date', fyStart] },
+                { $subtract: [{ $ifNull: ['$lines.debit', 0] }, { $ifNull: ['$lines.credit', 0] }] },
+                0
+              ]
+            }
+          }
         }
       },
       {
         $project: {
-          openingBalance: { $subtract: ['$openingDebit', '$openingCredit'] }
+          openingBalance: { $subtract: ['$openingDebit', '$openingCredit'] },
+          earlierYears: 1
         }
       }
     ]);
@@ -6941,7 +6955,7 @@ router.get('/reports/trial-balance-v2',
       }
     ]);
 
-    const openingByAccount = new Map(openingRows.map((r) => [String(r._id), r.openingBalance || 0]));
+    const openingByAccount = new Map(openingRows.map((r) => [String(r._id), r]));
     const movementByAccount = new Map(
       movementRows.map((r) => [String(r._id), { totalDebit: r.totalDebit || 0, totalCredit: r.totalCredit || 0 }])
     );
@@ -6953,10 +6967,14 @@ router.get('/reports/trial-balance-v2',
       .select('accountNumber name type')
       .lean();
 
+    let earlierYearsResult = 0; // debit - credit of all revenue and expenses before this financial year
     const rows = accounts
       .map((acc) => {
         const accountId = String(acc._id);
-        const openingBalance = round2(openingByAccount.get(accountId) || 0);
+        const opening = openingByAccount.get(accountId);
+        const isProfitLoss = isProfitLossType(acc.type);
+        if (isProfitLoss) earlierYearsResult += opening?.earlierYears || 0;
+        const openingBalance = round2((opening?.openingBalance || 0) - (isProfitLoss ? opening?.earlierYears || 0 : 0));
         const movement = movementByAccount.get(accountId) || { totalDebit: 0, totalCredit: 0 };
         const totalDebit = round2(movement.totalDebit);
         const totalCredit = round2(movement.totalCredit);
@@ -6973,7 +6991,29 @@ router.get('/reports/trial-balance-v2',
           netBalance: closingBalance
         };
       })
+      // Revenue and expense accounts used only in earlier years have nothing to show in this one
+      .filter((r) => !isProfitLossType(r.accountType) || r.openingBalance || r.totalDebit || r.totalCredit)
       .sort((a, b) => String(a.accountNumber || '').localeCompare(String(b.accountNumber || '')));
+
+    // Profit or loss of the years not closed yet; zero once Year-End Closing has moved it
+    earlierYearsResult = round2(earlierYearsResult);
+    if (earlierYearsResult) {
+      const lastEquity = rows.map((r) => r.accountType).lastIndexOf('Equity');
+      const firstProfitLoss = rows.findIndex((r) => isProfitLossType(r.accountType));
+      const at = lastEquity >= 0 ? lastEquity + 1 : (firstProfitLoss >= 0 ? firstProfitLoss : rows.length);
+      rows.splice(at, 0, {
+        _id: null,
+        accountNumber: '',
+        accountName: 'Retained Earnings (previous years)',
+        accountType: 'Equity',
+        isEarlierYears: true,
+        openingBalance: earlierYearsResult,
+        totalDebit: 0,
+        totalCredit: 0,
+        closingBalance: earlierYearsResult,
+        netBalance: earlierYearsResult
+      });
+    }
 
     const totalDebits = round2(rows.reduce((s, r) => s + r.totalDebit, 0));
     const totalCredits = round2(rows.reduce((s, r) => s + r.totalCredit, 0));

@@ -39,4 +39,13 @@ const fyMonths = (startYear) => Array.from({ length: 12 }, (_, i) => {
 /** Start of the current financial year (default "from" date of reports). */
 const currentFyStart = (asOf = new Date()) => fyRange(fyStartYearOf(asOf)).from;
 
-module.exports = { FY_START_MONTH, MONTH_NAMES, fyStartYearOf, fyLabel, fyRange, fyMonths, currentFyStart };
+/**
+ * Revenue and expense accounts are counted per financial year: they open at zero on 1 July, and the
+ * earlier years' profit or loss belongs to Retained Earnings, whether or not the year was closed.
+ * The lowercase names are kept for any legacy accounts.
+ */
+const PROFIT_LOSS_TYPES = new Set(['Revenue', 'revenue', 'income', 'other_income',
+  'Expense', 'expense', 'cost_of_goods_sold', 'operating_expense', 'other_expense', 'depreciation']);
+const isProfitLossType = (type) => PROFIT_LOSS_TYPES.has(type);
+
+module.exports = { isProfitLossType, FY_START_MONTH, MONTH_NAMES, fyStartYearOf, fyLabel, fyRange, fyMonths, currentFyStart };

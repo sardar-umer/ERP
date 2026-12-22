@@ -49,7 +49,7 @@ const tajSocietyReceiptSchema = new Schema(
     verifiedByFinance: { type: Boolean, default: false },
     verifiedAt: { type: Date, default: null },
     verifiedByName: { type: String, default: '' },
-    isLocked: { type: Boolean, default: false }, // made by a merger in the Taj ERP: not edited, moved or deleted
+    isLocked: { type: Boolean, default: false }, // made by a merger, buyback or cancellation: not edited, moved or deleted
 
     // Part of the money moved to another customer (mostly out of Suspense): the ID here is the new receipt's.
     // 'saving' lasts a moment; it is finished later if the server stopped before the new receipt was there

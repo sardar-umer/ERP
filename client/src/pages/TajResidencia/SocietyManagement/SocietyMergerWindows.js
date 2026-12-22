@@ -21,12 +21,12 @@ const Figure = ({ label, value, color }) => (
 );
 
 /** Create or edit a merger request, laid out as in the Taj ERP. request: the one to edit. */
-export function MergerWindow({ request, onClose, onSaved }) {
-  const [client, setClient] = useState(request?.client || null);
+export function MergerWindow({ request, on = false, taj, onClose, onSaved }) {
+  const [client, setClient] = useState(request?.client || taj?.start?.client || null);
   const [orders, setOrders] = useState([]);
-  const [chosen, setChosen] = useState(() => (request ? request.orders.map((o) => o.orderNumber) : []));
-  const [fee, setFee] = useState(request ? String(request.fee) : '0');
-  const [targets, setTargets] = useState(() => (request ? request.targets.map((t) => ({ ...t, amount: String(t.amount) })) : []));
+  const [chosen, setChosen] = useState(() => (request ? request.orders.map((o) => o.orderNumber) : taj?.start?.orders || []));
+  const [fee, setFee] = useState(String(request?.fee || taj?.fee || 0));
+  const [targets, setTargets] = useState(() => (request?.targets || taj?.start?.targets || []).map((t) => ({ ...t, amount: String(t.amount) })));
   const [picking, setPicking] = useState(''); // 'client' or 'target'
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -188,7 +188,7 @@ export function MergerWindow({ request, onClose, onSaved }) {
       </DialogContent>
       <DialogActions>
         <Button variant="outlined" disabled={busy} onClick={onClose}>Close</Button>
-        <Button variant="contained" disabled={busy || !ready} onClick={save}>{busy ? 'Checking with the Taj ERP…' : request ? 'Save' : 'Create'}</Button>
+        <Button variant="contained" disabled={busy || !ready} onClick={save}>{busy ? (on ? 'Saving…' : 'Checking with the Taj ERP…') : request ? 'Save' : 'Create'}</Button>
       </DialogActions>
       {picking ? (
         <SocietyCustomerPicker title={picking === 'client' ? 'Select Client' : 'Select Client To Merge Into'} onClose={() => setPicking('')} onPick={picking === 'client' ? pickClient : pickTarget} />

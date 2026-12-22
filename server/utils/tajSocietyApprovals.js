@@ -9,6 +9,11 @@ const Setup = require('../models/tajResidencia/TajSocietyApprovalSetup');
 const Doc = require('../models/tajResidencia/TajSocietyApprovalDocument');
 const File = require('../models/tajResidencia/TajSocietyApprovalFile');
 const Transfer = require('../models/tajResidencia/TajSocietyTransfer');
+const { paymentsInTovus } = require('./tajSocietyMaster');
+// Loaded when needed: both use this file
+const work = () => require('./tajSocietyTransferWork');
+const audit = () => require('./tajSocietyTransferAudit');
+const closings = () => require('./tajSocietyClosings');
 
 const refuse = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const nameOf = (user) => [user.firstName, user.lastName].filter(Boolean).join(' ') || user.email || '';
@@ -50,11 +55,29 @@ const STAGES = [
   [27, 'Accounts', 2, 6, 29], [28, 'Internal Audit', 2, 7, 33], [29, 'Transfers', 2, 8, 32]
 ];
 
+// Added in Tovus: the Taj ERP had fixed steps for these. Internal Audit comes before the last approval
+const REQUEST_TYPES = { 101: ['Buyback', 'buyback'], 102: ['Cancellation', 'cancellation'], 103: ['Merger', 'merger'] };
+const REQUEST_STAGES = [
+  [101, 'Transfers', 101, 1, 37], [102, 'Finance', 101, 2, 39], [103, 'Internal Audit', 101, 3, 33], [104, 'Accounts', 101, 4, 29],
+  [105, 'Transfers', 102, 1, 34], [106, 'Finance', 102, 2, 39], [107, 'Internal Audit', 102, 3, 33], [108, 'Accounts', 102, 4, 29],
+  [109, 'Transfers', 103, 1, 37], [110, 'Finance', 103, 2, 39], [111, 'Internal Audit', 103, 3, 33]
+];
+
 let ready = null;
+const add = (kind, number, values) => Setup.updateOne({ kind, number }, { $setOnInsert: values }, { upsert: true });
 const addStartingSetup = async () => {
   await Setup.init(); // the unique index keeps two servers from adding it twice
-  if (await Setup.exists({ kind: 'ready' })) return;
-  const add = (kind, number, values) => Setup.updateOne({ kind, number }, { $setOnInsert: values }, { upsert: true });
+  if (!await Setup.exists({ kind: 'ready', number: 1 })) await addFromTaj();
+  if (!await Setup.exists({ kind: 'ready', number: 2 })) await addRequestTypes();
+};
+const addRequestTypes = async () => {
+  for (const [n, [name, subject]] of Object.entries(REQUEST_TYPES)) await add('type', Number(n), { name, subject });
+  const types = new Map((await Setup.find({ kind: 'type', subject: { $exists: true } }).select('number').lean()).map((t) => [t.number, t._id]));
+  const authorities = new Map((await Setup.find({ kind: 'authority' }).select('number').lean()).map((a) => [a.number, a._id]));
+  for (const [n, name, type, order, authority] of REQUEST_STAGES) await add('stage', n, { name, order, documentType: types.get(type), authority: authorities.get(authority) });
+  await add('ready', 2, {});
+};
+const addFromTaj = async () => {
   for (const [n, name] of Object.entries(TYPES)) await add('type', Number(n), { name });
   for (const [n, name] of Object.entries(AUTHORITIES)) await add('authority', Number(n), { name });
   const ids = new Map((await Setup.find({ kind: { $in: ['type', 'authority'] } }).select('kind number').lean()).map((s) => [`${s.kind}${s.number}`, s._id]));
@@ -79,7 +102,7 @@ const oneOf = async (kind, id, label) => {
 
 const getSetup = async () => {
   const [types, authorities, stages, pending] = await Promise.all([
-    live('type').select('number name status').sort({ number: 1 }).lean(),
+    live('type').select('number name status subject').sort({ number: 1 }).lean(),
     live('authority').select('number name status users').sort({ number: 1 }).lean(),
     live('stage').select('number name documentType authority order canUpload').sort({ order: 1, number: 1 }).lean(),
     Doc.aggregate([{ $match: { state: 'pending' } }, { $group: { _id: '$documentType', n: { $sum: 1 } } }])
@@ -229,24 +252,35 @@ const isChanged = (sent, now) => sent.orderNumber !== now.orderNumber || !samePe
 /** Documents as the pages need them, with the transfer as it is in the Taj ERP now */
 const present = async (rows, user) => {
   const ids = rows.filter((d) => d.transfer).map((d) => d.transfer.tajId);
-  const [mine, transfers] = await Promise.all([
+  const inTovus = paymentsInTovus();
+  const asked = rows.filter((d) => d.request).map((d) => d.request);
+  const [mine, facts, found, auditIds] = await Promise.all([
     myAuthorities(user),
-    ids.length ? Transfer.find({ tajId: { $in: ids } }).select('-_id tajId orderNumber typeName plotSize seller purchaser fee feeDiscount feePaid taxNote stage removedFromTajAt').lean() : []
+    asked.length ? closings().factsOf(asked) : new Map(),
+    ids.length ? Transfer.find({ tajId: { $in: ids } }).select('-_id tajId orderNumber typeName plotSize seller purchaser fee feeDiscount feePaid taxNote stage removedFromTajAt state vouchers through jointPurchasers').lean() : [],
+    inTovus && (ids.length || asked.length) ? audit().authorityIds() : []
   ]);
+  const transfers = await work().withFees(found);
+  const audited = new Set(auditIds);
   const own = new Set(mine.map(String));
   const byId = new Map(transfers.map((t) => [t.tajId, t]));
-  return rows.map(({ createdBy, waitingFor, openTransfer, transfer, ...d }) => {
+  return rows.map(({ createdBy, waitingFor, openTransfer, openRequest, transfer, request, ...d }) => {
     const now = transfer && byId.get(transfer.tajId);
+    // Decided in Audit → Pre Audit, by the audit staff and then the Audit Director
+    const inAudit = Boolean(transfer || request) && d.state === 'pending' && audited.has(String(waitingFor));
     return {
       ...d,
       isMine: String(createdBy) === String(user._id),
-      canDecide: d.state === 'pending' && own.has(String(waitingFor)),
+      inAudit,
+      canDecide: d.state === 'pending' && !inAudit && own.has(String(waitingFor)),
+      ...(request ? { request: { ...request, now: facts.get(String(request.id)) || null } } : {}),
       ...(transfer ? {
         transfer: {
           ...transfer,
           isChanged: Boolean(now) && isChanged(transfer, now),
           now: now ? {
-            typeName: now.typeName, plotSize: now.plotSize, fee: now.fee, feeDiscount: now.feeDiscount, feePaid: now.feePaid, taxNote: now.taxNote, stage: now.stage, isActive: !now.removedFromTajAt
+            typeName: now.typeName, plotSize: now.plotSize, fee: now.fee, feeDiscount: now.feeDiscount, feePaid: now.feePaid, taxNote: now.taxNote, stage: now.stage, isActive: !now.removedFromTajAt,
+            inTovus, through: now.through || '', jointPurchasers: now.jointPurchasers || []
           } : null
         }
       } : {})
@@ -259,6 +293,13 @@ const ofTransfers = async (tajIds, user) => {
   const docs = await Doc.find({ 'transfer.tajId': { $in: tajIds }, state: { $ne: 'deleted' } }).select('-__v -history.by').sort({ number: 1 }).lean();
   const latest = new Map(docs.map((d) => [d.transfer.tajId, d]));
   return new Map((await present([...latest.values()], user)).map((d) => [d.transfer.tajId, d]));
+};
+
+/** The latest approval of each of these buybacks, cancellations or mergers: Map id → document */
+const ofRequests = async (ids, user) => {
+  const docs = await Doc.find({ 'request.id': { $in: ids }, state: { $ne: 'deleted' } }).select('-__v -history.by').sort({ number: 1 }).lean();
+  const latest = new Map(docs.map((d) => [String(d.request.id), d]));
+  return new Map((await present([...latest.values()], user)).map((d) => [String(d.request.id), d]));
 };
 
 const listDocuments = async ({ filter, sort = { number: -1 }, page, limit, user }) => {
@@ -307,14 +348,37 @@ const addDocument = async (body, upload, user) => {
   })));
 };
 
-/** Sends a transfer of the Taj ERP through the stages of the document type "Transfer". Nothing is written to the Taj ERP. */
-const sendTransfer = async (tajId, upload, user) => {
-  const t = Number.isInteger(tajId) ? await Transfer.findOne({ tajId, removedFromTajAt: null }).lean() : null;
-  if (!t) throw refuse(404, 'This transfer is no longer in progress in the Taj ERP');
-  if (!t.purchaser?.name) throw refuse(400, 'This transfer has no purchaser yet');
+const transferRoute = async () => {
   const type = await Setup.findOne({ kind: 'type', number: TRANSFER_TYPE, removedAt: null }).select('_id').lean();
   if (!type) throw refuse(400, 'The document type "Transfer" was deleted in Approval Type');
-  const route = await stagesFor(String(type._id));
+  return stagesFor(String(type._id));
+};
+
+const requestRoute = async (kind) => {
+  await prepare();
+  const type = await Setup.findOne({ kind: 'type', subject: kind, removedAt: null }).select('_id').lean();
+  if (!type) throw refuse(400, `The document type for a ${kind} was deleted in Approval Type`);
+  return stagesFor(String(type._id));
+};
+
+/** Sends a buyback, cancellation or merger through the stages of its document type */
+const sendRequest = async (request, name, user) => {
+  const route = await requestRoute(request.kind);
+  try {
+    await withNextNumber(Doc, {}, (number) => Doc.create({ number, name, ...route, request, openRequest: request.id, createdBy: user._id, createdByName: nameOf(user) }));
+  } catch (err) {
+    if (err.code === 11000) throw refuse(409, `${request.label} was already sent for approval. Load the page again.`);
+    throw err;
+  }
+};
+
+/** Sends a transfer through the stages of the document type "Transfer". Nothing is written to the Taj ERP. */
+const sendTransfer = async (tajId, upload, user) => {
+  const t = Number.isInteger(tajId) ? await Transfer.findOne({ tajId, removedFromTajAt: null }).lean() : null;
+  if (!t) throw refuse(404, 'This transfer is no longer in progress');
+  if (!t.purchaser?.name) throw refuse(400, 'This transfer has no purchaser yet');
+  const route = await transferRoute();
+  if (paymentsInTovus()) await work().prepareToSend(t, user);
   const pick = ({ name, code, cnic, cnicDigits }) => ({ name, code, cnic, cnicDigits });
   try {
     await withFile(upload, user, (file) => withNextNumber(Doc, {}, (number) => Doc.create({
@@ -345,7 +409,8 @@ const JUST_CHANGED = 'Somebody just decided on this document. Load the page agai
 
 const editDocument = async (id, body, upload, user, isAdmin) => {
   const doc = await ownDocument(id, user, isAdmin);
-  if (doc.transfer) throw refuse(400, 'A transfer is changed in the Taj ERP, not here');
+  if (doc.transfer) throw refuse(400, 'A transfer is changed on the Transfer pages, not here');
+  if (doc.request) throw refuse(400, 'A buyback, cancellation or merger is changed on its own page, not here');
   // What somebody has approved must stay what they saw
   if (doc.stage > 0) throw refuse(409, 'This document already has an approval, so it cannot be changed');
   const name = typed(body?.name, 'document name', 200);
@@ -358,18 +423,25 @@ const editDocument = async (id, body, upload, user, isAdmin) => {
 
 const deleteDocument = async (id, user, isAdmin) => {
   const doc = await ownDocument(id, user, isAdmin);
+  if (doc.request) throw refuse(400, 'Withdraw it on its own page, so its order gets its status back');
   const done = await Doc.updateOne({ _id: doc._id, state: 'pending' }, { $set: { state: 'deleted', waitingFor: null, openTransfer: null, closedAt: new Date(), deletedByName: nameOf(user) } });
   if (!done.modifiedCount) throw refuse(409, JUST_CHANGED);
 };
 
-/** body.stage = the stage on the person's screen, so a double click cannot also approve the next one */
-const decide = async (id, action, body, upload, user) => {
+/**
+ * body.stage = the stage on the person's screen, so a double click cannot also approve the next one.
+ * viaAudit: from Audit → Pre Audit, which has checked who may decide.
+ */
+const decide = async (id, action, body, upload, user, { viaAudit = false } = {}) => {
   const doc = isId(id) ? await Doc.findById(id).lean() : null;
   if (!doc) throw refuse(404, 'This document does not exist');
   if (doc.state !== 'pending') throw refuse(409, `This document is already ${doc.state}`);
   if (Number(body?.stage) !== doc.stage || body?.stage === '') throw refuse(409, JUST_CHANGED);
   const stage = doc.stages[doc.stage];
-  if (!await Setup.exists({ _id: doc.waitingFor, kind: 'authority', users: user._id })) throw refuse(403, `Only ${stage.authorityName} can decide on this stage`);
+  if (doc.request) closings().mustBeOn();
+  const inTovus = Boolean(doc.transfer || doc.request) && paymentsInTovus();
+  if (inTovus && !viaAudit && (await audit().authorityIds()).includes(String(doc.waitingFor))) throw refuse(409, 'This stage is decided in Audit → Pre Audit');
+  if (!viaAudit && !await Setup.exists({ _id: doc.waitingFor, kind: 'authority', users: user._id })) throw refuse(403, `Only ${stage.authorityName} can decide on this stage`);
   const rejected = action === 'rejected';
   const note = typed(body?.note, rejected ? 'reason' : 'note', 1000, rejected);
   if (upload && !stage.canUpload) throw refuse(400, 'No file can be uploaded at this stage');
@@ -378,6 +450,11 @@ const decide = async (id, action, body, upload, user) => {
     if (now && isChanged(doc.transfer, now)) throw refuse(409, 'The order, seller or purchaser of this transfer was changed in the Taj ERP after it was sent. Reject it and send it again.');
   }
   const next = doc.stages[doc.stage + 1];
+  if (inTovus && !rejected) {
+    const authority = (await Setup.findById(doc.waitingFor).select('number').lean())?.number;
+    if (doc.request) await closings().checkApprove(doc.request.kind, doc.request.id, { authority, last: !next, revision: body?.revision });
+    else await work().checkApprove(doc.transfer.tajId, { authority, last: !next });
+  }
   const closed = rejected || !next;
   await withFile(upload, user, async (file) => {
     const done = await Doc.updateOne(
@@ -387,7 +464,7 @@ const decide = async (id, action, body, upload, user) => {
           state: rejected ? 'rejected' : next ? 'pending' : 'approved',
           stage: rejected ? doc.stage : doc.stage + 1,
           waitingFor: closed ? null : next.authority,
-          ...(rejected ? { openTransfer: null } : {}),
+          ...(rejected ? { openTransfer: null, openRequest: null } : {}),
           closedAt: closed ? new Date() : null
         },
         $push: { history: { stage: doc.stage, action, by: user._id, byName: nameOf(user), at: new Date(), note, file } }
@@ -395,8 +472,24 @@ const decide = async (id, action, body, upload, user) => {
     );
     if (!done.modifiedCount) throw refuse(409, JUST_CHANGED);
   });
+  if (!inTovus) return;
+  if (rejected) {
+    if (doc.request) await closings().rejected(doc.request.kind, doc.request.id, note, user);
+    return;
+  }
+  if (next) { await audit().tellAudit(doc, next, user); return; }
+  if (doc.request) {
+    await closings().finish(doc.request.kind, doc.request.id, user).catch((err) => {
+      throw refuse(err.statusCode || 500, `Your approval is saved, but ${doc.request.label} is not carried out yet: ${err.message}. Press Finish on its page to try again.`);
+    });
+    return;
+  }
+  await work().finish(doc.transfer.tajId, user).catch((err) => {
+    throw refuse(err.statusCode || 500, `Your approval is saved, but the purchaser is not the owner yet: ${err.message} Open the transfer and press Finish to try again.`);
+  });
 };
 
 module.exports = {
+  TRANSFER_TYPE, transferRoute, requestRoute, sendRequest, ofRequests, present,
   prepare, getSetup, searchUsers, saveNamed, saveStage, setUsers, remove, documents, myApprovals, addDocument, sendTransfer, ofTransfers, editDocument, deleteDocument, decide, withFile, readFile, MAX_FILE_MB
 };

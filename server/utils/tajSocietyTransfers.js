@@ -12,6 +12,7 @@ const { copyInstallments } = require('./tajSocietyOrderDetail');
 const { fetchMissingOrders } = require('./tajSocietyOrderSync');
 const { feesForOrder } = require('./tajSocietyTransferFees');
 const backgroundCopy = require('./tajBackgroundCopy');
+const { paymentsInTovus, refuseTajCopy } = require('./tajSocietyMaster');
 const { getLiens } = require('./tajSocietyLiens');
 
 const PROCEDURE = 'SP_CRM_GetTransferListingGlobal';
@@ -71,6 +72,7 @@ const tajSource = async () => (await callTajProcedure(PROCEDURE, {
 
 /** Read all active transfers and make the Tovus copy the same */
 const saveTransfers = async (source = tajSource) => {
+  refuseTajCopy();
   const transfers = (await source()).map(toTransfer).filter((t) => Number.isInteger(t.tajId) && t.tajId > 0);
   // An empty answer must not wipe the copy: it is far more likely a Taj ERP problem
   if (!transfers.length) {
@@ -87,7 +89,10 @@ const saveTransfers = async (source = tajSource) => {
   return transfers.length;
 };
 
-const { run: readTransfers, refreshIfOld } = backgroundCopy({ list: LIST, freshMs: 5 * 60 * 1000, read: saveTransfers });
+const copy = backgroundCopy({ list: LIST, freshMs: 5 * 60 * 1000, read: saveTransfers });
+
+/** Once Tovus keeps them nothing is read any more */
+const refreshIfOld = async (options) => (paymentsInTovus() ? { refreshing: false, lastSuccessAt: null, lastError: null } : copy.refreshIfOld(options));
 
 /** Today in Pakistan as UTC midnight, the way due dates are stored */
 const todayInPakistan = () => new Date(`${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' })}T00:00:00.000Z`);
@@ -157,4 +162,4 @@ async function checkOrderForTransfer(orderCode) {
   return { order, checks, fees, feesError };
 }
 
-module.exports = { readTransfers, refreshIfOld, checkOrderForTransfer, toTransfer, LIST };
+module.exports = { readTransfers: copy.run, refreshIfOld, checkOrderForTransfer, toTransfer, LIST };

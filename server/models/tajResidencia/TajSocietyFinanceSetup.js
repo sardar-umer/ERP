@@ -8,6 +8,10 @@ const tajSocietyFinanceSetupSchema = new mongoose.Schema(
     key: { type: String, default: 'main', unique: true },
     startDate: { type: Date, default: null }, // money credited before this day was booked by hand
     advancesAccount: { type: ObjectId, ref: 'Account', default: null }, // Taj Residencia: advances from customers
+    // Buyback, cancellation and merger, all in Taj Residencia
+    refundsAccount: { type: ObjectId, ref: 'Account', default: null }, // owed to customers until their cheque is paid
+    premiumAccount: { type: ObjectId, ref: 'Account', default: null }, // buyback premium (expense)
+    feesAccount: { type: ObjectId, ref: 'Account', default: null }, // penalties, merger fees, buyback discount (income)
     banks: [{
       _id: false,
       bankId: Number, // TajSocietyBank.tajId

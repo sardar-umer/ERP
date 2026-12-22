@@ -20,7 +20,9 @@ const tajSocietyLienSchema = new mongoose.Schema(
     dischargeDate: { type: Date, default: null },
     referenceNumber: { type: String, default: '' },
     readAt: { type: Date, default: null },
-    removedFromTajAt: { type: Date, default: null }
+    removedFromTajAt: { type: Date, default: null }, // or removed in Tovus
+    log: { type: [{ _id: false, at: Date, byName: String, note: String }], default: undefined }, // in Tovus
+    rev: { type: Number }
   },
   { timestamps: true }
 );

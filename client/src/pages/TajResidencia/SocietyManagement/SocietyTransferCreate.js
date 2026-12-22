@@ -1,18 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Alert, Autocomplete, Box, Button, Checkbox, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Grid,
+  Alert, Autocomplete, Box, Button, Checkbox, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Grid,
   IconButton, InputAdornment, MenuItem, Paper, Stack, TextField, Tooltip, Typography, useMediaQuery
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
-import { CheckCircle as OkIcon, Close as CloseIcon, Help as UnknownIcon, Search as SearchIcon, Warning as WarningIcon } from '@mui/icons-material';
+import { Block as BlockedIcon, CheckCircle as OkIcon, Close as CloseIcon, Help as UnknownIcon, Search as SearchIcon, Warning as WarningIcon } from '@mui/icons-material';
 import api from '../../../services/api';
+import SocietyCustomerPicker from './SocietyCustomerPicker';
 import { fmtMoney } from './societyFormat';
 
 const BASE = '/taj-residencia/society-management';
 const NO_SAVING = 'Not available yet: the Taj ERP has no API for creating transfers. Create it in the Taj ERP.';
-const EMPTY = { purchaser: null, feeId: '', through: null, openingFee: '', notes: '', special: false };
+const EMPTY = { purchaser: null, feeId: '', through: null, openingFee: '', notes: '', special: false, joint: [] };
 const CHECK_ICONS = {
-  ok: { Icon: OkIcon, color: 'success.main' }, warning: { Icon: WarningIcon, color: 'warning.main' }, unknown: { Icon: UnknownIcon, color: 'text.disabled' }
+  blocked: { Icon: BlockedIcon, color: 'error.main' }, ok: { Icon: OkIcon, color: 'success.main' }, warning: { Icon: WarningIcon, color: 'warning.main' }, unknown: { Icon: UnknownIcon, color: 'text.disabled' }
 };
 
 const Section = ({ title, children, md = 4 }) => (
@@ -38,8 +39,8 @@ const customerParams = (typed) => {
   return t.replace(/\D/g, '').length >= 6 ? { cnic: t } : { code: t };
 };
 
-/** New transfer: order with its checks, purchaser and transfer details. Cannot be saved until the Taj ERP has an API for it. */
-export default function SocietyTransferCreate({ open, onClose }) {
+/** New transfer: order with its checks, purchaser and transfer details. Can be saved once Tovus keeps the transfers. */
+export default function SocietyTransferCreate({ open, onClose, onCreated, special = false, startOrder = '' }) {
   const theme = useTheme();
   const small = useMediaQuery(theme.breakpoints.down('md'));
   const [orderCode, setOrderCode] = useState('');
@@ -51,20 +52,25 @@ export default function SocietyTransferCreate({ open, onClose }) {
   const [customers, setCustomers] = useState([]);
   const [lookingUp, setLookingUp] = useState(false);
   const [agents, setAgents] = useState([]);
+  const [addingJoint, setAddingJoint] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const latestOrder = useRef(0);
 
   useEffect(() => {
     if (!open) return;
     latestOrder.current += 1; // an answer for the window that was closed must not show up here
-    setOrderCode('');
+    setOrderCode(startOrder);
+    setSaving(false);
+    setSaveError('');
     setFound(null);
     setSearching(false);
     setError('');
-    setForm(EMPTY);
+    setForm({ ...EMPTY, special });
     setTyped('');
     setCustomers([]);
     api.get(`${BASE}/sales-orders/filters`).then((res) => setAgents(res.data?.data?.agents || [])).catch(() => {});
-  }, [open]);
+  }, [open, special, startOrder]);
 
   useEffect(() => {
     const picked = form.purchaser && typed === form.purchaser.name;
@@ -93,6 +99,7 @@ export default function SocietyTransferCreate({ open, onClose }) {
     const mine = latestOrder.current;
     setSearching(true);
     setError('');
+    setSaveError('');
     setFound(null);
     setForm((f) => ({ ...f, feeId: '' })); // the fees belong to the order's plot size
     try {
@@ -110,10 +117,27 @@ export default function SocietyTransferCreate({ open, onClose }) {
   const fees = found?.fees || [];
   const fee = fees.find((f) => f.tajId === form.feeId);
   const digits = (v) => String(v || '').replace(/\D/g, '');
+  const inTovus = Boolean(found?.inTovus);
+  const blocked = Boolean(found?.checks.some((c) => c.state === 'blocked'));
+  const create = async () => {
+    setSaving(true);
+    setSaveError('');
+    try {
+      const { tajId } = (await api.post(`${BASE}/transfers`, {
+        orderNumber: order.orderNumber, feeId: form.feeId, purchaserTajId: form.purchaser.tajId, jointTajIds: form.joint.map((c) => c.tajId), through: form.through || '',
+        openingFee: form.openingFee, notes: form.notes, isSpecial: form.special
+      })).data.data;
+      onCreated(`Transfer ${tajId} of order ${order.orderNumber} was created and sent for approval`);
+    } catch (err) {
+      setSaveError(err.response?.data?.message || 'Could not create the transfer');
+    } finally {
+      setSaving(false);
+    }
+  };
   const sameCustomer = Boolean(order && form.purchaser && digits(form.purchaser.cnic) && digits(form.purchaser.cnic) === digits(order.customer.cnic));
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="lg" fullScreen={small} aria-labelledby="transfer-create-title">
+    <Dialog open={open} onClose={saving ? undefined : onClose} fullWidth maxWidth="lg" fullScreen={small} aria-labelledby="transfer-create-title">
       <DialogTitle id="transfer-create-title" sx={{ pr: 6 }}>
         New transfer
         <IconButton aria-label="Close" onClick={onClose} sx={{ position: 'absolute', right: 12, top: 12 }}><CloseIcon /></IconButton>
@@ -179,13 +203,19 @@ export default function SocietyTransferCreate({ open, onClose }) {
                 <Lines rows={[['Code', form.purchaser?.code], ['CNIC', form.purchaser?.cnic], ['Mobile', form.purchaser?.mobile]]} />
               </Box>
               {sameCustomer ? <Alert severity="warning" sx={{ mb: 1.5 }}>The purchaser is the current owner.</Alert> : null}
+              {inTovus ? (
+                <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1} sx={{ mb: 1.5 }}>
+                  {form.joint.map((c) => <Chip key={c.tajId} size="small" label={`Joint: ${c.name}`} onDelete={() => set('joint', form.joint.filter((x) => x.tajId !== c.tajId))} />)}
+                  <Button size="small" onClick={() => setAddingJoint(true)}>Add joint purchaser</Button>
+                </Stack>
+              ) : null}
               <Autocomplete size="small" options={agents} value={form.through} onChange={(_, v) => set('through', v)}
                 renderInput={(params) => <TextField {...params} label="Transferred through" />} />
             </Section>
             <Section title="Transfer">
               <Stack spacing={2}>
                 <TextField select size="small" label="Transfer type" value={form.feeId} onChange={(e) => set('feeId', e.target.value)} disabled={!fees.length}
-                  helperText={fees.length ? '' : found.feesError ? `The fees could not be read. ${found.feesError}` : `The Taj ERP has no transfer fee for ${order.size || 'this plot size'}`}>
+                  helperText={fees.length ? '' : found.feesError ? `The fees could not be read. ${found.feesError}` : `There is no transfer fee for ${order.size || 'this plot size'}. Add it in Transfer Fee first.`}>
                   {fees.map((f) => <MenuItem key={f.tajId} value={f.tajId}>{f.typeName} (Rs {fmtMoney(f.fee)})</MenuItem>)}
                 </TextField>
                 <Lines rows={[['Transfer fee', fee ? `Rs ${fmtMoney(fee.fee)}` : '']]} />
@@ -201,10 +231,19 @@ export default function SocietyTransferCreate({ open, onClose }) {
         ) : null}
       </DialogContent>
       <DialogActions sx={{ px: 3, py: 1.5 }}>
-        <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>Transfers are still created in the Taj ERP. Nothing is saved here yet.</Typography>
-        <Button onClick={onClose}>Close</Button>
-        <Tooltip title={NO_SAVING}><span><Button variant="contained" disabled>Create transfer</Button></span></Tooltip>
+        <Typography variant="body2" color={saveError ? 'error' : 'text.secondary'} sx={{ flex: 1 }}>
+          {saveError || (!found ? '' : !inTovus ? 'Transfers are still created in the Taj ERP. Nothing is saved here yet.'
+            : blocked ? 'This order cannot be transferred now: see "Ready for transfer?".' : 'The fee is put on the order, due in 30 days, and the transfer goes for approval.')}
+        </Typography>
+        <Button onClick={onClose} disabled={saving}>Close</Button>
+        <Tooltip title={found && !inTovus ? NO_SAVING : ''}>
+          <span><Button variant="contained" onClick={create} disabled={!inTovus || blocked || saving || !form.purchaser || !form.feeId}>{saving ? 'Creating…' : 'Create transfer'}</Button></span>
+        </Tooltip>
       </DialogActions>
+      {addingJoint ? (
+        <SocietyCustomerPicker title="Joint purchaser" onClose={() => setAddingJoint(false)}
+          onPick={(c) => { setAddingJoint(false); setForm((f) => (f.joint.some((x) => x.tajId === c.tajId) || f.purchaser?.tajId === c.tajId ? f : { ...f, joint: [...f.joint, c] })); }} />
+      ) : null}
     </Dialog>
   );
 }

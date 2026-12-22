@@ -6,6 +6,7 @@ import {
 } from '@mui/material';
 import { Search as SearchIcon } from '@mui/icons-material';
 import api from '../../../services/api';
+import SocietyTransferCreate from './SocietyTransferCreate';
 import useSocietyOrder from './useSocietyOrder';
 import { OrderAlerts, OrderSummary } from './SocietyOrderParts';
 import { fmtDateTime, fmtDay, fmtMoney } from './societyFormat';
@@ -18,7 +19,7 @@ const COLUMNS = ['Order Code', 'Seller', 'Purchaser', 'Transfer Fee', 'Category'
 const INSTALLMENT_COLORS = { Overdue: 'error', 'Up to date': 'info', 'Fully paid': 'success' };
 
 /** Special transfers before (queue) and after (under process) T&R has cleared them */
-function Requests({ onOpen, openOrder }) {
+function Requests({ onOpen, openOrder, again }) {
   const [query, setQuery] = useState({ tab: 0, page: 0, limit: 25 });
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -42,7 +43,7 @@ function Requests({ onOpen, openOrder }) {
       if (mine === latest.current) setLoading(false);
     }
   }, [query]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); }, [load, again]);
 
   // The Taj ERP needs up to 20 seconds for a new list: the old one stays until then
   const refreshing = Boolean(data?.sync?.refreshing);
@@ -114,7 +115,7 @@ function Requests({ onOpen, openOrder }) {
         onRowsPerPageChange={(e) => setQuery((q) => ({ ...q, page: 0, limit: Number(e.target.value) }))}
       />
       <Typography variant="body2" color="text.secondary">
-        View only: special transfers are still created in the Taj ERP{data?.sync?.lastSuccessAt ? `. List read ${fmtDateTime(data.sync.lastSuccessAt)}` : ''}.
+        {data?.inTovus ? 'The queue holds what waits for its first approval; the rest is under process' : 'View only: special transfers are still created in the Taj ERP'}{data?.sync?.lastSuccessAt ? `. List read ${fmtDateTime(data.sync.lastSuccessAt)}` : ''}.
       </Typography>
     </Paper>
   );
@@ -126,6 +127,8 @@ export default function SocietySpecialTransferCreate() {
   const selected = searchParams.get('order') || '';
   const [typed, setTyped] = useState(selected);
   const { data, loading, error } = useSocietyOrder(selected);
+  const [creating, setCreating] = useState(false);
+  const [created, setCreated] = useState({ message: '', times: 0 });
   const top = useRef(null);
 
   const open = (orderCode) => {
@@ -149,11 +152,15 @@ export default function SocietySpecialTransferCreate() {
               startIcon={loading ? <CircularProgress size={14} /> : <SearchIcon />}>Search By Order Code</Button>
           </Stack>
         </Stack>
+        {created.message ? <Alert severity="success" sx={{ mb: 2 }}>{created.message}</Alert> : null}
         {error ? <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert> : null}
         {data ? <OrderAlerts data={data} /> : null}
         <OrderSummary data={data} />
+        {data ? <Button variant="contained" sx={{ mt: 2 }} onClick={() => { setCreated((c) => ({ ...c, message: '' })); setCreating(true); }}>Create Special Transfer</Button> : null}
       </Paper>
-      <Requests onOpen={openFromList} openOrder={selected} />
+      <Requests onOpen={openFromList} openOrder={selected} again={created.times} />
+      <SocietyTransferCreate special startOrder={selected} open={creating} onClose={() => setCreating(false)}
+        onCreated={(message) => { setCreating(false); setCreated((c) => ({ message, times: c.times + 1 })); }} />
     </Box>
   );
 }

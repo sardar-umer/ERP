@@ -9,6 +9,8 @@ const TajSocietyPlot = require('../models/tajResidencia/TajSocietyPlot');
 const { preparePlots } = require('./tajSocietyPlots');
 const { callTajProcedure } = require('./tajErpApi');
 const { decode } = require('./tajErpValues');
+const Item = require('../models/tajResidencia/TajSocietyInventoryItem');
+const { paymentsInTovus } = require('./tajSocietyMaster');
 
 const CACHE_MS = 20 * 1000;
 const CLOSED = ['Merged', 'CANCELLED', 'Cancel/Refund', 'Buyback completed']; // the order no longer holds its plot
@@ -41,7 +43,7 @@ const readOrders = async () => {
     TajSocietyOrder.find({ removedFromTajAt: null })
       .select('orderNumber orderCode status orderDate customerName block blockCode itemCode orderType plotSize plotNumber').sort({ orderNumber: -1 }).lean(),
     TajSocietyOrderDetail.find({ tajPlotId: { $ne: null } }).select('orderNumber plotStreet plotCategory listPrice').lean(),
-    TajSocietyPlot.find().select('-_id tajId itemCode plotNumber sector street size type category price status isActive possession possessionDate').lean()
+    TajSocietyPlot.find().select('-_id tajId itemCode plotNumber sector street size type category price status isActive possession possessionDate description map sectorCode').lean()
   ]);
   const streetOf = new Map(list.filter((p) => p.itemCode).map((p) => [p.itemCode, p.street]));
   const detailOf = new Map(details.map((d) => [d.orderNumber, d]));
@@ -89,6 +91,11 @@ const readOrders = async () => {
     if (o) used.add(p.itemCode);
     return {
       ...(o || { orderNumber: null, orderCode: '', customerName: '', status: '', orderDate: null, isRead: false, isOnOrder: false, otherOrders: '' }),
+      plotId: p.tajId,
+      isActive: p.isActive,
+      rawStatus: p.status,
+      description: p.description || '',
+      map: p.map || '',
       itemCode: p.itemCode,
       plotNumber: p.plotNumber || o?.plotNumber || '',
       sector: p.sector || o?.sector || '',
@@ -117,8 +124,21 @@ const ordersAndPlots = () => {
   return saved.data;
 };
 
-/** Plots per type and status, as the Taj ERP counts them (all plots, also the unsold ones) */
+/** After something was changed in Tovus */
+const forget = () => { saved = null; };
+
+/** The lists kept in Tovus, with the ones no plot uses yet */
+const itemsOf = (kind) => (paymentsInTovus() ? Item.find({ kind, removedAt: null }).lean() : []);
+const itemColumns = () => (paymentsInTovus() ? [{ key: 'offered', label: 'For New Plots' }] : []);
+const withItem = (item) => ({ itemKey: item?.code || '', offered: item ? (item.isOpen ? 'Yes' : 'No') : '', description: item?.description || '' });
+
+/** Plots per type and status (all plots, also the unsold ones): as the Taj ERP counts them, or Tovus once it keeps them */
 const tajCounts = async () => {
+  if (paymentsInTovus()) {
+    await preparePlots();
+    const groups = await TajSocietyPlot.aggregate([{ $match: { isActive: true } }, { $group: { _id: { type: '$type', status: '$status' }, plots: { $sum: 1 } } }]);
+    return groups.map((g) => ({ type: g._id.type || 'Other', status: g._id.status || 'Not set', plots: g.plots }));
+  }
   const { rows } = await callTajProcedure('SP_InventoryDashBoardStats', {}, { cacheMs: 2 * 60 * 1000 });
   return rows.map((r) => ({
     type: String(r.ItemTypeTitle || 'Other').trim(),
@@ -182,14 +202,18 @@ const LISTS = {
       const { orders, plots } = await ordersAndPlots();
       const plotsOf = new Map(groupBy(plots, (p) => p.sector).map((g) => [g.key, g.rows]));
       const ordersOf = new Map(groupBy(orders, (o) => o.sector).map((g) => [g.key, g.rows]));
+      const items = await itemsOf('sector');
+      const used = groupBy([...orders, ...plots].filter((o) => o.sector), (o) => o.sector);
+      const unused = items.filter((i) => !used.some((u) => u.key === i.name)).map((i) => ({ key: i.name, rows: [] }));
       return {
         columns: [
           COLUMN.sector, { key: 'code', label: 'Taj ID', kind: 'number' }, { key: 'types', label: 'Plot Types' }, COLUMN.sizes,
-          ...ON_ORDERS, { key: 'waiting', label: 'Orders Without a Plot No', kind: 'number' }
+          ...ON_ORDERS, { key: 'waiting', label: 'Orders Without a Plot No', kind: 'number' }, ...itemColumns()
         ],
-        rows: groupBy([...orders, ...plots].filter((o) => o.sector), (o) => o.sector).map(({ key, rows }) => ({
+        rows: [...used, ...unused].map(({ key, rows }) => ({
+          ...withItem(items.find((i) => i.name === key)),
           sector: key,
-          code: Number(rows.find((o) => o.sectorCode)?.sectorCode) || null,
+          code: Number(items.find((i) => i.name === key)?.code || rows.find((o) => o.sectorCode)?.sectorCode) || null,
           types: distinct(rows, 'type').join(', '),
           sizes: distinct(rows, 'size').join(', '),
           ...countPlots(plotsOf.get(key) || []),
@@ -203,10 +227,17 @@ const LISTS = {
     filters: ['sector'],
     build: async () => {
       const plots = (await ordersAndPlots()).plots.filter((p) => p.street);
+      const [streets, sectors] = await Promise.all([itemsOf('street'), itemsOf('sector')]);
+      const sectorName = new Map(sectors.map((i) => [i.code, i.name]));
+      const items = new Map(streets.map((i) => [`${sectorName.get(i.sectorCode) || ''}|${i.name}`, i]));
+      const used = groupBy(plots, (p) => `${p.sector}|${p.street}`);
+      const unused = [...items.keys()].filter((key) => !used.some((u) => u.key === key)).map((key) => ({ key, rows: [] }));
       return {
-        columns: [...pick('sector', 'street', 'sizes'), ...ON_ORDERS],
-        rows: groupBy(plots, (p) => `${p.sector}|${p.street}`)
-          .map(({ rows }) => ({ sector: rows[0].sector, street: rows[0].street, sizes: distinct(rows, 'size').join(', '), ...countPlots(rows) }))
+        columns: [...pick('sector', 'street', 'sizes'), ...ON_ORDERS, ...itemColumns()],
+        rows: [...used, ...unused]
+          .map(({ key, rows }) => ({
+            ...withItem(items.get(key)), sector: rows[0]?.sector ?? key.split('|')[0], street: rows[0]?.street ?? items.get(key).name, sizes: distinct(rows, 'size').join(', '), ...countPlots(rows)
+          }))
           .sort((a, b) => compare(a.sector, b.sector) || compare(a.street, b.street))
       };
     }
@@ -216,15 +247,25 @@ const LISTS = {
     build: async () => {
       // A plot can have several: "Corner, Park Face"
       const each = (await ordersAndPlots()).plots.flatMap((p) => [...new Set(p.category.split(',').map((c) => c.trim()).filter(Boolean))].map((category) => ({ ...p, category })));
+      const items = await itemsOf('category');
+      const used = groupBy(each, (p) => p.category);
+      const unused = items.filter((i) => !used.some((u) => u.key.toLowerCase() === i.name.toLowerCase())).map((i) => ({ key: i.name, rows: [] }));
       return {
-        columns: [COLUMN.category, { key: 'sectors', label: 'Sectors' }, ...ON_ORDERS],
-        rows: groupBy(each, (p) => p.category)
-          .map(({ key, rows }) => ({ category: key, sectors: distinct(rows, 'sector').join(', '), ...countPlots(rows) }))
+        columns: [COLUMN.category, ...(items.length ? [{ key: 'percent', label: 'Adds to the Price (%)', kind: 'number' }] : []), { key: 'sectors', label: 'Sectors' }, ...ON_ORDERS, ...itemColumns()],
+        rows: [...used, ...unused]
+          .map(({ key, rows }) => ({ ...withItem(items.find((i) => i.name.toLowerCase() === key.toLowerCase())), percent: items.find((i) => i.name.toLowerCase() === key.toLowerCase())?.percent || 0, category: key, sectors: distinct(rows, 'sector').join(', '), ...countPlots(rows) }))
           .sort((a, b) => b.plots - a.plots)
       };
     }
   },
-  'plot-types': { title: 'Plot Types', build: () => countTable('type', 'status', 'Plot Type') },
+  'plot-types': {
+    title: 'Plot Types',
+    build: async () => {
+      const [table, items] = await Promise.all([countTable('type', 'status', 'Plot Type'), itemsOf('type')]);
+      const unused = items.filter((i) => !table.rows.some((r) => r.type === i.name)).map((i) => ({ type: i.name, total: 0 }));
+      return { ...table, columns: [...table.columns, ...itemColumns()], rows: [...table.rows, ...unused].map((r) => ({ ...withItem(items.find((i) => i.name === r.type)), ...r })) };
+    }
+  },
   pricing: {
     title: 'Pricing',
     filters: ['sector', 'type', 'size'],
@@ -253,7 +294,7 @@ const LISTS = {
     needsDetails: true,
     build: async () => ({
       columns: [
-        ...pick('plotNumber', 'sector', 'street', 'size', 'type', 'category'), { key: 'plotStatus', label: 'Plot Status' }, { key: 'possession', label: 'Possession' }, { key: 'price', label: 'List Price (Rs)', kind: 'money' },
+        ...pick('plotNumber', 'sector', 'street', 'size', 'type', 'category'), { key: 'plotStatus', label: 'Plot Status' }, ...(paymentsInTovus() ? [{ key: 'description', label: 'Description' }] : []), { key: 'possession', label: 'Possession' }, { key: 'price', label: 'List Price (Rs)', kind: 'money' },
         ...pick('orderCode', 'customerName', 'status'), { key: 'otherOrders', label: 'Also on Order', kind: 'warning' }
       ],
       rows: [...(await ordersAndPlots()).plots].sort((a, b) => compare(a.sector, b.sector) || compare(a.plotNumber, b.plotNumber))
@@ -283,6 +324,7 @@ const isList = (name) => Object.hasOwn(LISTS, name);
 
 /** q: { view, search, sector, type, size, status, sortBy, sortDir }. Returns every matching row. */
 const readList = async (name, q) => {
+  if (paymentsInTovus()) await require('./tajSocietyInventoryEdit').prepare(); // required here: that file needs this one
   const list = LISTS[name];
   const view = list.views?.includes(q.view) ? q.view : list.views?.[0];
   const { columns, rows: all, totals } = await list.build(view);
@@ -322,4 +364,4 @@ const plotChoices = async () => {
   }).sort((a, b) => compare(a.sector, b.sector) || compare(a.size, b.size));
 };
 
-module.exports = { isList, readList, plotChoices };
+module.exports = { isList, readList, plotChoices, forget, tajCounts };

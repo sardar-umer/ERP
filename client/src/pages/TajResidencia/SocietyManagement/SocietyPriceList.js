@@ -3,10 +3,12 @@ import {
   Alert, Box, Button, Checkbox, Chip, CircularProgress, FormControlLabel, Grid, IconButton, MenuItem, Paper, Stack, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, TextField, Tooltip, Typography
 } from '@mui/material';
-import { ArrowBack as BackIcon, Edit as EditIcon } from '@mui/icons-material';
+import { Add as AddIcon, ArrowBack as BackIcon, Edit as EditIcon } from '@mui/icons-material';
 import api from '../../../services/api';
 import { FormWindow } from './SocietyCharges';
+import { makeField, useWorkSetup } from './SocietyWorkParts';
 import { fmtDateTime, fmtMoney } from './societyFormat';
+import { WORK_URL } from './societyWork';
 
 export const BOOKINGS_URL = '/taj-residencia/society-management/bookings';
 
@@ -43,8 +45,27 @@ function PriceWindow({ row, onSaved, onClose }) {
   );
 }
 
-/** Society Management → Sales Order → Price list: price of each plot size, used by new bookings */
-export default function SocietyPriceList({ canChange, onBack }) {
+function SizeWindow({ onSaved, onClose }) {
+  const [setup] = useWorkSetup('/inventory/setup');
+  const [f, setF] = useState({ sectorCode: '', type: '', size: '', price: '', processingFee: '' });
+  const field = makeField(f, setF);
+  const number = { type: 'number', inputProps: { min: 0, step: 'any' } };
+  const save = async () => { await api.post(`${WORK_URL}/inventory/sizes`, f); onSaved(`${f.size.trim()} was added to the price list`); };
+  return (
+    <FormWindow title="New plot size" button="Add size" onSave={save} onClose={onClose}>
+      <Grid container spacing={2} sx={{ pt: 1 }}>
+        {field('sectorCode', 'Sector', { required: true, choices: (setup.sectors || []).map((s) => ({ value: s.code, label: s.name })) })}
+        {field('type', 'Plot type', { required: true, choices: (setup.types || []).map((t) => t.name) })}
+        {field('size', 'Size, such as 25x50', { required: true, sm: 12 })}
+        {field('price', 'Price (Rs)', { required: true, ...number })}
+        {field('processingFee', 'Processing fee (Rs)', number)}
+      </Grid>
+    </FormWindow>
+  );
+}
+
+/** Society Management → Sales Order and Inventory → Pricing: price of each plot size, used by new bookings */
+export default function SocietyPriceList({ canChange, onBack, backLabel = 'Back to sales orders' }) {
   const [rows, setRows] = useState(null);
   const [filters, setFilters] = useState({ sector: '', type: '', size: '' });
   const [open, setOpen] = useState(null);
@@ -59,6 +80,7 @@ export default function SocietyPriceList({ canChange, onBack }) {
   }, []);
   useEffect(() => { load(); }, [load]);
 
+  const saved = (text) => { setOpen(null); setMessage({ severity: 'success', text }); load(); };
   const options = useMemo(() => ({
     sector: [...new Set((rows || []).map((r) => r.sector).filter(Boolean))], type: [...new Set((rows || []).map((r) => r.type).filter(Boolean))].sort()
   }), [rows]);
@@ -76,8 +98,11 @@ export default function SocietyPriceList({ canChange, onBack }) {
 
   return (
     <Box>
-      <Button startIcon={<BackIcon />} onClick={onBack} sx={{ mb: 2 }}>Back to sales orders</Button>
-      <Typography variant="h6" fontWeight={700}>Plot price list</Typography>
+      <Button startIcon={<BackIcon />} onClick={onBack} sx={{ mb: 2 }}>{backLabel}</Button>
+      <Stack direction="row" justifyContent="space-between" alignItems="center">
+        <Typography variant="h6" fontWeight={700}>Plot price list</Typography>
+        {canChange ? <Button size="small" variant="contained" startIcon={<AddIcon />} onClick={() => { setMessage(null); setOpen('new'); }}>New size</Button> : null}
+      </Stack>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         New bookings take the price from here. Corner, boulevard, park face and golf view plots cost 10% more each, boulevards over 100 feet 15%.
       </Typography>
@@ -120,7 +145,8 @@ export default function SocietyPriceList({ canChange, onBack }) {
         </TableContainer>
       ) : null}
       {rows ? <Stack sx={{ mt: 1 }}><Typography variant="caption" color="text.secondary">{shown.length} of {rows.length} sizes</Typography></Stack> : null}
-      {open ? <PriceWindow row={open} onClose={() => setOpen(null)} onSaved={(text) => { setOpen(null); setMessage({ severity: 'success', text }); load(); }} /> : null}
+      {open === 'new' ? <SizeWindow onClose={() => setOpen(null)} onSaved={saved} /> : null}
+      {open?.code ? <PriceWindow row={open} onClose={() => setOpen(null)} onSaved={saved} /> : null}
     </Box>
   );
 }

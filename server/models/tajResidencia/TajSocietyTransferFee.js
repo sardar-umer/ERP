@@ -9,6 +9,7 @@ const tajSocietyTransferFeeSchema = new mongoose.Schema(
     itemTypeId: { type: Number, default: null },
     plotType: { type: String, default: '' },
     fee: { type: Number, default: 0 },
+    log: { type: [{ _id: false, at: Date, byName: String, note: String }], default: undefined }, // added or changed in Tovus
     removedFromTajAt: { type: Date, default: null }
   },
   { timestamps: true }

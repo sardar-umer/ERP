@@ -32,7 +32,10 @@ const tajSocietyOrderSchema = new mongoose.Schema(
     comments: { type: String, trim: true, default: '' },
     // Not set = as in the Taj ERP (TajSocietyHistory, order_owner)
     jointOwners: { type: [{ _id: false, tajId: Number, code: String, name: String, cnic: String, mobile: String }], default: undefined },
-    ownerLog: { type: [{ _id: false, at: Date, byName: String, note: String }], default: undefined },
+    ownerLog: { type: [{ _id: false, at: Date, byName: String, note: String, transfer: Number, request: mongoose.Schema.Types.ObjectId }], default: undefined }, // what changed the owner or closed the order
+    // Changed in Order Master, newest last
+    editLog: { type: [{ _id: false, at: Date, byName: String, note: String, reason: String }], default: undefined },
+    hiddenAt: { type: Date, default: null }, // hidden in Order Master; removedFromTajAt then keeps it out of every list
     rev: { type: Number },
 
     sourceHash: { type: String, default: '' },

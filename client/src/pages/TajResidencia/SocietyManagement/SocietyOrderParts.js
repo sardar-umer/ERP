@@ -27,7 +27,7 @@ export function OrderAlerts({ data }) {
   const { order, detail } = data;
   return (
     <>
-      {order.removedFromTajAt ? (
+      {order.removedFromTajAt && !order.hiddenAt ? (
         <Alert severity="warning" sx={{ mb: 2 }}>This order is no longer in the Taj ERP (since {fmtDateTime(order.removedFromTajAt)}).</Alert>
       ) : null}
       {data.stale ? (

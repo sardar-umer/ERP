@@ -16,6 +16,9 @@ import SocietySalesOrders from './SocietySalesOrders';
 import SocietySalesOps from './SocietySalesOps';
 import SocietyOrderMaster from './SocietyOrderMaster';
 import SocietyLiens from './SocietyLiens';
+import SocietyRestrictions from './SocietyRestrictions';
+import SocietyCreditNotes from './SocietyCreditNotes';
+import SocietyForms from './SocietyForms';
 import SocietySurcharge from './SocietySurcharge';
 import SocietyTransferFees from './SocietyTransferFees';
 import SocietyCheckList from './SocietyCheckList';
@@ -35,7 +38,7 @@ import {
 } from './SocietyOrderRequests';
 import {
   SpecialFinancePage, SpecialFinanceSupervisorPage, SpecialLetterPage, SpecialSupervisorPage,
-  TransferCreatePage, TransferFinancePage, TransferFinanceSupervisorPage, TransferLegalPage, TransferSupervisorPage
+  TransferAuditPage, TransferCreatePage, TransferTaxPage, TransferFinancePage, TransferFinanceSupervisorPage, TransferLegalPage, TransferSupervisorPage
 } from './SocietyTransfers';
 
 // Pages already built in Tovus (the rest show where they come from until they are moved over)
@@ -46,6 +49,9 @@ const BUILT_PAGES = {
   [`${SOCIETY_BASE_PATH}/ops/sales-ops`]: SocietySalesOps,
   [`${SOCIETY_BASE_PATH}/ops/order-master`]: SocietyOrderMaster,
   [`${SOCIETY_BASE_PATH}/lien`]: SocietyLiens,
+  [`${SOCIETY_BASE_PATH}/plot-restriction`]: SocietyRestrictions,
+  [`${SOCIETY_BASE_PATH}/credit-notes`]: SocietyCreditNotes,
+  [`${SOCIETY_BASE_PATH}/form-series`]: SocietyForms,
   [`${SOCIETY_BASE_PATH}/surcharge`]: SocietySurcharge,
   [`${SOCIETY_BASE_PATH}/statement-of-dues`]: SocietyDues,
   [`${SOCIETY_BASE_PATH}/payment-plans`]: SocietyPaymentPlans,
@@ -69,6 +75,8 @@ const BUILT_PAGES = {
   [`${SOCIETY_BASE_PATH}/transfer/finance`]: TransferFinancePage,
   [`${SOCIETY_BASE_PATH}/transfer/finance-supervisor`]: TransferFinanceSupervisorPage,
   [`${SOCIETY_BASE_PATH}/transfer/legal-supervisor`]: TransferLegalPage,
+  [`${SOCIETY_BASE_PATH}/transfer/tax-supervisor`]: TransferTaxPage,
+  [`${SOCIETY_BASE_PATH}/transfer/audit-supervisor`]: TransferAuditPage,
   [`${SOCIETY_BASE_PATH}/special-transfer/create`]: SocietySpecialTransferCreate,
   [`${SOCIETY_BASE_PATH}/special-transfer/supervisor`]: SpecialSupervisorPage,
   [`${SOCIETY_BASE_PATH}/special-transfer/finance`]: SpecialFinancePage,

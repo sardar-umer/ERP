@@ -9,6 +9,7 @@ import useSocietyOrder from './useSocietyOrder';
 import { requestsUrl } from './societyOrderRequestKinds';
 import { OrderAlerts, OrderSummary } from './SocietyOrderParts';
 import { changeLines } from './societyUpgradeText';
+import { RefundFields } from './SocietyClosingWindows';
 import { fmtDateTime, fmtMoney } from './societyFormat';
 
 /** Runs a save; the window stays open with the message when it fails */
@@ -42,11 +43,13 @@ const AMOUNT = /^-?\d{1,12}(\.\d{1,2})?$/;
 export const premiumText = (n) => (n ? `${n > 0 ? 'Premium' : 'Discount'} Rs ${fmtMoney(Math.abs(n))}` : 'None');
 
 /** Create a request, as in the Taj ERP: find the order, then the notes (for a buyback also the premium or discount) */
-export function CreateWindow({ kind, startWith, onClose, onSaved }) {
+export function CreateWindow({ kind, startWith, on = false, taj, onClose, onSaved }) {
   const [typed, setTyped] = useState(startWith);
   const [orderCode, setOrderCode] = useState(startWith);
-  const [amount, setAmount] = useState('');
-  const [notes, setNotes] = useState('');
+  const [amount, setAmount] = useState(taj?.premiumAmount ? String(taj.premiumAmount) : '');
+  const [notes, setNotes] = useState(taj?.narration || '');
+  const [money, setMoney] = useState({ refund: null, penalty: taj?.penalty ? String(taj.penalty) : '' });
+  const asksRefund = on && kind.path === 'cancellations';
   const { data, loading, error: orderError } = useSocietyOrder(orderCode);
   const { busy, error, save } = useSave(onSaved);
   const order = data?.order;
@@ -73,7 +76,7 @@ export function CreateWindow({ kind, startWith, onClose, onSaved }) {
         </Stack>
         {orderError ? <Alert severity="error" sx={{ mb: 2 }}>{orderError}</Alert> : null}
         {order && !usual ? (
-          <Alert severity="warning" sx={{ mb: 2 }}>This order is &quot;{order.status || 'without status'}&quot; in the Taj ERP. Check it before making a request.</Alert>
+          <Alert severity="warning" sx={{ mb: 2 }}>This order is &quot;{order.status || 'without status'}&quot;{on ? '' : ' in the Taj ERP'}. Check it before making a request.</Alert>
         ) : null}
         {data ? <OrderAlerts data={data} /> : null}
         <OrderSummary data={data} />
@@ -90,12 +93,14 @@ export function CreateWindow({ kind, startWith, onClose, onSaved }) {
             <TextField required fullWidth multiline label="Notes" value={notes} inputProps={{ maxLength: 2000 }} helperText="Shown to the approvers as the narration" onChange={(e) => setNotes(e.target.value)} />
           </Grid>
         </Grid>
+        {asksRefund ? <Box sx={{ mt: 2 }}><RefundFields {...money} onChange={(v) => setMoney((m) => ({ ...m, ...v }))} /></Box> : null}
+        {on ? <Alert severity="info" sx={{ mt: 2 }}>It goes straight to the approvers in the Approval Master. The order is in progress until they decide.</Alert> : null}
         {error ? <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert> : null}
       </DialogContent>
       <DialogActions>
         <Button variant="outlined" disabled={busy} onClick={onClose}>Close</Button>
-        <Button variant="contained" disabled={busy || !ready || !amountOk || !notes.trim()}
-          onClick={() => save(() => api.post(requestsUrl(kind), { order: orderCode, amount: plain, narration: notes }), `${kind.title} request of order ${orderCode} created`)}>Create {kind.title} Request</Button>
+        <Button variant="contained" disabled={busy || (asksRefund && money.refund === null) || !ready || !amountOk || !notes.trim()}
+          onClick={() => save(() => api.post(requestsUrl(kind), { order: orderCode, amount: plain, narration: notes, ...(asksRefund ? { refund: money.refund, penalty: money.penalty.replace(/[,\s]/g, '') } : {}) }), `${kind.title} request of order ${orderCode} created`)}>Create {kind.title} Request</Button>
       </DialogActions>
     </Dialog>
   );

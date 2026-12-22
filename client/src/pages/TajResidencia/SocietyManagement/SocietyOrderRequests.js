@@ -11,7 +11,8 @@ import { printOrderRequest } from './societyOrderRequestPrint';
 import { BUYBACK, CANCELLATION, UPGRADE, requestsUrl } from './societyOrderRequestKinds';
 import { ConfirmWindow, CreateWindow, NarrationWindow } from './SocietyOrderRequestWindows';
 import SocietyUpgradeCreate, { ChangeCell } from './SocietyUpgradeCreate';
-import { fmtDateTime } from './societyFormat';
+import { ClosingActions, ClosingStatus, ClosingWindow, isClosingWindow } from './SocietyClosingWindows';
+import { fmtDateTime, fmtMoney } from './societyFormat';
 
 const PAGE_SIZES = [25, 50, 100, 200];
 const TABLE_LINES = { '& th, & td': { border: 1, borderColor: 'divider', verticalAlign: 'top' }, '& th': { fontWeight: 700 } };
@@ -59,6 +60,7 @@ function SocietyOrderRequests({ kind, view }) {
   const [error, setError] = useState('');
   const [saved, setSaved] = useState('');
   const [printing, setPrinting] = useState(null); // _id of the row
+  const on = Boolean(data?.on); // carried out in Tovus
   const [open, setOpen] = useState(null); // { window: 'create' | 'narration' | 'approve' | 'delete', row }
   const latest = useRef(0);
 
@@ -103,7 +105,7 @@ function SocietyOrderRequests({ kind, view }) {
     setError('');
     try {
       const res = await api.get(`/taj-residencia/society-management/sales-orders/${row.orderNumber}`);
-      const result = printOrderRequest({ kind, request: row, steps, ...res.data.data });
+      const result = printOrderRequest({ kind, request: row, steps: on && row.approval ? row.approval.stages.map((s) => s.name) : steps, ...res.data.data });
       if (result?.ok === false) setError(result.message);
     } catch (err) {
       setError(err.response?.data?.message || `Could not print this ${kind.word}`);
@@ -116,7 +118,8 @@ function SocietyOrderRequests({ kind, view }) {
   const total = data?.total || 0;
   const steps = data?.steps || [];
   const canEdit = Boolean(data?.canEdit);
-  const hasActions = canEdit || view === 'history';
+  const hasActions = on || canEdit || view === 'history';
+  const columns = 5 + (kind.hasChange ? 1 : 0) + (on ? 1 : 0) + (hasActions ? 1 : 0);
 
   return (
     <Paper variant="outlined" sx={{ p: 2 }}>
@@ -132,7 +135,8 @@ function SocietyOrderRequests({ kind, view }) {
               <MenuItem value="">All</MenuItem>
               <MenuItem value="in_progress">Awaiting approval</MenuItem>
               <MenuItem value="completed">{kind.completedMeansApproved ? 'Approved' : 'Completed'}</MenuItem>
-              <MenuItem value="deleted">Deleted</MenuItem>
+              {on ? <MenuItem value="rejected">Rejected</MenuItem> : null}
+              <MenuItem value="deleted">{on ? 'Withdrawn' : 'Deleted'}</MenuItem>
             </TextField>
           ) : null}
           <TextField select size="small" label="Number of records" value={query.limit} sx={{ minWidth: 150 }}
@@ -164,10 +168,11 @@ function SocietyOrderRequests({ kind, view }) {
                   <TableCell>Order Code</TableCell>
                   <TableCell>Customer</TableCell>
                   {kind.hasChange ? <TableCell>Change</TableCell> : null}
-                  <TableCell>Narration</TableCell>
-                  <TableCell sx={{ width: 290 }}>Status</TableCell>
+                  <TableCell sx={on ? { minWidth: 210 } : undefined}>Narration</TableCell>
+                  {on ? <TableCell align="right">Due to customer</TableCell> : null}
+                  <TableCell sx={{ width: on ? 210 : 290 }}>Status</TableCell>
                   <TableCell>Created</TableCell>
-                  {hasActions ? <TableCell sx={{ width: 130 }}>Actions</TableCell> : null}
+                  {hasActions ? <TableCell sx={{ width: on ? 200 : 130 }}>Actions</TableCell> : null}
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -179,14 +184,21 @@ function SocietyOrderRequests({ kind, view }) {
                     <TableCell>{r.customerName || '—'}</TableCell>
                     {kind.hasChange ? <TableCell sx={{ minWidth: 260 }}><ChangeCell change={r.change} /></TableCell> : null}
                     <TableCell>
-                      {r.source === 'tovus'
+                      {on ? <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{r.narration || r.taj?.narration || '—'}</Typography> : r.source === 'tovus'
                         ? <Link component="button" type="button" variant="body2" underline="hover" onClick={() => openWindow('narration', r)}>View Narration</Link>
                         : <Typography variant="body2" color="text.secondary">In the Taj ERP</Typography>}
                     </TableCell>
-                    <TableCell><Status row={r} steps={steps} kind={kind} /></TableCell>
-                    <TableCell sx={{ whiteSpace: 'nowrap' }}>{fmtDateTime(r.createdAt)}</TableCell>
+                    {on ? (
+                      <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                        {r.source === 'tovus' && !(r.kind === 'cancellation' && r.refund === null) ? fmtMoney(r.due) : '—'}
+                        {r.source === 'tovus' && r.state === 'completed' && r.left > 0 ? <Typography variant="caption" color="warning.main" display="block">{fmtMoney(r.left)} not paid yet</Typography> : null}
+                      </TableCell>
+                    ) : null}
+                    <TableCell>{on && r.source === 'tovus' ? <ClosingStatus row={r} /> : <Status row={r} steps={steps} kind={kind} />}</TableCell>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>{fmtDateTime(r.createdAt || r.taj?.createdAt)}</TableCell>
                     {hasActions ? (
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                        {on && r.source === 'tovus' ? <ClosingActions row={r} canEdit={canEdit} onOpen={openWindow} /> : null}
                         {view === 'history' && r.state === 'completed' ? (
                           <Tooltip title="Print">
                             <span>
@@ -199,8 +211,8 @@ function SocietyOrderRequests({ kind, view }) {
                           <Tooltip title="Delete">
                             <IconButton size="small" color="error" aria-label={`Delete order ${r.orderCode}`} onClick={() => openWindow('delete', r)}><DeleteIcon /></IconButton>
                           </Tooltip>
-                        ) : r.source === 'taj' ? (
-                          <Tooltip title="Make a request for this order in Tovus">
+                        ) : on && r.source === 'tovus' ? null : r.source === 'taj' ? canEdit && (
+                          <Tooltip title={on ? 'Go on with this request in Tovus' : 'Make a request for this order in Tovus'}>
                             <Button size="small" variant="outlined" aria-label={`Start request for order ${r.orderCode}`} onClick={() => openWindow('create', r)}>Start</Button>
                           </Tooltip>
                         ) : (
@@ -221,7 +233,7 @@ function SocietyOrderRequests({ kind, view }) {
                 ))}
                 {!rows.length ? (
                   <TableRow>
-                    <TableCell colSpan={kind.hasChange ? 7 : 6} align="center" sx={{ py: 4, color: 'text.secondary' }}>
+                    <TableCell colSpan={columns} align="center" sx={{ py: 4, color: 'text.secondary' }}>
                       {query.order || query.customer || query.state ? `No ${kind.word} matches this search.` : emptyText(kind, view, steps)}
                     </TableCell>
                   </TableRow>
@@ -231,7 +243,7 @@ function SocietyOrderRequests({ kind, view }) {
           </TableContainer>
           <TablePagination component="div" count={total} page={total ? Math.min(query.page, Math.ceil(total / query.limit) - 1) : 0}
             rowsPerPage={query.limit} rowsPerPageOptions={[]} onPageChange={(_, page) => setQuery((q) => ({ ...q, page }))} />
-          {!isStep ? (
+          {!isStep && !on ? (
             <Stack direction="row" alignItems="center" spacing={1}>
               <Typography variant="body2" color="text.secondary">
                 Taj ERP orders {data.sync?.lastSuccessAt ? `read ${fmtDateTime(data.sync.lastSuccessAt)}` : 'not fully read yet'}
@@ -240,7 +252,7 @@ function SocietyOrderRequests({ kind, view }) {
             </Stack>
           ) : null}
           <Typography variant="body2" color="text.secondary">
-            {isStep
+            {on ? (isStep ? 'Requests that wait at this step of the Approval Master.' : `${data.inTovus} made in Tovus, ${total - data.inTovus} from the Taj ERP. Press Start to go on with one that the Taj ERP left open.`) : isStep
               ? 'Only requests made in Tovus are approved here. Requests made in the Taj ERP are approved there.'
               : `${data.inTovus} made in Tovus, ${total - data.inTovus} in the Taj ERP, whose API gives no narration, date or approval step.`}
           </Typography>
@@ -248,9 +260,10 @@ function SocietyOrderRequests({ kind, view }) {
       ) : null}
 
       {open?.window === 'create' && kind.hasChange ? <SocietyUpgradeCreate onClose={close} onSaved={onSaved} /> : null}
-      {open?.window === 'create' && !kind.hasChange ? <CreateWindow kind={kind} startWith={open.row?.orderCode || ''} onClose={close} onSaved={onSaved} /> : null}
+      {open?.window === 'create' && !kind.hasChange ? <CreateWindow kind={kind} startWith={open.row?.orderCode || ''} on={on} taj={open.row?.taj} onClose={close} onSaved={onSaved} /> : null}
       {open?.window === 'narration' ? <NarrationWindow kind={kind} request={open.row} steps={steps} onClose={close} /> : null}
-      {open?.window === 'approve' || open?.window === 'delete' ? (
+      {on && isClosingWindow(open?.window) ? <ClosingWindow window={open.window} row={open.row} url={requestsUrl(kind)} onClose={close} onSaved={onSaved} /> : null}
+      {!on && (open?.window === 'approve' || open?.window === 'delete') ? (
         <ConfirmWindow kind={kind} request={open.row} action={open.window} step={view} steps={steps} onClose={close} onSaved={onSaved} />
       ) : null}
     </Paper>

@@ -121,12 +121,12 @@ const preview = async (receipt) => {
 const getSetup = async () => {
   const residencia = await getTajResidenciaCompanyId();
   const [setup, banks, companies] = await Promise.all([
-    Setup.findOne({ key: 'main' }).select('-_id startDate advancesAccount banks updatedByName updatedAt').lean(),
+    Setup.findOne({ key: 'main' }).select('-_id startDate advancesAccount refundsAccount premiumAccount feesAccount banks updatedByName updatedAt').lean(),
     Bank.find({ isActive: true, noMoney: false }).select('-_id tajId name accountNumber').sort({ name: 1 }).lean(),
     M('PlacementCompany').find({ name: /taj/i }).select('name').lean()
   ]);
   const accounts = await M('Account').find({ companyId: { $in: companies.map((c) => c._id) }, isActive: { $ne: false } }).select('accountNumber name type companyId').sort({ accountNumber: 1 }).lean();
-  const waiting = await Receipt.countDocuments({ deletedAt: null, 'finance.status': { $in: BOOKABLE } });
+  const waiting = await Receipt.countDocuments({ deletedAt: null, 'finance.status': { $in: BOOKABLE } }) + await require('./tajSocietyClosingFinance').waiting();
   return { isOn: isOn(), residencia, setup, banks, companies, accounts, waiting };
 };
 
@@ -140,11 +140,16 @@ const saveSetup = async (body, nameOfUser) => {
   const advancesAccount = id(body?.advancesAccount);
   const t = typeof body?.startDate === 'string' ? body.startDate : '';
   if (t && !/^\d{4}-\d{2}-\d{2}$/.test(t)) throw refuse(400, 'Enter the start date');
-  const ids = [advancesAccount, ...banks.flatMap((b) => [b.account, b.theirAccount, b.ourAccount])].filter(Boolean);
+  const others = { refundsAccount: ['Liability', 'Refunds payable'], premiumAccount: ['Expense', 'Buyback premium'], feesAccount: ['Revenue', 'Penalties and merger fees'] };
+  const chosen = Object.fromEntries(Object.keys(others).map((k) => [k, id(body?.[k])]));
+  const ids = [advancesAccount, ...Object.values(chosen), ...banks.flatMap((b) => [b.account, b.theirAccount, b.ourAccount])].filter(Boolean);
   const accounts = new Map((await M('Account').find({ _id: { $in: ids }, isActive: { $ne: false } }).select('type companyId').lean()).map((a) => [String(a._id), a]));
   if (ids.some((i) => !accounts.has(i))) throw refuse(400, 'One of the accounts no longer exists');
   const of = (i) => accounts.get(String(i));
   if (advancesAccount && (!same(of(advancesAccount).companyId, residencia) || of(advancesAccount).type !== 'Liability')) throw refuse(400, 'Customer advances must be a liability account of Taj Residencia');
+  Object.entries(others).forEach(([k, [type, label]]) => {
+    if (chosen[k] && (!same(of(chosen[k]).companyId, residencia) || of(chosen[k]).type !== type)) throw refuse(400, `${label} must be a ${type.toLowerCase()} account of Taj Residencia`);
+  });
   if (new Set(banks.map((b) => b.bankId)).size !== banks.length) throw refuse(400, 'A bank is there twice');
   banks.forEach((b) => {
     if (of(b.account).type !== 'Asset') throw refuse(400, 'A bank must be an asset account');
@@ -152,7 +157,7 @@ const saveSetup = async (body, nameOfUser) => {
     if (b.theirAccount && !same(of(b.theirAccount).companyId, of(b.account).companyId)) throw refuse(400, "The bank company's account with Taj Residencia must be in the bank's company");
     if (b.ourAccount && !same(of(b.ourAccount).companyId, residencia)) throw refuse(400, "Taj Residencia's account with the bank's company must be in Taj Residencia");
   });
-  await Setup.updateOne({ key: 'main' }, { $set: { startDate: t ? new Date(`${t}T00:00:00.000Z`) : null, advancesAccount, banks, updatedByName: nameOfUser } }, { upsert: true });
+  await Setup.updateOne({ key: 'main' }, { $set: { startDate: t ? new Date(`${t}T00:00:00.000Z`) : null, advancesAccount, ...chosen, banks, updatedByName: nameOfUser } }, { upsert: true });
 };
 
 /** Try again what could not be booked, 200 at a time */
@@ -161,7 +166,8 @@ const bookWaiting = async (user) => {
   const rows = await Receipt.find({ deletedAt: null, 'finance.status': { $in: BOOKABLE } }).select('_id').sort({ creditDate: 1 }).limit(200).lean();
   let booked = 0;
   for (const { _id } of rows) if ((await book(_id, user))?.finance?.status === 'posted') booked += 1;
-  return { tried: rows.length, booked };
+  const closings = await require('./tajSocietyClosingFinance').bookWaiting(user);
+  return { tried: rows.length + closings.tried, booked: booked + closings.booked };
 };
 
 module.exports = { isOn, book, unbook, preview, getSetup, saveSetup, bookWaiting };

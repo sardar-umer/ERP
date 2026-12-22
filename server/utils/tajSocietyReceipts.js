@@ -14,7 +14,7 @@ const Order = require('../models/tajResidencia/TajSocietyOrder');
 const OrderDetail = require('../models/tajResidencia/TajSocietyOrderDetail');
 const mongoose = require('mongoose');
 const { duesOf, todayInPakistan } = require('./tajSocietyOrderDetail');
-const { TYPES, CLOSED } = require('./tajSocietyChargeTypes');
+const { TYPES, CLOSED: CLOSED_ORDERS } = require('./tajSocietyChargeTypes');
 const { forgetDues } = require('./tajSocietyDues');
 const { withFile, readFile } = require('./tajSocietyApprovals');
 const { csvCell } = require('./tajSocietySurcharge');
@@ -31,6 +31,8 @@ const escapeRegex = (v) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const word = (v, max = 100) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const isId = (v) => typeof v === 'string' && /^[a-f\d]{24}$/i.test(v);
 
+// What a merger moves must not change while it is being approved
+const CLOSED = [...CLOSED_ORDERS, 'Merger In Progress'];
 const NOT_POSTED = ['', 'Pending'];
 const POSTS_ORDER = ['Down Payment', 'Lumsum'];
 
@@ -330,7 +332,7 @@ const unapply = async (id, body, user) => {
   mustBeOn();
   const reason = reasonOf(body);
   let receipt = await getActive(id);
-  if (receipt.isLocked) throw refuse(409, 'This receipt was made by a merger: it cannot be changed');
+  if (receipt.isLocked) throw refuse(409, 'This receipt was made by a merger or buyback: it cannot be changed');
   const onClosed = async (numbers) => {
     const closed = await Order.findOne({ orderNumber: { $in: numbers }, status: { $in: CLOSED } }).select('orderNumber status').lean();
     if (closed) throw refuse(409, `Order ${closed.orderNumber} is "${closed.status}": its payments can no longer be taken back`);
@@ -427,7 +429,7 @@ const isSplit = async (r) => Boolean(r.parentId || r.parentTajId || r.moves?.len
 const edit = async (id, body, upload, user) => {
   mustBeOn();
   const before = await getActive(id);
-  if (before.isLocked) throw refuse(409, 'This receipt was made by a merger: it cannot be changed');
+  if (before.isLocked) throw refuse(409, 'This receipt was made by a merger or buyback: it cannot be changed');
   const values = await readReceipt(body, before);
   if ((values.amount !== before.amount || values.bankId !== before.bankId || values.instrumentKey !== before.instrumentKey) && await isSplit(before)) {
     throw refuse(409, 'This money was moved between customers: its amount, bank and instrument number can no longer be changed');
@@ -455,7 +457,7 @@ const remove = async (id, body, user) => {
   mustBeOn();
   const reason = reasonOf(body);
   const receipt = await getActive(id);
-  if (receipt.isLocked) throw refuse(409, 'This receipt was made by a merger: it cannot be deleted');
+  if (receipt.isLocked) throw refuse(409, 'This receipt was made by a merger or buyback: it cannot be deleted');
   if (receipt.amount > 0 && await isSplit(receipt)) throw refuse(409, 'This money was moved between customers. Move it to the right customer or to Suspense instead of deleting it');
   await change(Receipt, { _id: receipt._id, deletedAt: null }, (r) => {
     if (r.amount > 0 && r.verifiedByFinance) throw refuse(409, 'Finance has verified this receipt: it cannot be deleted');
@@ -476,7 +478,7 @@ const move = async (id, body, user, canCorrect) => {
   const customer = await Customer.findOne({ tajId: Number(body?.customerTajId) || 0, removedFromTajAt: null }).select('tajId code name').lean();
   if (!customer) throw refuse(400, 'Choose the customer');
   const receipt = await getActive(id);
-  if (receipt.isLocked) throw refuse(409, 'This receipt was made by a merger: it cannot be moved');
+  if (receipt.isLocked) throw refuse(409, 'This receipt was made by a merger or buyback: it cannot be moved');
   if (receipt.customerTajId === customer.tajId) throw refuse(400, 'The money is already with this customer');
   if (!canCorrect && !isSuspense(receipt)) throw refuse(403, 'Only somebody with the approve right can move money that is not in Suspense');
   const made = { _id: new mongoose.Types.ObjectId(), customerTajId: customer.tajId, customerCode: customer.code, customerName: customer.name, amount, note, state: 'saving', at: new Date(), by: user._id, byName: nameOf(user) };
@@ -660,4 +662,4 @@ const exportCsv = async (q, res) => {
   res.end(chunk);
 };
 
-module.exports = { setup, list, details, vouchers, add, edit, remove, apply, unapply, move, verify, unverify, fileOf, exportCsv, nameOf, withFigures, openOf };
+module.exports = { setup, list, details, vouchers, add, edit, remove, apply, unapply, move, verify, unverify, fileOf, exportCsv, nameOf, withFigures, openOf, nextNumber };
