@@ -2587,6 +2587,9 @@ router.put('/purchase-orders/:id/release-for-resourcing',
       });
     }
 
+    let indentReactivated = false;
+    let reactivatedAssignee = null;
+
     // 1. Reopen the quotation the PO came from
     const quotation = purchaseOrder.quotation ? await Quotation.findById(purchaseOrder.quotation) : null;
     if (quotation && ['Finalized', 'Shortlisted'].includes(quotation.status)) {
@@ -2632,6 +2635,50 @@ router.put('/purchase-orders/:id/release-for-resourcing',
         indent.markModified('splitPOAssignments');
       }
 
+      // An indent rejected in Procurement has no assignee and is hidden from Task Assignment: releasing its PO
+      // makes it active again, with the person who had it last (else the PO's creator)
+      if (indent.status === 'Rejected in Procurement') {
+        const history = indent.procurementAssignment?.history || [];
+        const candidateIds = [history[history.length - 1]?.assignedTo, purchaseOrder.createdBy].filter(Boolean);
+        for (const id of candidateIds) {
+          const candidate = await User.findOne({ _id: id, isActive: true })
+            .select('firstName lastName email role roleRef roles department')
+            .populate('roleRef', 'name displayName permissions isActive')
+            .populate('roles', 'name displayName permissions isActive');
+          if (candidate && hasProcurementAccess(candidate)) {
+            reactivatedAssignee = candidate;
+            break;
+          }
+        }
+        indentReactivated = true;
+        indent.status = 'Approved'; // the PO post-save hook recounts fulfillment
+        indent.procurementRejection = { rejectedBy: null, rejectedAt: null, observation: '' };
+        indent.procurementAssignment = indent.procurementAssignment || {};
+        if (reactivatedAssignee) {
+          const assignedAt = new Date();
+          const note = `PO ${purchaseOrder.orderNumber} released for re-sourcing`;
+          indent.procurementAssignment.status = 'assigned';
+          indent.procurementAssignment.assignedTo = reactivatedAssignee._id;
+          indent.procurementAssignment.assignedBy = req.user.id;
+          indent.procurementAssignment.assignedAt = assignedAt;
+          indent.procurementAssignment.note = note;
+          if (!Array.isArray(indent.procurementAssignment.history)) indent.procurementAssignment.history = [];
+          indent.procurementAssignment.history.push({
+            assignedTo: reactivatedAssignee._id,
+            assignedBy: req.user.id,
+            assignedAt,
+            note
+          });
+        }
+        pushIndentWorkflowHistory(indent, {
+          fromStatus: 'Rejected in Procurement',
+          toStatus: 'Approved',
+          changedBy: req.user.id,
+          comments: `Active again in Procurement — PO ${purchaseOrder.orderNumber} released for re-sourcing. Justification: ${justification}`,
+          module: 'Procurement'
+        });
+      }
+
       indent.updatedBy = req.user.id;
       pushIndentWorkflowHistory(indent, {
         fromStatus: `Comparative Approval: ${previousCsStatus}`,
@@ -2658,9 +2705,29 @@ router.put('/purchase-orders/:id/release-for-resourcing',
     );
     await purchaseOrder.save(); // post-save hook recounts requisition ordered quantities
 
+    let reactivatedNote = '';
+    if (indentReactivated) {
+      const name = reactivatedAssignee
+        ? [reactivatedAssignee.firstName, reactivatedAssignee.lastName].filter(Boolean).join(' ').trim() || reactivatedAssignee.email
+        : '';
+      reactivatedNote = ` Requisition ${indent.indentNumber || ''} was rejected in Procurement and is active again, ${name ? `assigned to ${name}` : 'not assigned yet — assign it in Task Assignment'}.`;
+      if (reactivatedAssignee) {
+        await notifyDocumentRecipients({
+          recipientIds: [reactivatedAssignee._id],
+          actorId: req.user.id,
+          title: 'Requisition assigned for re-sourcing',
+          message: `Requisition ${indent.indentNumber || ''} is assigned to you again: PO ${purchaseOrder.orderNumber} was released for re-sourcing.`,
+          actionUrl: '/procurement/requisitions',
+          entityId: indent._id,
+          entityType: 'Indent',
+          module: 'procurement'
+        });
+      }
+    }
+
     res.json({
       success: true,
-      message: `PO ${purchaseOrder.orderNumber} closed. Comparative Statement${quotation ? ` and quotation ${quotation.quotationNumber}` : ''} reopened — prepare a new CS and create the new PO.`,
+      message: `PO ${purchaseOrder.orderNumber} closed. Comparative Statement${quotation ? ` and quotation ${quotation.quotationNumber}` : ''} reopened — prepare a new CS and create the new PO.${reactivatedNote}`,
       data: purchaseOrder
     });
   })
