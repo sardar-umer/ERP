@@ -69,7 +69,8 @@ const STEP_1 = [
   ['C13', TIGES, '6200 Utilities Charges', COMMON, '6200 Utilities (Electricity/Gas)', 8, 172962, 0]
 ];
 const STEP_2 = [
-  ['G01', COMMCRAFT, '5014 Advertisment & Marketing Expense', SGC, '5014 Advertisement & Marketing Expense', 6, 1213684.9, 0],
+  // Commcraft is the clients' agent: they pay the newspaper cost back with its 15% commission (bill texts), so it is not an expense
+  ['G01', COMMCRAFT, '5014 Advertisment & Marketing Expense', SGC, '1130 Newspaper Payments Recoverable from Clients', 6, 1213684.9, 0],
   ['G13', TAJ, '5006 Entertainment Expenses', SGC, '5006 Entertainment Expenses', 1, 2180000, 0],
   ['G14', TAJ, '5010 Internet / Broadband Charges', SGC, '5010 Internet Charges', 14, 95220, 0],
   ['G18', TIGES, '5005 Security Expenses', SGC, '5005 Security Expenses', 2, 17050, 0],
@@ -87,10 +88,10 @@ const STEP_2 = [
 ];
 const GROUPS = STEP === 2 ? STEP_2 : STEP_1;
 
-// Accounts missing in a company's chart: [company, number and name, detail type]. The number is the one the bills used, where free.
+// Accounts missing in a company's chart: [company, number and name, detail type, type and category when not an expense]. The number is the one the bills used, where free.
 // Taj's Security Expenses has no old entry; the waiting bill OTH651598 needs it.
 const MISSING_ACCOUNTS = [
-  [COMMCRAFT, '5014 Advertisement & Marketing Expense', 'Advertising/Promotional'],
+  [COMMCRAFT, '1130 Newspaper Payments Recoverable from Clients', 'Other current assets', 'Asset', 'Current assets'],
   [TAJ, '5005 Security Expenses', 'Office/General Administrative Expenses'],
   [TAJ, '5006 Entertainment Expenses', 'Meals and entertainment'],
   [TAJ, '5010 Internet Charges', 'Utilities'],
@@ -135,12 +136,12 @@ const addAccounts = async (companyId) => {
   const Account = M('Account');
   const plain = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const plan = [];
-  for (const [companyName, text, detailType] of MISSING_ACCOUNTS) {
+  for (const [companyName, text, detailType, type = 'Expense', category = 'Expenses'] of MISSING_ACCOUNTS) {
     const [, accountNumber, name] = text.match(/^(\S+) (.+)$/);
     const chart = await Account.find({ companyId: companyId(companyName) }).select('accountNumber name isActive').lean();
     const same = chart.find((a) => a.accountNumber === accountNumber && a.name === name && a.isActive !== false);
     const clash = same ? null : chart.find((a) => a.accountNumber === accountNumber || (a.isActive !== false && plain(a.name) === plain(name)));
-    plan.push({ companyName, companyId: companyId(companyName), accountNumber, name, detailType, same, clash });
+    plan.push({ companyName, companyId: companyId(companyName), accountNumber, name, detailType, type, category, same, clash });
     console.log(`${companyName} | ${text} | ${same ? 'already there' : clash ? `CLASH with ${label(clash)}` : 'to add'}`);
   }
   const todo = plan.filter((p) => !p.same);
@@ -151,7 +152,7 @@ const addAccounts = async (companyId) => {
   const user = await scriptUser();
   for (const p of todo) {
     await Account.create({
-      companyId: p.companyId, accountNumber: p.accountNumber, name: p.name, type: 'Expense', category: 'Expenses', detailType: p.detailType,
+      companyId: p.companyId, accountNumber: p.accountNumber, name: p.name, type: p.type, category: p.category, detailType: p.detailType,
       department: 'general', module: 'general', metadata: { createdBy: user._id }
     });
   }
@@ -164,9 +165,8 @@ const readGroup = async ([id, companyName, wrong, owner, right, count, debit, cr
   const oneAccount = async (text, ownerId, what) => {
     const [, accountNumber, name] = text.match(/^(\S+) (.+)$/);
     const found = await Account.find({ companyId: ownerId, accountNumber, name: name.trim() }).lean();
-    if (!found.length && what === 'right account' && MISSING_ACCOUNTS.some(([c, t]) => t === text && String(companyId(c)) === String(ownerId))) {
-      return { accountNumber, name, type: 'Expense', toAdd: true };
-    }
+    const planned = MISSING_ACCOUNTS.find(([c, t]) => t === text && String(companyId(c)) === String(ownerId));
+    if (!found.length && what === 'right account' && planned) return { accountNumber, name, type: planned[3] || 'Expense', toAdd: true };
     if (found.length !== 1) throw new Error(`${id}: ${found.length} accounts found for the ${what} ${text}`);
     return found[0];
   };
@@ -174,7 +174,7 @@ const readGroup = async ([id, companyName, wrong, owner, right, count, debit, cr
   const from = await oneAccount(wrong, owner ? companyId(owner) : null, 'wrong account');
   const to = await oneAccount(right.replace(/ \(common\)$/, ''), common ? null : companyId(companyName), 'right account');
   if (to.isActive === false) throw new Error(`${id}: ${label(to)} is not active`);
-  if (to.type !== from.type) throw new Error(`${id}: ${label(from)} is ${from.type}, ${label(to)} is ${to.type}`);
+  if (to.type !== from.type && id !== 'G01') throw new Error(`${id}: ${label(from)} is ${from.type}, ${label(to)} is ${to.type}`);
 
   const company = companyId(companyName);
   const entries = await M('JournalEntry').find({
@@ -197,7 +197,7 @@ const voucherOf = (g, date, createdBy, signers) => ({
   voucherSeries: 'JV',
   referenceType: 'adjustment',
   reference: `${PREFIX}${g.id}`,
-  description: `Correction of account, no change in amount: ${g.lines.length} line(s) posted on ${label(g.from)} of ${g.owner || 'the common group chart'}, moved to ${label(g.to)}. List group ${g.id}.`.slice(0, 500),
+  description: `Correction of account${g.id === 'G01' ? ': newspaper cost of clients\' advertisements, to be recovered from the clients' : ', no change in amount'}. ${g.lines.length} line(s) posted on ${label(g.from)} of ${g.owner || 'the common group chart'}, moved to ${label(g.to)}. List group ${g.id}.`.slice(0, 500),
   department: 'finance',
   module: 'finance',
   financeApprovalAuthorities: { accountsManagerUser: signers.manager, financeControllerUser: signers.gm },
