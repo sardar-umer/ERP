@@ -2297,6 +2297,19 @@ router.get('/general-ledger/account/:id',
 // ACCOUNTS RECEIVABLE ROUTES
 // ================================
 
+/** Bills of the Taj module are changed and paid there (it books them in Finance itself), never from Finance */
+const refuseTajBills = asyncHandler(async (req, res, next) => {
+  const ids = [req.params.id, ...(Array.isArray(req.body?.lines) ? req.body.lines.map((l) => l?.invoiceId || l?.billId || l?.id) : [])]
+    .filter((id) => mongoose.Types.ObjectId.isValid(String(id || '')));
+  const { TAJ_RECEIVABLE_MODULES } = require('../utils/tajCompany');
+  const bill = await AccountsReceivable.findOne({ _id: { $in: ids }, module: { $in: [...TAJ_RECEIVABLE_MODULES] } }).select('invoiceNumber').lean();
+  if (!bill) return next();
+  return res.status(400).json({
+    success: false,
+    message: `${bill.invoiceNumber} is a Taj Residencia bill: change it or record its payment in Taj Utilities & Charges`
+  });
+});
+
 // @route   GET /api/finance/accounts-receivable
 // @desc    Get all accounts receivable
 // @access  Private (Finance and Admin)
@@ -2314,7 +2327,7 @@ router.get('/accounts-receivable',
       search 
     } = req.query;
 
-    const company = await resolveCompanyForFinanceRoute(req);
+    const { q, jeMatch } = await financeScope(req);
     const baseFilters = {};
 
     if (status) baseFilters.status = status;
@@ -2348,57 +2361,13 @@ router.get('/accounts-receivable',
       }
     }
 
-    // Only Finance Customers (SalesCustomer) invoices — hide Taj/legacy AR parties
-    const SalesCustomer = require('../models/sales/SalesCustomer');
-    const salesCustomers = await SalesCustomer.find({}).select('_id name').lean();
-    const salesIds = salesCustomers.map((c) => c._id);
-    const salesNames = salesCustomers.map((c) => c.name).filter(Boolean);
-    if (!salesIds.length && !salesNames.length) {
-      return res.json({
-        success: true,
-        data: {
-          invoices: [],
-          pagination: {
-            currentPage: parseInt(page, 10) || 1,
-            totalPages: 1,
-            totalCount: 0,
-            hasNextPage: false,
-            hasPrevPage: false,
-            limit: parseInt(limit, 10) || 20
-          },
-          summary: {
-            totalOutstanding: 0,
-            totalOverdue: 0,
-            totalPaid: 0,
-            totalInvoices: 0
-          }
-        }
-      });
-    }
-    const financeCustomerMatch = {
-      $or: [
-        ...(salesIds.length ? [{ 'customer.customerId': { $in: salesIds } }] : []),
-        ...(salesNames.length ? [{ 'customer.name': { $in: salesNames } }] : [])
-      ]
-    };
-    const scopedBase = Object.keys(baseFilters).length
-      ? { $and: [baseFilters, financeCustomerMatch] }
-      : financeCustomerMatch;
+    // The selected company's invoices, whoever the customer is (residents of Taj Residencia are not Finance customers)
+    const filters = q(baseFilters);
 
-    // Legacy AR rows often have companyId=null — include them with the selected company
-    let filters;
-    if (!company?._id || company.isAll || isHistoricalCompany(company)) {
-      filters = companyQuery(scopedBase, company);
-    } else {
-      const companyFilter = {
-        $or: [
-          { companyId: company._id },
-          { companyId: null },
-          { companyId: { $exists: false } }
-        ]
-      };
-      filters = { $and: [scopedBase, companyFilter] };
-    }
+    // Outstanding and overdue are a position at the end date: invoices from before the start date count too
+    const { invoiceDate, ...otherFilters } = baseFilters;
+    const openFilters = q(invoiceDate?.$lte ? { ...otherFilters, invoiceDate: { $lte: invoiceDate.$lte } } : otherFilters);
+    const wholeCompany = !Object.keys(otherFilters).length;
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
     const limitNum = parseInt(limit, 10) || 20;
@@ -2407,7 +2376,7 @@ router.get('/accounts-receivable',
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    const [invoices, totalCount, summaryResult] = await Promise.all([
+    const [invoices, totalCount, summaryResult, position] = await Promise.all([
       AccountsReceivable.find(filters)
         .populate('costCenter', 'name code')
         .sort({ invoiceDate: -1 })
@@ -2415,7 +2384,7 @@ router.get('/accounts-receivable',
         .limit(limitNum),
       AccountsReceivable.countDocuments(filters),
       AccountsReceivable.aggregate([
-        { $match: filters },
+        { $match: openFilters },
         {
           $addFields: {
             _received: {
@@ -2553,21 +2522,27 @@ router.get('/accounts-receivable',
                 $cond: [
                   { $in: ['$status', ['cancelled']] },
                   0,
-                  '$_balance'
+                  // As in Aged Receivables: credit notes and overpaid invoices reduce it
+                  { $subtract: [{ $ifNull: ['$totalAmount', 0] }, { $ifNull: ['$amountPaid', 0] }] }
                 ]
               }
             },
-            totalPaid: { $sum: '$_received' },
+            totalPaid: {
+              $sum: invoiceDate?.$gte ? { $cond: [{ $gte: ['$invoiceDate', invoiceDate.$gte] }, '$_received', 0] } : '$_received'
+            },
             totalOverdue: { $sum: '$_overdueAmount' }
           }
         }
-      ])
+      ]),
+      wholeCompany ? receivablePosition({ q, jeMatch }, invoiceDate?.$lte || agingAsOf(req)) : null
     ]);
 
     const totalPages = Math.ceil(totalCount / limitNum) || 1;
     const summaryRow = summaryResult[0] || {};
     const summary = {
-      totalOutstanding: Math.round((summaryRow.totalOutstanding || 0) * 100) / 100,
+      // Without a filter: the receivable account itself, so it equals the Trial Balance, Balance Sheet and dashboard
+      totalOutstanding: position ? position.ledger : Math.round((summaryRow.totalOutstanding || 0) * 100) / 100,
+      ...(position ? { asOf: position.asOf, invoicesOutstanding: position.invoices, otherEntries: position.other } : {}),
       totalOverdue: Math.round((summaryRow.totalOverdue || 0) * 100) / 100,
       totalPaid: Math.round((summaryRow.totalPaid || 0) * 100) / 100,
       totalInvoices: totalCount
@@ -2876,6 +2851,7 @@ router.post('/accounts-receivable',
 // @access  Private (Finance and Admin)
 router.put('/accounts-receivable/:id',
   authorize('super_admin', 'admin', 'finance_manager'),
+  refuseTajBills,
   asyncHandler(async (req, res) => {
     const { doc: invoice } = await loadScopedDoc(AccountsReceivable, req, { _id: req.params.id }, 'Invoice');
 
@@ -3010,6 +2986,7 @@ router.get('/accounts-receivable/:id',
 // @access  Private (Finance and Admin)
 router.delete('/accounts-receivable/:id',
   authorize('super_admin', 'admin', 'finance_manager'),
+  refuseTajBills,
   asyncHandler(async (req, res) => {
     const { doc: invoice } = await loadScopedDoc(AccountsReceivable, req, { _id: req.params.id }, 'Invoice');
 
@@ -3058,6 +3035,7 @@ router.delete('/accounts-receivable/:id',
 // @access  Private (Finance and Admin)
 router.post('/accounts-receivable/batch-payment',
   authorize('super_admin', 'admin', 'finance_manager'),
+  refuseTajBills,
   [
     body('lines').isArray({ min: 1 }).withMessage('At least one payment line is required'),
     body('paymentMethod').isIn(['cash', 'check', 'credit_card', 'bank_transfer', 'ach', 'other']).withMessage('Valid payment method is required')
@@ -3104,6 +3082,7 @@ router.post('/accounts-receivable/batch-payment',
 // @access  Private (Finance and Admin)
 router.post('/accounts-receivable/:id/payment',
   authorize('super_admin', 'admin', 'finance_manager'),
+  refuseTajBills,
   [
     body('amount').isFloat({ min: 0 }).withMessage('Payment amount must be non-negative'),
     body('paymentMethod').isIn(['cash', 'check', 'credit_card', 'bank_transfer', 'ach', 'other']).withMessage('Valid payment method is required')
@@ -3139,6 +3118,7 @@ router.post('/accounts-receivable/:id/payment',
 // @access  Private (Finance and Admin)
 router.put('/accounts-receivable/:id/installments',
   authorize('super_admin', 'admin', 'finance_manager'),
+  refuseTajBills,
   asyncHandler(async (req, res) => {
     const { doc: invoice } = await loadScopedDoc(AccountsReceivable, req, { _id: req.params.id }, 'Invoice');
     if (invoice.status === 'cancelled') {
@@ -10062,6 +10042,19 @@ const receivableLedgerBalance = async (jeMatch, asOf) => {
   return (row?.debit || 0) - (row?.credit || 0);
 };
 
+/** The company's receivable at a date: the ledger, the unpaid invoices, and what the ledger holds beyond them */
+const receivablePosition = async ({ q, jeMatch }, asOf) => {
+  const [ledger, [row]] = await Promise.all([
+    receivableLedgerBalance(jeMatch, asOf),
+    AccountsReceivable.aggregate([
+      { $match: q({ status: { $ne: 'cancelled' }, invoiceDate: { $lte: asOf } }) },
+      { $group: { _id: null, open: { $sum: { $subtract: [{ $ifNull: ['$totalAmount', 0] }, { $ifNull: ['$amountPaid', 0] }] } } } }
+    ])
+  ]);
+  const cents = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  return { asOf, ledger: cents(ledger), invoices: cents(row?.open), other: cents(ledger - (row?.open || 0)) };
+};
+
 router.get('/reports/aged-receivables',
   authorize('super_admin', 'admin', 'finance_manager'),
   asyncHandler(async (req, res) => {
@@ -10125,6 +10118,7 @@ router.get('/reports/aged-receivables',
 // POST /api/finance/accounts-receivable/:id/credit-note
 router.post('/accounts-receivable/:id/credit-note',
   authorize('super_admin', 'admin', 'finance_manager'),
+  refuseTajBills,
   asyncHandler(async (req, res) => {
     const invoice = await AccountsReceivable.findById(req.params.id);
     if (!invoice) return res.status(404).json({ success: false, message: 'Invoice not found' });

@@ -99,6 +99,9 @@ const buildMonthOptions = (today = new Date()) => {
   return opts;
 };
 
+// Bills of the Taj module are changed and paid there; here they can only be seen and printed
+const isTajBill = (invoice) => invoice?.module === 'taj_utilities';
+
 const AccountsReceivable = () => {
   const { selectedCompanyId } = useFinanceCompany();
   const navigate = useNavigate();
@@ -792,9 +795,16 @@ const AccountsReceivable = () => {
                   <Typography variant="h5" sx={{ fontWeight: 'bold', color: 'warning.main' }}>
                     {formatPKR(summary.totalOutstanding)}
                   </Typography>
-                  <Typography variant="caption" color="textSecondary">
-                    {summary.totalInvoices} invoices
+                  <Typography variant="caption" color="textSecondary" component="div">
+                    {summary.asOf
+                      ? `All unpaid up to ${formatDate(summary.asOf)}, same as the Trial Balance`
+                      : 'Unpaid invoices of this search'}
                   </Typography>
+                  {Math.abs(summary.otherEntries || 0) > 0.009 && (
+                    <Typography variant="caption" color="textSecondary" component="div">
+                      Invoices {formatPKR(summary.invoicesOutstanding)}, ledger entries without an invoice{new Date(summary.asOf) < new Date() ? ' and payments after this date' : ''} {formatPKR(summary.otherEntries)}
+                    </Typography>
+                  )}
                 </Box>
                 <Avatar sx={{ bgcolor: 'warning.main' }}>
                   <BusinessIcon />
@@ -891,7 +901,8 @@ const AccountsReceivable = () => {
                   const outstanding = getInvoiceOutstanding(invoice);
                   const overdue = getInvoiceOverdue(invoice);
                   const voucherId = getLatestReceiptVoucherId(invoice);
-                  const canMakePayment = outstanding > 0.01 && invoice.status !== 'paid' && invoice.status !== 'cancelled';
+                  const tajBill = isTajBill(invoice);
+                  const canMakePayment = !tajBill && outstanding > 0.01 && invoice.status !== 'paid' && invoice.status !== 'cancelled';
                   return (
                     <TableRow key={invoice._id} hover>
                       <TableCell>
@@ -1022,6 +1033,7 @@ const AccountsReceivable = () => {
                               </IconButton>
                             </Tooltip>
                           )}
+                          {!tajBill && (
                           <Tooltip title="Edit Invoice">
                             <IconButton 
                               size="small"
@@ -1030,6 +1042,8 @@ const AccountsReceivable = () => {
                               <EditIcon />
                             </IconButton>
                           </Tooltip>
+                          )}
+                          {!tajBill && (
                           <Tooltip title={canDeleteInvoice(invoice) ? 'Delete Invoice' : 'Cannot delete invoice with recorded payments'}>
                             <span>
                               <IconButton
@@ -1042,6 +1056,7 @@ const AccountsReceivable = () => {
                               </IconButton>
                             </span>
                           </Tooltip>
+                          )}
                           {canMakePayment && !invoice.invoiceNumber?.startsWith('CN-') && (
                             <Tooltip title="Issue Credit Note">
                               <IconButton size="small" color="warning"
@@ -1056,12 +1071,14 @@ const AccountsReceivable = () => {
                               <PrintIcon fontSize="small" />
                             </IconButton>
                           </Tooltip>
+                          {!tajBill && (
                           <Tooltip title="Send Invoice by Email">
                             <IconButton size="small" color="info"
                               onClick={() => setEmailDialog({ open: true, invoice })}>
                               <EmailIcon fontSize="small" />
                             </IconButton>
                           </Tooltip>
+                          )}
                         </Box>
                       </TableCell>
                     </TableRow>
@@ -1162,7 +1179,7 @@ const AccountsReceivable = () => {
                     <InstallmentIcon /> Installment Schedule
                   </Typography>
                   <Box sx={{ display: 'flex', gap: 1 }}>
-                    <Button size="small" startIcon={<AddIcon />} onClick={addInstallmentRow} disabled={selectedInvoice.status === 'paid'}>
+                    <Button size="small" startIcon={<AddIcon />} onClick={addInstallmentRow} disabled={selectedInvoice.status === 'paid' || isTajBill(selectedInvoice)}>
                       Add part
                     </Button>
                     <Button
@@ -1171,6 +1188,7 @@ const AccountsReceivable = () => {
                       onClick={handleSaveInstallments}
                       disabled={
                         savingInstallments ||
+                        isTajBill(selectedInvoice) ||
                         selectedInvoice.status === 'paid' ||
                         getInstallmentCapInfo(selectedInvoice, installmentDraft).overBy > 0.05
                       }
@@ -1355,7 +1373,7 @@ const AccountsReceivable = () => {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setViewDialogOpen(false)}>Close</Button>
-          {selectedInvoice && (
+          {selectedInvoice && !isTajBill(selectedInvoice) && (
             <Button
               startIcon={<EditIcon />}
               onClick={() => {
@@ -1366,7 +1384,7 @@ const AccountsReceivable = () => {
               Edit
             </Button>
           )}
-          {selectedInvoice && canDeleteInvoice(selectedInvoice) && (
+          {selectedInvoice && !isTajBill(selectedInvoice) && canDeleteInvoice(selectedInvoice) && (
             <Button
               color="error"
               startIcon={<DeleteIcon />}
@@ -1385,7 +1403,7 @@ const AccountsReceivable = () => {
               setViewDialogOpen(false);
               handleOpenPayment(selectedInvoice, null);
             }}
-            disabled={!selectedInvoice || getInvoiceOutstanding(selectedInvoice) <= 0.01 || selectedInvoice.status === 'paid'}
+            disabled={!selectedInvoice || isTajBill(selectedInvoice) || getInvoiceOutstanding(selectedInvoice) <= 0.01 || selectedInvoice.status === 'paid'}
           >
             {(selectedInvoice?.installments || []).length > 0
               ? 'Receive Installment Payment'
