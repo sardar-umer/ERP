@@ -43,7 +43,8 @@ import {
   TrendingUp as StatsIcon,
   Send as ForwardIcon,
   FactCheck as WorkflowIcon,
-  PlayCircleFilled as ActivateIcon
+  PlayCircleFilled as ActivateIcon,
+  Pause as PauseIcon
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { loanService } from '../../services/loanService';
@@ -61,6 +62,7 @@ import {
   canForwardLoan
 } from '../../components/HR/LoanWorkflow';
 
+import PauseLoanDialog, { PAUSABLE_LOAN_STATUSES, loanPauseLabel } from '../../components/HR/PauseLoanDialog';
 import { readableAccent } from '../../theme/readable';
 const LoanManagement = () => {
   const navigate = useNavigate();
@@ -73,6 +75,7 @@ const LoanManagement = () => {
   const [activateFor, setActivateFor] = useState(null);
   const [canDirectApprove, setCanDirectApprove] = useState(false);
   const [approvalFor, setApprovalFor] = useState(null);
+  const [pauseFor, setPauseFor] = useState(null);
   const [workflowNote, setWorkflowNote] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -476,6 +479,9 @@ const LoanManagement = () => {
                             variant="outlined"
                           />
                         )}
+                        {loanPauseLabel(loan) && (
+                          <Chip label={loanPauseLabel(loan)} color="warning" size="small" icon={<PauseIcon />} />
+                        )}
                         {loan.isOngoingLoan && (
                           <Chip
                             label="Already Ongoing"
@@ -525,6 +531,14 @@ const LoanManagement = () => {
                           </IconButton>
                         </Tooltip>
                         
+                        {PAUSABLE_LOAN_STATUSES.includes(loan.status) && (
+                          <Tooltip title="Pause loan (no payroll deduction)">
+                            <IconButton size="small" color="warning" onClick={() => setPauseFor(loan)}>
+                              <PauseIcon />
+                            </IconButton>
+                          </Tooltip>
+                        )}
+
                         {!loan.isOngoingLoan && (loan.workflowStatus || loan.status === 'Pending') && (
                           <Tooltip title={loan.myWorkflowRole ? 'Your approval is needed' : 'Approvals'}>
                             <IconButton size="small" color={loan.myWorkflowRole ? 'warning' : 'info'} onClick={() => setApprovalFor(loan)}>
@@ -614,6 +628,11 @@ const LoanManagement = () => {
           onDone={(msg) => { setApprovalFor(null); setWorkflowNote(msg); fetchLoans(); fetchStats(); }}
         />
       )}
+      <PauseLoanDialog
+        loan={pauseFor}
+        onClose={() => setPauseFor(null)}
+        onDone={(msg) => { setPauseFor(null); setWorkflowNote(msg); fetchLoans(); }}
+      />
       {workflowNote && (
         <Alert severity="success" onClose={() => setWorkflowNote('')} sx={{ position: 'fixed', bottom: 16, right: 16, zIndex: 1400 }}>
           {workflowNote}

@@ -364,15 +364,16 @@ const loanSchema = new mongoose.Schema({
   }],
   /**
    * Paused months: deduction is skipped for payroll in these month/year combinations.
-   * The installment is NOT forgiven — the loan term effectively extends by the paused months
-   * (or it's caught up later). Records are kept for audit.
+   * The installment is NOT forgiven: the unpaid installments move forward by the paused months.
    */
   pausedMonths: [{
     month: { type: Number, required: true, min: 1, max: 12 },
     year: { type: Number, required: true },
     reason: { type: String, trim: true, maxlength: 300 },
     pausedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-    pausedAt: { type: Date, default: Date.now }
+    pausedAt: { type: Date, default: Date.now },
+    /** This month moved the unpaid installments one month forward (utils/loanPauseSchedule) */
+    scheduleShifted: { type: Boolean, default: false }
   }],
   /** Payrolls whose loan deduction has been applied to this loan (prevents applying the same payroll twice). */
   appliedPayrolls: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Payroll' }],

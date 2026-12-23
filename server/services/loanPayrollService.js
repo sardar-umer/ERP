@@ -66,11 +66,16 @@ class LoanPayrollService {
       const year = payroll.year;
       // Process each loan by distributing loan deductions by remaining EMI share
       // A loan whose Deduction Start Month is after this payroll month gets no share at all
-      const shareWeights = activeLoans.map((loan) =>
-        isBeforeDeductionStart(loan, month, year)
+      const isPausedMonth = (loan) => (loan.pausedMonths || []).some((p) => p.month === month && p.year === year);
+      let shareWeights = activeLoans.map((loan) =>
+        isBeforeDeductionStart(loan, month, year) || isPausedMonth(loan)
           ? 0
           : (effectiveLoanDeductionForPayroll(loan, month, year) || getLoanRemainingBalance(loan) || 0)
       );
+      // The salary was really deducted although the only loan is paused: the money still belongs on that loan
+      if (!shareWeights.some((w) => w > 0)) {
+        shareWeights = activeLoans.map((loan) => (isPausedMonth(loan) ? getLoanRemainingBalance(loan) || 0 : 0));
+      }
       const totalInstallments = shareWeights.reduce((sum, w) => sum + w, 0);
       
       if (totalInstallments === 0) {

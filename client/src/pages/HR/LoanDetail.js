@@ -59,6 +59,7 @@ import {
 } from '@mui/icons-material';
 import { useNavigate, useParams } from 'react-router-dom';
 import { loanService } from '../../services/loanService';
+import PauseLoanDialog from '../../components/HR/PauseLoanDialog';
 import { formatPKR } from '../../utils/currency';
 import { downloadLoanDetailPDF } from '../../utils/loanDetailPDF';
 import { useAuth } from '../../contexts/AuthContext';
@@ -91,23 +92,6 @@ const loanDeductionHasStarted = (loan) =>
   (Number(loan?.totalPaid) || 0) > 0.009 ||
   (loan?.appliedPayrolls || []).length > 0 ||
   (loan?.loanSchedule || []).some((i) => ['Paid', 'Partial'].includes(i.status) || (Number(i.paidAmount) || 0) > 0);
-
-const buildConsecutivePauseMonths = (startMonth, startYear, monthCount) => {
-  const result = [];
-  let m = Number(startMonth);
-  let y = Number(startYear);
-  const count = Math.min(Math.max(1, Number(monthCount) || 1), 36);
-
-  for (let i = 0; i < count; i++) {
-    result.push({ month: m, year: y });
-    m += 1;
-    if (m > 12) {
-      m = 1;
-      y += 1;
-    }
-  }
-  return result;
-};
 
 const LoanDetail = () => {
   const navigate = useNavigate();
@@ -153,14 +137,6 @@ const LoanDetail = () => {
   const [rejectionReason, setRejectionReason] = useState('');
   const [noteContent, setNoteContent] = useState('');
 
-  const now = new Date();
-  const [pauseData, setPauseData] = useState({
-    month: now.getMonth() + 1,
-    year: now.getFullYear(),
-    monthCount: 1,
-    reason: ''
-  });
-  const [pauseSubmitting, setPauseSubmitting] = useState(false);
   const [adjustData, setAdjustData] = useState({ newAmount: '', reason: '' });
   const [adjustSubmitting, setAdjustSubmitting] = useState(false);
   const [startDialog, setStartDialog] = useState(false);
@@ -246,44 +222,6 @@ const LoanDetail = () => {
       fetchLoan();
     } catch (error) {
       setError(error.message || 'Failed to add note');
-    }
-  };
-
-  const openPauseDialog = () => {
-    const current = new Date();
-    setPauseData({
-      month: current.getMonth() + 1,
-      year: current.getFullYear(),
-      monthCount: 1,
-      reason: ''
-    });
-    setPauseDialog(true);
-  };
-
-  const handlePauseMonth = async () => {
-    try {
-      setPauseSubmitting(true);
-      setError('');
-      const result = await loanService.pauseMonths(id, {
-        startMonth: pauseData.month,
-        startYear: pauseData.year,
-        monthCount: pauseData.monthCount,
-        reason: pauseData.reason
-      });
-
-      const addedCount = result.added?.length || pauseData.monthCount;
-      const skippedCount = result.skipped?.length || 0;
-      let message = result.message || `Loan paused for ${addedCount} month(s). Schedule extended.`;
-      if (skippedCount > 0 && !result.message) {
-        message += ` ${skippedCount} month(s) could not be paused.`;
-      }
-      setSuccess(message);
-      setPauseDialog(false);
-      fetchLoan();
-    } catch (error) {
-      setError(error.message || 'Failed to pause loan');
-    } finally {
-      setPauseSubmitting(false);
     }
   };
 
@@ -622,7 +560,7 @@ const LoanDetail = () => {
                 <br />
                 <strong>Change Start Month</strong> — first payroll month the EMI is deducted; allowed until the first deduction.
                 <br />
-                <strong>Pause Months</strong> — no payroll deduction that month; loan schedule extends with extra installment(s) at the end.
+                <strong>Pause Months</strong> — no payroll deduction in those months; the remaining installments move forward and the amount owed stays the same.
                 <br />
                 <strong>Send Payment to Finance</strong> — employee pays an amount directly; once Finance posts the voucher the balance drops and remaining installments are rebuilt.
               </Typography>
@@ -666,7 +604,7 @@ const LoanDetail = () => {
                     </Button>
                   </span>
                 </Tooltip>
-                <Button size="small" variant="contained" color="warning" startIcon={<PauseIcon />} onClick={openPauseDialog}>
+                <Button size="small" variant="contained" color="warning" startIcon={<PauseIcon />} onClick={() => setPauseDialog(true)}>
                   Pause Months
                 </Button>
                 <Button
@@ -1281,97 +1219,11 @@ const LoanDetail = () => {
         </DialogActions>
       </Dialog>
 
-      {/* Pause Months Dialog */}
-      <Dialog open={pauseDialog} onClose={() => setPauseDialog(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>
-          <PauseIcon sx={{ mr: 1, verticalAlign: 'middle', color: 'warning.main' }} />
-          Pause Loan Deduction
-        </DialogTitle>
-        <DialogContent>
-          <Alert severity="info" sx={{ mb: 2 }}>
-            No payroll deduction for the selected month(s). Matching schedule month(s) are marked <strong>Paused</strong> and the same repayment is added at the end of the loan.
-          </Alert>
-          <Grid container spacing={2} sx={{ mt: 0.5 }}>
-            <Grid item xs={12} sm={6}>
-              <FormControl fullWidth>
-                <InputLabel>Start Month</InputLabel>
-                <Select
-                  value={pauseData.month}
-                  label="Start Month"
-                  onChange={(e) => setPauseData((p) => ({ ...p, month: Number(e.target.value) }))}
-                >
-                  {MONTH_NAMES.map((name, idx) => (
-                    <MenuItem key={idx + 1} value={idx + 1}>{name}</MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-            </Grid>
-            <Grid item xs={12} sm={6}>
-              <TextField
-                fullWidth
-                type="number"
-                label="Start Year"
-                value={pauseData.year}
-                onChange={(e) => setPauseData((p) => ({ ...p, year: Number(e.target.value) }))}
-                inputProps={{ min: 2020, max: 2099 }}
-              />
-            </Grid>
-            <Grid item xs={12}>
-              <TextField
-                fullWidth
-                type="number"
-                label="Number of Months to Pause"
-                value={pauseData.monthCount}
-                onChange={(e) => setPauseData((p) => ({
-                  ...p,
-                  monthCount: Math.min(36, Math.max(1, Number(e.target.value) || 1))
-                }))}
-                inputProps={{ min: 1, max: 36 }}
-                helperText="Consecutive months from the start date (max 36)"
-              />
-            </Grid>
-            <Grid item xs={12}>
-              <Typography variant="body2" color="text.secondary" gutterBottom>
-                Months that will be paused:
-              </Typography>
-              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                {buildConsecutivePauseMonths(pauseData.month, pauseData.year, pauseData.monthCount).map((p) => (
-                  <Chip
-                    key={`${p.month}-${p.year}`}
-                    label={`${MONTH_NAMES[p.month - 1]} ${p.year}`}
-                    size="small"
-                    color="warning"
-                    variant="outlined"
-                  />
-                ))}
-              </Box>
-            </Grid>
-            <Grid item xs={12}>
-              <TextField
-                fullWidth
-                label="Reason (optional)"
-                value={pauseData.reason}
-                onChange={(e) => setPauseData((p) => ({ ...p, reason: e.target.value }))}
-                multiline
-                rows={2}
-              />
-            </Grid>
-          </Grid>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setPauseDialog(false)} disabled={pauseSubmitting}>Cancel</Button>
-          <Button
-            onClick={handlePauseMonth}
-            color="warning"
-            variant="contained"
-            disabled={pauseSubmitting || !pauseData.monthCount}
-          >
-            {pauseSubmitting
-              ? 'Pausing...'
-              : `Pause ${pauseData.monthCount} Month${pauseData.monthCount > 1 ? 's' : ''}`}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <PauseLoanDialog
+        loan={pauseDialog ? loan : null}
+        onClose={() => setPauseDialog(false)}
+        onDone={(msg) => { setPauseDialog(false); setError(''); setSuccess(msg); fetchLoan(); }}
+      />
 
       {/* Deduction Start Month Dialog */}
       <Dialog open={startDialog} onClose={() => setStartDialog(false)} maxWidth="xs" fullWidth>

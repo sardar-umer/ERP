@@ -158,6 +158,18 @@ export const loanService = {
     }
   },
 
+  // Resume several paused months: [{ month, year }]
+  resumeMonths: async (id, months) => {
+    try {
+      const response = await api.patch(`${LOAN_API_BASE}/${id}/resume-month`, {
+        months: months.map(({ month, year }) => ({ month, year }))
+      });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || error.message;
+    }
+  },
+
   // Change the first payroll month the installment is deducted (only before the first deduction)
   setDeductionStart: async (id, deductionStartMonth, reason = '') => {
     try {
