@@ -3,14 +3,14 @@ const { higherManagementHasFullAccess } = require('../config/permissions');
 const MODULE = 'taj_residencia';
 const SUBMODULE = 'society_management';
 
-const roleCan = (role, action) => {
+const roleCan = (role, action, module = MODULE, submodule = SUBMODULE) => {
   if (!role?.isActive || !Array.isArray(role.permissions)) return false;
-  return role.permissions.filter((p) => p.module === MODULE).some((p) => {
+  return role.permissions.filter((p) => p.module === module).some((p) => {
     const onModule = (p.actions || []).includes(action);
     if (!p.submodules?.length) return onModule;
     return p.submodules.some((sm) => (typeof sm === 'string'
-      ? sm === SUBMODULE && onModule
-      : sm?.submodule === SUBMODULE && (sm.actions || []).includes(action)));
+      ? sm === submodule && onModule
+      : sm?.submodule === submodule && (sm.actions || []).includes(action)));
   });
 };
 
@@ -49,4 +49,4 @@ const requireSocietyAdmin = (req, res, next) => {
   return res.status(403).json({ success: false, message: 'Only a Society Management administrator can change this.' });
 };
 
-module.exports = { requireSocietyAccess, requireSocietyUpdate, requireSocietyAdmin, canUseSociety, isSocietyAdmin, roleCanRead };
+module.exports = { requireSocietyAccess, requireSocietyUpdate, requireSocietyAdmin, canUseSociety, isSocietyAdmin, roleCan, roleCanRead };

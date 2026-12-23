@@ -135,7 +135,8 @@ const SUBMODULES = {
     'audit_trail',
     'audit_reports',
     'audit_schedules',
-    'pre_audit'
+    'pre_audit',
+    'society_audit'
   ],
   [MODULES.IT]: [
     'asset_management',

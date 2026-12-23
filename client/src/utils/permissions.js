@@ -354,7 +354,8 @@ export const SUBMODULES = {
     'audit_trail',
     'audit_reports',
     'audit_schedules',
-    'pre_audit'
+    'pre_audit',
+    'society_audit'
   ],
   [MODULE_KEYS.IT]: [
     'asset_management',
@@ -998,6 +999,7 @@ export const MODULES = {
       { name: 'Audit Dashboard', path: '/audit' },
       { name: 'Audit Management', path: '/audit/list' },
       { name: 'Pre Audit', path: '/audit/pre-audit' },
+      { name: 'Society Audit', path: '/audit/society' },
       { name: 'Audit Findings', path: '/audit/findings' },
       { name: 'Corrective Actions', path: '/audit/corrective-actions' },
       { name: 'Audit Trail', path: '/audit/trail' },
@@ -1844,6 +1846,7 @@ export const isRouteAccessible = (userRole, path, userSubRoles = [], userRoleRef
       '/audit/reports': 'audit_reports',
       '/audit/schedules': 'audit_schedules',
       '/audit/pre-audit': 'pre_audit',
+      '/audit/society': 'society_audit',
       
       // IT Module
       '/it/assets': 'asset_management',

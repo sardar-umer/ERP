@@ -245,6 +245,7 @@ const AuditSchedules = lazyWithReload(() => import('./pages/Audit/AuditSchedules
 const AuditForm = lazyWithReload(() => import('./pages/Audit/AuditForm'));
 const CorrectiveActionForm = lazyWithReload(() => import('./pages/Audit/CorrectiveActionForm'));
 const PreAudit = lazyWithReload(() => import('./pages/Audit/PreAudit'));
+const SocietyAudit = lazyWithReload(() => import('./pages/Audit/SocietyAudit'));
 const DepartmentManagement = lazyWithReload(() => import('./pages/HR/DepartmentManagement'));
 const PositionManagement = lazyWithReload(() => import('./pages/HR/PositionManagement'));
 const BankManagement = lazyWithReload(() => import('./pages/HR/BankManagement'));
@@ -2423,6 +2424,7 @@ function App() {
                       path="/audit/pre-audit"
                       element={<ProtectedRoute requiredRole={["super_admin", "audit_manager", "auditor", "audit_director", "Audit Director"]}><PreAudit /></ProtectedRoute>}
                     />
+                    <Route path="/audit/society" element={<ProtectedRoute requiredRole="Society Audit"><SocietyAudit /></ProtectedRoute>} />
 
                     {/* HR Management Routes */}
                     <Route

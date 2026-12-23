@@ -67,7 +67,7 @@ router.post('/credit-notes/read-excel', save, oneFile, answer((req) => notes.rea
 router.post('/credit-notes', save, answer((req) => notes.add(req.body, req.user, mayOf(req.user))));
 router.get('/credit-notes/:id', answer((req) => notes.details(req.params.id)));
 router.put('/credit-notes/:id', save, answer((req) => notes.edit(req.params.id, req.body, req.user, mayOf(req.user))));
-router.post('/credit-notes/:id/status', requireApprove, answer((req) => notes.setStatus(req.params.id, req.body, req.user)));
+// Closing a note (audited) and opening it again: routes/societyAudit.js
 router.post('/credit-notes/:id/delete', requireApprove, answer((req) => notes.remove(req.params.id, req.body, req.user)));
 router.post('/credit-notes/:id/file', save, oneFile, answer((req) => notes.saveFile(req.params.id, req.file, req.user)));
 router.get('/credit-notes/:id/file', file((req) => notes.fileOf(req.params.id)));

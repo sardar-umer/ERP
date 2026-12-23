@@ -52,6 +52,14 @@ import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
 import { formatDate } from '../../utils/dateUtils';
 
+// As the server keeps them
+const SEVERITY_LABELS = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low' };
+const STATUS_LABELS = { open: 'Open', under_investigation: 'Under investigation', pending_review: 'Pending review', approved: 'Approved', closed: 'Closed', rejected: 'Rejected' };
+/** A finding belongs to an audit, or to a society sales order (Audit → Society Audit) */
+const auditOf = (finding) => (finding.society?.orderNumber
+  ? { title: `Society order ${finding.society.orderCode}`, detail: finding.society.voucherCode ? `Voucher ${finding.society.voucherCode}` : 'Order change' }
+  : { title: finding.audit?.title || 'N/A', detail: finding.audit?.auditType || '' });
+
 const AuditFindings = () => {
   const theme = useTheme();
   const navigate = useNavigate();
@@ -154,6 +162,9 @@ const AuditFindings = () => {
     handleMenuClose();
   };
 
+  /** Findings on society orders are answered in Society Audit: clearing the charge closes them */
+  const openFinding = (finding) => navigate(finding?.society?.orderNumber ? `/audit/society?tab=order&order=${finding.society.orderNumber}` : `/audit/findings/${finding?._id}/edit`);
+
   const handleDeleteClick = () => {
     setDeleteDialogOpen(true);
     handleMenuClose();
@@ -175,47 +186,48 @@ const AuditFindings = () => {
     let color = 'default';
     let icon = null;
     switch (severity) {
-      case 'Critical':
+      case 'critical':
         color = 'error';
         icon = <ErrorIcon />;
         break;
-      case 'High':
+      case 'high':
         color = 'error';
         icon = <WarningIcon />;
         break;
-      case 'Medium':
+      case 'medium':
         color = 'warning';
         icon = <InfoIcon />;
         break;
-      case 'Low':
+      case 'low':
         color = 'success';
         icon = <CheckCircleIcon />;
         break;
       default:
         break;
     }
-    return <Chip label={severity} color={color} icon={icon} size="small" />;
+    return <Chip label={SEVERITY_LABELS[severity] || severity} color={color} icon={icon} size="small" />;
   };
 
   const getStatusChip = (status) => {
     let color = 'default';
     switch (status) {
-      case 'Open':
+      case 'open':
         color = 'error';
         break;
-      case 'Under Review':
+      case 'under_investigation':
+      case 'pending_review':
         color = 'warning';
         break;
-      case 'Closed':
+      case 'closed':
         color = 'success';
         break;
-      case 'Resolved':
+      case 'approved':
         color = 'info';
         break;
       default:
         break;
     }
-    return <Chip label={status} color={color} size="small" />;
+    return <Chip label={STATUS_LABELS[status] || status} color={color} size="small" />;
   };
 
   const LoadingSkeleton = () => (
@@ -297,10 +309,10 @@ const AuditFindings = () => {
                 onChange={handleFilterChange}
               >
                 <MenuItem value="">All</MenuItem>
-                <MenuItem value="Critical">Critical</MenuItem>
-                <MenuItem value="High">High</MenuItem>
-                <MenuItem value="Medium">Medium</MenuItem>
-                <MenuItem value="Low">Low</MenuItem>
+                <MenuItem value="critical">Critical</MenuItem>
+                <MenuItem value="high">High</MenuItem>
+                <MenuItem value="medium">Medium</MenuItem>
+                <MenuItem value="low">Low</MenuItem>
               </Select>
             </FormControl>
           </Grid>
@@ -314,10 +326,7 @@ const AuditFindings = () => {
                 onChange={handleFilterChange}
               >
                 <MenuItem value="">All</MenuItem>
-                <MenuItem value="Open">Open</MenuItem>
-                <MenuItem value="Under Review">Under Review</MenuItem>
-                <MenuItem value="Closed">Closed</MenuItem>
-                <MenuItem value="Resolved">Resolved</MenuItem>
+                {Object.entries(STATUS_LABELS).map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
               </Select>
             </FormControl>
           </Grid>
@@ -378,10 +387,10 @@ const AuditFindings = () => {
                 </TableCell>
                 <TableCell>
                   <Typography variant="body2">
-                    {finding.audit?.objective || 'N/A'}
+                    {auditOf(finding).title}
                   </Typography>
                   <Typography variant="caption" color="textSecondary">
-                    {finding.audit?.auditType || ''}
+                    {auditOf(finding).detail}
                   </Typography>
                 </TableCell>
                 <TableCell>
@@ -460,11 +469,11 @@ const AuditFindings = () => {
           </ListItemIcon>
           <ListItemText>View Details</ListItemText>
         </MenuItem>
-        <MenuItem onClick={() => navigate(`/audit/findings/${selectedFindingId}/edit`)}>
+        <MenuItem onClick={() => openFinding(findings.find((f) => f._id === selectedFindingId))}>
           <ListItemIcon>
             <EditIcon fontSize="small" />
           </ListItemIcon>
-          <ListItemText>Edit</ListItemText>
+          <ListItemText>{findings.find((f) => f._id === selectedFindingId)?.society?.orderNumber ? 'Open in Society Audit' : 'Edit'}</ListItemText>
         </MenuItem>
         <Divider />
         <MenuItem onClick={handleDeleteClick} sx={{ color: 'error.main' }}>
@@ -517,10 +526,10 @@ const AuditFindings = () => {
                     Audit
                   </Typography>
                   <Typography variant="body2">
-                    {selectedFinding.audit?.objective}
+                    {auditOf(selectedFinding).title}
                   </Typography>
                   <Typography variant="caption" color="textSecondary">
-                    {selectedFinding.audit?.auditType}
+                    {auditOf(selectedFinding).detail}
                   </Typography>
                 </Grid>
                 <Grid item xs={12} md={6}>
@@ -540,8 +549,8 @@ const AuditFindings = () => {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setViewDialogOpen(false)}>Close</Button>
-          <Button variant="contained" onClick={() => navigate(`/audit/findings/${selectedFinding?._id}/edit`)}>
-            Edit Finding
+          <Button variant="contained" onClick={() => openFinding(selectedFinding)}>
+            {selectedFinding?.society?.orderNumber ? 'Open in Society Audit' : 'Edit Finding'}
           </Button>
         </DialogActions>
       </Dialog>

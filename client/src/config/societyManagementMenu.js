@@ -83,15 +83,7 @@ export const SOCIETY_MENU = [
     parameters: { OrderCode: '', CustomerName: '', CNIC: '', CustomerID: 0, PlotCode: '', StatusID: 0, AgentID: 0, NoOfReccords: 100, MyUserID: 1 },
     extraProcedures: ['SP_CRM_GetOrderDetails', 'SP_CRM_GetOrderInstallment', 'SP_CRM_GetInstallmentPayments', 'SP_CRM_GetOrderStatusListing']
   },
-  {
-    key: 'audit',
-    name: 'Audit Master',
-    pageId: 155,
-    legacyUrl: '#',
-    children: [
-      { key: 'sales-orders', name: 'Sales Order', pageId: 156, legacyUrl: '/SocietyManagement/Audit/SalesOrder', apiStatus: 'needs_sp' }
-    ]
-  },
+  // The Taj ERP's Audit Master → Sales Order (page 156) is Audit → Society Audit in Tovus
   {
     key: 'recovery',
     name: 'Recovery Management',

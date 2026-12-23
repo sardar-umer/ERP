@@ -729,6 +729,7 @@ app.use('/api/audit/corrective-actions', authMiddleware, activityLogger, require
 app.use('/api/audit/trail', authMiddleware, activityLogger, auditTrailRoutes);
 app.use('/api/audit/reports', authMiddleware, activityLogger, require('./routes/auditReports'));
 app.use('/api/audit/schedules', authMiddleware, activityLogger, require('./routes/auditSchedules'));
+app.use('/api/audit/society', authMiddleware, activityLogger, require('./routes/societyAudit'));
 app.use('/api/pre-audit', authMiddleware, activityLogger, require('./routes/preAudit'));
 
 // Main audit routes (must come after sub-routes)

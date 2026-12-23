@@ -24,8 +24,13 @@ const auditFindingSchema = new mongoose.Schema({
   audit: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Audit',
-    required: true,
+    required() { return !this.society?.orderNumber; },
     index: true
+  },
+  // Found in Audit → Society Audit: the charge or change it is about, instead of a planned audit
+  society: {
+    type: { _id: false, orderNumber: Number, orderCode: String, voucherCode: String, key: String },
+    default: undefined
   },
   
   // Finding Details
@@ -204,13 +209,12 @@ auditFindingSchema.virtual('daysOverdue').get(function() {
   return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 });
 
-// Pre-save middleware to generate finding number
-auditFindingSchema.pre('save', async function(next) {
+// The number is required, so it has to be there before the validation runs
+auditFindingSchema.pre('validate', async function() {
   if (this.isNew && !this.findingNumber) {
-    const count = await this.constructor.countDocuments();
-    this.findingNumber = `FND-${String(count + 1).padStart(6, '0')}`;
+    const last = await this.constructor.findOne({ findingNumber: /^FND-\d+$/ }).sort({ findingNumber: -1 }).select('findingNumber').lean();
+    this.findingNumber = `FND-${String((Number(last?.findingNumber.slice(4)) || 0) + 1).padStart(6, '0')}`;
   }
-  next();
 });
 
 // Method to update audit findings count

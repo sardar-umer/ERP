@@ -11,7 +11,7 @@ import { WORK_URL, messageOf } from './societyWork';
 const PAGE_SIZES = [25, 50, 100, 200];
 
 /** A list that is read page by page; `filters` apply shortly after typing stops */
-export const useWorkList = (path, filters) => {
+export const useWorkList = (path, filters, base = WORK_URL) => {
   const [paging, setPaging] = useState({ page: 0, limit: PAGE_SIZES[0] });
   const [query, setQuery] = useState(filters);
   const [data, setData] = useState(null);
@@ -36,7 +36,7 @@ export const useWorkList = (path, filters) => {
     const mine = latest.current;
     setLoading(true);
     try {
-      const res = await api.get(`${WORK_URL}${path}`, { params: { ...query, page: paging.page + 1, limit: paging.limit } });
+      const res = await api.get(`${base}${path}`, { params: { ...query, page: paging.page + 1, limit: paging.limit } });
       if (mine !== latest.current) return;
       setData(res.data.data);
       setError('');
@@ -45,7 +45,7 @@ export const useWorkList = (path, filters) => {
     } finally {
       if (mine === latest.current) setLoading(false);
     }
-  }, [path, query, paging]);
+  }, [base, path, query, paging]);
   useEffect(() => { load(); }, [load]);
   return { data, loading, error, load, paging, setPaging, query };
 };

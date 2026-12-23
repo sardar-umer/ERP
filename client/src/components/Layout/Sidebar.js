@@ -464,6 +464,7 @@ const Sidebar = () => {
       '/audit/reports': 'audit_reports',
       '/audit/schedules': 'audit_schedules',
       '/audit/pre-audit': 'pre_audit',
+      '/audit/society': 'society_audit',
       
       // IT Module
       '/it/assets': 'asset_management',

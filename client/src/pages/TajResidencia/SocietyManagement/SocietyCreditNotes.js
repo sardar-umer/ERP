@@ -184,9 +184,10 @@ function NoteWindow({ note, may, onSaved, onClose }) {
   );
 }
 
-const StatusChip = ({ status }) => <Chip size="small" variant="outlined" color={status === 'Closed' ? 'default' : 'success'} label={status} />;
+export const StatusChip = ({ status }) => <Chip size="small" variant="outlined" color={status === 'Closed' ? 'default' : 'success'} label={status} />;
 
-function DetailWindow({ note: n, on, may, onEdit, onAsk, onFile, onError, onClose }) {
+/** Also used by Audit → Society Audit, with its own buttons (`children`), order links and address for files */
+export function DetailWindow({ note: n, on, may, onEdit, onAsk, onFile, onError, onClose, base, renderOrder = (line) => <OrderLink line={line} />, children }) {
   const buyback = n.type === 'Buyback';
   const open = n.status === 'Open';
   const facts = [['Date', fmtDay(n.date)], ['Type', [n.type, n.commissionType].filter(Boolean).join(', ')], ['Issued to', n.issuedTo], ['Remarks', n.remarks], ['Made by', n.createdByName || (n.inTaj ? 'Taj ERP' : '')]];
@@ -208,7 +209,7 @@ function DetailWindow({ note: n, on, may, onEdit, onAsk, onFile, onError, onClos
             <TableBody>
               {n.lines.map((l) => (
                 <TableRow key={l.orderCode}>
-                  <TableCell>{l.orderNumber ? <OrderLink line={l} /> : l.orderCode}</TableCell><TableCell>{l.customerName || '—'}</TableCell><TableCell>{l.sector || '—'}</TableCell>
+                  <TableCell>{l.orderNumber ? renderOrder(l) : l.orderCode}</TableCell><TableCell>{l.customerName || '—'}</TableCell><TableCell>{l.sector || '—'}</TableCell>
                   {['salePrice', 'downPayment', 'paid', 'deduction'].map((k) => <TableCell key={k} align="right">{fmtMoney(l[k])}</TableCell>)}
                   {buyback ? null : <TableCell align="right">{percentText(l.percent)}</TableCell>}<TableCell align="right">{fmtMoney(l.amount)}</TableCell>
                 </TableRow>
@@ -220,13 +221,13 @@ function DetailWindow({ note: n, on, may, onEdit, onAsk, onFile, onError, onClos
         </TableContainer>
         {n.teams?.map((t) => <Typography key={t.name} variant="body2">{t.name}{t.issuedTo ? ` (${t.issuedTo})` : ''}: <b>{percentText(t.share)}, Rs {fmtMoney(t.amount)}</b></Typography>)}
         <Stack direction="row" spacing={1} sx={{ my: 2 }} flexWrap="wrap" useFlexGap>
-          {n.file?.id ? <Button size="small" onClick={() => openFile(`${PATH}/${n.id}/file`, n.file.name).catch((err) => onError(messageOf(err, 'Could not open the file')))}>{n.file.name}</Button> : null}
+          {n.file?.id ? <Button size="small" onClick={() => openFile(`${PATH}/${n.id}/file`, n.file.name, base).catch((err) => onError(messageOf(err, 'Could not open the file')))}>{n.file.name}</Button> : null}
           {on && may.save ? <FileButton label={n.file?.id ? 'Replace the file' : 'Attach a file'} onPick={onFile} /> : null}
         </Stack>
         <ChangeLog log={n.log} />
       </DialogContent>
       <DialogActions sx={{ flexWrap: 'wrap', gap: 1 }}>
-        {on && may.change ? <Button onClick={() => onAsk('status')}>{open ? 'Close (audited)' : 'Open again'}</Button> : null}
+        {children}
         {on && may.change && open ? <Button color="error" onClick={() => onAsk('delete')}>Delete</Button> : null}
         {on && may.save && open ? <Button onClick={onEdit}>Change</Button> : null}
         <Button startIcon={<PrintIcon />} onClick={() => printCreditNote(n)}>Print</Button>
@@ -240,7 +241,7 @@ function DetailWindow({ note: n, on, may, onEdit, onAsk, onFile, onError, onClos
 export default function SocietyCreditNotes() {
   const [filters, setFilters] = useState(EMPTY);
   const list = useWorkList(PATH, filters);
-  const [open, setOpen] = useState(null); // { what: 'new' | 'view' | 'edit' | 'status' | 'delete', note }
+  const [open, setOpen] = useState(null); // { what: 'new' | 'view' | 'edit' | 'delete', note }
   const [message, setMessage] = useState(null);
   const [busy, setBusy] = useState(false);
   const { data } = list;
@@ -302,15 +303,10 @@ export default function SocietyCreditNotes() {
       {list.error ? <Alert severity="error" sx={{ mb: 2 }}>{list.error}</Alert> : null}
       <Filters fields={fields} value={filters} onChange={setFilters} />
       <WorkTable list={list} columns={columns} rowKey={(r) => r.id} empty="No credit note matches this search." />
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>A credit note is only the paper. Its money is received in Bank Deposits, in the bank &quot;Credit Notes&quot; or &quot;Rebate-NC&quot;.</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>A credit note is only the paper. Its money is received in Bank Deposits, in the bank &quot;Credit Notes&quot; or &quot;Rebate-NC&quot;. Closed means audited: Audit closes a note, and opens it again, in Audit → Society Audit.</Typography>
       {open?.what === 'new' || open?.what === 'edit' ? <NoteWindow note={note} may={may} onSaved={done} onClose={() => setOpen(note ? { what: 'view', note } : null)} /> : null}
       {open?.what === 'view' ? (
         <DetailWindow note={note} on={data?.on} may={may} onEdit={() => setOpen({ what: 'edit', note })} onAsk={(what) => setOpen({ what, note })} onFile={attach} onError={(text) => say('error', text)} onClose={() => setOpen(null)} />
-      ) : null}
-      {open?.what === 'status' ? (
-        <ReasonWindow title={note.status === 'Open' ? `Close ${note.number}?` : `Open ${note.number} again?`} button={note.status === 'Open' ? 'Close' : 'Open again'} noReason={note.status === 'Open'}
-          text={note.status === 'Open' ? 'Closed means audited: the note can no longer be changed or deleted.' : 'It can be changed again.'} onClose={() => setOpen({ what: 'view', note })}
-          onSave={(reason) => act('status', { status: note.status === 'Open' ? 'Closed' : 'Open', reason, rev: note.rev }, note.id, `${note.number} is ${note.status === 'Open' ? 'closed' : 'open again'}`)} />
       ) : null}
       {open?.what === 'delete' ? (
         <ReasonWindow title={`Delete ${note.number}?`} button="Delete" color="error" text={`Rs ${fmtMoney(note.amount)}, issued to ${note.issuedTo || '—'}.`} onClose={() => setOpen({ what: 'view', note })}

@@ -177,7 +177,7 @@ async function generateComplianceReport(startDate, endDate) {
     
     complianceByModule[moduleName].total++;
     
-    const auditFindings = findings.filter(f => f.audit.toString() === audit._id.toString());
+    const auditFindings = findings.filter(f => f.audit?.toString() === audit._id.toString());
     const auditActions = correctiveActions.filter(a => 
       auditFindings.some(f => f._id.toString() === a.auditFinding.toString())
     );

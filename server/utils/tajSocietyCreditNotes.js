@@ -199,7 +199,7 @@ const add = async (body, user, may) => {
   const [year, month] = isoDay(values.date).split('-');
   const { teams, ...rest } = values;
   const made = await Note.create({
-    ...rest, ...(teams ? { teams } : {}), sequence, number: `TJR-CR-${year}-${month}-${String(sequence).padStart(3, '0')}`, createdByName: nameOf(user), rev: 1,
+    ...rest, ...(teams ? { teams } : {}), sequence, number: `TJR-CR-${year}-${month}-${String(sequence).padStart(3, '0')}`, createdByName: nameOf(user), editors: [user._id], rev: 1,
     log: [line(user, `Made: ${values.type}, ${rs(values.amount)}, ${values.lines.length} order${values.lines.length === 1 ? '' : 's'}.${accepted}`)]
   });
   return { id: String(made._id), number: made.number };
@@ -232,10 +232,12 @@ const edit = (id, body, user, may) => write(id, body, user, async (note) => {
   const { values, accepted } = await readNote(body, note, user, may.change);
   const changes = changesOf(LABELS, note, values, show);
   if (!changes) throw refuse(400, 'Nothing was changed');
-  return { ...values, note: changes + accepted };
+  return { ...values, editors: [...(note.editors || []).filter((e) => String(e) !== String(user._id)), user._id], note: changes + accepted };
 });
+/** Done by Audit (Audit → Society Audit) */
 const setStatus = (id, body, user) => write(id, body, user, (note) => {
   if (!['Open', 'Closed'].includes(body?.status) || body.status === note.status) throw refuse(409, `${note.number} is already ${note.status.toLowerCase()}`);
+  if (body.status === 'Closed' && (note.editors || []).some((e) => String(e) === String(user._id))) throw refuse(403, 'You made or changed this credit note yourself: another auditor has to close it');
   return { status: body.status, note: body.status === 'Closed' ? 'Closed (audited)' : `Opened again: ${readReason(body.reason)}` };
 });
 const remove = (id, body, user) => write(id, body, user, (note) => {

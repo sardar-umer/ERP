@@ -20,10 +20,10 @@ export const downloadExcel = async (path, params, name) => {
 };
 
 /** Pictures and PDFs open in a new tab, other files are downloaded */
-export const openFile = async (path, name = 'file') => {
+export const openFile = async (path, name = 'file', base = WORK_URL) => {
   const tab = window.open('', '_blank');
   try {
-    const { data } = await api.get(`${WORK_URL}${path}`, { responseType: 'blob' });
+    const { data } = await api.get(`${base}${path}`, { responseType: 'blob' });
     if (tab && /^(image|application\/pdf)/.test(data.type)) {
       const url = window.URL.createObjectURL(data);
       tab.location.href = url;

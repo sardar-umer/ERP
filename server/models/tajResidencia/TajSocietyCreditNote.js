@@ -25,6 +25,7 @@ const schema = new mongoose.Schema(
     teams: { type: [{ _id: false, name: String, issuedTo: String, percent: Number, amount: Number }], default: undefined }, // the commission shared by two
     file: { type: { _id: false, id: mongoose.Schema.Types.ObjectId, name: String }, default: undefined },
     createdByName: { type: String, default: '' },
+    editors: { type: [mongoose.Schema.Types.ObjectId], default: undefined }, // who made or changed it: they do not close it themselves
     log: { type: [{ _id: false, at: Date, byName: String, note: String }], default: undefined },
     deletedAt: { type: Date, default: null },
     rev: { type: Number }
