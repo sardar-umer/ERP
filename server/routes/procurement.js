@@ -1913,6 +1913,9 @@ router.put('/purchase-orders/:id', [
   }
 
   await purchaseOrder.save();
+  if (isResubmissionFromReject && purchaseOrder.status === 'Send to CEO Office') {
+    await notifyCeoSecretariatOfPO(purchaseOrder, req.user, 'was corrected and resubmitted; it is waiting in CEO Secretariat queue.');
+  }
 
   const updatedOrder = await PurchaseOrder.findById(purchaseOrder._id)
     .populate('vendor', 'name email phone')
@@ -2055,9 +2058,12 @@ router.put('/purchase-orders/:id/approve',
       .populate('approvedBy', 'firstName lastName email digitalSignature')
       .populate('authorityApprovals.approver', 'firstName lastName email employeeId digitalSignature');
     const remaining = requiredSlots.length - updatedApprovedKeys.size;
-    const message = allApproved
-      ? 'All authority approvals completed. Purchase order sent to Pre-Audit successfully'
-      : `Authority approval recorded successfully. ${remaining} approval(s) remaining before Pre-Audit`;
+    // Usman Solar POs skip Audit (the PO model moves them on when saved)
+    const auditSkipped = purchaseOrder.status === 'Send to CEO Office';
+    if (auditSkipped) await notifyCeoSecretariatOfPO(purchaseOrder, req.user, AUDIT_SKIPPED_TEXT);
+    const message = allApproved || auditSkipped
+      ? `All authority approvals completed. Purchase order sent to ${auditSkipped ? 'CEO Secretariat' : 'Pre-Audit'} successfully`
+      : `Authority approval recorded successfully. ${remaining} approval(s) remaining`;
 
     res.json({
       success: true,
@@ -2205,6 +2211,30 @@ async function notifyPOInitiatorOfRejection(po, actorId, rejectedByLabel, commen
     metadata: { module: 'procurement', entityId: po._id, entityType: 'PurchaseOrder', queueStage: 'rejected' }
   }).catch(() => {});
 }
+
+// A PO has reached the CEO Secretariat queue ('Send to CEO Office')
+async function notifyCeoSecretariatOfPO(po, user, text) {
+  const recipientIds = await getCeoSecretariatRecipients();
+  const docNumber = po.orderNumber || po.poNumber || '';
+  await notifyDocumentRecipients({
+    recipientIds,
+    actorId: user.id,
+    title: 'PO pending CEO Secretariat',
+    message: `Purchase Order ${docNumber} ${text}`,
+    actionUrl: '/general/ceo-secretariat/payments',
+    entityId: po._id,
+    entityType: 'PurchaseOrder',
+    module: 'procurement',
+    metadata: {
+      queueStage: 'send_to_ceo_office',
+      targetModule: 'procurement',
+      targetTab: 'ceo_secretariat'
+    }
+  });
+  notifyApprovers(recipientIds, { docType: 'Purchase Order', docNumber, fromUser: user }).catch(() => {});
+  notifyChatApprovers(recipientIds, { docType: 'Purchase Order', docNumber, url: '/general/ceo-secretariat', fromUser: user }).catch(() => {});
+}
+const AUDIT_SKIPPED_TEXT = 'is approved by all authorities and now waiting in CEO Secretariat queue (no Audit for Usman Solar).';
 
 // Push an entry to Purchase Order workflow history (for display in Pre-Audit, CEO Secretariat, Procurement, etc.)
 // module: 'Procurement' | 'Pre-Audit' | 'CEO Secretariat' – where the action was taken
@@ -2798,6 +2828,15 @@ router.put('/purchase-orders/:id/send-to-audit',
       .populate('auditObservations.answeredBy', 'firstName lastName email')
       .populate('workflowHistory.changedBy', 'firstName lastName email digitalSignature');
 
+    if (purchaseOrder.status === 'Send to CEO Office') { // Usman Solar: no Audit
+      await notifyCeoSecretariatOfPO(purchaseOrder, req.user, AUDIT_SKIPPED_TEXT);
+      return res.json({
+        success: true,
+        message: 'Purchase order sent to CEO Secretariat (Audit is not required for Usman Solar)',
+        data: updatedOrder
+      });
+    }
+
     const auditRecipients = await getAuditWorkflowRecipients();
     await notifyDocumentRecipients({
       recipientIds: auditRecipients,
@@ -2941,24 +2980,7 @@ router.put('/purchase-orders/:id/audit-approve',
       .populate('authorityApprovals.approver', 'firstName lastName email employeeId digitalSignature')
       .populate('workflowHistory.changedBy', 'firstName lastName email digitalSignature');
 
-    const ceoSecretariatRecipients = await getCeoSecretariatRecipients();
-    await notifyDocumentRecipients({
-      recipientIds: ceoSecretariatRecipients,
-      actorId: req.user.id,
-      title: 'PO pending CEO Secretariat',
-      message: `Purchase Order ${purchaseOrder.orderNumber || purchaseOrder.poNumber || ''} is audit-approved and now waiting in CEO Secretariat queue.`,
-      actionUrl: '/general/ceo-secretariat/payments',
-      entityId: purchaseOrder._id,
-      entityType: 'PurchaseOrder',
-      module: 'procurement',
-      metadata: {
-        queueStage: 'send_to_ceo_office',
-        targetModule: 'procurement',
-        targetTab: 'ceo_secretariat'
-      }
-    });
-    notifyApprovers(ceoSecretariatRecipients, { docType: 'Purchase Order', docNumber: purchaseOrder.orderNumber || purchaseOrder.poNumber || '', fromUser: req.user }).catch(() => {});
-    notifyChatApprovers(ceoSecretariatRecipients, { docType: 'Purchase Order', docNumber: purchaseOrder.orderNumber || purchaseOrder.poNumber || '', url: '/general/ceo-secretariat', fromUser: req.user }).catch(() => {});
+    await notifyCeoSecretariatOfPO(purchaseOrder, req.user, 'is audit-approved and now waiting in CEO Secretariat queue.');
 
     res.json({
       success: true,
@@ -4198,20 +4220,21 @@ router.post('/store/po/:id/send-to-audit',
     await po.save();
     await po.populate('vendor', 'name email phone contactPerson');
     await po.populate('indent', 'indentNumber title');
-    const auditRecipients = await getUserIdsByRoles(['audit_manager', 'admin', 'super_admin']);
+    const auditSkipped = po.status === 'Sent to Finance'; // Usman Solar: no Audit
+    const recipientIds = await getUserIdsByRoles([auditSkipped ? 'finance_manager' : 'audit_manager', 'admin', 'super_admin']);
     await notifyDocumentRecipients({
-      recipientIds: auditRecipients,
+      recipientIds,
       actorId: req.user.id,
-      title: 'PO sent to Audit',
-      message: `Purchase Order ${po.poNumber || ''} requires your audit review.`,
-      actionUrl: '/audit',
+      title: auditSkipped ? 'PO sent to Finance' : 'PO sent to Audit',
+      message: `Purchase Order ${po.orderNumber || ''} ${auditSkipped ? 'is ready for finance processing' : 'requires your audit review'}.`,
+      actionUrl: auditSkipped ? '/finance/accounts-payable' : '/audit',
       entityId: po._id,
       entityType: 'PurchaseOrder',
       module: 'procurement'
     });
     res.json({
       success: true,
-      message: 'Purchase order sent to Audit for review',
+      message: auditSkipped ? 'Purchase order sent to Finance (Audit is not required for Usman Solar)' : 'Purchase order sent to Audit for review',
       data: po
     });
   })

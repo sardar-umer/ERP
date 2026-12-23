@@ -599,7 +599,7 @@ const PODocumentView = ({ data, hideAuditRevision = false, extras = true, onItem
                       <TableCell align="center">
                         {isSkippedRow ? (
                           <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem', fontStyle: 'italic', '@media print': { fontSize: '8px' } }}>
-                            Skipped — approver disabled
+                            {/not required/i.test(authorityApproval?.comments || '') ? 'Not required' : 'Skipped — approver disabled'}
                           </Typography>
                         ) : isApprovedRow && signatureUser?.digitalSignature ? (
                           <Box

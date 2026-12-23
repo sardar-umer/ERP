@@ -552,6 +552,9 @@ purchaseOrderSchema.statics.getStatistics = async function() {
   });
 }
 
+// Usman Solar POs need no COO signature and skip the Audit department (after the hook above: it can also complete the authority stage)
+require('../../utils/usmanSolarPo').attachUsmanSolarRules(purchaseOrderSchema);
+
 const PurchaseOrder = mongoose.model('PurchaseOrder', purchaseOrderSchema);
 
 module.exports = PurchaseOrder;

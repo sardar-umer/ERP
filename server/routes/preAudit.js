@@ -357,7 +357,11 @@ router.get('/',
           { status: 'Rejected', auditRejectedAt: { $ne: null } }
         ]
       };
-      const poQuery = { ...poVisible };
+      // Usman Solar POs skip Audit: once with Finance they are not listed as audit-approved
+      const usmanSolarId = await require('../utils/usmanSolarPo').getUsmanSolarCompanyId();
+      const poQuery = usmanSolarId
+        ? { ...poVisible, $nor: [{ companyId: usmanSolarId, status: 'Pending Finance', auditApprovedAt: null }] }
+        : { ...poVisible };
       const poDocs = await PurchaseOrder.find(poQuery)
         .populate('vendor', 'name email phone')
         .populate('indent', 'indentNumber title department')

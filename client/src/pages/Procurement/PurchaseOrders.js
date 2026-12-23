@@ -100,6 +100,8 @@ const poAuthorityFieldsForDoc = (createdAt) => (
     ? PO_APPROVAL_AUTHORITY_FIELDS
     : PO_APPROVAL_AUTHORITY_FIELDS.filter((f) => f.key !== 'srManagerProcurement')
 );
+// Usman Solar POs skip the Audit department (server: utils/usmanSolarPo.js)
+const poSkipsAudit = (order) => /^\s*usman\s+solar\b/i.test(order?.companyId?.name || order?.indent?.companyId?.name || '');
 const normalizeAuthorityToken = (value) => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const tokenMatchesAuthorityText = (token, authorityText) => {
   const normalizedToken = normalizeAuthorityToken(token);
@@ -831,8 +833,10 @@ const PurchaseOrders = () => {
         }
       }
       
-      await api.put(`/procurement/purchase-orders/${id}/send-to-audit`, payload);
-      setSuccess('Purchase order sent to audit successfully. It will appear in the Pre-Audit page.');
+      const res = await api.put(`/procurement/purchase-orders/${id}/send-to-audit`, payload);
+      setSuccess(res.data?.data?.status === 'Send to CEO Office'
+        ? res.data.message
+        : 'Purchase order sent to audit successfully. It will appear in the Pre-Audit page.');
       setObservationAnswers({}); // Clear observation answers
       loadPurchaseOrders();
       loadStatistics();
@@ -899,8 +903,8 @@ const PurchaseOrders = () => {
 
   const handleSendToPostGrnAudit = async (id) => {
     try {
-      await api.post(`/procurement/store/po/${id}/send-to-audit`);
-      setSuccess('Purchase order sent to Audit for post-GRN review');
+      const res = await api.post(`/procurement/store/po/${id}/send-to-audit`);
+      setSuccess(res.data?.message || 'Purchase order sent to Audit for post-GRN review');
       loadPurchaseOrders();
       loadStatistics();
     } catch (err) {
@@ -1344,7 +1348,7 @@ const PurchaseOrders = () => {
                         </Tooltip>
                       )}
                       {(order.status === 'Draft' || order.status === 'Returned from Audit' || order.status === 'Returned from CEO Secretariat' || order.status === 'Returned from Finance') && (
-                        <Tooltip title="Send to Audit">
+                        <Tooltip title={poSkipsAudit(order) ? 'Send to CEO Secretariat' : 'Send to Audit'}>
                           <IconButton size="small" color="primary" onClick={() => handleSendToAudit(order._id, order)}>
                             <SendIcon fontSize="small" />
                           </IconButton>
@@ -1386,7 +1390,7 @@ const PurchaseOrders = () => {
                         </Tooltip>
                       )}
                       {order.status === 'Sent to Procurement' && (
-                        <Tooltip title="Send to Audit">
+                        <Tooltip title={poSkipsAudit(order) ? 'Send to Finance' : 'Send to Audit'}>
                           <IconButton size="small" color="secondary" onClick={() => handleSendToPostGrnAudit(order._id)}>
                             <SendIcon fontSize="small" />
                           </IconButton>
@@ -2308,7 +2312,7 @@ const PurchaseOrders = () => {
                 )}
                 {['Draft', 'Returned from Audit', 'Returned from CEO Secretariat', 'Returned from Finance'].includes(d.status) && (
                   <Button variant="contained" startIcon={<SendIcon />} onClick={() => { closeView(); handleSendToAudit(d._id, d); }}>
-                    Send to Audit
+                    {poSkipsAudit(d) ? 'Send to CEO Secretariat' : 'Send to Audit'}
                   </Button>
                 )}
                 <Box sx={{ flex: 1 }} />
