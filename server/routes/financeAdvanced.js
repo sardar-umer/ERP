@@ -1228,6 +1228,8 @@ router.get('/journal-entries/:id',
       const PayrollPeriodPaymentHelper = require('../utils/payrollPeriodPayment');
       normalized.payrollVoucherSummary = await PayrollPeriodPaymentHelper.resolvePayrollVoucherSummaryForJournalEntry(entry._id);
     }
+    const people = await require('../utils/billVoucherPeople').billVoucherPeople(entry);
+    if (people) Object.assign(normalized, people);
     res.json({ success: true, data: normalized });
   })
 );
