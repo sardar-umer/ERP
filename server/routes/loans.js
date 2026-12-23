@@ -232,7 +232,13 @@ router.get('/employee/:employeeId', authMiddleware, async (req, res) => {
       .populate('employee', 'employeeId firstName lastName email')
       .sort({ applicationDate: -1 });
 
-    res.json(loans);
+    // What this month's payroll deducts for each loan: 0 when paused, not started or fully paid
+    const { effectiveLoanDeductionForPayroll } = require('../utils/loanPayrollDeduction');
+    const now = new Date();
+    res.json(loans.map((loan) => ({
+      ...loan.toObject(),
+      currentMonthDeduction: Math.round(effectiveLoanDeductionForPayroll(loan, now.getMonth() + 1, now.getFullYear()))
+    })));
   } catch (error) {
     console.error('Error fetching employee loans:', error);
     res.status(500).json({ message: 'Error fetching employee loans', error: error.message });

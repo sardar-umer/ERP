@@ -37,26 +37,33 @@ const lastPaidKey = (loan) => (loan.loanSchedule || [])
 
 /**
  * Loans paused before Dec 2026 hold a 'Paused' row plus an extra row at the end for the same money, and counted both as
- * owed. Keep the one that is to be paid.
+ * owed. Bring back the original rows: the Paused row is unpaid again and its extra row goes (or, when the extra row
+ * already received money, that one stays instead).
  */
 const cleanOldPauseRows = (loan) => {
   const rows = loan.loanSchedule || [];
-  const pausedRows = rows.filter((r) => r.status === 'Paused');
-  if (!pausedRows.length && !rows.some((r) => r.isPauseExtension && isUnpaid(r))) return;
+  if (!rows.some((r) => r.status === 'Paused' || (r.isPauseExtension && isUnpaid(r)))) return;
 
-  const replaced = new Set(pausedRows.map((r) => keyOf(r.pauseCalendarMonth, r.pauseCalendarYear)));
-  const kept = rows.filter((r) => r.status !== 'Paused'
-    && !(r.isPauseExtension && isUnpaid(r) && !replaced.has(keyOf(r.pauseMonth, r.pauseYear))));
-  (loan.pausedMonths || []).forEach((p) => { p.scheduleShifted = replaced.has(pauseKey(p)); });
+  const hasMoney = (r) => r.status === 'Paid' || Number(r.paidAmount) > 0;
+  const settled = new Set(rows.filter((r) => r.isPauseExtension && hasMoney(r)).map((r) => keyOf(r.pauseMonth, r.pauseYear)));
+  const kept = rows.filter((r) => (r.status === 'Paused'
+    ? !settled.has(keyOf(r.pauseCalendarMonth, r.pauseCalendarYear))
+    : !r.isPauseExtension || hasMoney(r)));
+  (loan.pausedMonths || []).forEach((p) => { p.scheduleShifted = false; });
 
   let after = 0;
   for (let i = kept.length - 1; i >= 0; i -= 1) {
     const row = kept[i];
     row.installmentNumber = i + 1;
-    if (!isUnpaid(row)) continue;
-    row.isPauseExtension = false;
-    row.balance = round2(after);
-    after += Number(row.principal) || 0;
+    if (row.status === 'Paused') {
+      row.status = Number(row.paidAmount) > 0 ? 'Partial' : 'Pending';
+      row.pauseCalendarMonth = undefined;
+      row.pauseCalendarYear = undefined;
+    }
+    if (isUnpaid(row)) {
+      row.balance = round2(after);
+      after += Number(row.principal) || 0;
+    }
   }
   loan.loanSchedule = kept;
   loan.emiManuallyAdjusted = true; // the model must not work out a new installment from the row count

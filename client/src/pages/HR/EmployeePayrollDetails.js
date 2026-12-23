@@ -124,7 +124,7 @@ const EmployeePayrollDetails = () => {
   const calculateLoanDeductions = () => {
     return employeeLoans
       .filter(loan => ['Active', 'Disbursed', 'Approved'].includes(loan.status))
-      .reduce((total, loan) => total + (loan.monthlyInstallment || 0), 0);
+      .reduce((total, loan) => total + (loan.currentMonthDeduction || 0), 0);
   };
 
   // Helper function to calculate advance leave deduction (DISABLED FOR NOW - RETURNS 0)
@@ -585,13 +585,12 @@ const EmployeePayrollDetails = () => {
                       </TableRow>
                     )}
                     {/* Individual Loan Deductions */}
-                    {console.log('🔍 Employee loans for deductions:', employeeLoans)}
                     {employeeLoans
-                      .filter(loan => ['Active', 'Disbursed', 'Approved'].includes(loan.status))
-                      .map((loan, index) => (
+                      .filter(loan => loan.currentMonthDeduction > 0)
+                      .map((loan) => (
                         <TableRow key={loan._id}>
                           <TableCell>{loan.loanType} Loan Deduction ({loan.status})</TableCell>
-                          <TableCell align="right">{formatPKR(loan.monthlyInstallment || 0)}</TableCell>
+                          <TableCell align="right">{formatPKR(loan.currentMonthDeduction)}</TableCell>
                         </TableRow>
                       ))}
                     <TableRow>

@@ -166,6 +166,10 @@ const PayrollForm = () => {
     notes: Yup.string()
   });
 
+  // Paused in HR → Loan Management for the month of this payroll: no loan deduction
+  const isPausedInPeriod = (loan) => (loan.pausedMonths || []).some((p) =>
+    p.month === Number(formik.values.payPeriod?.month) && p.year === Number(formik.values.payPeriod?.year));
+
   const formik = useFormik({
     initialValues: {
       isManual: false,
@@ -364,7 +368,7 @@ const PayrollForm = () => {
         // Process loan payment if there's a loan deduction
         if (values.deductions.loan > 0 && employeeLoans.length > 0) {
           const activeLoan = employeeLoans.find(loan =>
-            ['Active', 'Disbursed'].includes(loan.status) && loan.outstandingBalance > 0
+            ['Active', 'Disbursed'].includes(loan.status) && loan.outstandingBalance > 0 && !isPausedInPeriod(loan)
           );
 
           if (activeLoan) {
@@ -431,7 +435,7 @@ const PayrollForm = () => {
   useEffect(() => {
     if (employeeLoans.length > 0 && selectedEmployee) {
       const activeLoan = employeeLoans.find(loan =>
-        ['Active', 'Disbursed'].includes(loan.status) && loan.outstandingBalance > 0
+        ['Active', 'Disbursed'].includes(loan.status) && loan.outstandingBalance > 0 && !isPausedInPeriod(loan)
       );
 
       if (activeLoan) {
@@ -455,7 +459,7 @@ const PayrollForm = () => {
         formik.setFieldValue('deductions.loan', 0);
       }
     }
-  }, [employeeLoans, selectedEmployee]); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [employeeLoans, selectedEmployee, formik.values.payPeriod?.month, formik.values.payPeriod?.year]); // eslint-disable-next-line react-hooks/exhaustive-deps
 
   // 🔧 AUTOMATIC ABSENT DAYS CALCULATION
   // Recalculate absent days whenever present days, total days, or leave days change
@@ -666,7 +670,7 @@ const PayrollForm = () => {
       // Fetch and set loan information
       const loans = await fetchEmployeeLoans(employeeId);
       const activeLoan = loans.find(loan =>
-        ['Active', 'Disbursed'].includes(loan.status) && loan.outstandingBalance > 0
+        ['Active', 'Disbursed'].includes(loan.status) && loan.outstandingBalance > 0 && !isPausedInPeriod(loan)
       );
 
       if (activeLoan) {
