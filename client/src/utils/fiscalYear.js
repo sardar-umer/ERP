@@ -7,6 +7,9 @@ export const FY_START_MONTH = 7;
 const pad = (n) => String(n).padStart(2, '0');
 const ymdLocal = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
+/** Today as 'YYYY-MM-DD' in the user's own calendar (toISOString gives yesterday until 5 am in Pakistan). */
+export const todayYmd = () => ymdLocal(new Date());
+
 export const fyStartYearOf = (date = new Date()) => {
   const d = new Date(date);
   return d.getMonth() + 1 >= FY_START_MONTH ? d.getFullYear() : d.getFullYear() - 1;

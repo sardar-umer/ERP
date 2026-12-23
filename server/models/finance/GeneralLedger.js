@@ -268,13 +268,14 @@ generalLedgerSchema.statics.getAccountOpeningBalance = async function(accountId,
     : accountId;
 
   const JournalEntry = require('./JournalEntry');
-  const { currentFyStart, isProfitLossType } = require('../../utils/fiscalYear');
+  const { isProfitLossType } = require('../../utils/fiscalYear');
+  const { pkFyStart } = require('../../utils/pakistanDay');
   const accountDoc = await mongoose.model('Account').findById(accOid).select('type').lean();
   const jeMatch = {
     status: 'posted',
     date: {
       $lt: beforeDate,
-      ...(isProfitLossType(accountDoc?.type) ? { $gte: currentFyStart(beforeDate) } : {})
+      ...(isProfitLossType(accountDoc?.type) ? { $gte: pkFyStart(beforeDate) } : {})
     }
   };
   if (companyId && mongoose.Types.ObjectId.isValid(String(companyId))) {

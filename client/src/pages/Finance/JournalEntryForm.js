@@ -400,8 +400,9 @@ const JournalEntryForm = () => {
     }
 
     const targetCompanyId = formData.companyId || selectedCompanyId;
-    if (!targetCompanyId) {
-      setError('Select a finance company before saving a journal entry');
+    // An old voucher without a company can still be edited while "All companies" is selected; a new one needs its company
+    if (!targetCompanyId || (!isEdit && targetCompanyId === 'all')) {
+      setError('Select one company (not "All companies") before saving a journal entry');
       return;
     }
 

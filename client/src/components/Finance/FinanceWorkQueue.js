@@ -166,7 +166,7 @@ const DueThisWeek = ({ ar, ap, onOpen }) => {
             <Stack gap={0.25} sx={{ maxHeight: 230, overflowY: 'auto', pr: 0.5 }}>
               {rows.slice(0, 30).map((r) => (
                 <Stack
-                  key={`${r.dir}-${r._id}`} direction="row" alignItems="center" gap={1}
+                  key={`${r.dir}-${r._id}-${r.number}`} direction="row" alignItems="center" gap={1}
                   onClick={() => onOpen(r)}
                   sx={{ py: 0.6, px: 0.5, borderRadius: 1.5, cursor: 'pointer', '&:hover': { bgcolor: 'grey.100' } }}
                 >

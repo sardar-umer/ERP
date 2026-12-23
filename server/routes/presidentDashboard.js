@@ -1,10 +1,6 @@
 const express = require('express');
 const { asyncHandler } = require('../middleware/errorHandler');
-const JournalEntry = require('../models/finance/JournalEntry');
-const Account = require('../models/finance/Account');
-const { payablePosition, openAmount } = require('../utils/payablePosition');
-const AccountsReceivable = require('../models/finance/AccountsReceivable');
-const PlacementCompany = require('../models/hr/Company');
+const { r2, sumOf, PK_TZ, pkParts, pkDate, lastMonths, groupFinance } = require('../utils/groupFinance');
 const Employee = require('../models/hr/Employee');
 const Payroll = require('../models/hr/Payroll');
 const Attendance = require('../models/hr/Attendance');
@@ -34,33 +30,7 @@ router.use((req, res, next) => {
   return res.status(403).json({ success: false, message: 'You do not have access to the President Dashboard' });
 });
 
-const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
-const sumOf = (list, f) => r2(list.reduce((t, x) => t + (Number(typeof f === 'function' ? f(x) : x[f]) || 0), 0));
 const DAY_MS = 24 * 3600 * 1000;
-
-// Every date on this dashboard is judged in Pakistan time (UTC+5, no DST)
-const PK_TZ = 'Asia/Karachi';
-const PK_OFFSET_MS = 5 * 3600 * 1000;
-const pkParts = (date = new Date()) => {
-  const pk = new Date(date.getTime() + PK_OFFSET_MS);
-  return { y: pk.getUTCFullYear(), m: pk.getUTCMonth(), d: pk.getUTCDate() };
-};
-/** UTC instant of 00:00 Pakistan time on the given Pakistan calendar day (month may overflow) */
-const pkDate = (y, m, d = 1) => new Date(Date.UTC(y, m, d) - PK_OFFSET_MS);
-const monthKey = (y, m) => `${y}-${String(m + 1).padStart(2, '0')}`;
-/** Last `count` Pakistan months, oldest first, ending with the current one */
-const lastMonths = (count) => {
-  const { y, m } = pkParts();
-  return Array.from({ length: count }, (_, i) => {
-    const d = new Date(Date.UTC(y, m - (count - 1) + i, 1));
-    return {
-      key: monthKey(d.getUTCFullYear(), d.getUTCMonth()),
-      y: d.getUTCFullYear(),
-      m: d.getUTCMonth(),
-      label: d.toLocaleString('en-US', { month: 'short', year: '2-digit', timeZone: 'UTC' })
-    };
-  });
-};
 const daysWaiting = (date, now) => (date ? Math.max(0, Math.floor((now - new Date(date)) / DAY_MS)) : null);
 
 /** Run one panel; a failing panel reports its error instead of taking the whole dashboard down */
@@ -71,127 +41,6 @@ const safe = async (name, fn) => {
     console.error(`President dashboard: ${name} failed:`, err.message);
     return { error: `Could not load ${name}` };
   }
-};
-
-// Year-end closing journals are left out of P&L, as on the Finance dashboard
-const notClosingEntry = { reference: { $not: /^CLOSE-/ } };
-
-/** Group finance: cash & bank, P&L this month vs last, 12-month trend, receivables and payables — all companies */
-const financePanel = async () => {
-  const months = lastMonths(12);
-  const now = new Date();
-  const { y, m } = pkParts(now);
-  const thisMonthStart = pkDate(y, m, 1);
-  const lastMonthStart = pkDate(y, m - 1, 1);
-  const first = pkDate(months[0].y, months[0].m, 1);
-
-  const cashAccounts = await Account.find({
-    type: 'Asset',
-    isActive: { $ne: false },
-    $or: [
-      { detailType: { $in: ['Bank', 'Cash and Cash Equivalents', 'Cash on hand'] } },
-      { category: { $regex: /^cash/i } }
-    ]
-  }).select('_id companyId').lean();
-  const cashIds = cashAccounts.map((a) => a._id);
-
-  const [plMonthly, cashMonthly, cashByCompany, payable, arOpen, companies] = await Promise.all([
-    JournalEntry.aggregate([
-      { $match: { status: 'posted', ...notClosingEntry, date: { $gte: first, $lte: now } } },
-      { $unwind: '$lines' },
-      { $lookup: { from: 'accounts', localField: 'lines.account', foreignField: '_id', as: 'acc' } },
-      { $unwind: '$acc' },
-      { $match: { 'acc.type': { $in: ['Revenue', 'Expense'] } } },
-      {
-        $group: {
-          _id: { k: { $dateToString: { format: '%Y-%m', date: '$date', timezone: PK_TZ } }, t: '$acc.type' },
-          debit: { $sum: '$lines.debit' },
-          credit: { $sum: '$lines.credit' }
-        }
-      }
-    ]),
-    cashIds.length ? JournalEntry.aggregate([
-      { $match: { status: 'posted', date: { $lte: now } } },
-      { $unwind: '$lines' },
-      { $match: { 'lines.account': { $in: cashIds } } },
-      {
-        $group: {
-          _id: { $dateToString: { format: '%Y-%m', date: '$date', timezone: PK_TZ } },
-          net: { $sum: { $subtract: ['$lines.debit', '$lines.credit'] } },
-          cashIn: { $sum: '$lines.debit' },
-          cashOut: { $sum: '$lines.credit' }
-        }
-      }
-    ]) : [],
-    cashIds.length ? JournalEntry.aggregate([
-      { $match: { status: 'posted', date: { $lte: now } } },
-      { $unwind: '$lines' },
-      { $match: { 'lines.account': { $in: cashIds } } },
-      { $group: { _id: '$companyId', balance: { $sum: { $subtract: ['$lines.debit', '$lines.credit'] } } } }
-    ]) : [],
-    payablePosition({ q: (x) => x, jeMatch: (x) => x }, now),
-    // Receivables are in the ledger from the day they are booked (status starts at draft) and balanceDue is never stored
-    AccountsReceivable.aggregate([
-      { $match: { status: { $ne: 'cancelled' } } },
-      { $project: { dueDate: 1, balanceDue: { $subtract: [{ $ifNull: ['$totalAmount', 0] }, { $ifNull: ['$amountPaid', 0] }] } } },
-      { $match: { balanceDue: { $gt: 0.005 } } }
-    ]),
-    PlacementCompany.find({}).select('name companyCode').lean()
-  ]);
-
-  const pick = (k, t) => plMonthly.find((x) => x._id.k === k && x._id.t === t) || { debit: 0, credit: 0 };
-  const firstKey = months[0].key;
-  let running = cashMonthly.filter((x) => x._id < firstKey).reduce((t, x) => t + x.net, 0);
-  const trend = months.map(({ key, label }) => {
-    const revenue = r2(pick(key, 'Revenue').credit - pick(key, 'Revenue').debit);
-    const expenses = r2(pick(key, 'Expense').debit - pick(key, 'Expense').credit);
-    const cash = cashMonthly.find((x) => x._id === key);
-    running += cash?.net || 0;
-    return {
-      month: key,
-      label,
-      revenue,
-      expenses,
-      netProfit: r2(revenue - expenses),
-      cashBalance: r2(running),
-      cashIn: r2(cash?.cashIn),
-      cashOut: r2(cash?.cashOut)
-    };
-  });
-  const current = trend[trend.length - 1];
-  const previous = trend[trend.length - 2];
-
-  const ytdStartMonth = monthKey(y, 0);
-  const ytd = trend.filter((t) => t.month >= ytdStartMonth);
-
-  const companyName = new Map(companies.map((c) => [String(c._id), c.name]));
-  const cashCompanies = cashByCompany
-    .map((x) => ({ companyId: x._id || null, name: x._id ? (companyName.get(String(x._id)) || 'Unknown company') : 'No company set', balance: r2(x.balance) }))
-    .filter((x) => Math.abs(x.balance) > 0.5)
-    .sort((a, b) => b.balance - a.balance);
-
-  // Total = the payable account of all companies, as in their Trial Balances; the bills give what is overdue
-  const apOpen = payable.openBills.map((b) => ({ dueDate: b.dueDate, balanceDue: openAmount(b) })).filter((b) => b.balanceDue > 0.005);
-  const overdue = (list) => list.filter((b) => b.dueDate && new Date(b.dueDate) < now);
-  return {
-    cash: {
-      total: current.cashBalance,
-      previousMonthEnd: previous.cashBalance,
-      byCompany: cashCompanies
-    },
-    thisMonth: { revenue: current.revenue, expenses: current.expenses, netProfit: current.netProfit, cashIn: current.cashIn, cashOut: current.cashOut },
-    lastMonth: { revenue: previous.revenue, expenses: previous.expenses, netProfit: previous.netProfit },
-    yearToDate: {
-      revenue: sumOf(ytd, 'revenue'),
-      expenses: sumOf(ytd, 'expenses'),
-      netProfit: sumOf(ytd, 'netProfit')
-    },
-    trend,
-    payables: { total: payable.ledger, count: apOpen.length, overdue: sumOf(overdue(apOpen), 'balanceDue'), overdueCount: overdue(apOpen).length },
-    receivables: { total: sumOf(arOpen, 'balanceDue'), count: arOpen.length, overdue: sumOf(overdue(arOpen), 'balanceDue'), overdueCount: overdue(arOpen).length },
-    monthStart: thisMonthStart,
-    lastMonthStart
-  };
 };
 
 /** People: headcount by company, joiners / leavers, payroll trend and today's attendance */
@@ -543,7 +392,7 @@ const agendaPanel = async () => {
 // @access  President and developer only
 router.get('/overview', asyncHandler(async (req, res) => {
   const [finance, people, approvals, projects, taj, agenda] = await Promise.all([
-    safe('finance', financePanel),
+    safe('finance', groupFinance),
     safe('people', peoplePanel),
     safe('approvals', approvalsPanel),
     safe('projects', projectsPanel),

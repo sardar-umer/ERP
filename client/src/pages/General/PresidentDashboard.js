@@ -4,13 +4,13 @@ import {
 } from '@mui/material';
 import { keyframes, alpha } from '@mui/material/styles';
 import {
-  AccountBalance as CashIcon, ArrowForward as ArrowIcon, CallMade as UpIcon, CallReceived as DownIcon, Event as EventIcon,
+  AccountBalance as CashIcon, Event as EventIcon,
   Gavel as DecisionIcon, Groups as PeopleIcon, Groups2 as MeetingIcon, HomeWork as TajIcon, Engineering as ProjectIcon,
   Payments as PayIcon, Receipt as ReceivableIcon, Refresh as RefreshIcon, RequestQuote as PayableIcon, TaskAlt as OkIcon,
   TrendingUp as ProfitIcon, Place as PlaceIcon, ErrorOutline as AlertIcon, Schedule as ClockIcon
 } from '@mui/icons-material';
 import {
-  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Legend, Line, Pie, PieChart, ResponsiveContainer,
+  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer,
   Tooltip as ChartTooltip, XAxis, YAxis
 } from 'recharts';
 import dayjs from 'dayjs';
@@ -18,125 +18,21 @@ import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
 import { approveBudgetRequest, getBudgetApprovals, returnBudgetRequest } from '../../services/projectManagementService';
 import ExecutiveCeoPaymentsSection from '../../components/Dashboard/ExecutiveCeoPaymentsSection';
+import {
+  INK, MUTED, MUTED_HEX, LINE, rise, grow, GLASS, fmtCompact, pct, change, Card, OpenLink, PanelError, Delta, HeroKpi, MoneyTooltip, FinanceCard, COMPANY_TONES, CashCard
+} from '../../components/Dashboard/groupFinanceCards';
 import { useAuth } from '../../contexts/AuthContext';
 import { isPresidentUser } from '../../utils/presidentAccess';
 import { PASTEL_BG, PASTEL_SHADOW, fmt, fmtShort, plural } from '../../components/ProjectManagement/mainProjectUi';
-import { useHealthStyle, ProgressRing, useCountUp } from '../../components/ProjectManagement/portfolioUi';
+import { useHealthStyle, ProgressRing } from '../../components/ProjectManagement/portfolioUi';
 
-const INK = 'var(--sgc-ink, #0f172a)';
-const MUTED = 'var(--sgc-muted, #64748b)';
-const MUTED_HEX = '#64748b';
-const LINE = 'var(--sgc-line, #e2e8f0)';
-
-const rise = keyframes`from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; }`;
 const drift = keyframes`0% { transform: translate(0,0) scale(1); } 50% { transform: translate(40px,-20px) scale(1.15); } 100% { transform: translate(0,0) scale(1); }`;
-const grow = keyframes`from { transform: scaleX(0); } to { transform: scaleX(1); }`;
 const livePulse = keyframes`0% { box-shadow: 0 0 0 0 rgba(45,212,191,0.6); } 70% { box-shadow: 0 0 0 8px rgba(45,212,191,0); } 100% { box-shadow: 0 0 0 0 rgba(45,212,191,0); }`;
 const spin = keyframes`to { transform: rotate(360deg); }`;
-
-const GLASS = { bgcolor: 'var(--sgc-glass, rgba(255,255,255,0.68))', border: '1px solid var(--sgc-glass-edge, rgba(255,255,255,0.9))', backdropFilter: 'blur(10px)', boxShadow: '0 4px 14px rgba(99,102,241,0.08)' };
-
-/** Compact money for headline numbers: Rs 12.4 Cr / 45.2 Lac */
-const fmtCompact = (v) => {
-  const n = Number(v) || 0;
-  if (Math.abs(n) >= 1e7) return `Rs ${(n / 1e7).toFixed(2)} Cr`;
-  if (Math.abs(n) >= 1e5) return `Rs ${(n / 1e5).toFixed(1)} Lac`;
-  return fmt(n);
-};
-const pct = (part, whole) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
-/** % change from `before` to `now`; null when there is nothing to compare */
-const change = (now, before) => (before ? Math.round(((now - before) / Math.abs(before)) * 100) : null);
 
 const greeting = () => {
   const h = new Date().getHours();
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-};
-
-/** White card with a heading */
-const Card = ({ title, subtitle, icon, tone = '#6366f1', action, children, sx, delay = 0 }) => (
-  <Box
-    sx={{
-      p: { xs: 2, md: 2.5 }, bgcolor: 'background.paper', borderRadius: 4, border: `1px solid ${LINE}`,
-      boxShadow: '0 1px 2px rgba(15,23,42,0.04), 0 8px 24px rgba(15,23,42,0.04)',
-      animation: `${rise} .6s ${delay}s both`, minWidth: 0, height: '100%', ...sx
-    }}
-  >
-    {(title || action) && (
-      <Stack direction="row" justifyContent="space-between" alignItems="flex-start" gap={1} sx={{ mb: 2 }}>
-        <Stack direction="row" gap={1.25} alignItems="center" sx={{ minWidth: 0 }}>
-          {icon && (
-            <Box sx={{ width: 34, height: 34, borderRadius: 2, display: 'grid', placeItems: 'center', bgcolor: `${tone}14`, color: tone, flexShrink: 0, '& svg': { fontSize: 19 } }}>
-              {icon}
-            </Box>
-          )}
-          <Box sx={{ minWidth: 0 }}>
-            <Typography sx={{ fontWeight: 800, color: INK, fontSize: 16 }}>{title}</Typography>
-            {subtitle && <Typography variant="caption" sx={{ color: MUTED }}>{subtitle}</Typography>}
-          </Box>
-        </Stack>
-        {action}
-      </Stack>
-    )}
-    {children}
-  </Box>
-);
-
-const OpenLink = ({ to, label = 'Open' }) => {
-  const navigate = useNavigate();
-  return (
-    <Button size="small" endIcon={<ArrowIcon sx={{ fontSize: 16 }} />} onClick={() => navigate(to)} sx={{ textTransform: 'none', fontWeight: 700, color: MUTED, flexShrink: 0 }}>
-      {label}
-    </Button>
-  );
-};
-
-/** A panel the server could not load */
-const PanelError = ({ panel }) => (panel?.error ? <Alert severity="warning" sx={{ borderRadius: 3 }}>{panel.error}</Alert> : null);
-
-/** Up / down badge comparing with last month; `goodWhenUp` false for costs */
-const Delta = ({ value, goodWhenUp = true, suffix = 'vs last month' }) => {
-  if (value === null || value === undefined || !Number.isFinite(value)) return null;
-  const up = value >= 0;
-  const good = up === goodWhenUp;
-  return (
-    <Stack direction="row" alignItems="center" gap={0.25} sx={{ color: good ? '#15803d' : '#b91c1c' }}>
-      {up ? <UpIcon sx={{ fontSize: 13 }} /> : <DownIcon sx={{ fontSize: 13 }} />}
-      <Typography sx={{ fontSize: 11.5, fontWeight: 800 }}>{Math.abs(value)}%</Typography>
-      {suffix && <Typography sx={{ fontSize: 11, color: MUTED, ml: 0.25 }} noWrap>{suffix}</Typography>}
-    </Stack>
-  );
-};
-
-/** Headline number in the header */
-const HeroKpi = ({ label, value, tone, icon, note, delta, money = true, delay, hint, onClick }) => {
-  const n = useCountUp(Number(value) || 0);
-  return (
-    <Box
-      onClick={onClick}
-      sx={{
-        ...GLASS, p: 1.5, borderRadius: 3, minWidth: 0, cursor: onClick ? 'pointer' : 'default',
-        animation: `${rise} .6s ${delay}s both`, transition: 'transform .2s, box-shadow .2s',
-        '&:hover': { transform: 'translateY(-2px)', boxShadow: `0 8px 20px -8px ${tone}66` }
-      }}
-    >
-      <Stack direction="row" alignItems="center" gap={0.75}>
-        <Box sx={{ width: 24, height: 24, borderRadius: 1.5, display: 'grid', placeItems: 'center', bgcolor: `${tone}1f`, color: tone, '& svg': { fontSize: 15 } }}>{icon}</Box>
-        <Tooltip title={hint || ''} placement="top-start">
-          <Typography sx={{ fontSize: 10.5, fontWeight: 800, letterSpacing: 0.8, textTransform: 'uppercase', color: MUTED, cursor: hint ? 'help' : 'inherit' }} noWrap>{label}</Typography>
-        </Tooltip>
-      </Stack>
-      <Tooltip title={money ? fmt(value) : ''} placement="bottom-start">
-        <Typography sx={{ mt: 0.75, fontSize: { xs: 18, md: 22 }, fontWeight: 900, color: INK, letterSpacing: -0.5, whiteSpace: 'nowrap', lineHeight: 1.15 }}>
-          {money ? fmtCompact(n) : Math.round(n).toLocaleString('en-PK')}
-        </Typography>
-      </Tooltip>
-      <Box sx={{ mt: 0.5, minHeight: 18 }}>
-        {delta}
-        {!delta && note && <Typography sx={{ fontSize: 11.5, color: MUTED }} noWrap title={note}>{note}</Typography>}
-      </Box>
-      {delta && note && <Typography sx={{ fontSize: 11.5, color: MUTED }} noWrap title={note}>{note}</Typography>}
-    </Box>
-  );
 };
 
 const Hero = ({ data, user, loading, onRefresh }) => {
@@ -205,24 +101,24 @@ const Hero = ({ data, user, loading, onRefresh }) => {
               />
               <HeroKpi
                 label="Revenue MTD" value={f?.thisMonth.revenue} tone="#6366f1" icon={<ProfitIcon />} delay={0.05}
-                delta={f && <Delta value={change(f.thisMonth.revenue, f.lastMonth.revenue)} />}
-                hint="Posted revenue for the current month, all companies"
+                delta={f && <Delta value={change(f.thisMonth.revenue, f.previousPeriod.revenue)} suffix="vs previous period" />}
+                hint="Posted revenue this month, all companies. Compared with the same number of days just before this month"
               />
               <HeroKpi
                 label="Profit MTD" value={f?.thisMonth.netProfit} tone={f?.thisMonth.netProfit < 0 ? '#ef4444' : '#22c55e'} icon={<PayIcon />} delay={0.1}
                 note={f && `YTD ${fmtCompact(f.yearToDate.netProfit)}`}
-                hint="Revenue minus expenses this month; year to date below"
+                hint="Revenue minus expenses this month; financial year to date (from 1 July) below"
               />
               <HeroKpi
                 label="Receivables" value={f?.receivables.total} tone="#0ea5e9" icon={<ReceivableIcon />} delay={0.15}
                 note={f && (f.receivables.overdue ? `${fmtCompact(f.receivables.overdue)} overdue` : `${plural(f.receivables.count, 'open invoice')}`)}
-                hint="Unpaid customer invoices, all companies"
+                hint="What customers owe all companies: the receivable accounts, as in the Trial Balance"
                 onClick={() => navigate('/finance/aged-receivables')}
               />
               <HeroKpi
                 label="Payables" value={f?.payables.total} tone="#f59e0b" icon={<PayableIcon />} delay={0.2}
                 note={f && (f.payables.overdue ? `${fmtCompact(f.payables.overdue)} overdue` : `${plural(f.payables.count, 'open bill')}`)}
-                hint="Unpaid vendor bills, all companies"
+                hint="What all companies owe vendors: the Accounts Payable accounts, as in the Trial Balance"
                 onClick={() => navigate('/finance/aged-payables')}
               />
               <HeroKpi
@@ -518,120 +414,6 @@ const BudgetApprovalsCard = ({ onChanged }) => {
           </Button>
         </DialogActions>
       </Dialog>
-    </Card>
-  );
-};
-
-const MoneyTooltip = ({ active, payload, label }) => {
-  if (!active || !payload?.length) return null;
-  return (
-    <Box sx={{ p: 1.25, bgcolor: 'background.paper', border: `1px solid ${LINE}`, borderRadius: 2, boxShadow: '0 8px 24px rgba(15,23,42,0.12)' }}>
-      <Typography sx={{ fontSize: 12, fontWeight: 800, color: INK, mb: 0.5 }}>{label}</Typography>
-      {payload.map((p) => (
-        <Stack key={p.dataKey} direction="row" justifyContent="space-between" gap={2}>
-          <Typography sx={{ fontSize: 12, color: p.color }}>{p.name}</Typography>
-          <Typography sx={{ fontSize: 12, fontWeight: 700, color: INK }}>{fmt(p.value)}</Typography>
-        </Stack>
-      ))}
-    </Box>
-  );
-};
-
-/** 12 months of revenue vs expenses with net profit, and cash at each month end */
-const FinanceCard = ({ finance: f }) => (
-  <Card
-    title="Group financial performance" icon={<ProfitIcon />} tone="#6366f1" delay={0.2}
-    subtitle="Last 12 months, all companies, from posted journals"
-    action={<OpenLink to="/finance" label="Finance" />}
-  >
-    <PanelError panel={f} />
-    {f && !f.error && (
-      <>
-        <Box sx={{ display: 'grid', gap: 1, gridTemplateColumns: { xs: 'repeat(2, minmax(0,1fr))', sm: 'repeat(4, minmax(0,1fr))' }, mb: 2 }}>
-          {[
-            ['Revenue YTD', f.yearToDate.revenue, '#6366f1'],
-            ['Expenses YTD', f.yearToDate.expenses, '#f59e0b'],
-            ['Net profit YTD', f.yearToDate.netProfit, f.yearToDate.netProfit < 0 ? '#ef4444' : '#22c55e'],
-            ['Margin YTD', null, '#0ea5e9']
-          ].map(([label, v, tone]) => (
-            <Box key={label} sx={{ p: 1.25, borderRadius: 2.5, bgcolor: 'grey.100', borderLeft: `3px solid ${tone}` }}>
-              <Typography sx={{ fontSize: 11, color: MUTED, fontWeight: 700 }}>{label}</Typography>
-              <Typography sx={{ fontSize: 16, fontWeight: 900, color: INK }}>
-                {v === null ? (f.yearToDate.revenue > 0 ? `${Math.round((f.yearToDate.netProfit / f.yearToDate.revenue) * 1000) / 10}%` : '—') : fmtCompact(v)}
-              </Typography>
-            </Box>
-          ))}
-        </Box>
-        <Box sx={{ height: 280 }}>
-          <ResponsiveContainer>
-            <ComposedChart data={f.trend} margin={{ top: 5, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid stroke="#f1f5f9" vertical={false} />
-              <XAxis dataKey="label" tick={{ fontSize: 11, fill: MUTED_HEX }} axisLine={false} tickLine={false} />
-              <YAxis tickFormatter={fmtShort} tick={{ fontSize: 11, fill: MUTED_HEX }} axisLine={false} tickLine={false} width={48} />
-              <ChartTooltip content={<MoneyTooltip />} cursor={{ fill: 'rgba(99,102,241,0.06)' }} />
-              <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-              <Bar dataKey="revenue" name="Revenue" fill="#818cf8" radius={[6, 6, 0, 0]} maxBarSize={22} />
-              <Bar dataKey="expenses" name="Expenses" fill="#fbbf24" radius={[6, 6, 0, 0]} maxBarSize={22} />
-              <Line dataKey="netProfit" name="Net profit" stroke="#16a34a" strokeWidth={2.5} dot={{ r: 3 }} type="monotone" />
-            </ComposedChart>
-          </ResponsiveContainer>
-        </Box>
-      </>
-    )}
-  </Card>
-);
-
-const COMPANY_TONES = ['#0f766e', '#6366f1', '#0ea5e9', '#f59e0b', '#ec4899', '#a855f7', '#22c55e', '#ef4444'];
-
-/** Cash position: month-end trend, then where it sits by company */
-const CashCard = ({ finance: f }) => {
-  const total = f && !f.error ? f.cash.byCompany.reduce((t, c) => t + Math.max(0, c.balance), 0) : 0;
-  return (
-    <Card title="Cash position" icon={<CashIcon />} tone="#0f766e" delay={0.25} subtitle="Bank and cash at each month end, then by company" action={<OpenLink to="/finance/banking" label="Banking" />}>
-      <PanelError panel={f} />
-      {f && !f.error && (
-        <>
-          <Box sx={{ height: 120, mx: -1 }}>
-            <ResponsiveContainer>
-              <AreaChart data={f.trend} margin={{ top: 5, right: 8, left: 8, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="presCash" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#14b8a6" stopOpacity={0.35} />
-                    <stop offset="100%" stopColor="#14b8a6" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <XAxis dataKey="label" hide />
-                <ChartTooltip content={<MoneyTooltip />} />
-                <Area dataKey="cashBalance" name="Cash & bank" stroke="#0d9488" strokeWidth={2.5} fill="url(#presCash)" type="monotone" />
-              </AreaChart>
-            </ResponsiveContainer>
-          </Box>
-          <Stack direction="row" justifyContent="space-between" sx={{ mt: 1, mb: 1.5 }}>
-            <Box>
-              <Typography sx={{ fontSize: 11, color: MUTED, fontWeight: 700 }}>Cash in this month</Typography>
-              <Typography sx={{ fontSize: 14, fontWeight: 800, color: '#15803d' }}>{fmtCompact(f.thisMonth.cashIn)}</Typography>
-            </Box>
-            <Box sx={{ textAlign: 'right' }}>
-              <Typography sx={{ fontSize: 11, color: MUTED, fontWeight: 700 }}>Cash out this month</Typography>
-              <Typography sx={{ fontSize: 14, fontWeight: 800, color: 'accent.b91c1c' }}>{fmtCompact(f.thisMonth.cashOut)}</Typography>
-            </Box>
-          </Stack>
-          <Stack gap={1.1}>
-            {f.cash.byCompany.slice(0, 6).map((c, i) => (
-              <Box key={c.companyId || c.name}>
-                <Stack direction="row" justifyContent="space-between" gap={1}>
-                  <Typography sx={{ fontSize: 12.5, fontWeight: 600, color: INK }} noWrap title={c.name}>{c.name}</Typography>
-                  <Typography sx={{ fontSize: 12.5, fontWeight: 800, color: c.balance < 0 ? 'accent.b91c1c' : INK, whiteSpace: 'nowrap' }}>{fmtCompact(c.balance)}</Typography>
-                </Stack>
-                <Box sx={{ mt: 0.5, height: 6, borderRadius: 3, bgcolor: 'grey.100', overflow: 'hidden' }}>
-                  <Box sx={{ height: '100%', width: `${pct(Math.max(0, c.balance), total)}%`, bgcolor: COMPANY_TONES[i % COMPANY_TONES.length], borderRadius: 3, transformOrigin: 'left', animation: `${grow} 1s ${0.3 + i * 0.05}s cubic-bezier(.2,.8,.2,1) both` }} />
-                </Box>
-              </Box>
-            ))}
-            {f.cash.byCompany.length === 0 && <Typography sx={{ fontSize: 13, color: MUTED }}>No bank or cash balances posted yet.</Typography>}
-          </Stack>
-        </>
-      )}
     </Card>
   );
 };

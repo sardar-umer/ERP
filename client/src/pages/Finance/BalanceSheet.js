@@ -18,6 +18,7 @@ import FinanceCompanyPageHeader from '../../components/Finance/FinanceCompanyPag
 import { useFinanceCompanyReload } from '../../hooks/useFinanceCompanyReload';
 import { exportBalanceSheetPDF, exportBalanceSheetExcel } from '../../utils/reportExport';
 import { printTovusElement } from '../../utils/tovusPrintBrand';
+import { todayYmd } from '../../utils/fiscalYear';
 
 const fmt = (n) => Number(n || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -218,7 +219,7 @@ export default function BalanceSheet() {
   const [data, setData]       = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState('');
-  const [asOfDate, setAsOfDate] = useState(new Date().toISOString().split('T')[0]);
+  const [asOfDate, setAsOfDate] = useState(todayYmd());
 
   const load = useCallback(async () => {
     setLoading(true);

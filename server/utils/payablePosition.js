@@ -9,6 +9,7 @@
 const Account = require('../models/finance/Account');
 const AccountsPayable = require('../models/finance/AccountsPayable');
 const JournalEntry = require('../models/finance/JournalEntry');
+const { overdueAmount } = require('./receivablePosition');
 
 const cents = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -61,6 +62,7 @@ const payablePosition = async ({ q, jeMatch }, asOf, { populate = false } = {}) 
     notPosted: missing,
     notPostedCount: notPosted.length,
     other: cents(ledger - open + missing), // advances, opening and manual vouchers booked on the account itself
+    overdue: overdueAmount(bills.map((b) => ({ dueDate: b.dueDate, balance: openAmount(b) })), asOf),
     openBills: bills,
     notPostedBills: notPosted
   };

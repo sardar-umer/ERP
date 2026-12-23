@@ -33,6 +33,7 @@ import { useFinanceCompany } from '../../context/FinanceCompanyContext';
 import FinanceCompanySelector from '../../components/Finance/FinanceCompanySelector';
 
 import { readableAccent } from '../../theme/readable';
+import { todayYmd } from '../../utils/fiscalYear';
 // ─── Panel card — Odoo layout with our MUI theme ─────────────────────────────
 const Panel = ({ title, subtitle, headerAction, accentColor, children }) => {
   const theme = useTheme();
@@ -108,7 +109,7 @@ export default function FinanceDashboard() {
   const handleActions = useCallback((data) => setBooks(data?.books || null), []);
   const [loading,  setLoading]  = useState(true);
 
-  const today = new Date().toISOString().split('T')[0];
+  const today = todayYmd();
 
   const loadAll = useCallback(async () => {
     loadNo.current += 1;

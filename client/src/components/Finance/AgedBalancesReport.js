@@ -12,6 +12,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
 import FinanceCompanyPageHeader from './FinanceCompanyPageHeader';
 import { useFinanceCompanyReload } from '../../hooks/useFinanceCompanyReload';
+import { todayYmd } from '../../utils/fiscalYear';
 
 const fmt = (n) => (Number(n) ? Number(n).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '');
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
@@ -40,7 +41,7 @@ export default function AgedBalancesReport({ kind }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [asOfDate, setAsOfDate] = useState(new Date().toISOString().split('T')[0]);
+  const [asOfDate, setAsOfDate] = useState(todayYmd());
   const [search, setSearch] = useState('');
   const [expanded, setExpanded] = useState({});
   const [page, setPage] = useState(0);
@@ -177,7 +178,7 @@ export default function AgedBalancesReport({ kind }) {
                           </TableHead>
                           <TableBody>
                             {p.items.map((it) => (
-                              <TableRow key={it._id || it.number}>
+                              <TableRow key={`${it._id || ''}-${it.number}`}>
                                 <TableCell>
                                   <Link
                                     component="button" underline="hover" sx={{ fontFamily: 'monospace' }}

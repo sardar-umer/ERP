@@ -292,7 +292,7 @@ const exportOverview = ({ data, budget, ar, ap, companyName, periodLabel }) => {
   const p = data?.pl?.current || {};
   const pr = data?.pl?.previous || {};
   add('Finance dashboard', companyName || '', periodLabel || '');
-  add('Period', data?.period ? `${new Date(data.period.fromDate).toISOString().slice(0, 10)} to ${new Date(data.period.toDate).toISOString().slice(0, 10)}` : '');
+  add('Period', data?.period ? `${new Date(data.period.fromDate).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' })} to ${new Date(data.period.toDate).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' })}` : '');
   add('');
   add('Figure', 'This period', 'Previous period');
   add('Revenue', p.revenue, pr.revenue);
@@ -397,7 +397,7 @@ export default function FinanceOverview({ ar, ap, companyName, reloadKey }) {
           </Typography>
           <Typography sx={{ fontSize: 12.5, color: MUTED }}>
             From posted journals · {periodLabel?.toLowerCase()}
-            {data?.period && ` (${new Date(data.period.fromDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })} – ${new Date(data.period.toDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })})`}
+            {data?.period && ` (${new Date(data.period.fromDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Karachi' })} – ${new Date(data.period.toDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Karachi' })})`}
           </Typography>
         </Box>
         <Stack direction={{ xs: 'column', sm: 'row' }} gap={1} alignItems={{ sm: 'center' }}>

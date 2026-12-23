@@ -16,6 +16,9 @@ const AccountsPayable = require('../models/finance/AccountsPayable');
 const Banking = require('../models/finance/Banking');
 const RecurringJournal = require('../models/finance/RecurringJournal');
 const FinanceHelper = require('../utils/financeHelper');
+const { receivableLedgerBalance, receivablePosition, receivableParts, openInvoiceFilter } = require('../utils/receivablePosition');
+const { PK_TZ, pkParts, pkDate, pkDayStart, pkDayEnd, pkFyStart } = require('../utils/pakistanDay');
+const { CASH_ACCOUNT_FILTER } = require('../utils/groupFinance');
 const VendorAdvance = require('../models/finance/VendorAdvance');
 const Supplier = require('../models/hr/Supplier');
 const PurchaseOrder = require('../models/procurement/PurchaseOrder');
@@ -46,7 +49,7 @@ const {
 } = require('../utils/manualSalaryFinancePayment');
 const PayrollPeriodPaymentHelper = require('../utils/payrollPeriodPayment');
 const PayrollBankLetterService = require('../utils/payrollBankLetterService');
-const { requireCompanyFromRequest, findHistoricalCompany, resolveCompanyForFinanceRoute, companyQuery, voucherCompanyQuery, resolveDocumentCompanyId, isHistoricalCompany } = require('../utils/financeCompanyContext');
+const { requireCompanyFromRequest, findHistoricalCompany, resolveCompanyForFinanceRoute, resolveCompanyId, companyQuery, voucherCompanyQuery, resolveDocumentCompanyId, isHistoricalCompany } = require('../utils/financeCompanyContext');
 const { financeScope, assertDocCompany, loadScopedDoc } = require('../utils/financeRouteScope');
 const { payablePosition, openAmount, awaitingSignature, openAmountExpr, OPEN_BILL } = require('../utils/payablePosition');
 const { co, acct, withCompany } = require('../utils/financePosting');
@@ -458,18 +461,18 @@ router.get('/accounts/detail-types',
  * Returns { balanceOf(account), previousYearsResult } — the latter is the profit (+) or loss (−) of earlier years.
  */
 const chartOfAccountsBalances = async (company) => {
-  const { currentFyStart, isProfitLossType } = require('../utils/fiscalYear');
+  const { isProfitLossType } = require('../utils/fiscalYear');
   const asOf = new Date();
-  asOf.setHours(23, 59, 59, 999);
+  asOf.setTime(pkDayEnd(asOf).getTime());
   const signed = { $subtract: [{ $ifNull: ['$lines.debit', 0] }, { $ifNull: ['$lines.credit', 0] }] };
   const rows = await JournalEntry.aggregate([
-    { $match: { status: 'posted', date: { $lte: asOf }, ...(company?._id ? { companyId: company._id } : {}) } },
+    { $match: { status: 'posted', date: { $lte: asOf }, ...(company?._id && !company.isAll ? { companyId: company._id } : {}) } },
     { $unwind: '$lines' },
     {
       $group: {
         _id: '$lines.account',
         total: { $sum: signed },
-        earlierYears: { $sum: { $cond: [{ $lt: ['$date', currentFyStart(asOf)] }, signed, 0] } }
+        earlierYears: { $sum: { $cond: [{ $lt: ['$date', pkFyStart(asOf)] }, signed, 0] } }
       }
     }
   ]);
@@ -975,12 +978,12 @@ router.get('/journal-entries',
       baseFilters.date = {};
       if (startDate) {
         const start = new Date(startDate);
-        start.setHours(0, 0, 0, 0);
+        start.setTime(pkDayStart(start).getTime());
         baseFilters.date.$gte = start;
       }
       if (endDate) {
         const end = new Date(endDate);
-        end.setHours(23, 59, 59, 999);
+        end.setTime(pkDayEnd(end).getTime());
         baseFilters.date.$lte = end;
       }
     }
@@ -1501,6 +1504,23 @@ router.put('/journal-entries/:id/signed-document',
   })
 );
 
+/**
+ * Company a manual voucher is saved under: the one sent with it, else the voucher's own (when editing), else the one
+ * selected in Finance. "All companies" or an unknown company is refused, never replaced by another company.
+ */
+const companyForManualVoucher = async (req, entry = null) => {
+  const single = (value) => (value && String(value) !== 'all' ? value : null);
+  const selected = req.query.companyId || req.headers['x-finance-company-id'];
+  const chosen = single(req.body.companyId) || entry?.companyId || single(selected);
+  if (chosen) return resolveCompanyId(chosen?._id || chosen);
+  // An old voucher without a company stays as it is; a request that names no company at all keeps the default one
+  if (entry) return null;
+  if (!req.body.companyId && !selected) return findHistoricalCompany();
+  const err = new Error('Select one company (not "All companies") before saving a journal entry');
+  err.statusCode = 400;
+  throw err;
+};
+
 // @route   POST /api/finance/journal-entries
 // @desc    Create new journal entry
 // @access  Private (Finance and Admin)
@@ -1531,19 +1551,12 @@ router.post('/journal-entries',
       });
     }
 
-    let company = null;
-    const reqCompanyRaw = req.body.companyId || req.query.companyId || req.headers['x-finance-company-id'];
-    if (reqCompanyRaw && reqCompanyRaw !== 'all') {
-      try {
-        company = await resolveCompanyId(reqCompanyRaw);
-      } catch (e) { }
-    }
-    if (!company || company.isAll) {
-      try {
-        company = await requireCompanyFromRequest(req);
-      } catch (e) {
-        company = await findHistoricalCompany();
-      }
+    let company;
+    try {
+      company = await companyForManualVoucher(req);
+    } catch (err) {
+      if (!err.statusCode) throw err;
+      return res.status(err.statusCode).json({ success: false, message: err.message });
     }
 
     const accountIdsRaw = (req.body.lines || []).map((line) => line.account).filter(Boolean);
@@ -1569,13 +1582,9 @@ router.post('/journal-entries',
 
     const entryData = {
       ...req.body,
-      companyId: (company && !company.isAll) ? company._id : (req.body.companyId && req.body.companyId !== 'all' ? req.body.companyId : null),
+      companyId: company?._id || null,
       createdBy: req.user._id
     };
-    if (!entryData.companyId) {
-      const hist = await findHistoricalCompany();
-      if (hist) entryData.companyId = hist._id;
-    }
 
     if (entryData.referenceId === '') {
       entryData.referenceId = null;
@@ -1757,24 +1766,12 @@ router.put('/journal-entries/:id',
       });
     }
 
-    let company = null;
-    const reqCompanyRaw = req.body.companyId || req.query.companyId || req.headers['x-finance-company-id'];
-    if (reqCompanyRaw && reqCompanyRaw !== 'all') {
-      try {
-        company = await resolveCompanyId(reqCompanyRaw);
-      } catch (e) { }
-    }
-    if ((!company || company.isAll) && entry.companyId) {
-      try {
-        company = await resolveCompanyId(entry.companyId);
-      } catch (e) { }
-    }
-    if (!company || company.isAll) {
-      try {
-        company = await requireCompanyFromRequest(req);
-      } catch (e) {
-        company = await findHistoricalCompany();
-      }
+    let company;
+    try {
+      company = await companyForManualVoucher(req, entry);
+    } catch (err) {
+      if (!err.statusCode) throw err;
+      return res.status(err.statusCode).json({ success: false, message: err.message });
     }
 
     const accountIdsRaw = (req.body.lines || []).map((line) => line.account).filter(Boolean);
@@ -2113,7 +2110,7 @@ router.get('/general-ledger',
       company = await findHistoricalCompany();
       if (!company) throw err;
     }
-    if (company?._id) {
+    if (company?._id && !company.isAll) {
       filters.companyId = company._id;
     }
 
@@ -2131,12 +2128,12 @@ router.get('/general-ledger',
       filters.date = {};
       if (startDate) {
         const start = new Date(startDate);
-        start.setHours(0, 0, 0, 0);
+        start.setTime(pkDayStart(start).getTime());
         filters.date.$gte = start;
       }
       if (endDate) {
         const end = new Date(endDate);
-        end.setHours(23, 59, 59, 999);
+        end.setTime(pkDayEnd(end).getTime());
         filters.date.$lte = end;
       }
     }
@@ -2152,12 +2149,12 @@ router.get('/general-ledger',
       let end = null;
       if (startDate) {
         start = new Date(startDate);
-        if (!Number.isNaN(start.getTime())) start.setHours(0, 0, 0, 0);
+        if (!Number.isNaN(start.getTime())) start.setTime(pkDayStart(start).getTime());
         else start = null;
       }
       if (endDate) {
         end = new Date(endDate);
-        if (!Number.isNaN(end.getTime())) end.setHours(23, 59, 59, 999);
+        if (!Number.isNaN(end.getTime())) end.setTime(pkDayEnd(end).getTime());
         else end = null;
       }
 
@@ -2263,12 +2260,12 @@ router.get('/general-ledger/account/:id',
     let end = null;
     if (startDate) {
       start = new Date(startDate);
-      if (!Number.isNaN(start.getTime())) start.setHours(0, 0, 0, 0);
+      if (!Number.isNaN(start.getTime())) start.setTime(pkDayStart(start).getTime());
       else start = null;
     }
     if (endDate) {
       end = new Date(endDate);
-      if (!Number.isNaN(end.getTime())) end.setHours(23, 59, 59, 999);
+      if (!Number.isNaN(end.getTime())) end.setTime(pkDayEnd(end).getTime());
       else end = null;
     }
 
@@ -2352,12 +2349,12 @@ router.get('/accounts-receivable',
       baseFilters.invoiceDate = {};
       if (startDate) {
         const start = new Date(startDate);
-        start.setHours(0, 0, 0, 0);
+        start.setTime(pkDayStart(start).getTime());
         baseFilters.invoiceDate.$gte = start;
       }
       if (endDate) {
         const end = new Date(endDate);
-        end.setHours(23, 59, 59, 999);
+        end.setTime(pkDayEnd(end).getTime());
         baseFilters.invoiceDate.$lte = end;
       }
     }
@@ -2375,7 +2372,7 @@ router.get('/accounts-receivable',
     const pageNum = parseInt(page, 10) || 1;
     
     const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    today.setTime(pkDayStart(today).getTime());
 
     const [invoices, totalCount, summaryResult, position] = await Promise.all([
       AccountsReceivable.find(filters)
@@ -2544,7 +2541,7 @@ router.get('/accounts-receivable',
       // Without a filter: the receivable account itself, so it equals the Trial Balance, Balance Sheet and dashboard
       totalOutstanding: position ? position.ledger : Math.round((summaryRow.totalOutstanding || 0) * 100) / 100,
       ...(position ? { asOf: position.asOf, invoicesOutstanding: position.invoices, otherEntries: position.other } : {}),
-      totalOverdue: Math.round((summaryRow.totalOverdue || 0) * 100) / 100,
+      totalOverdue: position ? position.overdue : Math.round((summaryRow.totalOverdue || 0) * 100) / 100,
       totalPaid: Math.round((summaryRow.totalPaid || 0) * 100) / 100,
       totalInvoices: totalCount
     };
@@ -4846,7 +4843,7 @@ router.post('/accounts-payable/:id/apply-advance',
  */
 const apSettlementExpr = () => {
   const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
+  startOfToday.setTime(pkDayStart(startOfToday).getTime());
   const total = { $ifNull: ['$totalAmount', 0] };
   const duePay = { $ifNull: ['$duePaymentAmount', 0] };
   const payableBase = {
@@ -5053,12 +5050,12 @@ router.get('/accounts-payable',
       baseFilters.billDate = {};
       if (startDate) {
         const start = new Date(startDate);
-        start.setHours(0, 0, 0, 0);
+        start.setTime(pkDayStart(start).getTime());
         baseFilters.billDate.$gte = start;
       }
       if (endDate) {
         const end = new Date(endDate);
-        end.setHours(23, 59, 59, 999);
+        end.setTime(pkDayEnd(end).getTime());
         baseFilters.billDate.$lte = end;
       }
     }
@@ -5092,9 +5089,9 @@ router.get('/accounts-payable',
 
     // Unpaid utility bills due today or already overdue (for warning popup)
     const warningDayStart = new Date();
-    warningDayStart.setHours(0, 0, 0, 0);
+    warningDayStart.setTime(pkDayStart(warningDayStart).getTime());
     const warningDayEnd = new Date(warningDayStart);
-    warningDayEnd.setHours(23, 59, 59, 999);
+    warningDayEnd.setTime(pkDayEnd(warningDayEnd).getTime());
 
     const dueUtilityWarningFilters = companyQuery({
       $or: [
@@ -5133,7 +5130,7 @@ router.get('/accounts-payable',
 
     // Calculate summary using aggregation pipeline for better performance
     const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    today.setTime(pkDayStart(today).getTime());
     
     // Outstanding and overdue are a position at the end date: bills from before the start date count too
     const { billDate, ...otherFilters } = baseFilters;
@@ -5224,6 +5221,7 @@ router.get('/accounts-payable',
       // Without a filter: the payable account itself, so it equals the Trial Balance, Balance Sheet and dashboard
       ...(position ? {
         totalOutstanding: position.ledger,
+        totalOverdue: position.overdue,
         asOf: position.asOf,
         billsOutstanding: position.bills,
         awaitingSignatures: position.awaitingSignatures,
@@ -6260,7 +6258,7 @@ router.get('/banking/transactions',
       glQuery.$and = glQuery.$and || [];
       if (startDate) {
         const s = new Date(startDate);
-        s.setHours(0, 0, 0, 0);
+        s.setTime(pkDayStart(s).getTime());
         glQuery.$and.push({
           $or: [
             { clearedAt: { $gte: s } },
@@ -6271,7 +6269,7 @@ router.get('/banking/transactions',
       }
       if (endDate) {
         const e = new Date(endDate);
-        e.setHours(23, 59, 59, 999);
+        e.setTime(pkDayEnd(e).getTime());
         glQuery.$and.push({
           $or: [
             { clearedAt: { $lte: e } },
@@ -6369,7 +6367,7 @@ router.get('/banking/transactions',
       jeDirectQuery.$and = jeDirectQuery.$and || [];
       if (startDate) {
         const s = new Date(startDate);
-        s.setHours(0, 0, 0, 0);
+        s.setTime(pkDayStart(s).getTime());
         jeDirectQuery.$and.push({
           $or: [
             { clearedAt: { $gte: s } },
@@ -6379,7 +6377,7 @@ router.get('/banking/transactions',
       }
       if (endDate) {
         const e = new Date(endDate);
-        e.setHours(23, 59, 59, 999);
+        e.setTime(pkDayEnd(e).getTime());
         jeDirectQuery.$and.push({
           $or: [
             { clearedAt: { $lte: e } },
@@ -6610,199 +6608,76 @@ router.post('/banking',
 // @route   GET /api/finance/reports
 // @desc    Get financial reports (unified endpoint)
 // @access  Private (Finance and Admin)
-router.get('/reports', 
-  authorize('super_admin', 'admin', 'finance_manager'), 
+router.get('/reports',
+  authorize('super_admin', 'admin', 'finance_manager'),
   asyncHandler(async (req, res) => {
-    const { reportType = 'overview', startDate, endDate, department } = req.query;
-    
-    try {
-      let reportData = {};
-      
-      if (reportType === 'overview') {
-        // Calculate date range
-        const start = startDate ? new Date(startDate) : require('../utils/fiscalYear').currentFyStart();
-        const end = endDate ? new Date(endDate) : new Date();
-        
-        // Get all accounts
-        const [revenueAccounts, expenseAccounts, cashAccounts] = await Promise.all([
-          Account.find({ type: 'Revenue', isActive: true }),
-          Account.find({ type: 'Expense', isActive: true }),
-          Account.find({ type: 'Asset', category: 'Cash', isActive: true })
-        ]);
+    const { reportType = 'overview', startDate, endDate } = req.query;
+    const start = startDate ? pkDayStart(startDate) : pkFyStart();
+    const end = pkDayEnd(endDate || new Date());
+    const { jeMatch, q } = await financeScope(req);
+    const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
-        // Calculate period balances
-        const calculatePeriodBalance = async (accountId, startDate, endDate) => {
-          const ledgerEntries = await GeneralLedger.find({
-            account: accountId,
-            date: { $gte: startDate, $lte: endDate },
-            status: 'posted'
-          });
-          
-          let balance = 0;
-          ledgerEntries.forEach(entry => {
-            balance += entry.debit - entry.credit;
-          });
-          return balance;
-        };
+    // Net (debit − credit) of each account of the given types, from the selected company's posted vouchers
+    const netByAccount = async (types, date, extra = {}) => {
+      const rows = await JournalEntry.aggregate([
+        { $match: jeMatch({ status: 'posted', ...extra, date }) },
+        { $unwind: '$lines' },
+        { $group: { _id: '$lines.account', net: { $sum: { $subtract: ['$lines.debit', '$lines.credit'] } } } },
+        { $lookup: { from: 'accounts', localField: '_id', foreignField: '_id', as: 'acc' } },
+        { $unwind: '$acc' },
+        { $match: { 'acc.type': { $in: types } } },
+        { $sort: { 'acc.accountNumber': 1 } }
+      ]);
+      return rows.map((r) => ({ _id: r._id, name: r.acc.name, type: r.acc.type, category: r.acc.category, department: r.acc.department, net: r2(r.net) }));
+    };
 
-        // Calculate revenue
-        let totalRevenue = 0;
-        const departmentBreakdown = {};
-        
-        for (const account of revenueAccounts) {
-          const balance = await calculatePeriodBalance(account._id, start, end);
-          totalRevenue += Math.abs(balance);
-          
-          const dept = account.department || 'general';
-          if (!departmentBreakdown[dept]) {
-            departmentBreakdown[dept] = { revenue: 0, expenses: 0, netProfit: 0 };
-          }
-          departmentBreakdown[dept].revenue += Math.abs(balance);
-        }
+    // Same figures as the Profit & Loss page: revenue credit − debit, expenses debit − credit
+    const profitLoss = async () => (await netByAccount(['Revenue', 'Expense'], { $gte: start, $lte: end }, notClosingEntry))
+      .filter((r) => r.net)
+      .map((r) => ({
+        name: r.name,
+        category: r.category,
+        department: r.department,
+        type: r.type === 'Revenue' ? 'revenue' : 'expense',
+        amount: r.type === 'Revenue' ? r2(-r.net) : r.net
+      }));
 
-        // Calculate expenses
-        let totalExpenses = 0;
-        for (const account of expenseAccounts) {
-          const balance = await calculatePeriodBalance(account._id, start, end);
-          totalExpenses += Math.abs(balance);
-          
-          const dept = account.department || 'general';
-          if (!departmentBreakdown[dept]) {
-            departmentBreakdown[dept] = { revenue: 0, expenses: 0, netProfit: 0 };
-          }
-          departmentBreakdown[dept].expenses += Math.abs(balance);
-        }
-
-        // Calculate department net profit
-        Object.keys(departmentBreakdown).forEach(dept => {
-          departmentBreakdown[dept].netProfit = 
-            departmentBreakdown[dept].revenue - departmentBreakdown[dept].expenses;
-        });
-
-        // Calculate cash balance
-        let cashBalance = 0;
-        for (const account of cashAccounts) {
-          cashBalance += account.balance;
-        }
-
-        reportData = {
-          totalRevenue,
-          totalExpenses,
-          netProfit: totalRevenue - totalExpenses,
-          cashBalance,
-          departmentBreakdown
-        };
-      } 
-      else if (reportType === 'profit-loss') {
-        const start = startDate ? new Date(startDate) : require('../utils/fiscalYear').currentFyStart();
-        const end = endDate ? new Date(endDate) : new Date();
-        
-        const [revenueAccounts, expenseAccounts] = await Promise.all([
-          Account.find({ type: 'Revenue', isActive: true }),
-          Account.find({ type: 'Expense', isActive: true })
-        ]);
-
-        const profitLossData = [];
-        
-        // Add revenue items
-        for (const account of revenueAccounts) {
-          const ledgerEntries = await GeneralLedger.find({
-            account: account._id,
-            date: { $gte: start, $lte: end },
-            status: 'posted'
-          });
-          
-          let amount = 0;
-          ledgerEntries.forEach(entry => {
-            amount += entry.credit - entry.debit;
-          });
-          
-          if (amount !== 0) {
-            profitLossData.push({
-              name: account.name,
-              category: account.category,
-              department: account.department,
-              type: 'revenue',
-              amount: Math.abs(amount)
-            });
-          }
-        }
-        
-        // Add expense items
-        for (const account of expenseAccounts) {
-          const ledgerEntries = await GeneralLedger.find({
-            account: account._id,
-            date: { $gte: start, $lte: end },
-            status: 'posted'
-          });
-          
-          let amount = 0;
-          ledgerEntries.forEach(entry => {
-            amount += entry.debit - entry.credit;
-          });
-          
-          if (amount !== 0) {
-            profitLossData.push({
-              name: account.name,
-              category: account.category,
-              department: account.department,
-              type: 'expense',
-              amount: Math.abs(amount)
-            });
-          }
-        }
-        
-        reportData = { profitLossData };
-      }
-      else if (reportType === 'balance-sheet') {
-        const asOf = endDate ? new Date(endDate) : new Date();
-        
-        const [assets, liabilities] = await Promise.all([
-          Account.find({ type: 'Asset', isActive: true }),
-          Account.find({ type: 'Liability', isActive: true })
-        ]);
-
-        const assetData = [];
-        const liabilityData = [];
-        
-        for (const account of assets) {
-          if (account.balance !== 0) {
-            assetData.push({
-              name: account.name,
-              balance: account.balance
-            });
-          }
-        }
-        
-        for (const account of liabilities) {
-          if (account.balance !== 0) {
-            liabilityData.push({
-              name: account.name,
-              balance: account.balance
-            });
-          }
-        }
-        
-        reportData = {
-          balanceSheetData: {
-            assets: assetData,
-            liabilities: liabilityData
-          }
-        };
-      }
-      
-      res.json({
-        success: true,
-        data: reportData
+    let data = {};
+    if (reportType === 'overview') {
+      const [rows, cashAccounts, assets] = await Promise.all([
+        profitLoss(),
+        Account.find(q(CASH_ACCOUNT_FILTER)).distinct('_id'),
+        netByAccount(['Asset'], { $lte: end })
+      ]);
+      const cashIds = new Set(cashAccounts.map(String));
+      const total = (type, list = rows) => r2(list.filter((r) => r.type === type).reduce((t, r) => t + r.amount, 0));
+      const departmentBreakdown = {};
+      [...new Set(rows.map((r) => r.department || 'general'))].forEach((dept) => {
+        const list = rows.filter((r) => (r.department || 'general') === dept);
+        const revenue = total('revenue', list);
+        const expenses = total('expense', list);
+        departmentBreakdown[dept] = { revenue, expenses, netProfit: r2(revenue - expenses) };
       });
-    } catch (error) {
-      console.error('Error generating financial report:', error);
-      res.status(500).json({
-        success: false,
-        message: 'Error generating financial report',
-        error: error.message
-      });
+      data = {
+        totalRevenue: total('revenue'),
+        totalExpenses: total('expense'),
+        netProfit: r2(total('revenue') - total('expense')),
+        cashBalance: r2(assets.filter((r) => cashIds.has(String(r._id))).reduce((t, r) => t + r.net, 0)),
+        departmentBreakdown
+      };
+    } else if (reportType === 'profit-loss') {
+      data = { profitLossData: await profitLoss() };
+    } else if (reportType === 'balance-sheet') {
+      const rows = (await netByAccount(['Asset', 'Liability'], { $lte: end })).filter((r) => r.net);
+      data = {
+        balanceSheetData: {
+          assets: rows.filter((r) => r.type === 'Asset').map((r) => ({ name: r.name, balance: r.net })),
+          liabilities: rows.filter((r) => r.type === 'Liability').map((r) => ({ name: r.name, balance: r2(-r.net) }))
+        }
+      };
     }
+
+    res.json({ success: true, data });
   })
 );
 
@@ -6947,10 +6822,10 @@ router.get('/reports/trial-balance-v2',
     const asOf = asOfDate ? new Date(asOfDate) : new Date();
     // For date-only filters, include the full day so same-day posted entries
     // (with non-midnight timestamps) are not accidentally excluded.
-    if (asOfDate) asOf.setHours(23, 59, 59, 999);
+    if (asOfDate) asOf.setTime(pkDayEnd(asOf).getTime());
 
-    const from = fromDate ? new Date(fromDate) : require('../utils/fiscalYear').currentFyStart(asOf);
-    from.setHours(0, 0, 0, 0);
+    const from = fromDate ? new Date(fromDate) : pkFyStart(asOf);
+    from.setTime(pkDayStart(from).getTime());
 
     let company = null;
     try {
@@ -6959,10 +6834,10 @@ router.get('/reports/trial-balance-v2',
       company = await findHistoricalCompany();
       if (!company) throw err;
     }
-    const companyMatch = company?._id ? { companyId: company._id } : {};
+    const companyMatch = company?._id && !company.isAll ? { companyId: company._id } : {};
 
-    const { currentFyStart, isProfitLossType } = require('../utils/fiscalYear');
-    const fyStart = currentFyStart(from);
+    const { isProfitLossType } = require('../utils/fiscalYear');
+    const fyStart = pkFyStart(from);
 
     // Opening = balance before period start; the part from earlier financial years is kept apart,
     // because revenue and expenses open at zero each year
@@ -7358,9 +7233,9 @@ router.get('/vendors/:supplierId/trial-balance',
     }
 
     const asOf = asOfDate ? new Date(asOfDate) : new Date();
-    if (asOfDate) asOf.setHours(23, 59, 59, 999);
-    const from = fromDate ? new Date(fromDate) : require('../utils/fiscalYear').currentFyStart(asOf);
-    from.setHours(0, 0, 0, 0);
+    if (asOfDate) asOf.setTime(pkDayEnd(asOf).getTime());
+    const from = fromDate ? new Date(fromDate) : pkFyStart(asOf);
+    from.setTime(pkDayStart(from).getTime());
 
     const vendorObjectId = new mongoose.Types.ObjectId(supplierId);
     const { companyId } = await financeScope(req);
@@ -7393,9 +7268,9 @@ router.get('/vendors/:supplierId/trial-balance/ledger/:accountId',
     }
 
     const asOf = asOfDate ? new Date(asOfDate) : new Date();
-    if (asOfDate) asOf.setHours(23, 59, 59, 999);
-    const from = fromDate ? new Date(fromDate) : require('../utils/fiscalYear').currentFyStart(asOf);
-    from.setHours(0, 0, 0, 0);
+    if (asOfDate) asOf.setTime(pkDayEnd(asOf).getTime());
+    const from = fromDate ? new Date(fromDate) : pkFyStart(asOf);
+    from.setTime(pkDayStart(from).getTime());
 
     const vendorObjectId = new mongoose.Types.ObjectId(supplierId);
     const accountObjectId = new mongoose.Types.ObjectId(accountId);
@@ -7774,9 +7649,9 @@ router.get('/employees/:employeeId/trial-balance',
     }
 
     const asOf = asOfDate ? new Date(asOfDate) : new Date();
-    if (asOfDate) asOf.setHours(23, 59, 59, 999);
-    const from = fromDate ? new Date(fromDate) : require('../utils/fiscalYear').currentFyStart(asOf);
-    from.setHours(0, 0, 0, 0);
+    if (asOfDate) asOf.setTime(pkDayEnd(asOf).getTime());
+    const from = fromDate ? new Date(fromDate) : pkFyStart(asOf);
+    from.setTime(pkDayStart(from).getTime());
 
     const employeeObjectId = new mongoose.Types.ObjectId(employeeId);
     const advanceAccountId = employee.employeeAdvanceAccount;
@@ -7818,9 +7693,9 @@ router.get('/employees/:employeeId/trial-balance/ledger/:accountId',
     }
 
     const asOf = asOfDate ? new Date(asOfDate) : new Date();
-    if (asOfDate) asOf.setHours(23, 59, 59, 999);
-    const from = fromDate ? new Date(fromDate) : require('../utils/fiscalYear').currentFyStart(asOf);
-    from.setHours(0, 0, 0, 0);
+    if (asOfDate) asOf.setTime(pkDayEnd(asOf).getTime());
+    const from = fromDate ? new Date(fromDate) : pkFyStart(asOf);
+    from.setTime(pkDayStart(from).getTime());
 
     const employeeObjectId = new mongoose.Types.ObjectId(employeeId);
     const accountObjectId = new mongoose.Types.ObjectId(accountId);
@@ -8849,19 +8724,19 @@ const bankReconciliationReportHandler = async (req, res) => {
       if (Number.isNaN(asOf.getTime())) {
         return res.status(400).json({ success: false, message: 'Invalid As of Date' });
       }
-      asOf.setHours(23, 59, 59, 999);
+      asOf.setTime(pkDayEnd(asOf).getTime());
     } else {
-      asOf.setHours(23, 59, 59, 999);
+      asOf.setTime(pkDayEnd(asOf).getTime());
     }
 
     // Period Activity window (Date.From / Date.To)
     let periodStartDate = fromDate
       ? new Date(fromDate)
-      : new Date(asOf.getFullYear(), asOf.getMonth(), 1);
-    periodStartDate.setHours(0, 0, 0, 0);
+      : pkDate(pkParts(asOf).y, pkParts(asOf).m, 1);
+    periodStartDate.setTime(pkDayStart(periodStartDate).getTime());
 
     let periodEndDate = toDate ? new Date(toDate) : new Date(asOf);
-    periodEndDate.setHours(23, 59, 59, 999);
+    periodEndDate.setTime(pkDayEnd(periodEndDate).getTime());
 
     // Unpresented / Bank Ledger window (hard default: 2000-01-01 → As of)
     let ledgerFrom = ledgerFromDate
@@ -8870,7 +8745,7 @@ const bankReconciliationReportHandler = async (req, res) => {
     if (Number.isNaN(ledgerFrom.getTime())) {
       ledgerFrom = new Date('2000-01-01T00:00:00.000Z');
     }
-    ledgerFrom.setHours(0, 0, 0, 0);
+    ledgerFrom.setTime(pkDayStart(ledgerFrom).getTime());
 
     const { q, companyId } = await financeScope(req);
     const OBJECT_ID_RE = /^[0-9a-fA-F]{24}$/;
@@ -9784,8 +9659,8 @@ router.get('/reports/cost-center-pl',
     const match = jeMatch({ status: 'posted', ...notClosingEntry });
     if (fromDate || toDate) {
       match.date = {};
-      if (fromDate) { const f = new Date(fromDate); f.setHours(0, 0, 0, 0); match.date.$gte = f; }
-      if (toDate) { const t = new Date(toDate); t.setHours(23, 59, 59, 999); match.date.$lte = t; }
+      if (fromDate) { const f = new Date(fromDate); f.setTime(pkDayStart(f).getTime()); match.date.$gte = f; }
+      if (toDate) { const t = new Date(toDate); t.setTime(pkDayEnd(t).getTime()); match.date.$lte = t; }
     }
 
     let ccFilter = null;
@@ -9908,8 +9783,8 @@ router.get('/reports/budget-vs-actual',
     const costCenters = await CostCenter.find({ isActive: true }).populate('department', 'name');
 
     const dateMatch = {};
-    if (fromDate) dateMatch.$gte = new Date(fromDate);
-    if (toDate) dateMatch.$lte = new Date(toDate);
+    if (fromDate) dateMatch.$gte = pkDayStart(fromDate);
+    if (toDate) dateMatch.$lte = pkDayEnd(toDate);
 
     const actuals = await JournalEntry.aggregate([
       { $match: jeMatch({ status: 'posted', ...notClosingEntry, ...(Object.keys(dateMatch).length ? { date: dateMatch } : {}) }) },
@@ -10011,7 +9886,7 @@ const buildAgingByParty = (docs, asOf) => {
 
 const agingAsOf = (req) => {
   const asOf = req.query.asOfDate ? new Date(req.query.asOfDate) : new Date();
-  asOf.setHours(23, 59, 59, 999);
+  asOf.setTime(pkDayEnd(asOf).getTime());
   return asOf;
 };
 
@@ -10074,34 +9949,6 @@ router.get('/reports/aged-payables',
   })
 );
 
-// Customer receivable accounts in posted vouchers up to a date (employee loans and advances are not customers)
-const receivableLedgerBalance = async (jeMatch, asOf) => {
-  const accountIds = await Account.find({
-    type: 'Asset',
-    $or: [{ detailType: 'Accounts Receivable' }, { accountNumber: '1100', name: /receivable/i }]
-  }).distinct('_id');
-  const [row] = await JournalEntry.aggregate([
-    { $match: jeMatch({ status: 'posted', date: { $lte: asOf }, 'lines.account': { $in: accountIds } }) },
-    { $unwind: '$lines' },
-    { $match: { 'lines.account': { $in: accountIds } } },
-    { $group: { _id: null, debit: { $sum: '$lines.debit' }, credit: { $sum: '$lines.credit' } } }
-  ]);
-  return (row?.debit || 0) - (row?.credit || 0);
-};
-
-/** The company's receivable at a date: the ledger, the unpaid invoices, and what the ledger holds beyond them */
-const receivablePosition = async ({ q, jeMatch }, asOf) => {
-  const [ledger, [row]] = await Promise.all([
-    receivableLedgerBalance(jeMatch, asOf),
-    AccountsReceivable.aggregate([
-      { $match: q({ status: { $ne: 'cancelled' }, invoiceDate: { $lte: asOf } }) },
-      { $group: { _id: null, open: { $sum: { $subtract: [{ $ifNull: ['$totalAmount', 0] }, { $ifNull: ['$amountPaid', 0] }] } } } }
-    ])
-  ]);
-  const cents = (n) => Math.round((Number(n) || 0) * 100) / 100;
-  return { asOf, ledger: cents(ledger), invoices: cents(row?.open), other: cents(ledger - (row?.open || 0)) };
-};
-
 router.get('/reports/aged-receivables',
   authorize('super_admin', 'admin', 'finance_manager'),
   asyncHandler(async (req, res) => {
@@ -10110,28 +9957,26 @@ router.get('/reports/aged-receivables',
 
     // AR invoices post to the ledger when booked (status starts at draft), so only cancelled / paid are excluded
     // Overpaid invoices come in as credits (negative), so the report adds up to the receivable account
-    const invoices = await AccountsReceivable.find(q({
-      status: { $ne: 'cancelled' },
-      invoiceDate: { $lte: asOf },
-      $expr: { $gt: [{ $abs: { $subtract: [{ $ifNull: ['$totalAmount', 0] }, { $ifNull: ['$amountPaid', 0] }] } }, 0.009] }
-    })).select('invoiceNumber invoiceDate dueDate customer totalAmount amountPaid status');
+    const invoices = await AccountsReceivable.find(q(openInvoiceFilter(asOf)))
+      .select('invoiceNumber invoiceDate dueDate customer totalAmount amountPaid status installments').lean();
 
-    const docs = invoices.map((inv) => {
+    // An invoice payable in instalments: one line per unpaid instalment, each with its own due date
+    const docs = invoices.flatMap((inv) => {
       const name = inv.customer?.name || 'Unknown customer';
       const partyId = inv.customer?.customerId || null;
-      return {
+      return receivableParts(inv).map((part) => ({
         partyKey: partyId ? String(partyId) : `name:${name.trim().toLowerCase()}`,
         partyId,
         partyName: name,
         _id: inv._id,
-        number: inv.invoiceNumber,
+        number: part.instalment ? `${inv.invoiceNumber} (instalment ${part.instalment})` : inv.invoiceNumber,
         date: inv.invoiceDate,
-        dueDate: inv.dueDate,
-        total: inv.totalAmount,
-        paid: inv.amountPaid,
-        balance: inv.balanceDue
-      };
-    }).filter((d) => Math.abs(d.balance) > 0.009);
+        dueDate: part.dueDate,
+        total: part.total,
+        paid: part.paid,
+        balance: part.balance
+      }));
+    });
 
     // Same total as the Trial Balance and Balance Sheet: what the receivable accounts hold beyond the invoices
     // (opening balances, manual vouchers) is a line of its own
@@ -10411,15 +10256,6 @@ router.post('/year-end-closing',
 // ═════════════════════════════════════════════════════════════════════════════
 // CASH FLOW STATEMENT
 // ═════════════════════════════════════════════════════════════════════════════
-/** Bank and cash GL accounts — the same rule the dashboard uses */
-const CASH_ACCOUNT_FILTER = {
-  type: 'Asset',
-  $or: [
-    { detailType: { $in: ['Bank', 'Cash and Cash Equivalents', 'Cash on hand'] } },
-    { category: { $regex: /^cash/i } }
-  ]
-};
-
 /** Which cash-flow section a counterpart account belongs to */
 const cashFlowSection = (acc) => {
   const text = `${acc.category || ''} ${acc.detailType || ''} ${acc.name || ''}`;
@@ -10440,8 +10276,8 @@ router.get('/reports/cash-flow',
   authorize('super_admin', 'admin', 'finance_manager'),
   asyncHandler(async (req, res) => {
     const { fromDate, toDate } = req.query;
-    const from = fromDate ? new Date(`${fromDate}T00:00:00.000Z`) : (() => { const f = require('../utils/fiscalYear').currentFyStart(); return new Date(Date.UTC(f.getFullYear(), f.getMonth(), 1)); })();
-    const to = toDate ? new Date(`${toDate}T23:59:59.999Z`) : new Date();
+    const from = fromDate ? pkDayStart(fromDate) : pkFyStart();
+    const to = pkDayEnd(toDate || new Date());
     const { jeMatch, q } = await financeScope(req);
     const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -10638,7 +10474,7 @@ router.post('/journal-entries/:id/reverse',
 router.get('/reports/balance-sheet',
   authorize('super_admin', 'admin', 'finance_manager'),
   asyncHandler(async (req, res) => {
-    const asOf = req.query.asOfDate ? new Date(req.query.asOfDate) : new Date();
+    const asOf = pkDayEnd(req.query.asOfDate || new Date());
     const { jeMatch } = await financeScope(req);
 
     const rows = await JournalEntry.aggregate([
@@ -10748,21 +10584,16 @@ router.get('/dashboard/overview',
   asyncHandler(async (req, res) => {
     const { jeMatch, q } = await financeScope(req);
     const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
-    const dayStart = (d) => new Date(`${d}T00:00:00.000Z`);
-    const dayEnd = (d) => new Date(`${d}T23:59:59.999Z`);
-    const now = new Date();
-    const to = req.query.toDate ? dayEnd(req.query.toDate) : now;
+    const to = pkDayEnd(req.query.toDate || new Date());
+    const toMonth = pkParts(to);
     // Inception to date: start at this company's first posted journal; there is no earlier period to compare with
     const inception = req.query.inception === 'true';
     let from;
     if (inception) {
       const first = await JournalEntry.findOne(jeMatch({ status: 'posted', ...notClosingEntry })).sort({ date: 1 }).select('date').lean();
-      const d = first?.date ? new Date(first.date) : to;
-      from = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+      from = pkDayStart(first?.date || to);
     } else {
-      from = req.query.fromDate
-        ? dayStart(req.query.fromDate)
-        : new Date(Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), 1));
+      from = req.query.fromDate ? pkDayStart(req.query.fromDate) : pkDate(toMonth.y, toMonth.m, 1);
     }
     const span = to.getTime() - from.getTime();
     const prevTo = new Date(from.getTime() - 1);
@@ -10785,22 +10616,15 @@ router.get('/dashboard/overview',
     };
 
     // Last 12 months ending with toDate's month
-    const firstMonth = new Date(Date.UTC(to.getUTCFullYear(), to.getUTCMonth() - 11, 1));
+    const firstMonth = pkDate(toMonth.y, toMonth.m - 11, 1);
     const monthKey = (y, m) => `${y}-${String(m).padStart(2, '0')}`;
     const months = Array.from({ length: 12 }, (_, i) => {
-      const d = new Date(Date.UTC(firstMonth.getUTCFullYear(), firstMonth.getUTCMonth() + i, 1));
+      const d = new Date(Date.UTC(toMonth.y, toMonth.m - 11 + i, 1));
       return { key: monthKey(d.getUTCFullYear(), d.getUTCMonth() + 1), label: d.toLocaleString('en-US', { month: 'short', year: '2-digit', timeZone: 'UTC' }) };
     });
 
     // Bank / cash accounts of this company
-    const cashAccounts = await Account.find(q({
-      type: 'Asset',
-      isActive: { $ne: false },
-      $or: [
-        { detailType: { $in: ['Bank', 'Cash and Cash Equivalents', 'Cash on hand'] } },
-        { category: { $regex: /^cash/i } }
-      ]
-    })).select('name accountNumber detailType category').sort({ accountNumber: 1 }).lean();
+    const cashAccounts = await Account.find(q(CASH_ACCOUNT_FILTER)).select('name accountNumber detailType category isActive').sort({ accountNumber: 1 }).lean();
     const cashIds = cashAccounts.map((a) => a._id);
 
     const [current, previous, monthlyPl, cashTotals, cashMonthly] = await Promise.all([
@@ -10814,7 +10638,7 @@ router.get('/dashboard/overview',
         { $match: { 'acc.type': { $in: ['Revenue', 'Expense'] } } },
         {
           $group: {
-            _id: { y: { $year: '$date' }, m: { $month: '$date' }, t: '$acc.type' },
+            _id: { y: { $year: { date: '$date', timezone: PK_TZ } }, m: { $month: { date: '$date', timezone: PK_TZ } }, t: '$acc.type' },
             debit: { $sum: '$lines.debit' },
             credit: { $sum: '$lines.credit' }
           }
@@ -10832,7 +10656,7 @@ router.get('/dashboard/overview',
         { $match: { 'lines.account': { $in: cashIds } } },
         {
           $group: {
-            _id: { y: { $year: '$date' }, m: { $month: '$date' } },
+            _id: { y: { $year: { date: '$date', timezone: PK_TZ } }, m: { $month: { date: '$date', timezone: PK_TZ } } },
             net: { $sum: { $subtract: ['$lines.debit', '$lines.credit'] } },
             cashIn: { $sum: '$lines.debit' },
             cashOut: { $sum: '$lines.credit' }
@@ -10886,13 +10710,15 @@ router.get('/dashboard/overview',
     });
 
     const balanceOf = new Map(cashTotals.map((x) => [String(x._id), r2(x.debit - x.credit)]));
+    // A closed account counts for as long as it holds a balance, as on the Balance Sheet
+    const active = new Set(cashAccounts.filter((a) => a.isActive !== false).map((a) => String(a._id)));
     const accounts = cashAccounts.map((a) => ({
       _id: a._id,
       name: a.name,
       accountNumber: a.accountNumber,
       kind: /bank/i.test(`${a.detailType} ${a.name}`) ? 'Bank' : 'Cash',
       balance: balanceOf.get(String(a._id)) || 0
-    })).sort((a, b) => b.balance - a.balance);
+    })).filter((a) => a.balance || active.has(String(a._id))).sort((a, b) => b.balance - a.balance);
     const cashTotal = r2(accounts.reduce((t, a) => t + a.balance, 0));
     const prevMonthCash = cashTrend.length > 1 ? cashTrend[cashTrend.length - 2].balance : 0;
 
@@ -11110,12 +10936,9 @@ router.get('/reports/profit-loss',
   authorize('super_admin', 'admin', 'finance_manager'),
   asyncHandler(async (req, res) => {
     const { fromDate, toDate } = req.query;
-    // Inclusive calendar-day range in UTC. `new Date('2026-03-31')` is midnight = start of day, so same-day
-    // journals after 00:00 UTC were wrongly excluded; use end-of-day for `to`.
-    const from = fromDate
-      ? new Date(`${fromDate}T00:00:00.000Z`)
-      : new Date(Date.UTC(new Date().getUTCFullYear(), 0, 1, 0, 0, 0, 0));
-    const to = toDate ? new Date(`${toDate}T23:59:59.999Z`) : new Date();
+    // Whole Pakistan days, from the start of the financial year unless a date is given
+    const from = fromDate ? pkDayStart(fromDate) : pkFyStart();
+    const to = pkDayEnd(toDate || new Date());
     const { jeMatch } = await financeScope(req);
 
     const rows = await JournalEntry.aggregate([
@@ -11183,8 +11006,8 @@ router.get('/reports/tax-summary',
   authorize('super_admin', 'admin', 'finance_manager'),
   asyncHandler(async (req, res) => {
     const { fromDate, toDate } = req.query;
-    const from = fromDate ? new Date(fromDate) : require('../utils/fiscalYear').currentFyStart();
-    const to = toDate ? new Date(toDate) : new Date();
+    const from = fromDate ? pkDayStart(fromDate) : pkFyStart();
+    const to = pkDayEnd(toDate || new Date());
     const { q } = await financeScope(req);
 
     const inputTaxBills = await AccountsPayable.find(q({
@@ -12479,26 +12302,24 @@ router.get('/reports/comparative-pl',
 
     const getPeriodData = async (fromDate, toDate) => {
       const match = jeMatch({ status: 'posted', ...notClosingEntry });
-      if (fromDate) match.date = { ...(match.date || {}), $gte: new Date(fromDate) };
-      if (toDate) match.date = { ...(match.date || {}), $lte: new Date(toDate) };
+      if (fromDate) match.date = { ...(match.date || {}), $gte: pkDayStart(fromDate) };
+      if (toDate) match.date = { ...(match.date || {}), $lte: pkDayEnd(toDate) };
 
-      const rows = await GeneralLedger.aggregate([
+      // From the vouchers themselves, as the Profit & Loss and Trial Balance
+      const rows = await JournalEntry.aggregate([
         { $match: match },
-        {
-          $lookup: {
-            from: 'accounts', localField: 'account', foreignField: '_id', as: 'acc'
-          }
-        },
+        { $unwind: '$lines' },
+        { $lookup: { from: 'accounts', localField: 'lines.account', foreignField: '_id', as: 'acc' } },
         { $unwind: '$acc' },
         { $match: { 'acc.type': { $in: ['Revenue', 'Expense'] } } },
         {
           $group: {
-            _id: '$account',
+            _id: '$lines.account',
             accountName: { $first: '$acc.name' },
             accountNumber: { $first: '$acc.accountNumber' },
             accountType: { $first: '$acc.type' },
-            totalDebit: { $sum: '$debit' },
-            totalCredit: { $sum: '$credit' }
+            totalDebit: { $sum: '$lines.debit' },
+            totalCredit: { $sum: '$lines.credit' }
           }
         },
         { $sort: { accountNumber: 1 } }
@@ -12542,32 +12363,35 @@ router.get('/reports/department-pl',
   asyncHandler(async (req, res) => {
     const { department, fromDate, toDate } = req.query;
 
-    const match = { status: 'posted', ...notClosingEntry };
+    const { jeMatch } = await financeScope(req);
+    const match = jeMatch({ status: 'posted', ...notClosingEntry });
     if (fromDate || toDate) {
       match.date = {};
-      if (fromDate) match.date.$gte = new Date(fromDate);
-      if (toDate) match.date.$lte = new Date(toDate);
+      if (fromDate) match.date.$gte = pkDayStart(fromDate);
+      if (toDate) match.date.$lte = pkDayEnd(toDate);
     }
-    if (department) match.department = department;
 
-    const rows = await GeneralLedger.aggregate([
+    const rows = await JournalEntry.aggregate([
       { $match: match },
+      { $unwind: '$lines' },
+      { $addFields: { dept: { $ifNull: ['$lines.department', '$department'] } } },
+      ...(department ? [{ $match: { dept: department } }] : []),
       {
         $lookup: {
-          from: 'accounts', localField: 'account', foreignField: '_id', as: 'acc'
+          from: 'accounts', localField: 'lines.account', foreignField: '_id', as: 'acc'
         }
       },
       { $unwind: '$acc' },
       { $match: { 'acc.type': { $in: ['Revenue', 'Expense'] } } },
       {
         $group: {
-          _id: { account: '$account', dept: '$department' },
+          _id: { account: '$lines.account', dept: '$dept' },
           accountName: { $first: '$acc.name' },
           accountNumber: { $first: '$acc.accountNumber' },
           accountType: { $first: '$acc.type' },
-          department: { $first: '$department' },
-          totalDebit: { $sum: '$debit' },
-          totalCredit: { $sum: '$credit' }
+          department: { $first: '$dept' },
+          totalDebit: { $sum: '$lines.debit' },
+          totalCredit: { $sum: '$lines.credit' }
         }
       },
       { $sort: { '_id.dept': 1, accountNumber: 1 } }

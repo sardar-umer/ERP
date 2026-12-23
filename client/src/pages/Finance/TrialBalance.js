@@ -9,7 +9,7 @@ import { exportTrialBalancePDF, exportTrialBalanceExcel } from '../../utils/repo
 import { useFinanceCompany } from '../../context/FinanceCompanyContext';
 import FinanceCompanySelector from '../../components/Finance/FinanceCompanySelector';
 import { printTovusElement } from '../../utils/tovusPrintBrand';
-import { currentFyStartYmd } from '../../utils/fiscalYear';
+import { currentFyStartYmd, todayYmd } from '../../utils/fiscalYear';
 
 const fmt = (n) => Number(n || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const dateFmt = (d) => (d ? new Date(d).toLocaleDateString('en-PK') : '—');
@@ -41,7 +41,7 @@ export default function TrialBalance() {
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState('');
   const [fromDate, setFromDate] = useState(currentFyStartYmd());
-  const [asOfDate, setAsOfDate] = useState(new Date().toISOString().split('T')[0]);
+  const [asOfDate, setAsOfDate] = useState(todayYmd());
   const [selectedAccount, setSelectedAccount] = useState(null);
   const [ledgerRows, setLedgerRows] = useState([]);
   const [ledgerLoading, setLedgerLoading] = useState(false);

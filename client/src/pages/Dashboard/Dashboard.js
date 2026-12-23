@@ -7,7 +7,6 @@ import {
   Typography,
   Avatar,
   Chip,
-  LinearProgress,
   IconButton,
   Tooltip,
   Divider,
@@ -44,8 +43,6 @@ import {
   Security,
   Speed,
   Business,
-  BarChart,
-  ShowChart,
   Dashboard as DashboardIcon,
   Person as PersonIcon,
   PointOfSale as SalesIcon,
@@ -67,6 +64,7 @@ import DepartmentChart from '../../components/DepartmentChart';
 import LocationWiseAttendanceCard from '../../components/LocationWiseAttendanceCard';
 import indentService from '../../services/indentService';
 import ExecutiveCeoPaymentsSection from '../../components/Dashboard/ExecutiveCeoPaymentsSection';
+import CeoFinanceSection from '../../components/Dashboard/CeoFinanceSection';
 import ApprovalRatingCard from '../../components/ApprovalRating/ApprovalRatingCard';
 
 const DASHBOARD_DEBUG = process.env.REACT_APP_DASHBOARD_DEBUG === 'true';
@@ -289,9 +287,7 @@ const Dashboard = () => {
       // Performance indicators
       const performanceMetrics = {
         employeeGrowth: Math.random() * 20 + 5,
-        revenueGrowth: Math.random() * 15 + 8,
-        efficiencyScore: Math.random() * 20 + 75,
-        customerSatisfaction: Math.random() * 10 + 85
+        revenueGrowth: Math.random() * 15 + 8
       };
 
       setDashboardData({
@@ -609,204 +605,6 @@ const Dashboard = () => {
               {subtitle}
             </Typography>
           )}
-        </CardContent>
-      </Card>
-  );
-
-  // Clean Professional Performance Chart Component
-  const AdvancedPerformanceChart = ({ title, data, color, icon }) => (
-    <Card sx={{ 
-        height: '100%', 
-        borderRadius: 4,
-        background: `linear-gradient(135deg, ${alpha(theme.palette.background.paper, 0.98)} 0%, ${alpha(theme.palette.background.paper, 0.95)} 100%)`,
-        backdropFilter: 'blur(20px)',
-        border: `1px solid ${alpha(color, 0.06)}`,
-        position: 'relative',
-        overflow: 'hidden',
-        boxShadow: `0 8px 32px ${alpha(color, 0.08)}, 0 4px 16px ${alpha(theme.palette.common.black, 0.06)}`,
-        transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-        '&:hover': {
-          transform: 'translateY(-4px)',
-          boxShadow: `0 16px 48px ${alpha(color, 0.15)}, 0 8px 24px ${alpha(theme.palette.common.black, 0.1)}`,
-          border: `1px solid ${alpha(color, 0.1)}`
-        }
-      }}>
-        <CardContent sx={{ p: { xs: 2, sm: 2.5, md: 3 } }}>
-          {/* Clean Header */}
-          <Box sx={{ 
-            display: 'flex', 
-            alignItems: 'center', 
-            gap: 2, 
-            mb: 3
-          }}>
-            <Box
-              sx={{
-                p: 1.5,
-                borderRadius: 2,
-                background: `linear-gradient(135deg, ${alpha(color, 0.1)} 0%, ${alpha(color, 0.05)} 100%)`,
-                color: color,
-                border: `1px solid ${alpha(color, 0.1)}`
-              }}
-            >
-              {icon}
-            </Box>
-            <Box>
-              <Typography variant="h6" sx={{
-                fontWeight: 700,
-                color: theme.palette.text.primary,
-                mb: 0.5
-              }}>
-                {title}
-              </Typography>
-              <Typography variant="body2" sx={{
-                color: theme.palette.text.secondary,
-                fontWeight: 500
-              }}>
-                Performance Overview
-              </Typography>
-            </Box>
-          </Box>
-
-          {/* Clean Data Display */}
-          <Stack spacing={2.5}>
-            {data.map((item, index) => (
-              <Box key={index} sx={{
-                animation: `slideInUp 0.5s ease-out ${index * 0.1}s both`,
-                p: 2,
-                borderRadius: 2,
-                background: `linear-gradient(135deg, ${alpha(theme.palette.background.paper, 0.8)} 0%, ${alpha(theme.palette.background.paper, 0.6)} 100%)`,
-                border: `1px solid ${alpha(theme.palette.divider, 0.05)}`,
-                transition: 'all 0.2s ease',
-                '&:hover': {
-                  background: `linear-gradient(135deg, ${alpha(color, 0.05)} 0%, ${alpha(color, 0.02)} 100%)`,
-                  border: `1px solid ${alpha(color, 0.08)}`
-                }
-              }}>
-                <Box sx={{ 
-                  display: 'flex', 
-                  justifyContent: 'space-between', 
-                  alignItems: 'center',
-                  mb: 1.5 
-                }}>
-                  <Typography variant="body1" sx={{ 
-                    fontWeight: 600, 
-                    color: theme.palette.text.primary,
-                    fontSize: '0.95rem'
-                  }}>
-                    {item.label}
-                  </Typography>
-                  <Box sx={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 1
-                  }}>
-                    <Typography variant="h6" sx={{ 
-                      fontWeight: 700, 
-                      color: color,
-                      fontSize: '1.1rem'
-                    }}>
-                      {item.value}%
-                    </Typography>
-                    <Box sx={{
-                      width: 6,
-                      height: 6,
-                      borderRadius: '50%',
-                      background: item.value >= 90 ? theme.palette.success.main : 
-                                  item.value >= 75 ? theme.palette.warning.main : 
-                                  theme.palette.error.main
-                    }} />
-                  </Box>
-                </Box>
-                
-                {/* Clean Progress Bar */}
-                <Box sx={{ position: 'relative' }}>
-                  <LinearProgress
-                    variant="determinate"
-                    value={item.value}
-                    sx={{
-                      height: 8,
-                      borderRadius: 4,
-                      backgroundColor: alpha(theme.palette.grey[300], 0.3),
-                      '& .MuiLinearProgress-bar': {
-                        background: `linear-gradient(90deg, ${color} 0%, ${alpha(color, 0.8)} 100%)`,
-                        borderRadius: 4
-                      }
-                    }}
-                  />
-                </Box>
-
-                {/* Performance Status */}
-                <Box sx={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 1,
-                  mt: 1
-                }}>
-                  <Typography variant="caption" sx={{
-                    color: theme.palette.text.secondary,
-                    fontWeight: 500,
-                    fontSize: '0.75rem'
-                  }}>
-                    {item.value >= 90 ? 'Excellent' : 
-                     item.value >= 75 ? 'Good' : 
-                     item.value >= 60 ? 'Average' : 'Needs Improvement'}
-                  </Typography>
-                  <Box sx={{
-                    display: 'flex',
-                    gap: 0.3
-                  }}>
-                    {[...Array(5)].map((_, starIndex) => (
-                      <Box
-                        key={starIndex}
-                        sx={{
-                          width: 6,
-                          height: 6,
-                          borderRadius: '50%',
-                          background: starIndex < Math.floor(item.value / 20) ? 
-                            color : alpha(theme.palette.grey[400], 0.3)
-                        }}
-                      />
-                    ))}
-                  </Box>
-                </Box>
-              </Box>
-            ))}
-          </Stack>
-
-          {/* Clean Footer */}
-          <Box sx={{
-            mt: 3,
-            pt: 2,
-            borderTop: `1px solid ${alpha(theme.palette.divider, 0.05)}`,
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center'
-          }}>
-            <Typography variant="caption" sx={{
-              color: theme.palette.text.secondary,
-              fontWeight: 500
-            }}>
-              Updated: {new Date().toLocaleTimeString()}
-            </Typography>
-            <Box sx={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 0.5
-            }}>
-              <Box sx={{
-                width: 4,
-                height: 4,
-                borderRadius: '50%',
-                background: theme.palette.success.main
-              }} />
-              <Typography variant="caption" sx={{
-                color: theme.palette.success.main,
-                fontWeight: 600
-              }}>
-                Live
-              </Typography>
-            </Box>
-          </Box>
         </CardContent>
       </Card>
   );
@@ -1787,37 +1585,8 @@ const Dashboard = () => {
           </Grid>
         </Grid>
 
-        {/* Advanced Performance Metrics - Moved to End */}
-        <Grid container spacing={{ xs: 2, sm: 3, md: 4 }}>
-          <Grid item xs={12} md={6}>
-            <AdvancedPerformanceChart
-              title="Department Performance"
-              data={[
-                { label: 'Human Resources', value: 92 },
-                { label: 'Finance', value: 88 },
-                { label: 'IT', value: 95 },
-                { label: 'Operations', value: 85 },
-                { label: 'Sales', value: 90 }
-              ]}
-              color={theme.palette.primary.main}
-              icon={<BarChart />}
-            />
-          </Grid>
-          <Grid item xs={12} md={6}>
-            <AdvancedPerformanceChart
-              title="Business Metrics"
-              data={[
-                { label: 'Revenue Growth', value: dashboardData.performance.revenueGrowth },
-                { label: 'Employee Satisfaction', value: dashboardData.performance.customerSatisfaction },
-                { label: 'Operational Efficiency', value: dashboardData.performance.efficiencyScore },
-                { label: 'Cost Management', value: 78 },
-                { label: 'Innovation Index', value: 82 }
-              ]}
-              color={theme.palette.success.main}
-              icon={<ShowChart />}
-            />
-          </Grid>
-        </Grid>
+        {/* Group finance: same figures as the President Dashboard, CEO only */}
+        <CeoFinanceSection />
       </Container>
     </Box>
   );
