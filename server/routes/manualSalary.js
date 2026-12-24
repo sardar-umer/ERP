@@ -7,6 +7,22 @@ const { isDesignatedCeoApprover } = require('../utils/executiveAccess');
 const ManualSalary = require('../models/hr/ManualSalary');
 const PlacementCompany = require('../models/hr/Company');
 const manualSalaryAudit = require('../utils/manualSalaryAudit');
+const { samePerson } = require('../utils/manualSalaryPerson');
+
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** Message when this person is already on the same month's sheet (other months are allowed), else null */
+const sameMonthDuplicate = async (row, excludeId = null) => {
+  const month = Number(row.month);
+  const year = Number(row.year);
+  const query = { month, year };
+  if (excludeId) query._id = { $ne: excludeId };
+  const records = await ManualSalary.find(query).select('empId name workflowStatus').lean();
+  const found = records.find((r) => samePerson(r, row));
+  if (!found) return null;
+  return `${found.name} already has a manual salary for ${MONTH_NAMES[month - 1]} ${year} (${found.workflowStatus}). `
+    + 'Edit that entry or choose another month. If this is a different person with the same name, enter the Emp ID on both entries.';
+};
 
 /** Audit helper errors carry statusCode */
 const auditAction = (fn) => asyncHandler(async (req, res) => {
@@ -92,6 +108,11 @@ router.post('/', [
     return res.status(400).json({ success: false, message: 'Select a valid company' });
   }
 
+  const duplicate = await sameMonthDuplicate(req.body);
+  if (duplicate) {
+    return res.status(400).json({ success: false, message: duplicate });
+  }
+
   const payload = {
     ...req.body,
     initiator: req.user.id,
@@ -123,13 +144,6 @@ const toMoney = (v) => {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
 };
-/** Same person across months: Emp ID when set, otherwise the name (case-insensitive) */
-const personKey = (row) => {
-  const empId = String(row?.empId || '').trim().toLowerCase();
-  if (empId) return `id:${empId}`;
-  return `name:${String(row?.name || '').trim().toLowerCase().replace(/\s+/g, ' ')}`;
-};
-
 // @route   POST /api/hr/manual-salary/bulk
 // @desc    Create many entries for one month at once (Copy from last month)
 router.post('/bulk', [
@@ -186,13 +200,12 @@ router.post('/bulk', [
 
   // Never pay someone twice for the same month: skip people already on this month's sheet
   const existing = await ManualSalary.find({ month, year }).select('empId name').lean();
-  const taken = new Set(existing.map(personKey));
+  const taken = [...existing];
   const skipped = [];
   const toCreate = [];
   prepared.forEach((p) => {
-    const key = personKey(p);
-    if (taken.has(key)) { skipped.push(p.name); return; }
-    taken.add(key); // also stops the same person twice in one batch
+    if (taken.some((t) => samePerson(t, p))) { skipped.push(p.name); return; }
+    taken.push(p); // also stops the same person twice in one batch
     toCreate.push(p);
   });
 
@@ -248,6 +261,22 @@ router.put('/:id', [
       success: false,
       message: `Cannot edit while status is ${existing.workflowStatus}`
     });
+  }
+
+  // Only when the edit moves the entry to another month or person
+  const next = {
+    month: req.body.month,
+    year: req.body.year,
+    name: req.body.name,
+    empId: req.body.empId !== undefined ? req.body.empId : existing.empId
+  };
+  const moved = Number(next.month) !== existing.month || Number(next.year) !== existing.year
+    || String(next.name).trim() !== existing.name || String(next.empId || '').trim() !== (existing.empId || '');
+  if (moved) {
+    const duplicate = await sameMonthDuplicate(next, existing._id);
+    if (duplicate) {
+      return res.status(400).json({ success: false, message: duplicate });
+    }
   }
 
   const update = { ...req.body };

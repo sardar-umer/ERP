@@ -9,7 +9,15 @@ const CorrectiveAction = require('../models/audit/CorrectiveAction');
 const AuditTrail = require('../models/audit/AuditTrail');
 const AuditChecklist = require('../models/audit/AuditChecklist');
 const AuditSchedule = require('../models/audit/AuditSchedule');
+const { AUDIT_TYPES, AUDIT_MODULES, NEXT_STATUS } = require('../utils/auditTypes');
+const { whyNotYet, departments } = require('../utils/auditPlan');
+const { searchUsers } = require('../utils/tajSocietyApprovals');
+
+// What the audit form may set; the status, the plan and the numbers of findings change elsewhere
+const FORM_FIELDS = ['title', 'description', 'auditType', 'category', 'department', 'module', 'plannedStartDate', 'plannedEndDate', 'leadAuditor', 'auditTeam', 'objectives', 'riskLevel'];
+const formValues = (body) => Object.fromEntries(FORM_FIELDS.filter((k) => body[k] !== undefined).map((k) => [k, body[k]]));
 const multer = require('multer');
+const mongoose = require('mongoose');
 const path = require('path');
 const fs = require('fs');
 
@@ -146,11 +154,21 @@ router.get('/',
   })
 );
 
+// Choices of the audit forms: departments and people (users, not employees: a lead auditor signs in)
+router.get('/options/departments',
+  authorize('super_admin', 'audit_manager', 'auditor', 'audit_director'),
+  asyncHandler(async (req, res) => res.json({ success: true, data: await departments() }))
+);
+router.get('/options/people',
+  authorize('super_admin', 'audit_manager', 'auditor', 'audit_director'),
+  asyncHandler(async (req, res) => res.json({ success: true, data: await searchUsers(typeof req.query.search === 'string' ? req.query.search.slice(0, 100) : '') }))
+);
+
 // @route   GET /api/audit/statistics
 // @desc    Get audit statistics
 // @access  Private (Super Admin, Audit Manager, Auditor)
 router.get('/statistics', 
-  authorize('super_admin', 'audit_manager', 'auditor'),
+  authorize('super_admin', 'audit_manager', 'auditor', 'audit_director'),
   asyncHandler(async (req, res) => {
     const { auditType, module, department, startDate, endDate } = req.query;
     
@@ -185,9 +203,11 @@ router.get('/statistics',
 // @desc    Get single audit by ID
 // @access  Private (Super Admin, Audit Manager, Auditor)
 router.get('/:id', 
-  authorize('super_admin', 'audit_manager', 'auditor'),
+  authorize('super_admin', 'audit_manager', 'auditor', 'audit_director'),
   asyncHandler(async (req, res) => {
-    const audit = await Audit.findById(req.params.id)
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'Audit not found' });
+    const audit = await Audit.findOne({ _id: req.params.id, isActive: true })
+      .populate('plan', 'year status')
       .populate('department', 'name')
       .populate('leadAuditor', 'firstName lastName email role department')
       .populate('auditTeam.user', 'firstName lastName email role department')
@@ -234,8 +254,8 @@ router.post('/',
   upload.array('attachments', 10),
   [
     body('title').trim().notEmpty().withMessage('Audit title is required'),
-    body('auditType').isIn(['internal', 'departmental', 'compliance', 'financial', 'asset']).withMessage('Valid audit type is required'),
-    body('module').isIn(['hr', 'finance', 'procurement', 'admin', 'sales', 'crm', 'general']).withMessage('Valid module is required'),
+    body('auditType').isIn(AUDIT_TYPES).withMessage('Valid audit type is required'),
+    body('module').isIn(AUDIT_MODULES).withMessage('Valid module is required'),
     body('department').isMongoId().withMessage('Valid department is required'),
     body('leadAuditor').isMongoId().withMessage('Valid lead auditor is required'),
     body('plannedStartDate').isISO8601().withMessage('Valid planned start date is required'),
@@ -266,16 +286,16 @@ router.post('/',
     }
 
     const auditData = {
-      ...req.body,
+      ...formValues(req.body),
       attachments,
       createdBy: req.user._id
     };
 
     // Validate dates
-    if (new Date(auditData.plannedStartDate) >= new Date(auditData.plannedEndDate)) {
+    if (new Date(auditData.plannedStartDate) > new Date(auditData.plannedEndDate)) {
       return res.status(400).json({
         success: false,
-        message: 'Planned end date must be after planned start date'
+        message: 'The end is before the start'
       });
     }
 
@@ -326,12 +346,12 @@ router.post('/',
 // @desc    Update audit
 // @access  Private (Super Admin, Audit Manager)
 router.put('/:id', 
-  authorize('super_admin', 'audit_manager'),
+  authorize('super_admin', 'audit_manager', 'audit_director'),
   upload.array('attachments', 10),
   [
     body('title').optional().trim().notEmpty().withMessage('Audit title cannot be empty'),
-    body('auditType').optional().isIn(['internal', 'departmental', 'compliance', 'financial', 'asset']).withMessage('Valid audit type is required'),
-    body('module').optional().isIn(['hr', 'finance', 'procurement', 'admin', 'sales', 'crm', 'general']).withMessage('Valid module is required'),
+    body('auditType').optional().isIn(AUDIT_TYPES).withMessage('Valid audit type is required'),
+    body('module').optional().isIn(AUDIT_MODULES).withMessage('Valid module is required'),
     body('riskLevel').optional().isIn(['low', 'medium', 'high', 'critical']).withMessage('Valid risk level is required')
   ],
   asyncHandler(async (req, res) => {
@@ -352,6 +372,8 @@ router.put('/:id',
       });
     }
 
+    if (audit.plan) return res.status(409).json({ success: false, message: 'This audit belongs to the annual plan: change it there' });
+
     // Store old values for audit trail
     const oldValues = audit.toObject();
 
@@ -368,17 +390,14 @@ router.put('/:id',
     }
 
     // Update audit fields
-    Object.keys(req.body).forEach(key => {
-      if (req.body[key] !== undefined && key !== 'attachments') {
-        audit[key] = req.body[key];
-      }
-    });
+    const values = formValues(req.body);
+    Object.assign(audit, values);
+    if (audit.plannedEndDate < audit.plannedStartDate) return res.status(400).json({ success: false, message: 'The end is before the start' });
 
     audit.updatedBy = req.user._id;
     await audit.save();
 
-    const changedFieldEntries = Object.keys(req.body)
-      .filter(key => req.body[key] !== undefined && key !== 'attachments')
+    const changedFieldEntries = Object.keys(values)
       .map(key => ({
         field: key,
         oldValue: oldValues[key],
@@ -418,7 +437,7 @@ router.put('/:id',
 // @desc    Delete audit (soft delete)
 // @access  Private (Super Admin, Audit Manager)
 router.delete('/:id', 
-  authorize('super_admin', 'audit_manager'),
+  authorize('super_admin', 'audit_manager', 'audit_director'),
   asyncHandler(async (req, res) => {
     const audit = await Audit.findById(req.params.id);
     if (!audit) {
@@ -427,6 +446,8 @@ router.delete('/:id',
         message: 'Audit not found'
       });
     }
+
+    if (audit.plan) return res.status(409).json({ success: false, message: 'This audit belongs to the annual plan: take it out there, or cancel it' });
 
     // Soft delete
     audit.isActive = false;
@@ -464,7 +485,7 @@ router.delete('/:id',
 router.put('/:id/status', 
   authorize('super_admin', 'audit_manager', 'auditor', 'audit_director'),
   [
-    body('status').isIn(['planned', 'in_progress', 'under_review', 'completed', 'cancelled']).withMessage('Valid status is required'),
+    body('status').isIn(Object.keys(NEXT_STATUS)).withMessage('Valid status is required'),
     body('comments').optional().isString().withMessage('Comments must be a string')
   ],
   asyncHandler(async (req, res) => {
@@ -486,7 +507,17 @@ router.put('/:id/status',
     }
 
     const oldStatus = audit.status;
+    const comment = String(req.body.comments || '').trim().slice(0, 1000);
+    if (!NEXT_STATUS[oldStatus].includes(req.body.status)) {
+      return res.status(409).json({ success: false, message: `An audit that is ${oldStatus.replace('_', ' ')} cannot become ${req.body.status.replace('_', ' ')}. Load it again.` });
+    }
+    if ((req.body.status === 'cancelled' || oldStatus === 'under_review' && req.body.status === 'in_progress') && comment.length < 3) {
+      return res.status(400).json({ success: false, message: 'Write the reason' });
+    }
+    const wait = req.body.status === 'in_progress' ? await whyNotYet(audit) : '';
+    if (wait) return res.status(409).json({ success: false, message: wait });
     audit.status = req.body.status;
+    audit.statusLog.push({ at: new Date(), byName: [req.user.firstName, req.user.lastName].filter(Boolean).join(' ') || req.user.email, from: oldStatus, to: audit.status, comment });
     audit.updatedBy = req.user._id;
 
     // Set actual dates based on status

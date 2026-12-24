@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { AUDIT_TYPES } = require('../../utils/auditTypes');
 
 const auditSchema = new mongoose.Schema({
   // Basic Information
@@ -24,7 +25,7 @@ const auditSchema = new mongoose.Schema({
   auditType: {
     type: String,
     required: true,
-    enum: ['internal', 'departmental', 'compliance', 'financial', 'asset'],
+    enum: AUDIT_TYPES,
     index: true
   },
   category: {
@@ -33,6 +34,10 @@ const auditSchema = new mongoose.Schema({
     trim: true
   },
   
+  // Of the annual plan (utils/auditPlan.js); planChangedAt = when the plan last changed this audit
+  plan: { type: mongoose.Schema.Types.ObjectId, ref: 'AuditPlan', default: null, index: true },
+  planChangedAt: Date,
+
   // Audit Scope
   department: {
     type: mongoose.Schema.Types.ObjectId,
@@ -101,6 +106,8 @@ const auditSchema = new mongoose.Schema({
     default: 0
   },
   
+  statusLog: [{ _id: false, at: Date, byName: String, from: String, to: String, comment: String }],
+
   // Audit Objectives and Scope
   objectives: [{
     objective: {
@@ -236,9 +243,12 @@ auditSchema.pre('validate', async function(next) {
   }
 
   try {
-    const count = await this.constructor.countDocuments();
-    const year = new Date().getFullYear();
-    this.auditNumber = `AUD-${year}-${String(count + 1).padStart(4, '0')}`;
+    // The highest number so far plus one, whatever year it was given in
+    const [last] = await this.constructor.aggregate([
+      { $match: { auditNumber: /^AUD-\d{4}-\d+$/ } },
+      { $group: { _id: null, n: { $max: { $toInt: { $arrayElemAt: [{ $split: ['$auditNumber', '-'] }, 2] } } } } }
+    ]);
+    this.auditNumber = `AUD-${new Date().getFullYear()}-${String((last?.n || 0) + 1).padStart(4, '0')}`;
     next();
   } catch (error) {
     next(error);

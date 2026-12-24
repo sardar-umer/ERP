@@ -48,6 +48,7 @@ async function generateSummaryReport(startDate, endDate) {
   if (endDate) dateFilter.$lte = new Date(endDate);
 
   const auditFilter = Object.keys(dateFilter).length > 0 ? { createdAt: dateFilter } : {};
+  auditFilter.isActive = true;
 
   const [
     totalAudits,
@@ -57,22 +58,18 @@ async function generateSummaryReport(startDate, endDate) {
     totalFindings
   ] = await Promise.all([
     Audit.countDocuments(auditFilter),
-    Audit.countDocuments({ ...auditFilter, status: 'Closed' }),
-    Audit.countDocuments({ ...auditFilter, status: 'In Progress' }),
-    Audit.countDocuments({ ...auditFilter, status: 'Planned' }),
-    AuditFinding.countDocuments()
+    Audit.countDocuments({ ...auditFilter, status: 'completed' }),
+    Audit.countDocuments({ ...auditFilter, status: 'in_progress' }),
+    Audit.countDocuments({ ...auditFilter, status: 'planned' }),
+    AuditFinding.countDocuments({ ...auditFilter })
   ]);
 
   const completionRate = totalAudits > 0 ? (completedAudits / totalAudits) * 100 : 0;
 
   // Calculate average duration (simplified)
-  const audits = await Audit.find(auditFilter, { startDate: 1, endDate: 1 });
-  const durations = audits.map(audit => {
-    if (audit.startDate && audit.endDate) {
-      return Math.ceil((new Date(audit.endDate) - new Date(audit.startDate)) / (1000 * 60 * 60 * 24));
-    }
-    return 0;
-  });
+  const audits = await Audit.find(auditFilter, { actualStartDate: 1, actualEndDate: 1 });
+  const durations = audits.filter((a) => a.actualStartDate && a.actualEndDate)
+    .map((a) => Math.ceil((a.actualEndDate - a.actualStartDate) / (1000 * 60 * 60 * 24)));
   const averageDuration = durations.length > 0 ? durations.reduce((a, b) => a + b, 0) / durations.length : 0;
 
   return {
@@ -92,7 +89,7 @@ async function generateFindingsReport(startDate, endDate) {
   if (startDate) dateFilter.$gte = new Date(startDate);
   if (endDate) dateFilter.$lte = new Date(endDate);
 
-  const findingFilter = Object.keys(dateFilter).length > 0 ? { createdAt: dateFilter } : {};
+  const findingFilter = { isActive: true, ...(Object.keys(dateFilter).length > 0 ? { createdAt: dateFilter } : {}) };
 
   const [
     criticalFindings,
@@ -100,10 +97,10 @@ async function generateFindingsReport(startDate, endDate) {
     mediumFindings,
     lowFindings
   ] = await Promise.all([
-    AuditFinding.countDocuments({ ...findingFilter, severity: 'Critical' }),
-    AuditFinding.countDocuments({ ...findingFilter, severity: 'High' }),
-    AuditFinding.countDocuments({ ...findingFilter, severity: 'Medium' }),
-    AuditFinding.countDocuments({ ...findingFilter, severity: 'Low' })
+    AuditFinding.countDocuments({ ...findingFilter, severity: 'critical' }),
+    AuditFinding.countDocuments({ ...findingFilter, severity: 'high' }),
+    AuditFinding.countDocuments({ ...findingFilter, severity: 'medium' }),
+    AuditFinding.countDocuments({ ...findingFilter, severity: 'low' })
   ]);
 
   // Generate trends data (simplified - last 6 months)
@@ -117,19 +114,19 @@ async function generateFindingsReport(startDate, endDate) {
     const [critical, high, medium, low] = await Promise.all([
       AuditFinding.countDocuments({ 
         createdAt: { $gte: startOfMonth, $lte: endOfMonth }, 
-        severity: 'Critical' 
+        severity: 'critical' 
       }),
       AuditFinding.countDocuments({ 
         createdAt: { $gte: startOfMonth, $lte: endOfMonth }, 
-        severity: 'High' 
+        severity: 'high' 
       }),
       AuditFinding.countDocuments({ 
         createdAt: { $gte: startOfMonth, $lte: endOfMonth }, 
-        severity: 'Medium' 
+        severity: 'medium' 
       }),
       AuditFinding.countDocuments({ 
         createdAt: { $gte: startOfMonth, $lte: endOfMonth }, 
-        severity: 'Low' 
+        severity: 'low' 
       })
     ]);
 
@@ -160,11 +157,12 @@ async function generateComplianceReport(startDate, endDate) {
   const auditFilter = Object.keys(dateFilter).length > 0 ? { createdAt: dateFilter } : {};
 
   // Get all audits and their findings
-  const audits = await Audit.find(auditFilter).populate('department');
+  // Only finished audits: one that has not been done yet says nothing about compliance
+  const audits = await Audit.find({ ...auditFilter, isActive: true, status: 'completed' }).populate('department');
   const auditIds = audits.map(audit => audit._id);
 
-  const findings = await AuditFinding.find({ audit: { $in: auditIds } });
-  const correctiveActions = await CorrectiveAction.find({ auditFinding: { $in: findings.map(f => f._id) } });
+  const findings = await AuditFinding.find({ audit: { $in: auditIds }, isActive: true });
+  const correctiveActions = await CorrectiveAction.find({ finding: { $in: findings.map(f => f._id) } });
 
   // Calculate compliance by module/department
   const complianceByModule = {};
@@ -179,14 +177,14 @@ async function generateComplianceReport(startDate, endDate) {
     
     const auditFindings = findings.filter(f => f.audit?.toString() === audit._id.toString());
     const auditActions = correctiveActions.filter(a => 
-      auditFindings.some(f => f._id.toString() === a.auditFinding.toString())
+      auditFindings.some(f => f._id.toString() === a.finding.toString())
     );
 
     if (auditFindings.length === 0) {
       complianceByModule[moduleName].compliant++;
-    } else if (auditActions.every(a => a.status === 'Verified')) {
+    } else if (auditActions.length > 0 && auditActions.every(a => ['verified', 'closed'].includes(a.status))) {
       complianceByModule[moduleName].compliant++;
-    } else if (auditActions.some(a => a.status === 'Completed' || a.status === 'In Progress')) {
+    } else if (auditActions.some(a => ['completed', 'in_progress', 'under_review', 'verified', 'closed'].includes(a.status))) {
       complianceByModule[moduleName].underReview++;
     } else {
       complianceByModule[moduleName].nonCompliant++;

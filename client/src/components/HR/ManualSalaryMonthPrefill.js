@@ -38,11 +38,21 @@ const UNTICKED_STATUSES = ['Rejected by CEO', 'Returned'];
 
 const num = (v) => Number(v) || 0;
 export const monthIndex = (m, y) => Number(y) * 12 + Number(m);
-/** Same person across months: Emp ID when set, otherwise the name */
-const personKey = (row) => {
-  const empId = String(row?.empId || '').trim().toLowerCase();
-  if (empId) return `id:${empId}`;
-  return `name:${String(row?.name || '').trim().toLowerCase().replace(/\s+/g, ' ')}`;
+// Keep in step with server/utils/manualSalaryPerson.js
+/** "N/A", "-", "nil"… mean no Emp ID; 6537 and 06537 are the same employee */
+const cleanEmpId = (value) => {
+  const id = String(value ?? '').trim().toLowerCase();
+  if (/^(n\s*[/.\\-]?\s*a\.?|nil|none|null|[-.0]+)?$/.test(id)) return '';
+  return id.replace(/^0+(?=\d)/, '');
+};
+const cleanName = (value) => String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+/** Same person: by Emp ID when both rows have one, otherwise by name */
+const samePerson = (a, b) => {
+  const idA = cleanEmpId(a?.empId);
+  const idB = cleanEmpId(b?.empId);
+  if (idA && idB) return idA === idB;
+  const name = cleanName(a?.name);
+  return !!name && name === cleanName(b?.name);
 };
 const grossOf = (row) => EARNING_KEYS.reduce((sum, k) => sum + num(row[k]), 0);
 const netOf = (row) => grossOf(row) - num(row.incomeTax) - num(row.eobi);
@@ -113,15 +123,18 @@ const ManualSalaryMonthPrefill = ({ month, year, manualSalaries = [], onDone }) 
   }, [manualSalaries, month, year]);
 
   // People already on this month never show here, so nobody is paid twice
-  const takenKey = useMemo(() => monthRecords.map(personKey).sort().join('|'), [monthRecords]);
+  const takenKey = useMemo(
+    () => JSON.stringify(monthRecords.map((r) => [cleanEmpId(r.empId), cleanName(r.name)]).sort()),
+    [monthRecords]
+  );
 
   // Rebuild when the month, its source month, or who is already on it changes (not on every refresh)
   useEffect(() => {
-    const taken = new Set(takenKey ? takenKey.split('|') : []);
+    const taken = JSON.parse(takenKey).map(([empId, name]) => ({ empId, name }));
     const list = source
       ? manualSalaries
         .filter((r) => Number(r.month) === source.month && Number(r.year) === source.year)
-        .filter((r) => !taken.has(personKey(r)))
+        .filter((r) => !taken.some((t) => samePerson(t, r)))
         .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')))
         .map(fromRecord)
       : [];

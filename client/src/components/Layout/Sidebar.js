@@ -462,7 +462,7 @@ const Sidebar = () => {
       '/audit/corrective-actions': 'corrective_actions',
       '/audit/trail': 'audit_trail',
       '/audit/reports': 'audit_reports',
-      '/audit/schedules': 'audit_schedules',
+      '/audit/annual-plan': 'audit_schedules',
       '/audit/pre-audit': 'pre_audit',
       '/audit/society': 'society_audit',
       

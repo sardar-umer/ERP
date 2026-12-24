@@ -997,14 +997,14 @@ export const MODULES = {
     roles: ['super_admin', 'audit_manager', 'auditor', 'Audit Director', 'audit_director', 'audit director'],
     subItems: [
       { name: 'Audit Dashboard', path: '/audit' },
+      { name: 'Annual Plan', path: '/audit/annual-plan' },
       { name: 'Audit Management', path: '/audit/list' },
       { name: 'Pre Audit', path: '/audit/pre-audit' },
       { name: 'Society Audit', path: '/audit/society' },
       { name: 'Audit Findings', path: '/audit/findings' },
       { name: 'Corrective Actions', path: '/audit/corrective-actions' },
       { name: 'Audit Trail', path: '/audit/trail' },
-      { name: 'Audit Reports', path: '/audit/reports' },
-      { name: 'Audit Schedules', path: '/audit/schedules' }
+      { name: 'Audit Reports', path: '/audit/reports' }
     ]
   },
 
@@ -1575,6 +1575,9 @@ export const isRouteAccessible = (userRole, path, userSubRoles = [], userRoleRef
   // Project budget approvals (COO / AVP / CEO, from notifications) — the API lists only budgets the user approves
   if (path === '/budget-approvals') return true;
 
+  // Annual audit plan (Audit Director / CEO, from notifications) — the API decides who sees it
+  if (path === '/audit/annual-plan') return true;
+
   // Finance approvals — the API lists only documents where the user is a finance authority
   if (path === '/finance/approvals') return true;
 
@@ -1844,7 +1847,7 @@ export const isRouteAccessible = (userRole, path, userSubRoles = [], userRoleRef
       '/audit/corrective-actions': 'corrective_actions',
       '/audit/trail': 'audit_trail',
       '/audit/reports': 'audit_reports',
-      '/audit/schedules': 'audit_schedules',
+      '/audit/annual-plan': 'audit_schedules', // took the place of Audit Schedules
       '/audit/pre-audit': 'pre_audit',
       '/audit/society': 'society_audit',
       

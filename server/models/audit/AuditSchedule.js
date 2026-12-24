@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { AUDIT_TYPES } = require('../../utils/auditTypes');
 
 const auditScheduleSchema = new mongoose.Schema({
   // Basic Information
@@ -39,7 +40,7 @@ const auditScheduleSchema = new mongoose.Schema({
   auditType: {
     type: String,
     required: true,
-    enum: ['internal', 'departmental', 'compliance', 'financial', 'asset'],
+    enum: AUDIT_TYPES,
     index: true
   },
   module: {

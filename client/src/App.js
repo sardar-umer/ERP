@@ -241,7 +241,8 @@ const AddAuditFinding = lazyWithReload(() => import('./pages/Audit/AddAuditFindi
 const CorrectiveActions = lazyWithReload(() => import('./pages/Audit/CorrectiveActions'));
 const AuditTrail = lazyWithReload(() => import('./pages/Audit/AuditTrail'));
 const AuditReports = lazyWithReload(() => import('./pages/Audit/AuditReports'));
-const AuditSchedules = lazyWithReload(() => import('./pages/Audit/AuditSchedules'));
+const AnnualAuditPlan = lazyWithReload(() => import('./pages/Audit/AnnualAuditPlan'));
+const AuditDetails = lazyWithReload(() => import('./pages/Audit/AuditDetails'));
 const AuditForm = lazyWithReload(() => import('./pages/Audit/AuditForm'));
 const CorrectiveActionForm = lazyWithReload(() => import('./pages/Audit/CorrectiveActionForm'));
 const PreAudit = lazyWithReload(() => import('./pages/Audit/PreAudit'));
@@ -2417,8 +2418,13 @@ function App() {
                       element={<ProtectedRoute requiredRole={["super_admin", "audit_manager", "auditor", "audit_director", "Audit Director"]}><AuditReports /></ProtectedRoute>}
                     />
                     <Route
-                      path="/audit/schedules"
-                      element={<ProtectedRoute requiredRole={["super_admin", "audit_manager", "auditor", "audit_director", "Audit Director"]}><AuditSchedules /></ProtectedRoute>}
+                      path="/audit/annual-plan"
+                      element={<ProtectedRoute requiredRole={["super_admin", "audit_manager", "auditor", "audit_director", "Audit Director"]}><AnnualAuditPlan /></ProtectedRoute>}
+                    />
+                    <Route path="/audit/schedules" element={<Navigate to="/audit/annual-plan" replace />} />
+                    <Route
+                      path="/audit/list/:auditId"
+                      element={<ProtectedRoute requiredRole={["super_admin", "audit_manager", "auditor", "audit_director", "Audit Director"]}><AuditDetails /></ProtectedRoute>}
                     />
                     <Route
                       path="/audit/pre-audit"

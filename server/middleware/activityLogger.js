@@ -67,6 +67,7 @@ const MODULE_MAP = {
   'audit/trail': 'Audit - Trail',
   'audit/reports': 'Audit - Reports',
   'audit/schedules': 'Audit - Schedules',
+  'audit/annual-plan': 'Audit - Annual Plan',
   
   // General Module
   'document-tracking': 'Document Tracking',

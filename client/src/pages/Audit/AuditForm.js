@@ -20,9 +20,9 @@ import {
 import { Add as AddIcon, ArrowBack as ArrowBackIcon, Upload as UploadIcon } from '@mui/icons-material';
 import { useNavigate, useParams } from 'react-router-dom';
 import api from '../../services/api';
+import AuditPersonPicker from './AuditPersonPicker';
+import { AUDIT_MODULES, AUDIT_TYPES } from './auditOptions';
 
-const auditTypes = ['internal', 'departmental', 'compliance', 'financial', 'asset'];
-const modules = ['hr', 'finance', 'procurement', 'admin', 'sales', 'crm', 'general'];
 const riskLevels = ['low', 'medium', 'high', 'critical'];
 const categoryOptions = ['Compliance', 'Operational', 'Financial', 'IT', 'HR', 'Quality', 'Security', 'General'];
 
@@ -47,16 +47,13 @@ const AuditForm = () => {
     module: 'hr',
     plannedStartDate: '',
     plannedEndDate: '',
-    leadAuditor: '',
+    leadAuditor: null,
     riskLevel: 'medium'
   });
   const [attachments, setAttachments] = useState([]);
   const [departments, setDepartments] = useState([]);
-  const [employees, setEmployees] = useState([]);
   const [loadingDepartments, setLoadingDepartments] = useState(false);
-  const [loadingEmployees, setLoadingEmployees] = useState(false);
   const [departmentsLoaded, setDepartmentsLoaded] = useState(false);
-  const [employeesLoaded, setEmployeesLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -68,8 +65,8 @@ const AuditForm = () => {
     
     try {
       setLoadingDepartments(true);
-      const deptRes = await api.get('/hr/departments');
-      const deptData = deptRes.data?.data || deptRes.data?.departments || [];
+      const deptRes = await api.get('/audit/options/departments');
+      const deptData = deptRes.data?.data || [];
       setDepartments(deptData);
       setDepartmentsLoaded(true);
     } catch (err) {
@@ -80,29 +77,10 @@ const AuditForm = () => {
     }
   }, [departmentsLoaded, loadingDepartments]);
 
-  // Lazy load employees when dropdown is opened
-  const loadEmployees = useCallback(async () => {
-    if (employeesLoaded || loadingEmployees) return;
-    
-    try {
-      setLoadingEmployees(true);
-      // Use lighter endpoint - only fetch active employees with minimal fields
-      const employeeRes = await api.get('/hr/employees?active=true&limit=200');
-      const employeeData = employeeRes.data?.data || [];
-      setEmployees(employeeData);
-      setEmployeesLoaded(true);
-    } catch (err) {
-      console.error('Failed to load employees', err);
-      setError(err.response?.data?.message || 'Failed to load employees');
-    } finally {
-      setLoadingEmployees(false);
-    }
-  }, [employeesLoaded, loadingEmployees]);
-
   const fetchAudit = useCallback(async () => {
     try {
-      // Pre-load departments and employees for edit mode so dropdowns work
-      await Promise.all([loadDepartments(), loadEmployees()]);
+      // The dropdown needs the departments to show the chosen one
+      await loadDepartments();
       
       const response = await api.get(`/audit/${auditId}`);
       const audit = response.data?.data?.audit;
@@ -116,7 +94,7 @@ const AuditForm = () => {
           module: audit.module || 'hr',
           plannedStartDate: getDateValue(audit.plannedStartDate),
           plannedEndDate: getDateValue(audit.plannedEndDate),
-          leadAuditor: audit.leadAuditor?._id || '',
+          leadAuditor: audit.leadAuditor ? { _id: audit.leadAuditor._id, name: `${audit.leadAuditor.firstName || ''} ${audit.leadAuditor.lastName || ''}`.trim() } : null,
           riskLevel: audit.riskLevel || 'medium'
         });
       }
@@ -126,7 +104,7 @@ const AuditForm = () => {
       setError(err.response?.data?.message || 'Failed to load audit details');
       setLoading(false);
     }
-  }, [auditId, loadDepartments, loadEmployees]);
+  }, [auditId, loadDepartments]);
 
   useEffect(() => {
     const loadInitialData = async () => {
@@ -165,7 +143,8 @@ const AuditForm = () => {
 
     try {
       const payload = {
-        ...formData
+        ...formData,
+        leadAuditor: formData.leadAuditor?._id
       };
 
       const formPayload = new FormData();
@@ -202,15 +181,6 @@ const AuditForm = () => {
         label: dept.name || dept.dept_name || dept.title || 'Department'
       })),
     [departments]
-  );
-
-  const employeeOptions = useMemo(
-    () =>
-      (employees || []).map((emp) => ({
-        value: emp._id || emp.id,
-        label: `${emp.firstName || emp.first_name || ''} ${emp.lastName || emp.last_name || ''}`.trim() || emp.email || 'Employee'
-      })),
-    [employees]
   );
 
   const FormSkeleton = () => (
@@ -322,11 +292,7 @@ const AuditForm = () => {
                   onChange={handleChange('auditType')}
                   required
                 >
-                  {auditTypes.map((item) => (
-                    <MenuItem key={item} value={item}>
-                      {item.replace('_', ' ')}
-                    </MenuItem>
-                  ))}
+                  {AUDIT_TYPES.map((t) => <MenuItem key={t.value} value={t.value}>{t.label}</MenuItem>)}
                 </Select>
               </FormControl>
             </Grid>
@@ -339,11 +305,7 @@ const AuditForm = () => {
                   onChange={handleChange('module')}
                   required
                 >
-                  {modules.map((item) => (
-                    <MenuItem key={item} value={item}>
-                      {item.toUpperCase()}
-                    </MenuItem>
-                  ))}
+                  {AUDIT_MODULES.map((m) => <MenuItem key={m.value} value={m.value}>{m.label}</MenuItem>)}
                 </Select>
               </FormControl>
             </Grid>
@@ -387,26 +349,7 @@ const AuditForm = () => {
               </FormControl>
             </Grid>
             <Grid item xs={12} md={6}>
-              <FormControl fullWidth required>
-                <InputLabel>Lead Auditor</InputLabel>
-                <Select
-                  label="Lead Auditor"
-                  value={formData.leadAuditor}
-                  onChange={handleChange('leadAuditor')}
-                  onOpen={loadEmployees}
-                  disabled={loadingEmployees}
-                >
-                  {loadingEmployees ? (
-                    <MenuItem disabled>Loading employees...</MenuItem>
-                  ) : (
-                    employeeOptions.map((emp) => (
-                      <MenuItem key={emp.value} value={emp.value}>
-                        {emp.label}
-                      </MenuItem>
-                    ))
-                  )}
-                </Select>
-              </FormControl>
+              <AuditPersonPicker size="medium" label="Lead Auditor" value={formData.leadAuditor} onChange={(person) => setFormData((prev) => ({ ...prev, leadAuditor: person }))} />
             </Grid>
 
             <Grid item xs={12} md={6}>

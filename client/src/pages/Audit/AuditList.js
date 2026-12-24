@@ -46,7 +46,8 @@ import {
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
-import { formatDate } from '../../utils/dateUtils';
+import { fmtDay } from '../TajResidencia/SocietyManagement/societyFormat';
+import { AUDIT_MODULES, AUDIT_TYPES, AUDIT_STATUS, labelOf } from './auditOptions';
 
 const AuditList = () => {
   const theme = useTheme();
@@ -134,7 +135,7 @@ const AuditList = () => {
   };
 
   const handleViewAudit = (audit) => {
-    navigate(`/audit/${audit._id}`);
+    navigate(`/audit/list/${audit._id}`);
     handleMenuClose();
   };
 
@@ -155,7 +156,8 @@ const AuditList = () => {
       setDeleteDialog({ open: false, audit: null });
     } catch (error) {
       console.error('Error deleting audit:', error);
-      setError('Failed to delete audit');
+      setDeleteDialog({ open: false, audit: null });
+      setError(error.response?.data?.message || 'Failed to delete audit');
     }
   };
 
@@ -241,13 +243,13 @@ const AuditList = () => {
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
               <Chip
                 icon={getAuditTypeIcon(audit.auditType)}
-                label={audit.auditType}
+                label={labelOf(AUDIT_TYPES, audit.auditType)}
                 size="small"
                 variant="outlined"
               />
               <Chip
                 icon={getStatusIcon(audit.status)}
-                label={audit.status.replace('_', ' ')}
+                label={AUDIT_STATUS[audit.status]?.label || audit.status}
                 size="small"
                 color={getStatusColor(audit.status)}
               />
@@ -285,13 +287,13 @@ const AuditList = () => {
             <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
               <ScheduleIcon sx={{ mr: 1, fontSize: 16, color: 'text.secondary' }} />
               <Typography variant="body2" color="text.secondary">
-                Start: {formatDate(audit.plannedStartDate)}
+                Start: {fmtDay(audit.plannedStartDate)}
               </Typography>
             </Box>
             <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
               <ScheduleIcon sx={{ mr: 1, fontSize: 16, color: 'text.secondary' }} />
               <Typography variant="body2" color="text.secondary">
-                End: {formatDate(audit.plannedEndDate)}
+                End: {fmtDay(audit.plannedEndDate)}
               </Typography>
             </Box>
           </Grid>
@@ -387,11 +389,7 @@ const AuditList = () => {
                 onChange={(e) => handleFilterChange('auditType', e.target.value)}
               >
                 <MenuItem value="">All</MenuItem>
-                <MenuItem value="internal">Internal</MenuItem>
-                <MenuItem value="departmental">Departmental</MenuItem>
-                <MenuItem value="compliance">Compliance</MenuItem>
-                <MenuItem value="financial">Financial</MenuItem>
-                <MenuItem value="asset">Asset</MenuItem>
+                {AUDIT_TYPES.map((t) => <MenuItem key={t.value} value={t.value}>{t.label}</MenuItem>)}
               </Select>
             </FormControl>
           </Grid>
@@ -404,13 +402,7 @@ const AuditList = () => {
                 onChange={(e) => handleFilterChange('module', e.target.value)}
               >
                 <MenuItem value="">All</MenuItem>
-                <MenuItem value="hr">HR</MenuItem>
-                <MenuItem value="finance">Finance</MenuItem>
-                <MenuItem value="procurement">Procurement</MenuItem>
-                <MenuItem value="admin">Admin</MenuItem>
-                <MenuItem value="sales">Sales</MenuItem>
-                <MenuItem value="crm">CRM</MenuItem>
-                <MenuItem value="general">General</MenuItem>
+                {AUDIT_MODULES.map((m) => <MenuItem key={m.value} value={m.value}>{m.label}</MenuItem>)}
               </Select>
             </FormControl>
           </Grid>
@@ -481,14 +473,14 @@ const AuditList = () => {
           </ListItemIcon>
           <ListItemText>View Details</ListItemText>
         </MenuItem>
-        <MenuItem onClick={() => handleEditAudit(selectedAudit)}>
+        <MenuItem onClick={() => (selectedAudit?.plan ? navigate('/audit/annual-plan') : handleEditAudit(selectedAudit))}>
           <ListItemIcon>
             <EditIcon fontSize="small" />
           </ListItemIcon>
-          <ListItemText>Edit</ListItemText>
+          <ListItemText>{selectedAudit?.plan ? 'Change in Annual Plan' : 'Edit'}</ListItemText>
         </MenuItem>
         <Divider />
-        <MenuItem onClick={() => handleDeleteAudit(selectedAudit)}>
+        <MenuItem disabled={Boolean(selectedAudit?.plan)} onClick={() => handleDeleteAudit(selectedAudit)}>
           <ListItemIcon>
             <DeleteIcon fontSize="small" />
           </ListItemIcon>
