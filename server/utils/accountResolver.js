@@ -26,6 +26,7 @@ const ACCOUNT_NUMBER_TO_CODE = {
   '5000': 'COGS',
   '5001': 'EXPENSE_GENERAL',
   '5002': 'EXPENSE_SALARIES',
+  '5025': 'DONATION_EXPENSE',
   '6200': 'UTILITIES'
 };
 
@@ -102,6 +103,7 @@ const SYSTEM_ACCOUNT_RULES = {
   EXPENSE_GENERAL: { type: 'Expense', check: /.*/, find: /general expense/i },
   // "Payroll Expense" (e.g. Royal Crete's 5002) is the same account as Salaries Expense
   EXPENSE_SALARIES: { type: 'Expense', check: /salar|wage|payroll/i, find: /salar(y|ies) expense|wages expense|payroll expense/i },
+  DONATION_EXPENSE: { type: 'Expense', check: /donation|charit/i, find: /donation|charit/i },
   UTILITIES: { type: 'Expense', check: /utilit|electric/i, find: /utilit|electricity (and|&) gas|electricity expense/i }
 };
 

@@ -66,6 +66,7 @@ const LoanDetailDialog = ({ loanId, onClose }) => {
   const type = loan ? TYPE_CHIP[loan.approvalType] : null;
   const figures = loan ? [
     ['Loan Amount', formatPKR(loan.loanAmount)],
+    ...(loan.donationAmount > 0 ? [['Donation (not recovered)', formatPKR(loan.donationAmount)]] : []),
     ['Term', `${loan.loanTerm || 0} months`],
     ['Monthly Installment', formatPKR(loan.monthlyInstallment)],
     ['Total Payable', formatPKR(loan.totalPayable)],
@@ -245,8 +246,9 @@ const ApprovedLoans = () => {
 
   const totals = useMemo(() => filtered.reduce((t, r) => ({
     amount: t.amount + (Number(r.loanAmount) || 0),
+    donation: t.donation + (Number(r.donationAmount) || 0),
     outstanding: t.outstanding + (Number(r.outstandingBalance) || 0)
-  }), { amount: 0, outstanding: 0 }), [filtered]);
+  }), { amount: 0, donation: 0, outstanding: 0 }), [filtered]);
 
   const countOf = (v) => (v === 'all' ? rows.length : rows.filter((r) => r.approvalType === v).length);
 
@@ -286,6 +288,7 @@ const ApprovedLoans = () => {
           <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
             <Chip label={`${filtered.length} loans`} />
             <Chip label={`Amount ${formatPKR(totals.amount)}`} color="primary" variant="outlined" />
+            {totals.donation > 0 && <Chip label={`Donation ${formatPKR(totals.donation)}`} variant="outlined" />}
             <Chip label={`Outstanding ${formatPKR(totals.outstanding)}`} color="warning" variant="outlined" />
           </Stack>
         </Stack>
@@ -302,6 +305,7 @@ const ApprovedLoans = () => {
                   <TableCell>Employee</TableCell>
                   <TableCell>Loan Type</TableCell>
                   <TableCell align="right">Amount</TableCell>
+                  <TableCell align="right">Donation</TableCell>
                   <TableCell align="right">Term</TableCell>
                   <TableCell align="right">Monthly</TableCell>
                   <TableCell align="right">Outstanding</TableCell>
@@ -322,6 +326,7 @@ const ApprovedLoans = () => {
                       </TableCell>
                       <TableCell>{r.loanType}</TableCell>
                       <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{formatPKR(r.loanAmount)}</TableCell>
+                      <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{r.donationAmount > 0 ? formatPKR(r.donationAmount) : '—'}</TableCell>
                       <TableCell align="right">{r.loanTerm} mo</TableCell>
                       <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{formatPKR(r.monthlyInstallment)}</TableCell>
                       <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{formatPKR(r.outstandingBalance)}</TableCell>

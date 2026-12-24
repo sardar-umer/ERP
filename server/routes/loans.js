@@ -525,6 +525,16 @@ router.get('/:id', authMiddleware, async (req, res) => {
   }
 });
 
+/** Donation given with the loan: blank = 0, otherwise a number from 0 to 10,000,000. Throws a readable 400. */
+const parseDonation = (value) => {
+  if (value === undefined || value === null || String(value).trim() === '') return 0;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0 || n > 10000000) {
+    throw Object.assign(new Error('Donation must be between 0 and 10,000,000'), { statusCode: 400 });
+  }
+  return Math.round(n * 100) / 100;
+};
+
 // Create new loan application
 router.post('/', authMiddleware, async (req, res) => {
   try {
@@ -628,6 +638,8 @@ router.post('/', authMiddleware, async (req, res) => {
       employee,
       loanType,
       loanAmount,
+      // An ongoing loan was paid out before the system, so there is nothing for Finance to pay
+      donationAmount: ongoing ? 0 : parseDonation(req.body.donationAmount),
       interestRate: annualRate,
       loanTerm: time,
       monthlyInstallment,
@@ -757,6 +769,7 @@ router.put('/:id', authMiddleware, async (req, res) => {
     editable.forEach((k) => {
       if (updateData[k] !== undefined) loan[k] = updateData[k];
     });
+    if (updateData.donationAmount !== undefined && !loan.isOngoingLoan) loan.donationAmount = parseDonation(updateData.donationAmount);
     if (updateData.costCenter !== undefined) loan.costCenter = idOrNull(updateData.costCenter);
     if (updateData.companyId !== undefined) Object.assign(loan, await loanCompanyFrom(updateData.companyId));
     if (loan.isModified('costCenter') || loan.isModified('employee') || loan.isModified('companyId')) await checkLoanCostCenter(loan, false);

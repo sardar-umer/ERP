@@ -52,7 +52,7 @@ const sameCompany = (emp, companyId) => {
 const listApprovedLoans = async ({ companyId = null } = {}) => {
   await require('./loanFinance').syncLoanDisbursements();
   const loans = await Loan.find({ status: { $in: APPROVED_STATUSES } })
-    .select('loanType loanAmount loanTerm monthlyInstallment outstandingBalance totalPaid totalPayable status workflowStatus '
+    .select('loanType loanAmount donationAmount loanTerm monthlyInstallment outstandingBalance totalPaid totalPayable status workflowStatus '
       + 'directApproval directApprovedBy directApprovedAt ceoApprovedBy ceoApprovedAt approvedBy approvalDate '
       + 'disbursementDate applicationDate isOngoingLoan employee purpose financeApBillId financeApBillNumber financePostError financePaidAt')
     .populate({
@@ -80,6 +80,7 @@ const listApprovedLoans = async ({ companyId = null } = {}) => {
       loanType: l.loanType,
       purpose: l.purpose,
       loanAmount: l.loanAmount,
+      donationAmount: l.donationAmount || 0,
       loanTerm: l.loanTerm,
       monthlyInstallment: l.monthlyInstallment,
       outstandingBalance: l.outstandingBalance,
@@ -128,7 +129,7 @@ const notifyFinanceLoanApproved = async (loanId, actorId, how) => {
     await createAndEmitNotification({
       recipientIds: ids,
       title: `Employee loan approved (${how})`,
-      message: `${employeeName(loan.employee)} (${loan.employee?.employeeId || ''}): ${fmt(loan.loanAmount)}, `
+      message: `${employeeName(loan.employee)} (${loan.employee?.employeeId || ''}): ${fmt(loan.loanAmount)}${loan.donationAmount > 0 ? ` + donation ${fmt(loan.donationAmount)}` : ''}, `
         + `${loan.loanTerm} months at ${fmt(loan.monthlyInstallment)}/month — ${how}.`,
       type: 'info',
       category: 'approval',

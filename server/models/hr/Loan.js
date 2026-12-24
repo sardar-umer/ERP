@@ -18,6 +18,16 @@ const loanSchema = new mongoose.Schema({
     min: [1000, 'Loan amount must be at least 1000'],
     max: [10000000, 'Loan amount cannot exceed 10,000,000']
   },
+  /**
+   * Optional help from the company, paid with the loan. Never recovered: it is not part of the EMI, the schedule,
+   * totalPayable or the outstanding balance. Finance books it as an expense (utils/loanFinance.js).
+   */
+  donationAmount: {
+    type: Number,
+    default: 0,
+    min: [0, 'Donation cannot be negative'],
+    max: [10000000, 'Donation cannot exceed 10,000,000']
+  },
   interestRate: {
     type: Number,
     required: [true, 'Interest rate is required'],

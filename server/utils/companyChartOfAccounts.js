@@ -33,7 +33,9 @@ const STANDARD_SYSTEM_ACCOUNTS = [
 /** Added to a company's chart only when a posting first needs them (not seeded on every company) */
 const ON_DEMAND_SYSTEM_ACCOUNTS = [
   // "Withholding" in the name puts it in Finance → Tax Registers, beside WHT Payable
-  { accountNumber: '2006', accountCode: 'SST_WITHHELD_PAYABLE', name: 'SST Withholding Payable', type: 'Liability', category: 'Current Liability', detailType: 'Other Current Liabilities', isSystem: true }
+  { accountNumber: '2006', accountCode: 'SST_WITHHELD_PAYABLE', name: 'SST Withholding Payable', type: 'Liability', category: 'Current Liability', detailType: 'Other Current Liabilities', isSystem: true },
+  // Donation given to an employee together with a loan
+  { accountNumber: '5025', accountCode: 'DONATION_EXPENSE', name: 'Donation Expense', type: 'Expense', category: 'Operating Expense', detailType: 'Other Operating Expenses', isSystem: true }
 ];
 
 const seedChartOfAccountsForCompany = async (companyId, { createdBy = null, skipExisting = true } = {}) => {

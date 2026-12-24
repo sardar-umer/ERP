@@ -115,6 +115,7 @@ export const ActivateDirectLoanDialog = ({ loan, onClose, onDone }) => {
         <Grid container spacing={1.5} sx={{ mb: 2 }}>
           {[
             ['Loan Amount', formatPKR(loan?.loanAmount || 0)],
+            ...(loan?.donationAmount > 0 ? [['Donation (not recovered)', formatPKR(loan.donationAmount)]] : []),
             ['Term', `${loan?.loanTerm || 0} months`],
             ['Monthly EMI', formatPKR(loan?.monthlyInstallment || 0)]
           ].map(([label, v]) => (
@@ -183,6 +184,7 @@ export const ForwardLoanDialog = ({ loan, onClose, onDone }) => {
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           Approval: GM HR → CEO. The CEO&apos;s approval is final — the loan then goes to Finance for payment, and payroll deducts after Finance pays.
           Loan amount: <strong>{formatPKR(loan?.loanAmount || 0)}</strong>
+          {loan?.donationAmount > 0 ? <> · Donation: <strong>{formatPKR(loan.donationAmount)}</strong> (not recovered)</> : null}
         </Typography>
         {loan?.workflowStatus === 'Returned' && loan?.returnComments ? (
           <Paper variant="outlined" sx={{ p: 1.25, mb: 2, borderLeft: 4, borderLeftColor: 'error.main' }}>
@@ -238,6 +240,7 @@ export const LoanApprovalDialog = ({ loan, onClose, onDone }) => {
 
   const figures = [
     ['Loan Amount', formatPKR(l.loanAmount || 0)],
+    ...(l.donationAmount > 0 ? [['Donation (not recovered)', formatPKR(l.donationAmount)]] : []),
     ['Term', `${l.loanTerm || 0} months`],
     ['Monthly EMI', formatPKR(l.monthlyInstallment || 0)],
     ['Total Payable', formatPKR(l.totalPayable || 0)]

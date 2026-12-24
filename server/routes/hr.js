@@ -997,7 +997,7 @@ router.get('/employees/:id/history',
 
     loans.forEach((l) => add(l.disbursementDate || l.applicationDate, 'loan',
       `${l.loanType || ''} Loan — ${l.status}`,
-      `${pkr(l.loanAmount)} · installment ${pkr(l.monthlyInstallment)}${l.outstandingBalance != null ? ` · outstanding ${pkr(l.outstandingBalance)}` : ''}`));
+      `${pkr(l.loanAmount)}${l.donationAmount > 0 ? ` + donation ${pkr(l.donationAmount)}` : ''} · installment ${pkr(l.monthlyInstallment)}${l.outstandingBalance != null ? ` · outstanding ${pkr(l.outstandingBalance)}` : ''}`));
 
     advances.forEach((a) => add(a.advanceDate, 'advance', `Salary advance — ${a.status}`,
       `${pkr(a.amount)} for payroll ${monthLabel(a.payrollMonth, a.payrollYear)}${a.reason ? ` · ${a.reason}` : ''}`));

@@ -112,6 +112,7 @@ const FinanceHelper = {
     COGS: '5000',            // Cost of Goods Sold — DR on SIN
     EXPENSE_GENERAL: '5001',
     EXPENSE_SALARIES: '5002',
+    DONATION_EXPENSE: '5025', // Donation given with an employee loan
     UTILITIES: '6200'
   },
 

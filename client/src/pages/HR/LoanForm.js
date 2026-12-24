@@ -90,6 +90,7 @@ const LoanForm = () => {
     costCenter: '',
     loanType: '',
     loanAmount: '',
+    donationAmount: '',
     interestRate: '',
     loanTerm: '',
     purpose: '',
@@ -175,6 +176,7 @@ const LoanForm = () => {
         costCenter: loan.costCenter ? String(loan.costCenter._id || loan.costCenter) : '',
         loanType: loan.loanType,
         loanAmount: loan.loanAmount,
+        donationAmount: loan.donationAmount || '',
         interestRate: loan.interestRate,
         loanTerm: loan.loanTerm,
         purpose: loan.purpose,
@@ -336,6 +338,9 @@ const LoanForm = () => {
         if (!formData.loanAmount || formData.loanAmount < 1000) {
           newErrors.loanAmount = 'Loan amount must be at least 1,000 PKR';
         }
+        if (!formData.isOngoingLoan && (Number(formData.donationAmount) < 0 || Number(formData.donationAmount) > 10000000)) {
+          newErrors.donationAmount = 'Donation must be between 0 and 10,000,000 PKR';
+        }
         if (formData.interestRate === '' || formData.interestRate == null || Number(formData.interestRate) < 0) {
           newErrors.interestRate = 'Interest rate must be 0 or greater';
         }
@@ -416,6 +421,7 @@ const LoanForm = () => {
 
       const loanData = {
         ...formData,
+        donationAmount: formData.isOngoingLoan ? 0 : (Number(formData.donationAmount) || 0),
         monthlyInstallment: calculatedValues.monthlyInstallment,
         totalPayable: calculatedValues.totalPayable,
         emiManuallyAdjusted: emiManual,
@@ -574,6 +580,27 @@ const LoanForm = () => {
                 }}
               />
             </Grid>
+
+            {!formData.isOngoingLoan && (
+              <Grid item xs={12} md={4}>
+                <TextField
+                  fullWidth
+                  type="number"
+                  label="Donation (PKR, optional)"
+                  value={formData.donationAmount}
+                  onChange={(e) => handleInputChange('donationAmount', e.target.value)}
+                  error={!!errors.donationAmount}
+                  helperText={errors.donationAmount
+                    || (Number(formData.donationAmount) > 0
+                      ? `Not recovered. Employee receives ${formatPKR((Number(formData.loanAmount) || 0) + Number(formData.donationAmount))} in total`
+                      : 'Given by the company with the loan — never deducted from salary')}
+                  inputProps={{ min: 0 }}
+                  InputProps={{
+                    startAdornment: <InputAdornment position="start">₨</InputAdornment>,
+                  }}
+                />
+              </Grid>
+            )}
 
             <Grid item xs={12} md={4}>
               <TextField

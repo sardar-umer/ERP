@@ -92,6 +92,10 @@ export const generateLoanDetailPdf = (loan) => {
   addSectionTitle('Financial Summary');
   addKeyValueRows([
     ['Loan Amount', fmtPKR(loan.loanAmount)],
+    ...(loan.donationAmount > 0 ? [
+      ['Donation (not recovered)', fmtPKR(loan.donationAmount)],
+      ['Total Paid to Employee', fmtPKR(loan.loanAmount + loan.donationAmount)]
+    ] : []),
     ['Monthly EMI', fmtPKR(loan.monthlyInstallment)],
     ['Total Payable', fmtPKR(loan.totalPayable)],
     ['Outstanding Balance', fmtPKR(loan.outstandingBalance)],

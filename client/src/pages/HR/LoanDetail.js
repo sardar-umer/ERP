@@ -400,6 +400,19 @@ const LoanDetail = () => {
                 {formatPKR(loan.loanAmount)}
               </Typography>
             </Box>
+            {loan.donationAmount > 0 && (
+              <Box sx={{ mb: 2 }}>
+                <Typography variant="body2" color="text.secondary">
+                  Donation (not recovered)
+                </Typography>
+                <Typography variant="h6">
+                  {formatPKR(loan.donationAmount)}
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  Total paid to employee: {formatPKR(loan.loanAmount + loan.donationAmount)}
+                </Typography>
+              </Box>
+            )}
             <Box sx={{ mb: 2 }}>
               <Typography variant="body2" color="text.secondary">
                 Monthly EMI

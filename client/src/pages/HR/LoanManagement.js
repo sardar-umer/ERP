@@ -456,7 +456,14 @@ const LoanManagement = () => {
                       </Typography>
                     </TableCell>
                     <TableCell>{loan.loanType}</TableCell>
-                                      <TableCell>{formatPKR(loan.loanAmount)}</TableCell>
+                                      <TableCell>
+                                        {formatPKR(loan.loanAmount)}
+                                        {loan.donationAmount > 0 && (
+                                          <Typography variant="caption" color="text.secondary" display="block">
+                                            + Donation {formatPKR(loan.donationAmount)}
+                                          </Typography>
+                                        )}
+                                      </TableCell>
                   <TableCell>{formatPKR(loan.monthlyInstallment)}</TableCell>
                     <TableCell>
                       {loan.deductionStartMonth && loan.deductionStartYear

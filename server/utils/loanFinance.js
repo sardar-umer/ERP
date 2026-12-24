@@ -2,7 +2,7 @@
  * Employee loans → Finance (like Death Assistance).
  *
  * On final approval (CEO approval or Loan – Direct Approval) the loan gets a payable bill to the employee
- * (Dr Employee Loan 1125 / Cr Accounts Payable) and waits as "Pending Finance". Payroll does not deduct it.
+ * (Dr Employee Loan 1125, plus Dr Donation Expense for a donation given with it / Cr Accounts Payable) and waits as "Pending Finance". Payroll does not deduct it.
  * When Finance pays the bill (Payables), the loan becomes Disbursed: disbursement date = payment date,
  * installments start from the payroll month after payment (or HR's later Deduction Start Month).
  * A voided bill leaves the loan in "Pending Finance" without a bill (still not deducted) until HR sends it again.
@@ -20,6 +20,10 @@ const models = () => ({
   Loan: require('../models/hr/Loan'),
   AccountsPayable: require('../models/finance/AccountsPayable')
 });
+
+/** ", with a donation of PKR 50,000 (not recovered)" — empty when there is none */
+const donationText = (loan) => (Number(loan.donationAmount) > 0
+  ? `, with a donation of PKR ${Number(loan.donationAmount).toLocaleString()} (not recovered)` : '');
 
 const billNumberOf = (loan, emp) => `LN-${emp?.employeeId || 'EMP'}-${String(loan._id).slice(-6).toUpperCase()}`;
 
@@ -76,7 +80,7 @@ const notifyFinance = async (loan, emp, bill, createdBy, how) => {
     await createAndEmitNotification({
       recipientIds: ids,
       title: 'Employee loan ready for payment',
-      message: `${employeeName(emp)} (${emp.employeeId || ''}): PKR ${Number(loan.loanAmount || 0).toLocaleString()}, `
+      message: `${employeeName(emp)} (${emp.employeeId || ''}): PKR ${Number(loan.loanAmount || 0).toLocaleString()}${donationText(loan)}, `
         + `${loan.loanTerm} months at PKR ${Number(loan.monthlyInstallment || 0).toLocaleString()}/month — ${how}. `
         + `Bill ${bill.billNumber} is in Payables.`,
       type: 'info',
@@ -100,8 +104,10 @@ const sendLoanToFinance = async (loan, user, how = 'final approval') => {
   const { AccountsPayable } = models();
   const FinanceHelper = require('./financeHelper');
   const createdBy = actorId(user);
-  const amount = round2(loan.loanAmount);
-  if (amount <= 0) throw httpError('Loan amount must be greater than 0');
+  const loanAmount = round2(loan.loanAmount);
+  if (loanAmount <= 0) throw httpError('Loan amount must be greater than 0');
+  const donation = round2(Math.max(0, Number(loan.donationAmount) || 0));
+  const amount = round2(loanAmount + donation); // one bill, one payment
   const { emp, companyId, companyName } = await companyOfLoan(loan);
 
   let bill = loan.financeApBillId ? await AccountsPayable.findById(loan.financeApBillId) : null;
@@ -115,9 +121,32 @@ const sendLoanToFinance = async (loan, user, how = 'final approval') => {
     const today = new Date();
     const due = new Date(today); due.setHours(23, 59, 59, 999);
     const bank = [emp.bankName?.name, emp.bankAccountNumber || emp.accountNumber].filter(Boolean).join(' / ');
+    const loanLine = `Employee loan — ${employeeName(emp)} (${emp.employeeId || ''})`;
+    // Loan stays recoverable (1125); the donation is the company's expense
+    let split = {};
+    if (donation > 0) {
+      const { ensureSystemAccount } = require('./companyChartOfAccounts');
+      const loanAccount = await ensureSystemAccount(companyId, FinanceHelper.ACCOUNTS.EMPLOYEE_LOAN, { createdBy });
+      const donationAccount = await ensureSystemAccount(companyId, FinanceHelper.ACCOUNTS.DONATION_EXPENSE, { createdBy });
+      if (!loanAccount || !donationAccount) {
+        throw httpError(`${companyName || 'This company'} has no ${loanAccount ? 'Donation Expense' : 'Employee Loan'} account in its chart of accounts`);
+      }
+      const donationLine = `Donation with loan (not recovered) — ${employeeName(emp)} (${emp.employeeId || ''})`;
+      split = {
+        lineItems: [
+          { description: loanLine, quantity: 1, unitPrice: loanAmount, account: loanAccount._id },
+          { description: donationLine, quantity: 1, unitPrice: donation, account: donationAccount._id }
+        ],
+        expenseJournalLines: [
+          { account: loanAccount._id, description: loanLine, debit: loanAmount },
+          { account: donationAccount._id, description: donationLine, debit: donation }
+        ]
+      };
+    }
     const notes = [
       `Employee loan (${loan.loanType || 'Loan'}) to ${employeeName(emp)} (${emp.employeeId || ''})`,
       `${loan.loanTerm} months at PKR ${Number(loan.monthlyInstallment || 0).toLocaleString()}/month, recovered through payroll`,
+      donation > 0 ? `Loan PKR ${loanAmount.toLocaleString()} + donation PKR ${donation.toLocaleString()} (not recovered) = PKR ${amount.toLocaleString()}` : null,
       loan.purpose ? `Purpose: ${loan.purpose}` : null,
       `Approved by ${how}`,
       loan.disbursementMethod ? `Payment method: ${loan.disbursementMethod}` : null,
@@ -139,7 +168,8 @@ const sendLoanToFinance = async (loan, user, how = 'final approval') => {
       module: 'hr',
       referenceId: loan._id,
       referenceType: 'employee_loan',
-      lineDescription: `Employee loan — ${employeeName(emp)} (${emp.employeeId || ''})`,
+      lineDescription: loanLine,
+      ...split,
       notes,
       createdBy,
       debitAccountNumber: FinanceHelper.ACCOUNTS.EMPLOYEE_LOAN,
