@@ -1134,6 +1134,21 @@ router.get('/purchase-order/:id/previous-audit-history',
   })
 );
 
+// @route   GET /api/pre-audit/utility-bill/:id/comparison
+// @desc    Each meter on the bill against the last earlier bill of the same meter (Comparison tab)
+// @access  Private (Audit users)
+router.get('/utility-bill/:id/comparison',
+  authMiddleware,
+  asyncHandler(async (req, res) => {
+    if (!hasAuditAccess(req.user)) {
+      return res.status(403).json({ success: false, message: 'You do not have access to audit resources.' });
+    }
+    const data = await require('../utils/utilityBillComparison').getUtilityBillComparison(req.params.id);
+    if (!data) return res.status(404).json({ success: false, message: 'Utility bill not found' });
+    res.json({ success: true, data });
+  })
+);
+
 // @route   GET /api/pre-audit/:id
 // @desc    Get a single pre-audit document by ID
 // @access  Private (Super Admin, Audit Manager, Auditor)

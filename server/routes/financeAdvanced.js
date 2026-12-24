@@ -4207,6 +4207,20 @@ router.get('/accounts-payable/:id/pending-voucher',
   })
 );
 
+// Utility bill: each meter against the last earlier bill of the same meter (Comparison tab)
+router.get('/accounts-payable/:id/comparison',
+  authorize('super_admin', 'admin', 'finance_manager'),
+  asyncHandler(async (req, res) => {
+    const { q } = await financeScope(req);
+    const bill = await AccountsPayable.findOne(q({ _id: req.params.id })).select('referenceType referenceId').lean();
+    if (!bill) return res.status(404).json({ success: false, message: 'Bill not found' });
+    const data = bill.referenceType === 'utility_bill' && bill.referenceId
+      ? await require('../utils/utilityBillComparison').getUtilityBillComparison(bill.referenceId)
+      : null;
+    res.json({ success: true, data: data || { applicable: false, meters: [], warningCount: 0 } });
+  })
+);
+
 router.get('/accounts-payable/:id',
   authorize('super_admin', 'admin', 'finance_manager'),
   asyncHandler(async (req, res) => {

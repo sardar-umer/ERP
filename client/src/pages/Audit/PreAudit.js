@@ -111,6 +111,7 @@ import { AUDIT_RED_BOX_SX, AUDIT_RED_TITLE_SX, AUDIT_RED_TEXT_SX } from '../../c
 import { getInitialAuditNotes as sharedInitialAuditNotes } from '../../components/Audit/auditInitialNotes';
 import CentralizedStoreBillInvoiceBody from '../../components/UtilityBill/CentralizedStoreBillInvoiceBody';
 import DuplicateConfirmationNote from '../../components/UtilityBill/DuplicateConfirmationNote';
+import { UtilityBillAuditTabs } from '../../components/UtilityBill/BillComparison';
 import CentralizedStoreItemsAuditPanel from '../../components/Audit/CentralizedStoreItemsAuditPanel';
 import FinanceVendorsAuditPanel from '../../components/Audit/FinanceVendorsAuditPanel';
 import { collectUtilityBillWorkflowImages } from '../../utils/utilityBillAttachments';
@@ -3285,10 +3286,10 @@ const PreAudit = () => {
                   )}
                 </>
               ) : viewDialog.document.isWorkflowDocument && viewDialog.document.workflowSubmodule === 'utility_bills_management' && viewDialog.fullDocument ? (
-                <>
+                <UtilityBillAuditTabs billId={viewDialog.fullDocument._id}>
                   <DuplicateConfirmationNote bill={viewDialog.fullDocument} sx={{ maxWidth: 1050, mx: 'auto', mt: 2 }} />
                   {renderUtilityBillMemoView(viewDialog.fullDocument)}
-                </>
+                </UtilityBillAuditTabs>
               ) : viewDialog.document.isWorkflowDocument && viewDialog.document.workflowSubmodule === 'payment_settlement' && viewDialog.fullDocument ? (
                 renderPaymentSettlementMemoView(viewDialog.fullDocument)
               ) : viewDialog.document.isWorkflowDocument && viewDialog.document.workflowSubmodule === 'rental_management' && viewDialog.fullDocument ? (

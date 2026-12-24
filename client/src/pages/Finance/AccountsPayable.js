@@ -80,6 +80,7 @@ import ComparativeStatementView from '../../components/Procurement/ComparativeSt
 import QuotationDetailView from '../../components/Procurement/QuotationDetailView';
 import CentralizedStoreBillInvoiceBody from '../../components/UtilityBill/CentralizedStoreBillInvoiceBody';
 import BillCostCenterPanel from '../../components/CostCenter/BillCostCenterPanel';
+import BillComparison, { useBillComparison, comparisonTabLabel } from '../../components/UtilityBill/BillComparison';
 import CostCenterSelect from '../../components/CostCenter/CostCenterSelect';
 import { DigitalSignatureImage } from '../../components/common/DigitalSignatureImage';
 import { getApprovalRoleLabel } from '../../utils/utilityBillApprovalSlots';
@@ -529,6 +530,11 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
   const [loadingPosForBilling, setLoadingPosForBilling] = useState(false);
   const [createFromPoDialog, setCreateFromPoDialog] = useState({ open: false, po: null, billNumber: '', creating: false });
   const [billViewTab, setBillViewTab] = useState(0);
+  // Utility bills: each meter against its previous bill (Comparison tab, value 9)
+  const billComparison = useBillComparison(
+    viewDialogOpen && selectedBill?.referenceType === 'utility_bill' ? `/finance/accounts-payable/${selectedBill._id}/comparison` : null
+  );
+  useEffect(() => { setBillViewTab((t) => (t === 9 ? 0 : t)); }, [selectedBill?._id, viewDialogOpen]);
   const [expandedRows, setExpandedRows] = useState({});
   const [payeeVendors, setPayeeVendors] = useState([]);
   const [selectedPayee, setSelectedPayee] = useState({ vendorId: '', vendorName: '' });
@@ -2798,6 +2804,7 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
                   scrollButtons="auto"
                 >
                   <Tab value={0} label="Vendor Bill" />
+                  {billComparison.show && <Tab value={9} label={comparisonTabLabel(billComparison)} />}
                   {!isNonPOBill && <Tab value={1} label={selectedBill?.poDetail?.indent ? 'Indent' : 'Indent'} />}
                   {!isNonPOBill && <Tab value={2} label={`Quotations (${selectedBill?.poDetail?.quotations?.length || 0})`} />}
                   {!isNonPOBill && <Tab value={3} label="Comparative Statement" />}
@@ -2814,6 +2821,13 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
                     }`}
                   />
                 </Tabs>
+
+                {billViewTab === 9 && (
+                  <BillComparison
+                    comparison={billComparison}
+                    billHref={(prev) => (prev.financeApBillId ? `/finance/bill-print/${prev.financeApBillId}` : null)}
+                  />
+                )}
 
                 {/* Tab 0: Vendor Bill & Approval Authorities */}
                 {billViewTab === 0 && (
