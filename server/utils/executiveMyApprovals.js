@@ -633,7 +633,7 @@ async function fetchLoansForUser(user) {
       amount: r.loanAmount,
       party: [emp.firstName, emp.lastName].filter(Boolean).join(' ') || emp.employeeId || 'Employee',
       company: null,
-      subtitle: `${r.loanType || ''} loan${r.donationAmount > 0 ? ` + donation ${Math.round(r.donationAmount).toLocaleString()}` : ''} · ${r.loanTerm || 0} months · EMI ${Math.round(Number(r.monthlyInstallment) || 0).toLocaleString()}`,
+      subtitle: `${r.directApproval ? 'Direct Approval · ' : ''}${r.loanType || ''} loan${r.donationAmount > 0 ? ` + donation ${Math.round(r.donationAmount).toLocaleString()}` : ''} · ${r.loanTerm || 0} months · EMI ${Math.round(Number(r.monthlyInstallment) || 0).toLocaleString()}`,
       department: 'HR',
       path: `/hr/loans/${r._id}`,
       ceoViewOnly,

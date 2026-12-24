@@ -246,7 +246,7 @@ export const SUBMODULES = {
     'payroll_management',
     'leave_management',
     'loan_management',
-    'loan_direct_approval', // Loan – Direct Approval: skip GM HR → AVP → CEO
+    'loan_direct_approval', // Loan – Direct Approval: GM HR approves, no CEO
     'settlement_management',
     'death_assistance', // Death Assistance: family of a late employee, sent to Finance
     'talent_acquisition',

@@ -2,7 +2,7 @@
  * Loan – Direct Approval permission.
  * Granted by giving a role any action on HR → "loan_direct_approval" in Role Management
  * (super admin / developer always have it). Holders can create a loan that skips
- * GM HR → AVP → CEO and activate it themselves.
+ * the CEO: they send it to GM HR, and GM HR's approval sends it to Finance.
  */
 const DIRECT_APPROVAL_SUBMODULE = 'loan_direct_approval';
 const ALWAYS_ALLOWED = ['super_admin', 'developer'];

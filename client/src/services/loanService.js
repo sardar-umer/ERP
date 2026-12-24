@@ -262,20 +262,10 @@ export const loanService = {
     }
   },
 
-  // Approval chain: HR forwards → GM HR → AVP → CEO (final)
+  // Approval chain: HR forwards → GM HR → CEO (final); a Direct Approval loan stops at GM HR
   forwardLoan: async (id, { assignedHod, assignedAvp }) => {
     try {
       const response = await api.put(`${LOAN_API_BASE}/${id}/forward`, { assignedHod, assignedAvp });
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || error.message;
-    }
-  },
-
-  // Loan – Direct Approval: Draft → Active without GM HR / AVP / CEO
-  activateDirectLoan: async (id, { comments = '', disbursementMethod } = {}) => {
-    try {
-      const response = await api.put(`${LOAN_API_BASE}/${id}/activate-direct`, { comments, disbursementMethod });
       return response.data;
     } catch (error) {
       throw error.response?.data || error.message;

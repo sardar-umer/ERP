@@ -43,7 +43,6 @@ import {
   TrendingUp as StatsIcon,
   Send as ForwardIcon,
   FactCheck as WorkflowIcon,
-  PlayCircleFilled as ActivateIcon,
   Pause as PauseIcon
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
@@ -53,8 +52,7 @@ import LoanProgressIndicator from '../../components/LoanProgressIndicator';
 import { useAuth } from '../../contexts/AuthContext';
 import {
   ForwardLoanDialog,
-  ActivateDirectLoanDialog,
-  canActivateDirectLoan,
+  canSendDirectLoan,
   LoanApprovalDialog,
   LOAN_WORKFLOW_COLORS,
   LOAN_IN_APPROVAL,
@@ -72,7 +70,6 @@ const LoanManagement = () => {
     (Array.isArray(user?.roles) && user.roles.includes('developer'));
   const [loans, setLoans] = useState([]);
   const [forwardFor, setForwardFor] = useState(null);
-  const [activateFor, setActivateFor] = useState(null);
   const [canDirectApprove, setCanDirectApprove] = useState(false);
   const [approvalFor, setApprovalFor] = useState(null);
   const [pauseFor, setPauseFor] = useState(null);
@@ -554,10 +551,10 @@ const LoanManagement = () => {
                           </Tooltip>
                         )}
 
-                        {canDirectApprove && canActivateDirectLoan(loan) && (
-                          <Tooltip title="Approve & send to Finance (Loan – Direct Approval)">
-                            <IconButton size="small" color="success" onClick={() => setActivateFor(loan)}>
-                              <ActivateIcon />
+                        {canDirectApprove && canSendDirectLoan(loan) && (
+                          <Tooltip title="Send to GM HR (Loan – Direct Approval)">
+                            <IconButton size="small" color="success" onClick={() => setForwardFor(loan)}>
+                              <ForwardIcon />
                             </IconButton>
                           </Tooltip>
                         )}
@@ -618,11 +615,6 @@ const LoanManagement = () => {
         />
       </Paper>
 
-      <ActivateDirectLoanDialog
-        loan={activateFor}
-        onClose={() => setActivateFor(null)}
-        onDone={(msg) => { setActivateFor(null); setWorkflowNote(msg); fetchLoans(); fetchStats(); }}
-      />
       <ForwardLoanDialog
         loan={forwardFor}
         onClose={() => setForwardFor(null)}

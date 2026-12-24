@@ -445,7 +445,7 @@ const LoanForm = () => {
           formData.isOngoingLoan
             ? 'Ongoing loan imported successfully'
             : formData.directApproval
-              ? 'Direct Approval loan saved in Draft — open it and click Activate Loan'
+              ? 'Direct Approval loan saved in Draft — open it and click Send to GM HR'
               : 'Loan application submitted successfully'
         );
       }
@@ -848,7 +848,7 @@ const LoanForm = () => {
                           Loan – Direct Approval
                         </Typography>
                         <Typography variant="body2" color="text.secondary">
-                          Skip the approval authority (GM HR → CEO). The loan is saved in Draft and you activate it from there.
+                          Only GM HR approves (no CEO). The loan is saved in Draft and you send it to GM HR from there.
                         </Typography>
                       </Box>
                       <FormControlLabel
@@ -864,8 +864,8 @@ const LoanForm = () => {
                     </Stack>
                     {formData.directApproval && (
                       <Alert severity="success" sx={{ mt: 2 }}>
-                        After saving, open the loan and click <strong>Activate Loan</strong>. It then becomes Active and its
-                        installments are deducted from payroll like any approved loan.
+                        After saving, open the loan and click <strong>Send to GM HR</strong>. When GM HR approves, it goes to
+                        Finance for payment, and installments are deducted from payroll after Finance pays.
                       </Alert>
                     )}
                   </CardContent>

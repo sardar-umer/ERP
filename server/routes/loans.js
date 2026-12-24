@@ -57,7 +57,7 @@ const handleLoanUpload = (req, res, next) => {
 };
 const removeUploadedFiles = (files = []) => files.forEach((f) => fs.unlink(f.path, () => {}));
 
-// ─── Approval chain: HR forwards → GM HR → CEO → Approved (final). AVP removed 2026-11-30; an older loan
+// ─── Approval chain: HR forwards → GM HR → CEO → Approved (final). Loan – Direct Approval: HR forwards → GM HR (final). AVP removed 2026-11-30; an older loan
 // still at 'Pending AVP' is approved by that AVP and then goes to the CEO. ───
 const ADMIN_ROLES = ['super_admin', 'admin', 'developer'];
 const isAdminUser = (user) => ADMIN_ROLES.includes(user?.role);
@@ -113,6 +113,18 @@ const EMPLOYEE_DETAIL_POPULATE = {
     { path: 'position', select: 'title' },
     { path: 'placementDesignation', select: 'title' }
   ]
+};
+
+/** One running loan per employee: checked again when a Direct Approval loan is sent to GM HR and approved */
+const assertNoRunningLoan = async (loan) => {
+  const running = await Loan.countDocuments({
+    _id: { $ne: loan._id },
+    employee: loan.employee,
+    status: { $in: ['Active', 'Disbursed', PENDING_FINANCE] }
+  });
+  if (running > 0) {
+    throw Object.assign(new Error('Employee has an active loan. A new loan cannot be approved until the existing loan is completed.'), { statusCode: 400 });
+  }
 };
 
 // Get all loans with pagination and filters
@@ -318,7 +330,7 @@ router.get('/workflow/me', authMiddleware, (req, res) => {
   });
 });
 
-// @route   PUT /api/loans/:id/forward — HR forwards to GM HR → CEO (final)
+// @route   PUT /api/loans/:id/forward — HR forwards to GM HR → CEO (final); a Direct Approval loan stops at GM HR (final)
 router.put('/:id/forward', authMiddleware, async (req, res) => {
   try {
     const loan = await Loan.findById(req.params.id);
@@ -326,12 +338,16 @@ router.put('/:id/forward', authMiddleware, async (req, res) => {
     if (loan.status !== 'Pending' || !FORWARDABLE.includes(loan.workflowStatus)) {
       return res.status(400).json({ message: `Cannot forward while the loan is ${loan.workflowStatus || loan.status}` });
     }
-    if (loan.directApproval) {
-      return res.status(400).json({ message: 'This is a Direct Approval loan — activate it instead, or edit it and turn Direct Approval off to send it for approval.' });
+    if (loan.directApproval && !canDirectApproveLoan(req.user)) {
+      return res.status(403).json({ message: 'You do not have the Loan – Direct Approval permission.' });
     }
     const { assignedHod } = req.body || {};
     if (!assignedHod) {
       return res.status(400).json({ message: 'Select the GM HR who will approve this loan.' });
+    }
+    if (loan.directApproval) {
+      await assertNoRunningLoan(loan);
+      await companyOfLoan(loan); // Finance pays from this company once GM HR approves — stop here if it is not set
     }
     await checkLoanCostCenter(loan);
     Object.assign(loan, {
@@ -346,7 +362,12 @@ router.put('/:id/forward', authMiddleware, async (req, res) => {
       'ceoApprovedBy', 'ceoApprovedAt', 'ceoComments'].forEach((k) => { loan[k] = undefined; });
     await loan.save();
     const data = await Loan.findById(loan._id).populate(approverPopulate).populate('employee', 'employeeId firstName lastName').lean();
-    res.json({ message: 'Loan forwarded to GM HR for approval', loan: data });
+    res.json({
+      message: loan.directApproval
+        ? 'Loan sent to GM HR for approval — it goes to Finance when GM HR approves'
+        : 'Loan forwarded to GM HR for approval',
+      loan: data
+    });
   } catch (error) {
     if (error.statusCode && error.statusCode < 500) return res.status(error.statusCode).json({ message: error.message });
     console.error('Error forwarding loan:', error);
@@ -354,60 +375,10 @@ router.put('/:id/forward', authMiddleware, async (req, res) => {
   }
 });
 
-// @route   PUT /api/loans/:id/activate-direct — Loan – Direct Approval: Draft → Pending Finance (no GM HR / AVP / CEO).
-//          A payable bill goes to Finance; the loan is Disbursed (payroll deductions start) when Finance pays it.
-router.put('/:id/activate-direct', authMiddleware, async (req, res) => {
-  try {
-    if (!canDirectApproveLoan(req.user)) {
-      return res.status(403).json({ message: 'You do not have the Loan – Direct Approval permission.' });
-    }
-    const loan = await Loan.findById(req.params.id);
-    if (!loan) return res.status(404).json({ message: 'Loan not found' });
-    if (!loan.directApproval || loan.isOngoingLoan) {
-      return res.status(400).json({ message: 'Only Direct Approval loans can be activated this way.' });
-    }
-    if (loan.status !== 'Pending' || !FORWARDABLE.includes(loan.workflowStatus)) {
-      return res.status(400).json({ message: `Cannot activate while the loan is ${loan.workflowStatus || loan.status}` });
-    }
-    // Same rule as a new application: one running loan per employee
-    const running = await Loan.countDocuments({
-      _id: { $ne: loan._id },
-      employee: loan.employee,
-      status: { $in: ['Active', 'Disbursed', PENDING_FINANCE] }
-    });
-    if (running > 0) {
-      return res.status(400).json({ message: 'Employee has an active loan. Cannot activate a new loan until the existing loan is completed.' });
-    }
-
-    await companyOfLoan(loan); // Finance pays from the employee's company — stop here if it is not set
-    await checkLoanCostCenter(loan);
-
-    const uid = req.user.id;
-    const now = new Date();
-    const { disbursementMethod, comments } = req.body || {};
-    Object.assign(loan, {
-      workflowStatus: 'Direct Approved',
-      directApprovedBy: uid,
-      directApprovedAt: now,
-      approvedBy: uid,
-      approvalDate: now,
-      updatedBy: uid
-    });
-    if (disbursementMethod) loan.disbursementMethod = disbursementMethod;
-    const who = [req.user.firstName, req.user.lastName].filter(Boolean).join(' ') || req.user.email || 'user';
-    loan.notes.push({
-      content: `Loan – Direct Approval: approved by ${who} without GM HR / AVP / CEO approval.${comments ? ` Comments: ${String(comments).trim()}` : ''}`,
-      addedBy: uid
-    });
-    const bill = await sendLoanToFinance(loan, req.user, 'Direct Approval');
-    const data = await Loan.findById(loan._id).populate(approverPopulate)
-      .populate('employee', 'employeeId firstName lastName').lean();
-    res.json({ message: `Loan approved — sent to Finance for payment (bill ${bill.billNumber}). Payroll deducts after Finance pays.`, loan: data });
-  } catch (error) {
-    if (error.statusCode && error.statusCode < 500) return res.status(error.statusCode).json({ message: error.message });
-    console.error('Error activating direct-approval loan:', error);
-    res.status(500).json({ message: 'Error activating loan', error: error.message });
-  }
+// @route   PUT /api/loans/:id/activate-direct — retired 2026-12-24: a Direct Approval loan is now approved by GM HR
+//          (forward → workflow approve), so pages still open on the old version cannot skip that step.
+router.put('/:id/activate-direct', authMiddleware, (req, res) => {
+  res.status(400).json({ message: 'Direct Approval loans now need GM HR approval — refresh the page and send the loan to GM HR.' });
 });
 
 // @route   PUT /api/loans/:id/workflow — { action: 'approve' | 'return' | 'reject' (CEO), comments }
@@ -434,6 +405,34 @@ router.put('/:id/workflow', authMiddleware, async (req, res) => {
 
     const now = new Date();
     const uid = req.user.id;
+
+    // Loan – Direct Approval: GM HR's approval is final — no CEO step, the bill goes to Finance.
+    // Nothing is saved when the bill cannot be raised, so GM HR can approve again after it is put right.
+    if (action === 'approve' && role === 'HOD' && loan.directApproval) {
+      await assertNoRunningLoan(loan);
+      await companyOfLoan(loan);
+      await checkLoanCostCenter(loan);
+      Object.assign(loan, {
+        workflowStatus: 'Direct Approved',
+        hodApprovedBy: uid,
+        hodApprovedAt: now,
+        hodComments: comments,
+        directApprovedBy: uid,
+        directApprovedAt: now,
+        approvedBy: uid,
+        approvalDate: now,
+        updatedBy: uid
+      });
+      const who = [req.user.firstName, req.user.lastName].filter(Boolean).join(' ') || req.user.email || 'user';
+      loan.notes.push({
+        content: `Loan – Direct Approval: approved by GM HR (${who}), no CEO approval needed.${comments ? ` Comments: ${comments}` : ''}`,
+        addedBy: uid
+      });
+      const bill = await sendLoanToFinance(loan, req.user, 'GM HR (Direct Approval)');
+      const approved = await Loan.findById(loan._id).populate(approverPopulate).populate('employee', 'employeeId firstName lastName').lean();
+      return res.json({ message: `Loan approved by GM HR — sent to Finance for payment (bill ${bill.billNumber})`, loan: approved });
+    }
+
     let message;
     if (action === 'return') {
       Object.assign(loan, {
@@ -672,7 +671,7 @@ router.post('/', authMiddleware, async (req, res) => {
       loanData.status = 'Active';
     } else {
       // New applications are forwarded for approval: GM HR → AVP → CEO.
-      // Direct Approval loans also wait in Draft, but are activated by the permission holder instead.
+      // Direct Approval loans also wait in Draft, then go to GM HR only (no CEO).
       loanData.workflowStatus = 'Draft';
       loanData.directApproval = direct;
     }
@@ -710,7 +709,7 @@ router.post('/', authMiddleware, async (req, res) => {
       message: ongoing
         ? 'Ongoing loan imported successfully'
         : direct
-          ? 'Direct Approval loan saved in Draft — activate it to start payroll deductions'
+          ? 'Direct Approval loan saved in Draft — send it to GM HR for approval'
           : 'Loan application submitted successfully',
       loan
     });
@@ -939,7 +938,7 @@ router.post('/:id/send-to-finance', authMiddleware, checkPermission('hr.loan.dis
     if (fresh.status === PENDING_FINANCE && fresh.financeApBillId) {
       return res.status(400).json({ message: `Already with Finance — bill ${fresh.financeApBillNumber}` });
     }
-    const how = fresh.directApproval ? 'Direct Approval' : (fresh.ceoApprovedAt ? 'CEO approval' : 'approval');
+    const how = fresh.directApproval ? (fresh.hodApprovedAt ? 'GM HR (Direct Approval)' : 'Direct Approval') : (fresh.ceoApprovedAt ? 'CEO approval' : 'approval');
     fresh.updatedBy = req.user.id;
     const bill = await sendLoanToFinance(fresh, req.user, how);
     const data = await Loan.findById(fresh._id).populate(approverPopulate).populate('employee', 'employeeId firstName lastName').lean();

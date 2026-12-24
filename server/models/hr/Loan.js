@@ -134,8 +134,9 @@ const loanSchema = new mongoose.Schema({
     type: String,
     enum: ['Draft', 'Pending HOD HR', 'Pending AVP', 'Forwarded to CEO', 'Approved by CEO', 'Returned', 'Rejected by CEO', 'Direct Approved']
   },
-  // Loan – Direct Approval: created by a user holding the HR "loan_direct_approval" permission. It skips
-  // GM HR → AVP → CEO, waits in Draft, and that user approves it (→ Pending Finance, then Disbursed when Finance pays).
+  // Loan – Direct Approval: created by a user holding the HR "loan_direct_approval" permission. It waits in
+  // Draft, that user sends it to GM HR, and GM HR's approval is final — no CEO (→ Pending Finance, then Disbursed when Finance pays).
+  // directApprovedBy = the GM HR who approved (before 2026-12-24: the permission holder, without GM HR).
   directApproval: { type: Boolean, default: false },
   directApprovedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   directApprovedAt: { type: Date },
