@@ -69,6 +69,7 @@ import {
   categoryMatchesBillKind,
   storeItemMatchesBillKind
 } from '../../../utils/centralizedStoreBillKind';
+import { getLineMeterNumber, isFullMeterNumber, isMeteredLine, withMeterNumber } from '../../../utils/meterNumber';
 import CentralizedStoreAddItemDialog from '../../../components/UtilityBill/CentralizedStoreAddItemDialog';
 import BillDeductionsFields, { computeBillDeductions } from '../../../components/UtilityBill/BillDeductionsFields';
 import useVendorSearch from '../../../hooks/useVendorSearch';
@@ -109,7 +110,7 @@ const applyCentralizedStoreBillDefaults = (payload, lines, total, department = '
   payload.balanceAmount = total;
   payload.forWhat =
     lines
-      .map((l) => [l.categoryName, l.itemLabel, l.description].filter(Boolean).join(' — '))
+      .map((l) => [l.categoryName, l.itemLabel, withMeterNumber(l.description, l)].filter(Boolean).join(' — '))
       .join('; ')
       .slice(0, 1000) || 'Centralized store bill';
   const first = lines[0] || {};
@@ -761,7 +762,7 @@ const UtilityBillForm = () => {
         itemName: lineLabel,
         description: storeItem.description || storeItem.name,
         utilityType: storeItem.utilityType,
-        meterNumber: storeItem.meterNumber || '',
+        meterNumber: getLineMeterNumber(storeItem),
         location: storeItem.location || '',
         site: isCentralizedStoreBill ? formData.site : (itemCompanyName || storeItem.site || ''),
         // Centralized store bills: each row has its own cost center; start from the previous row's
@@ -861,7 +862,7 @@ const UtilityBillForm = () => {
           itemName,
           description: line.description || '',
           utilityType: line.utilityType || '',
-          meterNumber: line.meterNumber || '',
+          meterNumber: getLineMeterNumber(line),
           location: line.location || '',
           site: line.site || '',
           costCenter: line.costCenter?._id || line.costCenter || bill.costCenter?._id || bill.costCenter || '',
@@ -1211,7 +1212,7 @@ const UtilityBillForm = () => {
           itemName: l.itemName,
           description: l.description,
           utilityType: l.utilityType,
-          meterNumber: l.meterNumber,
+          meterNumber: String(l.meterNumber || '').trim(),
           location: l.location,
           site: isCentralizedStoreBill ? formData.site : l.site,
           ...(isCentralizedStoreBill ? { costCenter: l.costCenter || null } : {}),
@@ -1911,12 +1912,14 @@ const UtilityBillForm = () => {
                     </Grid>
                   )}
                   <Grid item xs={12}>
+                    <Box sx={{ overflowX: 'auto' }}>
                     <Table size="small">
                       <TableHead>
                         <TableRow>
                           <TableCell>Category</TableCell>
                           <TableCell>Item</TableCell>
                           <TableCell>Description</TableCell>
+                          {isUtilityBillForm && <TableCell>Meter No.</TableCell>}
                           {isCentralizedStoreBill && <TableCell>Cost Center *</TableCell>}
                           {isCentralizedStoreBill && <TableCell>Project</TableCell>}
                           {!isCentralizedStoreBill && <TableCell>Location</TableCell>}
@@ -1937,9 +1940,27 @@ const UtilityBillForm = () => {
                           <TableRow key={idx}>
                             <TableCell>{line.categoryName || '—'}</TableCell>
                             <TableCell>{line.itemLabel || line.itemName}</TableCell>
-                            <TableCell>
+                            <TableCell sx={{ minWidth: 220 }}>
                               <TextField size="small" fullWidth value={line.description} onChange={(e) => updateBillLine(idx, 'description', e.target.value)} />
                             </TableCell>
+                            {isUtilityBillForm && (
+                              <TableCell sx={{ minWidth: 170 }}>
+                                {isMeteredLine(line) ? (
+                                  <TextField
+                                    size="small"
+                                    fullWidth
+                                    placeholder="e.g. 184614"
+                                    value={line.meterNumber || ''}
+                                    onChange={(e) => updateBillLine(idx, 'meterNumber', e.target.value)}
+                                    inputProps={{ maxLength: 40, 'aria-label': `Meter number, row ${idx + 1}` }}
+                                    helperText={isFullMeterNumber(line.meterNumber)
+                                      ? ''
+                                      : (line.meterNumber ? 'Type the full number (4 digits or more)' : 'Needed to compare with last month')}
+                                    FormHelperTextProps={{ sx: { color: 'warning.dark', mx: 0 } }}
+                                  />
+                                ) : '—'}
+                              </TableCell>
+                            )}
                             {isCentralizedStoreBill && (
                               <TableCell sx={{ minWidth: 240 }}>
                                 <CostCenterSelect
@@ -2076,7 +2097,7 @@ const UtilityBillForm = () => {
                         ))}
                         {!billLines.length && (
                           <TableRow>
-                            <TableCell colSpan={isCentralizedStoreBill ? (isUtilityBillForm ? 15 : 14) : 8} align="center" sx={{ color: 'text.secondary' }}>
+                            <TableCell colSpan={isCentralizedStoreBill ? (isUtilityBillForm ? 16 : 14) : 8} align="center" sx={{ color: 'text.secondary' }}>
                               {isUtilityBillForm
                                 ? 'Select category and item, then click Add Item. Fill Due Date and Amount after Due Date (separate from bill Amount).'
                                 : 'Select category and item, then click Add Item'}
@@ -2085,6 +2106,7 @@ const UtilityBillForm = () => {
                         )}
                       </TableBody>
                     </Table>
+                    </Box>
                     {isCentralizedStoreBill && billLinesTax > 0 && (
                       <Typography variant="body2" align="right" color="text.secondary" sx={{ mt: 1 }}>
                         Before tax: PKR {roundMoney(billLinesTotal - billLinesTax).toLocaleString()} · Tax: PKR {billLinesTax.toLocaleString()}

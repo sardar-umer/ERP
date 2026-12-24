@@ -3,7 +3,8 @@
  * (Comparison tab in Pre-Audit and Finance).
  *
  * Catalog items such as "Electricity — Meter 1" are reused for many different houses, so the item code says nothing
- * about the meter. The real number is typed in the row's description ("… METER NO S-P 184614"). Rows without one
+ * about the meter. The real number is in the row's Meter No. field, or on older bills typed in the description
+ * ("… METER NO S-P 184614"). Rows without one
  * are matched by their catalog item only when that item is not a reused "Meter N" one, and are marked as such.
  */
 const mongoose = require('mongoose');
@@ -52,6 +53,17 @@ const meterNumbersIn = (text, rowNo = '') => {
   return { numbers: found, all: [...new Set([...found, ...extra])] };
 };
 
+/**
+ * Digits of a Meter No. field without prefix and leading zeros ("S-P 05175" → "5175"); '' when it is not a full
+ * number: "1", "2", "41" from the item list are only row numbers, and an invoice number is not a meter.
+ */
+const meterFieldNumber = (value) => {
+  const text = String(value || '').trim().toUpperCase().replace(/(\d)\s+(?=\d)/g, '$1');
+  if (text.startsWith('INV')) return '';
+  const digits = (text.match(/^(?:MET+ER\b[\s.:#-]*)?(?:NO\b[\s.:#-]*)?(?:(?:[S3]\s*-?\s*P|[A-Z]{1,3})[\s.:-]*){0,2}(\d{4,})/) || [])[1] || '';
+  return digits.replace(/^0+/, '');
+};
+
 /** Bill rows → one entry per meter (a meter can take several rows, e.g. one bill per floor) */
 const metersOfBill = (bill) => {
   const lines = bill.billLines?.length
@@ -62,12 +74,11 @@ const metersOfBill = (bill) => {
     const type = line.utilityType || bill.utilityType;
     if (!COMPARED_TYPES.includes(type)) return;
     const typed = meterNumbersIn(line.description, rowNumberOf(line));
-    if (!typed.all.length) {
-      // Older catalog items carry the real number; "1", "2", "41" are only row numbers
-      // (and an invoice number put in that field is not a meter)
-      const own = String(line.meterNumber || '').trim().toUpperCase()
-        .match(/^(?:[S3]\s*-?\s*P|CT|CU|DS|MK)?[\s-]*0*(\d{4,})/);
-      if (own) { typed.numbers = [own[1]]; typed.all = [own[1]]; }
+    // The Meter No. field comes first; numbers in the description still match older bills
+    const own = meterFieldNumber(line.meterNumber);
+    if (own) {
+      typed.numbers = [own, ...typed.numbers.filter((n) => n !== own)];
+      typed.all = [own, ...typed.all.filter((n) => n !== own)];
     }
     const itemKey = !typed.all.length && !isReusedItem(line) ? idOf(line.storeItem) : '';
     const amount = round2(line.amount);
@@ -215,4 +226,4 @@ const getUtilityBillComparison = async (id) => {
   return compareBill(bill, others);
 };
 
-module.exports = { getUtilityBillComparison, compareBill, metersOfBill, meterNumbersIn, COMPARED_TYPES };
+module.exports = { getUtilityBillComparison, compareBill, metersOfBill, meterNumbersIn, meterFieldNumber, COMPARED_TYPES };

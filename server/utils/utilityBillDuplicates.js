@@ -8,6 +8,7 @@
  */
 const mongoose = require('mongoose');
 const { resolveUtilityBillCompanyId, getUtilityBillPostAmount } = require('./utilityBillFinance');
+const { meterFieldNumber } = require('./utilityBillComparison');
 
 const DUPLICATE_WINDOW_DAYS = 45;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -28,6 +29,10 @@ const meterKeys = (bill) => [
   ...(Array.isArray(bill.billLines) ? bill.billLines.map((l) => l?.meterNumber) : [])
 ].map(normText).filter((v) => v && v.length >= 3);
 
+/** Meter numbers of the rows as plain digits, so "S-P 184614" and "184614" are the same meter */
+const meterDigits = (bill) => (Array.isArray(bill.billLines) ? bill.billLines : [])
+  .map((l) => meterFieldNumber(l?.meterNumber)).filter(Boolean);
+
 const monthKey = (d) => {
   const date = d ? new Date(d) : null;
   return date && !Number.isNaN(date.getTime()) ? `${date.getFullYear()}-${date.getMonth() + 1}` : '';
@@ -45,6 +50,7 @@ const findPossibleDuplicateBills = async (bill, { excludeId = null } = {}) => {
   const payeeId = idOf(bill.payeeEmployee);
   const provider = normText(bill.provider);
   const meters = meterKeys(bill);
+  const digits = meterDigits(bill);
   if (!(amount > 0) && !meters.length) return [];
 
   const refDate = bill.billDate ? new Date(bill.billDate) : new Date();
@@ -59,6 +65,7 @@ const findPossibleDuplicateBills = async (bill, { excludeId = null } = {}) => {
     ? [{ accountNumber: { $in: meters.map((m) => new RegExp(`^${m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')) } },
       { 'billLines.meterNumber': { $in: meters.map((m) => new RegExp(`^${m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')) } }]
     : [];
+  if (digits.length) meterOr.push({ 'billLines.meterNumber': { $in: digits.map((d) => new RegExp(d.split('').join('\\s*'))) } });
   if (!vendorOr.length && !meterOr.length) return [];
 
   const query = {
@@ -92,7 +99,8 @@ const findPossibleDuplicateBills = async (bill, { excludeId = null } = {}) => {
       if (cCompany && cCompany === companyId) reasons.push('Same company, vendor and amount');
     }
     const cMeters = meterKeys(c);
-    if (meters.length && cMeters.some((m) => meters.includes(m)) && monthKey(c.billDate || c.createdAt) === thisMonth) {
+    const sameMeter = cMeters.some((m) => meters.includes(m)) || meterDigits(c).some((d) => digits.includes(d));
+    if (sameMeter && monthKey(c.billDate || c.createdAt) === thisMonth) {
       reasons.push('Same meter / account number in the same month');
     }
     if (!reasons.length) continue;

@@ -63,7 +63,7 @@ import {
   isWorkflowAuditBlockingEditStatus
 } from '../../../components/Admin/workflowAuditReturn';
 import { getCentralizedStoreDocumentTypeLabel } from '../../../utils/centralizedStoreBillKind';
-import { getBillPaymentDeductions, getStoreBillTaxTotal, getStoreLineFigures, getStoreLineTaxPercentLabel } from '../../../utils/centralizedStoreBillDisplay';
+import { getBillPaymentDeductions, getStoreBillTaxTotal, getStoreLineDescription, getStoreLineFigures, getStoreLineTaxPercentLabel } from '../../../utils/centralizedStoreBillDisplay';
 import { brandPrintHtml } from '../../../utils/tovusPrintBrand';
 import LightDocument from '../../../theme/LightDocument';
 import { auditSignatureEntries, isPreAuditAction, isAuditDirectorApproval } from '../../../utils/auditSignatureEntries';
@@ -349,17 +349,6 @@ const UtilityBillDetails = ({
   };
 
   const getStoreLineProductCode = (line) => getStoreLineCategoryOrCode(line);
-  const getStoreLineDescription = (line) => {
-    const name = (line?.itemName || '').trim();
-    const desc = (line?.description || '').trim();
-    if (name && desc) {
-      if (name === desc) return name;
-      if (desc.includes(name)) return desc;
-      if (name.includes(desc)) return name;
-      return `${name} — ${desc}`;
-    }
-    return name || desc || '—';
-  };
   const getStoreInvoiceNarration = () => displayValue(bill?.notes) || getForWhat() || '—';
   const getStoreInvoiceLinesTotal = () =>
     (bill?.billLines || []).reduce((s, l) => s + (Number(l?.amount) || 0), 0) || Number(bill?.amount) || 0;

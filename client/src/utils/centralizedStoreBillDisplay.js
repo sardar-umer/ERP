@@ -1,5 +1,6 @@
 import { getBillNarrationDisplay } from './documentNarrationDisplay';
 import { getCentralizedStoreDocumentTypeLabel } from './centralizedStoreBillKind';
+import { withMeterNumber } from './meterNumber';
 
 export { getCentralizedStoreDocumentTypeLabel };
 
@@ -69,7 +70,9 @@ export const getStoreLineProductCode = (line) => {
   return '—';
 };
 
-export const getStoreLineDescription = (line) => {
+export const getStoreLineDescription = (line) => withMeterNumber(storeLineText(line), line);
+
+const storeLineText = (line) => {
   const name = (line?.itemName || '').trim();
   const desc = (line?.description || '').trim();
   if (name && desc) {

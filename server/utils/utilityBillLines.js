@@ -127,7 +127,7 @@ const applyBillLinesToPayload = async (billData) => {
       itemName: (raw.itemName || storeItem?.name || 'Item').trim(),
       description: (raw.description || storeItem?.description || '').trim(),
       utilityType: raw.utilityType || storeItem?.utilityType || billData.utilityType || 'Other',
-      meterNumber: raw.meterNumber || storeItem?.meterNumber || '',
+      meterNumber: String(raw.meterNumber ?? storeItem?.meterNumber ?? '').trim(),
       location: raw.location || storeItem?.location || '',
       site: raw.site || storeItem?.site || billData.site || '',
       amount: amt,

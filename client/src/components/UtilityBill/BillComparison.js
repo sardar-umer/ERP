@@ -112,7 +112,7 @@ export default function BillComparison({ comparison, billHref }) {
         </Table>
       </TableContainer>
       <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
-        Increases over {data.increaseWarningPercent}% are marked. The meter number is read from the row&apos;s description; one meter on several rows is added together.
+        Increases over {data.increaseWarningPercent}% are marked. The meter number comes from the row&apos;s Meter No., or its description on older bills; one meter on several rows is added together.
       </Typography>
     </Box>
   );
