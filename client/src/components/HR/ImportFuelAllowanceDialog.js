@@ -28,6 +28,7 @@ import {
   Warning as WarningIcon
 } from '@mui/icons-material';
 import api from '../../services/api';
+import { advanceUpdateText } from '../../utils/advanceSalarySplit';
 
 const fmt = (v) =>
   new Intl.NumberFormat('en-PK', { style: 'currency', currency: 'PKR', maximumFractionDigits: 0 }).format(Number(v || 0));
@@ -161,7 +162,7 @@ export default function ImportFuelAllowanceDialog({ open, onClose, onImportSucce
                 Advance salary: the held part now uses the new fuel. The advance already given did not change.
                 {result.advanceFuel.updated.map((row) => (
                   <Typography key={row.employeeId} variant="caption" display="block">
-                    {row.employeeId} {row.name}: fuel {fmt(row.oldFuel)} → {fmt(row.newFuel)}, held {fmt(row.oldHeld)} → {fmt(row.newHeld)}
+                    {row.employeeId} {row.name}: {advanceUpdateText(row)}, held {fmt(row.oldHeld)} → {fmt(row.newHeld)}
                   </Typography>
                 ))}
               </Alert>

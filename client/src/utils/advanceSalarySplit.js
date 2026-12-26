@@ -21,6 +21,11 @@ export const advanceSplitOf = (payroll) => {
   return { percent: 95, netSalary: net, fuelHeld, baseAmount, advanceAmount, heldAmount: net - advanceAmount, oneTimeAllowance: oneTime, arrears };
 };
 
+/** What the held balance is made of: "fuel + 5%", or "fuel + food + 5%" when food was given after the advance */
+export const advanceBalanceLabel = (split) => [
+  'fuel', ...(split?.laterAllowances || []).map((a) => a.label.toLowerCase()), '5%'
+].join(' + ');
+
 /** Allowance lines an advance salary includes (fuel is not one: it is paid with the regular payroll) */
 export const ADVANCE_ALLOWANCE_LINES = [
   ['conveyanceAllowance', 'Conveyance', (a) => activeAmount(a.conveyance)],
@@ -55,5 +60,16 @@ export const advanceAllowancesOf = (payroll) => {
     { key: 'arrears', label: 'Arrears', amount: arrearsInFull || Math.round(Number(payroll.arrears) || 0), inFull: arrearsInFull > 0 },
     { key: 'oneTimeAllowance', label: 'Festival', amount: Number(split.oneTimeAllowance) || 0, inFull: true }
   );
-  return { isPaid, items: items.filter((i) => i.amount > 0) };
+  // Given after the advance: paid with the held balance, not in the advance
+  const later = new Set((split.laterAllowances || []).map((a) => a.label));
+  return { isPaid, items: items.filter((i) => i.amount > 0 && !later.has(i.label)) };
+};
+
+/** What an update of the held part changed: "fuel 27,775 → 24,664, food 0 → 5,200" */
+export const advanceUpdateText = (row) => {
+  const fmt = (n) => Math.round(Number(n) || 0).toLocaleString();
+  return [
+    row.oldFuel !== row.newFuel ? `fuel ${fmt(row.oldFuel)} → ${fmt(row.newFuel)}` : '',
+    ...(row.allowances || []).map((a) => `${a.label.toLowerCase()} ${fmt(a.old)} → ${fmt(a.amount)}`)
+  ].filter(Boolean).join(', ');
 };

@@ -46,6 +46,7 @@ import {
 } from '@mui/icons-material';
 import { useSearchParams, Link as RouterLink } from 'react-router-dom';
 import api from '../../services/api';
+import { advanceBalanceLabel } from '../../utils/advanceSalarySplit';
 import {
   fetchFinanceAuthorityCandidates,
   userOptionLabel,
@@ -462,10 +463,10 @@ export default function FinancePayroll() {
       }), { booked: 0, tax: 0, earnings: 0 });
       lines.push({ side: 'Debit', label: `Salaries Payable — advance salary balance (${balanceRows.length})`, amount: booking.booked });
       if (booking.earnings) {
-        lines.push({ side: booking.earnings > 0 ? 'Debit' : 'Credit', label: 'Salaries Expense — fuel updated after advance', amount: Math.abs(booking.earnings) });
+        lines.push({ side: booking.earnings > 0 ? 'Debit' : 'Credit', label: 'Salaries Expense — fuel or allowance updated after advance', amount: Math.abs(booking.earnings) });
       }
       if (booking.tax) {
-        lines.push({ side: booking.tax > 0 ? 'Credit' : 'Debit', label: 'Income Tax (WHT) — fuel updated after advance', amount: Math.abs(booking.tax) });
+        lines.push({ side: booking.tax > 0 ? 'Credit' : 'Debit', label: 'Income Tax (WHT) — fuel or allowance updated after advance', amount: Math.abs(booking.tax) });
       }
       lines.push({ side: 'Credit', label: 'Bank Payment — advance salary balance (fuel + 5%)', amount: balanceAmount });
     }
@@ -1441,8 +1442,9 @@ export default function FinancePayroll() {
                                     const fest = Number(sp.oneTimeAllowance) || 0;
                                     const arr = Number(sp.arrears) || 0;
                                     const minus = `${fest > 0 ? ` − festival ${fmt(fest)}` : ''}${arr > 0 ? ` − arrears ${fmt(arr)}` : ''}`;
+                                    const later = sp.laterAllowances || [];
                                     const plus = `${fest > 0 ? ` + festival ${fmt(fest)}` : ''}${arr > 0 ? ` + arrears ${fmt(arr)}` : ''}`;
-                                    return `Net ${fmt(sp.netSalary)} − fuel ${fmt(sp.fuelHeld)}${minus} = ${fmt(sp.baseAmount)}; advance = 95% of that${plus ? `${plus} in full` : ''} = ${fmt(sp.advanceAmount)}; held (fuel + 5%) = ${fmt(sp.heldAmount)}, paid with the monthly payroll`;
+                                    return `Net ${fmt(sp.netSalary)} − fuel ${fmt(sp.fuelHeld)}${later.map((a) => ` − ${a.label.toLowerCase()} ${fmt(a.amount)}`).join('')}${minus} = ${fmt(sp.baseAmount)}; advance = 95% of that${plus ? `${plus} in full` : ''} = ${fmt(sp.advanceAmount)}; held (${advanceBalanceLabel(sp)}) = ${fmt(sp.heldAmount)}, paid with the monthly payroll`;
                                   })()
                                   : undefined}
                                 size="small"

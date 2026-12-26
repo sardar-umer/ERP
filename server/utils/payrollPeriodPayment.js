@@ -810,7 +810,7 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
       const decreaseSide = increaseSide === 'debit' ? 'credit' : 'debit';
       journalLines.push({
         account: account._id,
-        description: `${what} — fuel updated after advance salary — ${advanceBooking.count} employee(s) — ${MONTH_NAMES[m]} ${y} — ${label}`.slice(0, 200),
+        description: `${what} — fuel or allowance updated after advance salary — ${advanceBooking.count} employee(s) — ${MONTH_NAMES[m]} ${y} — ${label}`.slice(0, 200),
         [amount > 0 ? increaseSide : decreaseSide]: round2(Math.abs(amount)),
         department: 'hr',
         keepDescription: true

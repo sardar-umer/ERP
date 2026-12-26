@@ -80,12 +80,19 @@ const advanceSplitStatus = (payroll) => {
   return { ...sp, advanceStatus, balanceStatus };
 };
 
+/** What the held balance is made of: "fuel + food + 5%" */
+const advanceBalanceLabel = (sp) => [
+  sp?.fuelHeld > 0 ? 'fuel' : '', ...(sp?.laterAllowances || []).map((a) => a.label.toLowerCase()), '5%'
+].filter(Boolean).join(' + ');
+
 const advanceSplitNote = (payroll) => {
   const sp = advanceSplitStatus(payroll);
   const special = Number(sp.oneTimeAllowance) || 0;
   const arrears = Number(sp.arrears) || 0;
+  const later = sp.laterAllowances || [];
   const minus = [
     sp.fuelHeld > 0 ? ` − fuel allowance ${fmtRs(sp.fuelHeld)}` : '',
+    ...later.map((a) => ` − ${a.label.toLowerCase()} allowance ${fmtRs(a.amount)}`),
     special > 0 ? ` − festival allowance ${fmtRs(special)}` : '',
     arrears > 0 ? ` − arrears ${fmtRs(arrears)}` : ''
   ].join('');
@@ -95,7 +102,7 @@ const advanceSplitNote = (payroll) => {
   const inFull = [special > 0 ? `festival ${fmtRs(special)}` : '', arrears > 0 ? `arrears ${fmtRs(arrears)}` : ''].filter(Boolean);
   const advLabel = inFull.length ? `Advance (95% + ${inFull.join(' + ')} in full)` : 'Advance (95%)';
   return `Payment split: ${base}${advLabel} ${fmtRs(sp.advanceAmount)} — ${sp.advanceStatus}. `
-    + `Balance (${sp.fuelHeld > 0 ? 'fuel + 5%' : '5%'}) ${fmtRs(sp.heldAmount)} — ${sp.balanceStatus}.`;
+    + `Balance (${advanceBalanceLabel(sp)}) ${fmtRs(sp.heldAmount)} — ${sp.balanceStatus}.`;
 };
 
 /**
@@ -108,6 +115,8 @@ const advanceAllowanceItems = (payroll) => {
   const a = payroll.allowances || {};
   const sp = advanceSplitOf(payroll);
   const arrearsInFull = Number(sp.arrears) || 0;
+  // Given after the advance: paid with the held balance, not in the advance
+  const later = new Set((sp.laterAllowances || []).map((a) => `${a.label}`));
   return [
     ['conveyanceAllowance', 'Conveyance', activeAmount(a.conveyance)],
     ['houseAllowance', 'House', activeAmount(a.houseRent)],
@@ -121,7 +130,7 @@ const advanceAllowanceItems = (payroll) => {
     ['oneTimeAllowance', 'Festival', sp.oneTimeAllowance, true]
   ]
     .map(([key, label, amount, inFull = false]) => ({ key, label, amount: Math.round(Number(amount) || 0), inFull }))
-    .filter((i) => i.amount > 0);
+    .filter((i) => i.amount > 0 && !later.has(i.label));
 };
 
 const isAdvancePaid = (payroll) => Boolean(
@@ -133,6 +142,7 @@ module.exports = {
   isAdvancePaid,
   advanceSplitStatus,
   advanceSplitNote,
+  advanceBalanceLabel,
   ADVANCE_SALARY_PERCENT,
   computeAdvanceSalarySplit,
   applyAdvanceSalarySplit,

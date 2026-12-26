@@ -1,4 +1,4 @@
-import { advanceSplitOf } from '../../utils/advanceSalarySplit';
+import { advanceSplitOf, advanceBalanceLabel } from '../../utils/advanceSalarySplit';
 import GivenInAdvanceBadge from '../../components/HR/GivenInAdvanceBadge';
 import React, { useState, useEffect } from 'react';
 import {
@@ -999,12 +999,13 @@ const PayrollDetail = () => {
               ...(oneTime > 0 ? [['Less: festival allowance (paid in full)', -oneTime]] : []),
               ...(arrears > 0 ? [['Less: arrears (paid in full)', -arrears]] : []),
               ['Less: fuel allowance (held)', -(sp.fuelHeld || 0)],
+              ...(sp.laterAllowances || []).map((a) => [`Less: ${a.label.toLowerCase()} allowance, given after the advance (held)`, -a.amount]),
               ['Base for advance', sp.baseAmount || 0],
               ...(inFull.length ? [['95% of base', Math.floor(((sp.baseAmount || 0) * 95) / 100)]] : []),
               ...(oneTime > 0 ? [['Add: festival allowance', oneTime]] : []),
               ...(arrears > 0 ? [['Add: arrears', arrears]] : []),
               [`Advance (${inFull.length ? `95% + ${inFull.join(' + ')} in full` : '95%'})${payroll.advancePayment?.advancePaidAt ? ` — paid ${new Date(payroll.advancePayment.advancePaidAt).toLocaleDateString('en-GB')}` : ' — not paid yet'}`, sp.advanceAmount || 0, true],
-              [`Balance held (fuel + 5%) — ${payroll.advancePayment?.balancePaidAt
+              [`Balance held (${advanceBalanceLabel(sp)}) — ${payroll.advancePayment?.balancePaidAt
                 ? `paid ${new Date(payroll.advancePayment.balancePaidAt).toLocaleDateString('en-GB')}`
                 : payroll.advancePayment?.advancePaidAt ? 'pending, paid with the regular monthly payroll' : 'paid with the regular monthly payroll'}`, held, true]
             ];
@@ -1013,7 +1014,11 @@ const PayrollDetail = () => {
                 <Typography variant="subtitle1" gutterBottom>Advance salary — payment split</Typography>
                 {payroll.fuelAdjustment?.adjustedAt && (
                   <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                    Fuel updated on {new Date(payroll.fuelAdjustment.adjustedAt).toLocaleDateString('en-GB')}: {formatPKR(payroll.fuelAdjustment.fuel || 0)} → {formatPKR(sp.fuelHeld || 0)}.
+                    Updated on {new Date(payroll.fuelAdjustment.adjustedAt).toLocaleDateString('en-GB')}: {[
+                      Math.round(payroll.fuelAdjustment.fuel || 0) !== (sp.fuelHeld || 0)
+                        ? `fuel ${formatPKR(payroll.fuelAdjustment.fuel || 0)} → ${formatPKR(sp.fuelHeld || 0)}` : '',
+                      ...(sp.laterAllowances || []).map((a) => `${a.label.toLowerCase()} ${formatPKR(a.amount)} added`)
+                    ].filter(Boolean).join(', ')}.
                     {' '}Held part changed from {formatPKR(payroll.fuelAdjustment.heldAmount || 0)} to {formatPKR(held)}; the advance stayed the same.
                   </Typography>
                 )}

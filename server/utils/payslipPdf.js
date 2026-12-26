@@ -248,7 +248,8 @@ async function generatePayslipPDF(payslip, res) {
       const sp = payslip.advanceSplit;
       const fest = Number(sp.oneTimeAllowance) || 0;
       const arr = Number(sp.arrears) || 0;
-      const minus = [sp.fuelHeld > 0 ? 'fuel' : '', fest > 0 ? 'festival' : '', arr > 0 ? 'arrears' : ''].filter(Boolean);
+      const later = (sp.laterAllowances || []).map((a) => a.label.toLowerCase());
+      const minus = [sp.fuelHeld > 0 ? 'fuel' : '', ...later, fest > 0 ? 'festival' : '', arr > 0 ? 'arrears' : ''].filter(Boolean);
       const inFull = [arr > 0 ? 'arrears' : '', fest > 0 ? 'festival' : ''].filter(Boolean);
       const rows = [
         [minus.length ? `Salary part (net - ${minus.join(' - ')})` : 'Base (net)', formatCurrency(sp.baseAmount), ''],
@@ -256,7 +257,7 @@ async function generatePayslipPDF(payslip, res) {
         ...(arr > 0 ? [['+ Arrears (in full)', formatCurrency(arr), '']] : []),
         ...(fest > 0 ? [['+ Festival allowance (in full)', formatCurrency(fest), '']] : []),
         [inFull.length ? `Advance (95% + ${inFull.join(' + ')})` : 'Advance (95%)', formatCurrency(sp.advanceAmount), sp.advanceStatus],
-        [sp.fuelHeld > 0 ? 'Balance (fuel + 5%)' : 'Balance (5%)', formatCurrency(sp.heldAmount), sp.balanceStatus]
+        [`Balance (${[sp.fuelHeld > 0 ? 'fuel' : '', ...later, '5%'].filter(Boolean).join(' + ')})`, formatCurrency(sp.heldAmount), sp.balanceStatus]
       ];
       const boldFrom = rows.length - 2;
       const boxH = 16 + rows.length * 14 + 6;

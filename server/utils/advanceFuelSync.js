@@ -4,15 +4,23 @@
  * An advance payroll is made early, so it carries the fuel the employee had that day. When the month's fuel is
  * updated later, only the held part changes: the advance (95%) and its Finance payment stay as they were.
  * - The payroll itself (fuel, total earnings, tax, net, held) shows the new figures: payslip and HR reports.
+ * - An allowance the employee was given only after the advance was approved (e.g. food) is not in the advance, so it
+ *   is added to the held part in full (advanceSplit.laterAllowances). Allowances the advance had are left alone.
  * - payroll.fuelAdjustment keeps the figures the advance was approved on. The advance payment voucher is always
  *   booked on those (advanceBookedPayroll); the month's regular payment books the difference.
  */
 const mongoose = require('mongoose');
-const { fuelAllowanceAmount, resolveEmployeeIncomeTax } = require('./allowanceHelpers');
+const { activeAmount, fuelAllowanceAmount, vehicleAllowanceAmount, resolveEmployeeIncomeTax } = require('./allowanceHelpers');
 const { advanceSplitOf, computeAdvanceSalarySplit } = require('./advanceSalarySplit');
 
 const plain = (doc) => (doc?.toObject ? doc.toObject() : doc);
 const rupee = (n) => Math.round(Number(n) || 0);
+
+const LATER_ALLOWANCES = [
+  ['conveyance', 'Conveyance'], ['food', 'Food'], ['mobile', 'Mobile'], ['vehicle', 'Vehicle'], ['medical', 'Medical'],
+  ['houseRent', 'House'], ['special', 'Special'], ['other', 'Other']
+];
+const amountOf = (allowances, key) => rupee(key === 'vehicle' ? vehicleAllowanceAmount(allowances) : activeAmount(allowances?.[key]));
 
 const hasFuelAdjustment = (payroll) => Boolean(payroll?.isAdvancePayroll && payroll?.fuelAdjustment?.adjustedAt);
 
@@ -21,14 +29,16 @@ const advanceBookedPayroll = (payroll) => {
   if (!hasFuelAdjustment(payroll)) return payroll;
   const row = plain(payroll);
   const was = row.fuelAdjustment;
+  const { laterAllowances = [], ...split } = row.advanceSplit || {};
+  const notYetGiven = Object.fromEntries((laterAllowances || []).map((a) => [a.key, { isActive: false, amount: 0 }]));
   return {
     ...row,
-    allowances: { ...row.allowances, fuel: { isActive: was.fuel > 0, amount: was.fuel } },
+    allowances: { ...row.allowances, ...notYetGiven, fuel: { isActive: was.fuel > 0, amount: was.fuel } },
     totalEarnings: was.totalEarnings,
     incomeTax: was.incomeTax,
     totalDeductions: was.totalDeductions,
     netSalary: was.netSalary,
-    advanceSplit: { ...row.advanceSplit, netSalary: rupee(was.netSalary), fuelHeld: was.fuelHeld, heldAmount: was.heldAmount }
+    advanceSplit: { ...split, netSalary: rupee(was.netSalary), fuelHeld: was.fuelHeld, heldAmount: was.heldAmount }
   };
 };
 
@@ -45,18 +55,19 @@ const advanceBalanceBooking = (payroll) => {
   return { booked, held, tax, earnings: held - booked + tax };
 };
 
-/** The employee's fuel for the payroll month, the way the regular payroll takes it */
-const fuelForMonth = (payroll, employee) => {
+/** The employee's allowances for the payroll month, the way the regular payroll takes them (null = no pay) */
+const allowancesForMonth = (payroll, employee) => {
   const { applyPayrollProration } = require('./payrollPartialSalaryPay');
   const { allowances, skipPayroll } = applyPayrollProration(employee, payroll.month, payroll.year, payroll.grossSalary);
-  if (skipPayroll) return fuelAllowanceAmount(payroll.allowances);
+  if (skipPayroll) return null;
   const cut = Number(payroll.salaryPercentageCut?.percentage) || 0;
-  const fuel = fuelAllowanceAmount(allowances);
-  return cut > 0 ? rupee((fuel * (100 - cut)) / 100) : fuel;
+  const afterCut = (amount) => (cut > 0 ? rupee((amount * (100 - cut)) / 100) : amount);
+  return { fuel: afterCut(fuelAllowanceAmount(allowances)), of: (key) => afterCut(amountOf(allowances, key)) };
 };
 
 /**
- * Update the fuel of a month's advance payrolls from the employees' current fuel allowance.
+ * Update the held part of a month's advance payrolls from the employees' current fuel allowance and the allowances
+ * given to them after the advance.
  * Left as they are (reported in skipped): paid, on hold, or already in the month's regular payment.
  */
 const syncAdvanceHeldFuel = async ({ month, year, employeeIds = null, userId = null }) => {
@@ -93,15 +104,25 @@ const syncAdvanceHeldFuel = async ({ month, year, employeeIds = null, userId = n
     const employee = employees.get(String(payroll.employee));
     if (!employee) continue;
     const oldFuel = fuelAllowanceAmount(payroll.allowances);
-    const fuel = fuelForMonth(payroll, employee);
-    if (rupee(oldFuel) === rupee(fuel)) continue;
+    const now = allowancesForMonth(payroll, employee);
+    if (!now) continue;
+    const { fuel } = now;
+    // Only what the advance did not have at all, or what an earlier update added
+    const before = payroll.advanceSplit?.laterAllowances || [];
+    const later = LATER_ALLOWANCES
+      .filter(([key]) => amountOf(payroll.allowances, key) === 0 || before.some((a) => a.key === key))
+      .map(([key, label]) => ({ key, label, old: amountOf(payroll.allowances, key), amount: now.of(key) }));
+    const laterChanged = later.filter((a) => a.old !== a.amount);
+    if (rupee(oldFuel) === rupee(fuel) && !laterChanged.length) continue;
+    const laterChange = laterChanged.reduce((t, a) => t + a.amount - a.old, 0);
 
     const who = {
       employeeId: employee.employeeId,
       name: `${employee.firstName || ''} ${employee.lastName || ''}`.trim(),
       batchNumber: payroll.advanceBatchNumber || '',
       oldFuel: rupee(oldFuel),
-      newFuel: rupee(fuel)
+      newFuel: rupee(fuel),
+      allowances: laterChanged.map(({ label, old, amount }) => ({ label, old, amount }))
     };
     if (payroll.salaryHold?.isHeld) {
       result.skipped.push({ ...who, reason: 'Salary is on hold' });
@@ -113,8 +134,12 @@ const syncAdvanceHeldFuel = async ({ month, year, employeeIds = null, userId = n
     }
 
     settings = settings || await loadPayrollTaxSettings();
-    const allowances = { ...payroll.allowances, fuel: { isActive: fuel > 0, amount: fuel } };
-    // Only the change of tax caused by fuel is applied, so a tax corrected by hand is kept
+    const allowances = {
+      ...payroll.allowances,
+      ...Object.fromEntries(laterChanged.map((a) => [a.key, { isActive: a.amount > 0, amount: a.amount }])),
+      fuel: { isActive: fuel > 0, amount: fuel }
+    };
+    // Only the change of tax caused by this update is applied, so a tax corrected by hand is kept
     const taxOf = (allow) => calculateTaxForExistingPayroll({ payroll: { ...payroll, allowances: allow }, employee, settings });
     const [taxBefore, taxAfter] = [await taxOf(payroll.allowances), await taxOf(allowances)];
     const taxChange = resolveEmployeeIncomeTax(employee, taxAfter.totalTax).tax
@@ -122,12 +147,12 @@ const syncAdvanceHeldFuel = async ({ month, year, employeeIds = null, userId = n
 
     const next = {
       allowances,
-      totalEarnings: (Number(payroll.totalEarnings) || 0) - oldFuel + fuel,
+      totalEarnings: (Number(payroll.totalEarnings) || 0) - oldFuel + fuel + laterChange,
       incomeTax: Math.max(0, (Number(payroll.incomeTax) || 0) + taxChange)
     };
     const appliedTaxChange = next.incomeTax - (Number(payroll.incomeTax) || 0);
     next.totalDeductions = (Number(payroll.totalDeductions) || 0) + appliedTaxChange;
-    next.netSalary = (Number(payroll.netSalary) || 0) - oldFuel + fuel - appliedTaxChange;
+    next.netSalary = (Number(payroll.netSalary) || 0) - oldFuel + fuel + laterChange - appliedTaxChange;
 
     // Still Draft: nothing approved or booked yet, so the whole split is simply worked out again
     const isDraft = payroll.status === 'Draft';
@@ -139,13 +164,22 @@ const syncAdvanceHeldFuel = async ({ month, year, employeeIds = null, userId = n
       continue;
     }
 
+    const laterAllowances = later.filter((a) => a.amount > 0).map(({ key, label, amount }) => ({ key, label, amount }));
+    const { laterAllowances: _earlier, ...splitFigures } = split;
     const set = {
       'allowances.fuel': allowances.fuel,
+      ...Object.fromEntries(laterChanged.map((a) => [`allowances.${a.key}`, allowances[a.key]])),
       totalEarnings: next.totalEarnings,
       incomeTax: next.incomeTax,
       totalDeductions: next.totalDeductions,
       netSalary: next.netSalary,
-      advanceSplit: { ...split, netSalary: rupee(next.netSalary), fuelHeld: rupee(fuel), heldAmount },
+      advanceSplit: {
+        ...splitFigures,
+        netSalary: rupee(next.netSalary),
+        fuelHeld: rupee(fuel),
+        heldAmount,
+        ...(!isDraft && laterAllowances.length ? { laterAllowances } : {})
+      },
       // First update keeps the figures the advance was approved on; later ones never replace them
       fuelAdjustment: isDraft ? null : {
         ...(hasFuelAdjustment(payroll) ? payroll.fuelAdjustment : {

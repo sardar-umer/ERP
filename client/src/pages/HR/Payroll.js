@@ -58,7 +58,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 
 import { useData } from '../../contexts/DataContext';
-import { advanceSplitOf } from '../../utils/advanceSalarySplit';
+import { advanceSplitOf, advanceUpdateText } from '../../utils/advanceSalarySplit';
 import GivenInAdvanceBadge from '../../components/HR/GivenInAdvanceBadge';
 import api from '../../services/authService';
 import MonthlyPayrollApprovalSection from '../../components/HR/MonthlyPayrollApprovalSection';
@@ -1539,12 +1539,12 @@ Do you want to:
 
         const advanceFuel = response.data.data.advanceFuel || {};
         (advanceFuel.updated || []).forEach((row) => {
-          message += `\n⛽ Advance salary ${row.employeeId} ${row.name}: fuel ${row.oldFuel.toLocaleString()} → ${row.newFuel.toLocaleString()}, held ${row.oldHeld.toLocaleString()} → ${row.newHeld.toLocaleString()}`;
+          message += `\n⛽ Advance salary ${row.employeeId} ${row.name}: ${advanceUpdateText(row)}, held ${row.oldHeld.toLocaleString()} → ${row.newHeld.toLocaleString()}`;
         });
         (advanceFuel.skipped || []).forEach((row) => {
-          message += `\n⚠️  Advance salary ${row.employeeId} ${row.name}: fuel not updated (${row.reason})`;
+          message += `\n⚠️  Advance salary ${row.employeeId} ${row.name}: held part not updated (${row.reason})`;
         });
-        if (advanceFuel.error) message += `\n⚠️  Fuel of advance salaries could not be updated: ${advanceFuel.error}`;
+        if (advanceFuel.error) message += `\n⚠️  Held part of advance salaries could not be updated: ${advanceFuel.error}`;
 
         if (errorCount > 0) {
           message += `\n⚠️  Errors: ${errorCount} (see console for details)`;

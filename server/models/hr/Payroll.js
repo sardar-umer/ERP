@@ -130,7 +130,12 @@ const payrollSchema = new mongoose.Schema({
     // One-time special allowance: paid 100% with the advance (outside the 95% / fuel hold)
     oneTimeAllowance: { type: Number, default: 0 },
     // Arrears picked for the advance (appliedArrears): paid 100% with the advance too
-    arrears: { type: Number, default: 0 }
+    arrears: { type: Number, default: 0 },
+    // Allowances given to the employee after the advance was approved (e.g. food): paid in full with the held part
+    laterAllowances: {
+      type: [{ _id: false, key: String, label: String, amount: { type: Number, default: 0 } }],
+      default: undefined
+    }
   },
   // Fuel updated after the advance was approved (utils/advanceFuelSync): the figures the advance was approved and
   // booked on. The payroll's own figures are the updated ones; only the held part changed, never the advance.
