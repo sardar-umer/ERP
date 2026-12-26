@@ -136,9 +136,26 @@ const buildTaxResult = ({
     const coveredByArrears = (i) => Number(arrearsAmt) > 0
       || pm.some((m) => fyIndex(m.month) > i && Number(m.arrears) > 0);
     const joinIndex = joinedThisFy ? fyIndex(pkt.getUTCMonth() + 1) : null;
+    // Joined after the 15th, but already entered when the joining month's payroll was run: Sidat had that month's
+    // salary, so its arrears are exempt like any joining month (Jahnzaib 06685, joined 16 November = Sidat 11)
+    if (joinIndex != null && joinIndex < fyIndex(payrollMonth) && !paid.has(joinIndex) && !missed.includes(joinIndex)
+      && (cancelledMonths || []).some((c) => c.entered && fyIndex(c.month) === joinIndex)) {
+      missed.unshift(joinIndex);
+    }
     if (Array.isArray(priorMonths) && normalSalaryExempt != null) {
-      missed.filter((i) => i !== joinIndex && !coveredByArrears(i))
-        .forEach((i) => gapExemptions.push({ month: fyMonthOf(i), amount: Number(normalSalaryExempt) || 0 }));
+      const exempt = Number(normalSalaryExempt) || 0;
+      const gaps = missed.filter((i) => i !== joinIndex && !coveredByArrears(i));
+      // Away for 2 or more months in a row and back: no exemption for those months, and the months before leaving
+      // count without the medical % too (Zeeshan 2880, away September–November = Sidat 304). One month away keeps
+      // the exemption as above (Naveed 5691)
+      const longGap = joinedThisFy ? [] : gaps.filter((i) => gaps.includes(i - 1) || gaps.includes(i + 1));
+      gaps.filter((i) => !longGap.includes(i))
+        .forEach((i) => gapExemptions.push({ month: fyMonthOf(i), amount: exempt }));
+      if (longGap.length) {
+        const lastAway = Math.max(...longGap);
+        pm.filter((m) => fyIndex(m.month) < lastAway)
+          .forEach(() => gapExemptions.push({ month: fyMonthOf(longGap[0]), amount: -exempt }));
+      }
     }
     if (toppedUp) return true;
     const missedFull = missed.filter((i) => i !== joinIndex);
@@ -443,6 +460,59 @@ const paidMonthForTax = (payroll, settings) => {
 };
 
 /**
+ * Joining month of employees who joined this FY and were entered before that month's payroll was run, with the
+ * salary of the days worked in it. The run is the day most of the month's regular payrolls were made.
+ * @returns {Promise<Map<string, { month: number, year: number, gross: number }>>} employeeId → joining month
+ */
+const joiningMonthsEnteredBeforeRun = async ({ payrollMonth, payrollYear, employeeIds = null }) => {
+  const result = new Map();
+  const pm = Number(payrollMonth);
+  const fyStartYear = pm >= 7 ? Number(payrollYear) : Number(payrollYear) - 1;
+  const PKT = 5 * 60 * 60 * 1000;
+  const Employee = require('../models/hr/Employee');
+  const Payroll = require('../models/hr/Payroll');
+  const joiners = await Employee.find({
+    hireDate: {
+      $gte: new Date(Date.UTC(fyStartYear, 6, 1) - PKT),
+      $lt: new Date(Date.UTC(Number(payrollYear), pm - 1, 1) - PKT)
+    },
+    ...(employeeIds ? { _id: { $in: employeeIds } } : {})
+  }).select('hireDate createdAt salary.gross').lean();
+  if (!joiners.length) return result;
+
+  const days = await Payroll.aggregate([
+    { $match: { ...priorFyMonthsFilter(payrollMonth, payrollYear), isAdvancePayroll: { $ne: true }, createdAt: { $type: 'date' } } },
+    {
+      $group: {
+        _id: { year: '$year', month: '$month', day: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: '+05:00' } } },
+        count: { $sum: 1 },
+        first: { $min: '$createdAt' }
+      }
+    },
+    { $sort: { count: -1 } }
+  ]);
+  const runOf = new Map();
+  days.forEach((d) => {
+    const key = `${d._id.year}|${d._id.month}`;
+    if (!runOf.has(key)) runOf.set(key, d.first);
+  });
+
+  joiners.forEach((e) => {
+    const joined = new Date(new Date(e.hireDate).getTime() + PKT);
+    const month = joined.getUTCMonth() + 1;
+    const year = joined.getUTCFullYear();
+    const run = runOf.get(`${year}|${month}`);
+    if (!run || !e.createdAt || new Date(e.createdAt) >= run) return;
+    const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const daysWorked = daysInMonth - joined.getUTCDate() + 1;
+    result.set(String(e._id), {
+      month, year, gross: Math.round(((Number(e.salary?.gross) || 0) * daysWorked) / daysInMonth)
+    });
+  });
+  return result;
+};
+
+/**
  * Tax-year context per employee from their payrolls earlier in this FY (not Cancelled):
  *   priorFyArrears  — arrears paid, kept in the annual taxable figure until June
  *   priorPaidMonths — months already paid, so a month with no pay (e.g. a joining month paid later as
@@ -485,6 +555,19 @@ const loadTaxYearContextByEmployee = async ({ payrollMonth, payrollYear, employe
     const id = String(p.employee);
     if (!cancelledByEmployee.has(id)) cancelledByEmployee.set(id, []);
     cancelledByEmployee.get(id).push({ month: p.month, gross: Math.round(Number(p.grossSalary) || 0) });
+  });
+
+  // Joiners of this FY entered in the system before their joining month's payroll was run, but not paid in it (paid
+  // later as arrears): Sidat had that month's salary, so its arrears are exempt up to it. Entered after the run →
+  // taxed in full. (Saad 06691 entered 20 November, run 25 November = Sidat 463; Ahsan 06696 entered 1 December in full)
+  const entered = await joiningMonthsEnteredBeforeRun({ payrollMonth, payrollYear, employeeIds });
+  entered.forEach((rec, id) => {
+    if (byMonth.has(`${id}|${rec.year}|${rec.month}`)) return;
+    const list = cancelledByEmployee.get(id) || [];
+    const recorded = list.find((c) => Number(c.month) === rec.month);
+    if (recorded) recorded.entered = true;
+    else list.push({ month: rec.month, gross: rec.gross, entered: true });
+    cancelledByEmployee.set(id, list);
   });
 
   const map = new Map();
