@@ -67,9 +67,11 @@ import {
   downloadPayrollCompanySummaryExcel,
   getNetPayableColumnLabel,
   openPayrollCompanySummaryPrint,
+  ADVANCE_INCLUDED_LABEL,
   PROJECT_SUMMARY_AMOUNT_COLUMNS,
   aggregatePayrollBreakdownFromRows
 } from '../../utils/payrollFinanceSummaryReport';
+import GivenInAdvanceBadge from '../../components/HR/GivenInAdvanceBadge';
 import useClientPagination from '../../hooks/useClientPagination';
 
 const SR_MANAGER_ACCOUNTS_NAME = 'Muhammad Iftikhar Rashid';
@@ -452,7 +454,19 @@ export default function FinancePayroll() {
     }
     const balanceAmount = balanceRows.reduce((sum, row) => sum + payAmountOfRow(row, false), 0);
     if (balanceAmount > 0) {
-      lines.push({ side: 'Debit', label: `Salaries Payable — advance salary balance (${balanceRows.length})`, amount: balanceAmount });
+      // Fuel updated after the advance: the difference goes to salary expense (and income tax), as in the voucher
+      const booking = balanceRows.reduce((acc, row) => ({
+        booked: acc.booked + (row.advanceBalanceBooking?.booked ?? payAmountOfRow(row, false)),
+        tax: acc.tax + (row.advanceBalanceBooking?.tax || 0),
+        earnings: acc.earnings + (row.advanceBalanceBooking?.earnings || 0)
+      }), { booked: 0, tax: 0, earnings: 0 });
+      lines.push({ side: 'Debit', label: `Salaries Payable — advance salary balance (${balanceRows.length})`, amount: booking.booked });
+      if (booking.earnings) {
+        lines.push({ side: booking.earnings > 0 ? 'Debit' : 'Credit', label: 'Salaries Expense — fuel updated after advance', amount: Math.abs(booking.earnings) });
+      }
+      if (booking.tax) {
+        lines.push({ side: booking.tax > 0 ? 'Credit' : 'Debit', label: 'Income Tax (WHT) — fuel updated after advance', amount: Math.abs(booking.tax) });
+      }
       lines.push({ side: 'Credit', label: 'Bank Payment — advance salary balance (fuel + 5%)', amount: balanceAmount });
     }
     const totalDebit = lines.filter((l) => l.side === 'Debit').reduce((sum, l) => sum + l.amount, 0);
@@ -1455,6 +1469,10 @@ export default function FinancePayroll() {
                         {PROJECT_SUMMARY_AMOUNT_COLUMNS.map((col) => (
                           <TableCell key={col.key} align="right">
                             {fmt(getPayrollColumnAmount(row, col.key))}
+                            {/* Regular payroll: allowances the employee's advance already covers */}
+                            {!isAdvanceMode && row.isAdvancePayroll && (
+                              <GivenInAdvanceBadge payroll={row} itemKey={col.key} sx={{ display: 'flex', width: 'fit-content', ml: 'auto', mt: 0.25 }} />
+                            )}
                           </TableCell>
                         ))}
                         <TableCell align="right">{fmt(row.netPayable ?? row.netSalary)}</TableCell>
@@ -1589,6 +1607,18 @@ export default function FinancePayroll() {
                 ))}
               </TableBody>
               <TableFooter>
+                {companySummary.hasAdvance ? (
+                  <TableRow>
+                    <TableCell colSpan={2} align="right">{ADVANCE_INCLUDED_LABEL}</TableCell>
+                    <TableCell align="right">{companySummary.totals.advanceCount}</TableCell>
+                    {PROJECT_SUMMARY_AMOUNT_COLUMNS.map((col) => (
+                      <TableCell key={col.key} align="right">
+                        {companySummary.totals.advanceByColumn[col.key] ? fmt(companySummary.totals.advanceByColumn[col.key]) : ''}
+                      </TableCell>
+                    ))}
+                    <TableCell colSpan={companySummary.hasHeld ? 4 : 2} />
+                  </TableRow>
+                ) : null}
                 <TableRow>
                   <TableCell colSpan={2} align="right" sx={grandTotalRowSx}>
                     <strong>Grand Total (All Companies)</strong>

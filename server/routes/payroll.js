@@ -456,7 +456,7 @@ router.get('/monthly',
 
     // Select only essential fields for list view to improve performance
     const query = Payroll.find(matchStage)
-      .select('month year basicSalary houseRentAllowance medicalAllowance grossSalary totalEarnings salaryPercentageCut netSalary status employee createdAt remarks isCashSalary proration salaryHold isAdvancePayroll advancePayrollReason advancePayrollDate advanceBatch advanceBatchNumber advanceSplit advancePayment oneTimeAllowance')
+      .select('month year basicSalary houseRentAllowance medicalAllowance grossSalary totalEarnings salaryPercentageCut netSalary status employee createdAt remarks isCashSalary proration salaryHold isAdvancePayroll advancePayrollReason advancePayrollDate advanceBatch advanceBatchNumber advanceSplit advancePayment oneTimeAllowance allowances arrears')
       .populate({
         path: 'employee',
         select: 'firstName lastName employeeId placementProject placementDepartment cashSalary',
@@ -2230,12 +2230,27 @@ router.post('/', [
       console.log(`✅ Batch ${batchIndex + 1}/${batches.length} completed`);
     }
 
+    // Advance salaries of the month: their held part (fuel + 5%) takes the current fuel, like the payrolls made
+    // here. The advance itself never changes. A failure must not lose the payrolls of this run.
+    let advanceFuel = { updated: [], skipped: [] };
+    if (!isAdvance) {
+      try {
+        advanceFuel = await require('../utils/advanceFuelSync').syncAdvanceHeldFuel({
+          month, year, employeeIds: selectedEmployeeIds, userId: req.user.id
+        });
+      } catch (fuelErr) {
+        console.error('Failed to update fuel of advance salaries:', fuelErr);
+        advanceFuel.error = fuelErr.message;
+      }
+    }
+
     if (createdPayrolls.length === 0) {
       console.log('ℹ️ No new payroll records to create (all employees skipped or errored)');
       return res.status(200).json({
         success: true,
         message: `No new payrolls created for ${month}/${year}`,
         data: {
+          advanceFuel,
           payrolls: [],
           summary: {
             totalEmployees: activeEmployees.length,
@@ -2349,6 +2364,7 @@ router.post('/', [
         : `Successfully generated ${populatedPayrolls.length} payrolls for ${month}/${year}`,
       data: {
         advanceBatch: advanceBatch ? { _id: advanceBatch._id, batchNumber: advanceBatch.batchNumber } : null,
+        advanceFuel,
         payrolls: populatedPayrolls,
         summary: {
           totalEmployees: activeEmployees.length,

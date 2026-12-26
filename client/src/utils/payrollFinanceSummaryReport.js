@@ -1,5 +1,9 @@
 import { brandPrintHtml } from './tovusPrintBrand';
-import { advanceSplitOf } from './advanceSalarySplit';
+import { advanceAllowancesOf, advanceSplitOf } from './advanceSalarySplit';
+
+/** Row of the company summary: allowances inside the columns that advance salaries already cover */
+export const ADVANCE_INCLUDED_LABEL = 'Of which already in advance salary';
+
 const esc = (value) => String(value ?? '—')
   .replace(/&/g, '&amp;')
   .replace(/</g, '&lt;')
@@ -209,6 +213,7 @@ const createCompanySummaryRow = (company) => ({
   advanceAmount: 0,
   advancePaid: 0,
   advanceHeld: 0,
+  advanceByColumn: {}, // allowances already in the advance, by column
   oneTimeCount: 0
 });
 
@@ -241,6 +246,9 @@ const addPayrollToCompanySummary = (entry, payroll) => {
     const split = advanceSplitOf(payroll);
     entry.advancePaid += split.advanceAmount;
     entry.advanceHeld += split.heldAmount;
+    advanceAllowancesOf(payroll).items.forEach((item) => {
+      entry.advanceByColumn[item.key] = (entry.advanceByColumn[item.key] || 0) + item.amount;
+    });
   }
 };
 
@@ -286,18 +294,20 @@ export const buildPayrollProjectSummary = buildPayrollCompanySummary;
 
 const buildSummaryHtml = ({ periodLabel, company = {}, summary }) => {
   const netPayableLabel = getNetPayableColumnLabel(periodLabel);
+  // Print only: columns that are zero for every company are left out so the page fits (Excel keeps them all)
+  const columns = PROJECT_SUMMARY_AMOUNT_COLUMNS.filter((col) => summary.totals[col.key]);
   const headerCells = `
     <th>Sr No</th>
     <th>Company Name</th>
     <th class="num">No of Employees</th>
-    ${PROJECT_SUMMARY_AMOUNT_COLUMNS.map((col) => `<th class="num">${esc(col.label)}</th>`).join('')}
+    ${columns.map((col) => `<th class="num">${esc(col.label)}</th>`).join('')}
     <th class="num">${esc(netPayableLabel)}</th>
     ${summary.hasHeld ? '<th class="num">On Hold (not paid)</th><th class="num">Net to Pay</th>' : ''}
     ${summary.hasAdvance ? '<th class="num">Advance Salary (net)</th><th class="num">Advance Paid (95% + arrears/festival in full)</th><th class="num">Balance Held (fuel + 5%)</th>' : ''}
   `;
 
   const rowsHtml = summary.rows.map((row, index) => {
-    const amountCells = PROJECT_SUMMARY_AMOUNT_COLUMNS
+    const amountCells = columns
       .map((col) => `<td class="num">${fmtMoney(row[col.key])}</td>`)
       .join('');
     return `
@@ -315,7 +325,7 @@ const buildSummaryHtml = ({ periodLabel, company = {}, summary }) => {
     `;
   }).join('');
 
-  const totalAmountCells = PROJECT_SUMMARY_AMOUNT_COLUMNS
+  const totalAmountCells = columns
     .map((col) => `<td class="num"><strong>${fmtMoney(summary.totals[col.key])}</strong></td>`)
     .join('');
 
@@ -350,12 +360,17 @@ const buildSummaryHtml = ({ periodLabel, company = {}, summary }) => {
     th, td { border: 1px solid #999; padding: 5px 6px; text-align: left; vertical-align: middle; }
     th { background: #d9d9d9; font-weight: 700; text-align: center; }
     td.num, th.num { text-align: right; white-space: nowrap; }
+    /* Up to ~28 columns on one landscape page: headings wrap and text is small, then the auto-fit shrinks as
+       needed, so the last columns are never cut (.tv-fit twice: must win over the shared print style) */
+    .tv-fit.tv-fit table th { font-size: 9px !important; white-space: normal; padding: 3px 2px !important; text-align: center; }
+    .tv-fit.tv-fit table td { font-size: 9px !important; padding: 3px 2px !important; }
     tfoot td {
       font-weight: 800;
       background: #e5e7eb;
       font-size: 10px;
       color: #111;
     }
+    tfoot tr.in-advance td { font-weight: 400; background: #fff; }
     tfoot strong { font-weight: 800; }
   </style>
 </head>
@@ -369,6 +384,12 @@ const buildSummaryHtml = ({ periodLabel, company = {}, summary }) => {
     </thead>
     <tbody>${rowsHtml}</tbody>
     <tfoot>
+      ${summary.hasAdvance ? `<tr class="in-advance">
+        <td colspan="2" align="right">${esc(ADVANCE_INCLUDED_LABEL)}</td>
+        <td class="num">${summary.totals.advanceCount}</td>
+        ${columns.map((col) => `<td class="num">${summary.totals.advanceByColumn[col.key] ? fmtMoney(summary.totals.advanceByColumn[col.key]) : ''}</td>`).join('')}
+        <td colspan="${summary.hasHeld ? 6 : 4}"></td>
+      </tr>` : ''}
       <tr>
         <td colspan="2" align="right"><strong>Grand Total (All Companies)</strong></td>
         <td class="num"><strong>${summary.totals.employeeCount}</strong></td>
@@ -443,7 +464,8 @@ export const openPayrollCompanySummaryPrint = ({ periodLabel, company = {}, summ
   const html = brandPrintHtml(buildSummaryHtml({ periodLabel, company, summary }), {
     title: 'Payroll Summary',
     docRef: periodLabel,
-    pageSize: 'A4 landscape'
+    pageSize: 'A4 landscape',
+    minScale: 0.55 // wide table: shrink rather than cut the last columns
   });
   return printHtmlInHiddenFrame(html);
 };
@@ -558,6 +580,17 @@ export const downloadPayrollCompanySummaryExcel = async ({ periodLabel, summary 
     dataRow.height = 20;
     styleDataRow(dataRow, colCount);
   });
+
+  if (summary.hasAdvance) {
+    const advanceRow = worksheet.addRow([
+      '',
+      ADVANCE_INCLUDED_LABEL,
+      summary.totals.advanceCount,
+      ...PROJECT_SUMMARY_AMOUNT_COLUMNS.map((col) => summary.totals.advanceByColumn[col.key] || '')
+    ]);
+    advanceRow.height = 28;
+    styleDataRow(advanceRow, colCount);
+  }
 
   const footerRow = worksheet.addRow([
     '',

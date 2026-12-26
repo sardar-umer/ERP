@@ -1,5 +1,5 @@
 const express = require('express');
-const { advanceSplitStatus } = require('../utils/advanceSalarySplit');
+const { advanceSplitStatus, advanceAllowanceItems, isAdvancePaid } = require('../utils/advanceSalarySplit');
 const {
   vehicleFuelTotal,
   vehicleAllowanceAmount,
@@ -594,6 +594,9 @@ router.get('/monthly',
               advanceFestival: Number(sp.oneTimeAllowance) || 0,
               advanceBalance: sp.heldAmount,
               advanceFuelHeld: sp.fuelHeld,
+              // Allowances the advance already covers (the month's payroll does not pay them again)
+              advanceAllowances: advanceAllowanceItems(employee),
+              advanceIsPaid: isAdvancePaid(employee),
               advanceStatus: sp.advanceStatus,
               advanceBalanceStatus: sp.balanceStatus
             };
@@ -1025,6 +1028,7 @@ function convertToCSV(reportData, options = {}) {
     'Advance: Festival (in full)',
     'Advance Paid (total)',
     'Balance Held (fuel + 5%)',
+    'Allowances Given in Advance',
     ...(showsLeft ? ['Left to Pay (with this payroll)'] : [])
   ];
 
@@ -1087,6 +1091,9 @@ function convertToCSV(reportData, options = {}) {
       row.isAdvancePayroll ? Math.round(row.advanceFestival || 0) : '', // festival allowance paid in full
       row.isAdvancePayroll ? Math.round(row.advanceAmount || 0) : '', // advance paid early (total)
       row.isAdvancePayroll ? Math.round(row.advanceBalance || 0) : '', // Balance held, paid with the monthly payroll
+      (row.advanceAllowances || []).length
+        ? `${row.advanceAllowances.map((i) => `${i.label} ${i.amount}${i.inFull ? ' in full' : ''}`).join(' + ')}${row.advanceIsPaid ? '' : ' (advance not marked Paid yet)'}`
+        : '', // allowances already in the advance
       ...(showsLeft ? [row.leftToPay] : []) // paid by the month's payroll: net, or the balance after an advance
     ];
 

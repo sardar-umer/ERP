@@ -115,6 +115,7 @@ const mapFinancePayrollEmployee = (employee, projectByEmployeeId) => {
 };
 
 const { advanceSplitOf, isAdvanceBalancePending } = require('./advanceSalarySplit');
+const { advanceBookedPayroll, advanceBalanceBooking } = require('./advanceFuelSync');
 
 const mapBankLetterRow = (payroll, employee, bank) => ({
   employeeId: employee?.employeeId || '—',
@@ -418,7 +419,8 @@ const getFinancePayrollPeriodDetail = async (month, year) => {
         projectId: employee?.projectId || ''
       };
     }).filter((row) => row.heldAmount > 0),
-    payrolls: payrolls.map((row) => ({
+    // Fuel updated after the advance: until the advance is paid, Finance works on the figures it was approved on
+    payrolls: payrolls.map((row) => (row.isAdvancePayroll && !row.advancePayment?.advancePaidAt ? advanceBookedPayroll(row) : row)).map((row) => ({
       _id: row._id,
       status: row.status,
       isAdvancePayroll: Boolean(row.isAdvancePayroll),
@@ -428,6 +430,7 @@ const getFinancePayrollPeriodDetail = async (month, year) => {
       advanceBatchNumber: row.advanceBatchNumber || '',
       advanceSplit: row.isAdvancePayroll ? advanceSplitOf(row) : null,
       advanceBalancePending: isAdvanceBalancePending(row),
+      advanceBalanceBooking: isAdvanceBalancePending(row) ? advanceBalanceBooking(row) : null,
       advancePaidAt: row.advancePayment?.advancePaidAt || null,
       balancePaidAt: row.advancePayment?.balancePaidAt || null,
       salaryHold: row.salaryHold?.isHeld ? {

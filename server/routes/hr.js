@@ -3271,6 +3271,7 @@ router.post('/employees/import-fuel-allowance', authorize('hr_manager', 'hr_admi
     let notFoundCount = 0;
     const unmatchedList = [];
     const updatedDetails = [];
+    const updatedEmployeeIds = [];
 
     const month = req.body.month;
     const year = req.body.year;
@@ -3313,6 +3314,7 @@ router.post('/employees/import-fuel-allowance', authorize('hr_manager', 'hr_admi
       );
 
       updatedCount++;
+      updatedEmployeeIds.push(emp._id);
       updatedDetails.push({
         employeeId: emp.employeeId,
         name: `${emp.firstName || ''} ${emp.lastName || ''}`.trim(),
@@ -3326,7 +3328,8 @@ router.post('/employees/import-fuel-allowance', authorize('hr_manager', 'hr_admi
           employee: emp._id,
           month: String(month).padStart(2, '0'),
           year: Number(year),
-          status: 'Draft'
+          status: 'Draft',
+          isAdvancePayroll: { $ne: true } // advances are updated together below
         });
 
         if (draftPayroll) {
@@ -3340,6 +3343,24 @@ router.post('/employees/import-fuel-allowance', authorize('hr_manager', 'hr_admi
       }
     }
 
+    // Advance salaries of the month (this month in Pakistan when none was sent): the held part takes the new fuel
+    let advanceFuel = { updated: [], skipped: [] };
+    if (updatedEmployeeIds.length) {
+      const nowPk = new Date(Date.now() + 5 * 60 * 60 * 1000);
+      const hasPeriod = Number(month) > 0 && Number(year) > 0;
+      try {
+        advanceFuel = await require('../utils/advanceFuelSync').syncAdvanceHeldFuel({
+          month: hasPeriod ? month : nowPk.getUTCMonth() + 1,
+          year: hasPeriod ? year : nowPk.getUTCFullYear(),
+          employeeIds: updatedEmployeeIds,
+          userId: req.user?.id || req.user?._id || null
+        });
+      } catch (fuelErr) {
+        console.error('Failed to update fuel of advance salaries:', fuelErr);
+        advanceFuel.error = fuelErr.message;
+      }
+    }
+
     res.json({
       success: true,
       message: `Fuel Allowance import complete! Updated ${updatedCount} employees. Skipped ${notFoundCount} unmatched.`,
@@ -3348,6 +3369,7 @@ router.post('/employees/import-fuel-allowance', authorize('hr_manager', 'hr_admi
         notFoundCount,
         unmatchedList,
         updatedDetails,
+        advanceFuel,
         totalProcessed: rawData.length
       }
     });

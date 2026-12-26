@@ -1,4 +1,5 @@
 import { advanceSplitOf } from '../../utils/advanceSalarySplit';
+import GivenInAdvanceBadge from '../../components/HR/GivenInAdvanceBadge';
 import React, { useState, useEffect } from 'react';
 import {
   Box,
@@ -565,19 +566,19 @@ const PayrollDetail = () => {
                       <TableCell align="right">{formatPKR(displayBasicSalary(payroll))}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell>Conveyance Allowance</TableCell>
+                      <TableCell>Conveyance Allowance <GivenInAdvanceBadge payroll={payroll} itemKey="conveyanceAllowance" /></TableCell>
                       <TableCell align="right">{formatPKR(payroll.allowances.conveyance.amount || 0)}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell>Food Allowance</TableCell>
+                      <TableCell>Food Allowance <GivenInAdvanceBadge payroll={payroll} itemKey="foodAllowance" /></TableCell>
                       <TableCell align="right">{formatPKR(payroll.allowances.food.amount || 0)}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell>Mobile Allowance</TableCell>
+                      <TableCell>Mobile Allowance <GivenInAdvanceBadge payroll={payroll} itemKey="mobileAllowance" /></TableCell>
                       <TableCell align="right">{formatPKR(payroll.allowances?.mobile?.amount || 0)}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell>Vehicle Allowance</TableCell>
+                      <TableCell>Vehicle Allowance <GivenInAdvanceBadge payroll={payroll} itemKey="vehicleAllowance" /></TableCell>
                       <TableCell align="right">{formatPKR(vehicleAllowanceAmount(payroll.allowances))}</TableCell>
                     </TableRow>
                     <TableRow>
@@ -585,19 +586,19 @@ const PayrollDetail = () => {
                       <TableCell align="right">{formatPKR(fuelAllowanceAmount(payroll.allowances))}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell>Special Allowance</TableCell>
+                      <TableCell>Special Allowance <GivenInAdvanceBadge payroll={payroll} itemKey="specialAllowance" /></TableCell>
                       <TableCell align="right">{formatPKR(payroll.allowances.special.amount || 0)}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell>Other Allowance</TableCell>
+                      <TableCell>Other Allowance <GivenInAdvanceBadge payroll={payroll} itemKey="otherAllowance" /></TableCell>
                       <TableCell align="right">{formatPKR(payroll.allowances.other.amount || 0)}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell>Medical Allowance (from allowances)</TableCell>
+                      <TableCell>Medical Allowance (from allowances) <GivenInAdvanceBadge payroll={payroll} itemKey="medicalAllowance" /></TableCell>
                       <TableCell align="right">{formatPKR(payroll.allowances?.medical?.amount || 0)}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell>House Rent Allowance (from allowances)</TableCell>
+                      <TableCell>House Rent Allowance (from allowances) <GivenInAdvanceBadge payroll={payroll} itemKey="houseAllowance" /></TableCell>
                       <TableCell align="right">{formatPKR(payroll.allowances?.houseRent?.amount || 0)}</TableCell>
                     </TableRow>
                     
@@ -618,7 +619,7 @@ const PayrollDetail = () => {
                       <TableCell align="right">{formatPKR(payroll.otherBonus || 0)}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell>Arrears</TableCell>
+                      <TableCell>Arrears <GivenInAdvanceBadge payroll={payroll} itemKey="arrears" /></TableCell>
                       <TableCell align="right" sx={{ color: 'warning.main', fontWeight: 600 }}>
                         {formatPKR(payroll.arrears || 0)}
                       </TableCell>
@@ -626,7 +627,7 @@ const PayrollDetail = () => {
                     {payroll.oneTimeAllowance?.amount > 0 && (
                       <TableRow>
                         <TableCell>
-                          Festival Allowance{payroll.oneTimeAllowance.reason ? ` — ${payroll.oneTimeAllowance.reason}` : ''}
+                          Festival Allowance{payroll.oneTimeAllowance.reason ? ` — ${payroll.oneTimeAllowance.reason}` : ''} <GivenInAdvanceBadge payroll={payroll} itemKey="oneTimeAllowance" />
                           <Typography variant="caption" display="block" color="text.secondary">Tax free, this month only</Typography>
                         </TableCell>
                         <TableCell align="right" sx={{ color: 'success.main', fontWeight: 600 }}>
@@ -1010,6 +1011,12 @@ const PayrollDetail = () => {
             return (
               <Box sx={{ mt: 3 }}>
                 <Typography variant="subtitle1" gutterBottom>Advance salary — payment split</Typography>
+                {payroll.fuelAdjustment?.adjustedAt && (
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                    Fuel updated on {new Date(payroll.fuelAdjustment.adjustedAt).toLocaleDateString('en-GB')}: {formatPKR(payroll.fuelAdjustment.fuel || 0)} → {formatPKR(sp.fuelHeld || 0)}.
+                    {' '}Held part changed from {formatPKR(payroll.fuelAdjustment.heldAmount || 0)} to {formatPKR(held)}; the advance stayed the same.
+                  </Typography>
+                )}
                 <TableContainer component={Paper} variant="outlined" sx={{ maxWidth: 640 }}>
                   <Table size="small">
                     <TableBody>

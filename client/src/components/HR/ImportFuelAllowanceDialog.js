@@ -156,6 +156,30 @@ export default function ImportFuelAllowanceDialog({ open, onClose, onImportSucce
               </Alert>
             )}
 
+            {result.advanceFuel?.updated?.length > 0 && (
+              <Alert severity="info">
+                Advance salary: the held part now uses the new fuel. The advance already given did not change.
+                {result.advanceFuel.updated.map((row) => (
+                  <Typography key={row.employeeId} variant="caption" display="block">
+                    {row.employeeId} {row.name}: fuel {fmt(row.oldFuel)} → {fmt(row.newFuel)}, held {fmt(row.oldHeld)} → {fmt(row.newHeld)}
+                  </Typography>
+                ))}
+              </Alert>
+            )}
+            {(result.advanceFuel?.skipped?.length > 0 || result.advanceFuel?.error) && (
+              <Alert severity="warning">
+                Fuel not updated in these advance salaries:
+                {(result.advanceFuel.skipped || []).map((row) => (
+                  <Typography key={row.employeeId} variant="caption" display="block">
+                    {row.employeeId} {row.name}: {row.reason}
+                  </Typography>
+                ))}
+                {result.advanceFuel.error && (
+                  <Typography variant="caption" display="block">{result.advanceFuel.error}</Typography>
+                )}
+              </Alert>
+            )}
+
             <Typography variant="subtitle2" fontWeight={600} sx={{ mt: 1 }}>Updated Employees Preview:</Typography>
             <TableContainer component={Paper} variant="outlined" sx={{ maxHeight: 220 }}>
               <Table size="small" stickyHeader>

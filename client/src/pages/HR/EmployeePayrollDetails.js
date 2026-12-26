@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import GivenInAdvanceBadge from '../../components/HR/GivenInAdvanceBadge';
 import { vehicleAllowanceAmount, fuelAllowanceAmount } from '../../utils/allowanceHelpers';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
@@ -375,19 +376,19 @@ const EmployeePayrollDetails = () => {
                       <TableCell align="right">{formatPKR(displayBasicSalary(currentPayroll))}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell>Conveyance Allowance</TableCell>
+                      <TableCell>Conveyance Allowance <GivenInAdvanceBadge payroll={currentPayroll} itemKey="conveyanceAllowance" /></TableCell>
                       <TableCell align="right">{formatPKR(currentPayroll.allowances?.conveyance?.amount || 0)}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell>Food Allowance</TableCell>
+                      <TableCell>Food Allowance <GivenInAdvanceBadge payroll={currentPayroll} itemKey="foodAllowance" /></TableCell>
                       <TableCell align="right">{formatPKR(currentPayroll.allowances?.food?.amount || 0)}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell>Mobile Allowance</TableCell>
+                      <TableCell>Mobile Allowance <GivenInAdvanceBadge payroll={currentPayroll} itemKey="mobileAllowance" /></TableCell>
                       <TableCell align="right">{formatPKR(currentPayroll.allowances?.mobile?.amount || 0)}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell>Vehicle Allowance</TableCell>
+                      <TableCell>Vehicle Allowance <GivenInAdvanceBadge payroll={currentPayroll} itemKey="vehicleAllowance" /></TableCell>
                       <TableCell align="right">{formatPKR(vehicleAllowanceAmount(currentPayroll.allowances))}</TableCell>
                     </TableRow>
                     <TableRow>
@@ -395,19 +396,19 @@ const EmployeePayrollDetails = () => {
                       <TableCell align="right">{formatPKR(fuelAllowanceAmount(currentPayroll.allowances))}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell>Special Allowance</TableCell>
+                      <TableCell>Special Allowance <GivenInAdvanceBadge payroll={currentPayroll} itemKey="specialAllowance" /></TableCell>
                       <TableCell align="right">{formatPKR(currentPayroll.allowances?.special?.amount || 0)}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell>Other Allowance</TableCell>
+                      <TableCell>Other Allowance <GivenInAdvanceBadge payroll={currentPayroll} itemKey="otherAllowance" /></TableCell>
                       <TableCell align="right">{formatPKR(currentPayroll.allowances?.other?.amount || 0)}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell>Medical Allowance (from allowances)</TableCell>
+                      <TableCell>Medical Allowance (from allowances) <GivenInAdvanceBadge payroll={currentPayroll} itemKey="medicalAllowance" /></TableCell>
                       <TableCell align="right">{formatPKR(currentPayroll.allowances?.medical?.amount || 0)}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell>House Rent Allowance (from allowances)</TableCell>
+                      <TableCell>House Rent Allowance (from allowances) <GivenInAdvanceBadge payroll={currentPayroll} itemKey="houseAllowance" /></TableCell>
                       <TableCell align="right">{formatPKR(currentPayroll.allowances?.houseRent?.amount || 0)}</TableCell>
                     </TableRow>
 
@@ -428,7 +429,7 @@ const EmployeePayrollDetails = () => {
                       <TableCell align="right">{formatPKR(currentPayroll.otherBonus || 0)}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell>Arrears</TableCell>
+                      <TableCell>Arrears <GivenInAdvanceBadge payroll={currentPayroll} itemKey="arrears" /></TableCell>
                       <TableCell align="right" sx={{ color: 'warning.main', fontWeight: 600 }}>
                         {formatPKR(currentPayroll.arrears || 0)}
                       </TableCell>
@@ -436,7 +437,7 @@ const EmployeePayrollDetails = () => {
                     {currentPayroll.oneTimeAllowance?.amount > 0 && (
                       <TableRow>
                         <TableCell>
-                          Festival Allowance{currentPayroll.oneTimeAllowance.reason ? ` — ${currentPayroll.oneTimeAllowance.reason}` : ''}
+                          Festival Allowance{currentPayroll.oneTimeAllowance.reason ? ` — ${currentPayroll.oneTimeAllowance.reason}` : ''} <GivenInAdvanceBadge payroll={currentPayroll} itemKey="oneTimeAllowance" />
                         </TableCell>
                         <TableCell align="right" sx={{ color: 'success.main', fontWeight: 600 }}>
                           {formatPKR(currentPayroll.oneTimeAllowance.amount)}

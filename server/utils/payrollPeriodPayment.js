@@ -19,6 +19,7 @@ const {
 } = require('./financeAuthoritySlots');
 const { withVoucherNarration } = require('./documentNarration');
 const { advanceSplitOf } = require('./advanceSalarySplit');
+const { advanceBookedPayroll, advanceBalanceBooking } = require('./advanceFuelSync');
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -586,13 +587,19 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
   }
 
   // Salaries on hold in this payment: their expense stays in the voucher, their net goes to Salaries Payable, not the bank
-  const heldPayrolls = heldIdSet.size
+  let heldPayrolls = heldIdSet.size
     ? await Payroll.find({ _id: { $in: [...heldIdSet] }, month: m, year: y }).populate(employeePopulate)
     : [];
   if (heldPayrolls.some((row) => row.status === 'Paid')) {
     const err = new Error('A salary that is already Paid cannot be put on hold');
     err.statusCode = 400;
     throw err;
+  }
+
+  // Fuel updated after the advance was approved: its own payment stays on the approved figures
+  if (advance) {
+    payrolls = payrolls.map(advanceBookedPayroll);
+    heldPayrolls = heldPayrolls.map(advanceBookedPayroll);
   }
 
   // The voucher books the whole payroll of the payment (held salaries included); the bank pays only the rest
@@ -612,8 +619,15 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
   const advanceHeldAmount = advanceHeld.bank + advanceHeld.cash;
   // Regular payment: the advance balances it pays (bank / cash as the employee is paid)
   const advanceBalance = { bank: 0, cash: 0 };
+  // Fuel updated after the advance: clear what the advance voucher owed, pay the new held amount, and book the
+  // difference to salary expense (and income tax when the tax changed)
+  const advanceBooking = { booked: 0, tax: 0, earnings: 0, count: 0 };
   advanceBalanceRows.forEach((row) => {
-    const held = advanceSplitOf(row).heldAmount;
+    const { booked, held, tax, earnings } = advanceBalanceBooking(row);
+    advanceBooking.booked += booked;
+    advanceBooking.tax += tax;
+    advanceBooking.earnings += earnings;
+    if (tax || earnings) advanceBooking.count += 1;
     if (row.isCashSalary) advanceBalance.cash += held; else advanceBalance.bank += held;
   });
   const advanceBalanceAmount = advanceBalance.bank + advanceBalance.cash;
@@ -780,10 +794,30 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
     journalLines.push({
       account: salariesPayable._id,
       description: `Advance salary balance (fuel + 5%) paid — ${n} employee(s) — ${MONTH_NAMES[m]} ${y} — ${label}`.slice(0, 200),
-      debit: round2(advanceBalanceAmount),
+      debit: round2(advanceBooking.booked),
       department: 'hr',
       keepDescription: true
     });
+    // increaseSide: where an increase goes (expense = debit, tax = credit); a decrease goes to the other side
+    const adjustmentLine = async (accountNumber, what, amount, increaseSide) => {
+      if (!amount) return;
+      const account = await require('./companyChartOfAccounts').ensureSystemAccount(companyId, accountNumber);
+      if (!account) {
+        const err = new Error(`Account ${accountNumber} not found for this company — needed for the updated fuel of advance salaries`);
+        err.statusCode = 400;
+        throw err;
+      }
+      const decreaseSide = increaseSide === 'debit' ? 'credit' : 'debit';
+      journalLines.push({
+        account: account._id,
+        description: `${what} — fuel updated after advance salary — ${advanceBooking.count} employee(s) — ${MONTH_NAMES[m]} ${y} — ${label}`.slice(0, 200),
+        [amount > 0 ? increaseSide : decreaseSide]: round2(Math.abs(amount)),
+        department: 'hr',
+        keepDescription: true
+      });
+    };
+    await adjustmentLine('5002', 'Salaries Expense', advanceBooking.earnings, 'debit');
+    await adjustmentLine(FinanceHelper.ACCOUNTS.WHT_PAYABLE, 'Income Tax Withheld', advanceBooking.tax, 'credit');
     if (advanceBalance.bank > 0) {
       journalLines.push({
         account: bankAccount._id,

@@ -1,4 +1,4 @@
-import { fuelAllowanceAmount } from './allowanceHelpers';
+import { activeAmount, fuelAllowanceAmount, vehicleAllowanceAmount } from './allowanceHelpers';
 
 /**
  * Advance salary split (same rule as server/utils/advanceSalarySplit.js):
@@ -19,4 +19,41 @@ export const advanceSplitOf = (payroll) => {
   const baseAmount = net - fuelHeld - oneTime - arrears;
   const advanceAmount = Math.floor((baseAmount * 95) / 100) + oneTime + arrears;
   return { percent: 95, netSalary: net, fuelHeld, baseAmount, advanceAmount, heldAmount: net - advanceAmount, oneTimeAllowance: oneTime, arrears };
+};
+
+/** Allowance lines an advance salary includes (fuel is not one: it is paid with the regular payroll) */
+export const ADVANCE_ALLOWANCE_LINES = [
+  ['conveyanceAllowance', 'Conveyance', (a) => activeAmount(a.conveyance)],
+  ['houseAllowance', 'House', (a) => activeAmount(a.houseRent)],
+  ['foodAllowance', 'Food', (a) => activeAmount(a.food)],
+  ['mobileAllowance', 'Mobile', (a) => activeAmount(a.mobile)],
+  ['vehicleAllowance', 'Vehicle', (a) => vehicleAllowanceAmount(a)],
+  ['medicalAllowance', 'Medical', (a) => activeAmount(a.medical)],
+  ['specialAllowance', 'Special', (a) => activeAmount(a.special)],
+  ['otherAllowance', 'Other', (a) => activeAmount(a.other)]
+];
+
+/**
+ * Allowances of an advance payroll that the advance already covers (same rule as advanceAllowanceItems on the
+ * server). Works on a payroll, a Finance row (flat allowance columns) and a report row (list made by the server).
+ * Returns null for a normal payroll.
+ */
+export const advanceAllowancesOf = (payroll) => {
+  if (!payroll?.isAdvancePayroll) return null;
+  const isPaid = Boolean(payroll.advancePayment?.advancePaidAt || payroll.advancePaidAt || payroll.advanceIsPaid || payroll.status === 'Paid');
+  if (payroll.advanceAllowances) return { isPaid, items: payroll.advanceAllowances };
+
+  const items = ADVANCE_ALLOWANCE_LINES.map(([key, label, amountOf]) => ({
+    key,
+    label,
+    amount: Math.round(Number(payroll.allowances ? amountOf(payroll.allowances) : payroll[key]) || 0),
+    inFull: false
+  }));
+  const split = advanceSplitOf(payroll);
+  const arrearsInFull = Number(split.arrears) || 0;
+  items.push(
+    { key: 'arrears', label: 'Arrears', amount: arrearsInFull || Math.round(Number(payroll.arrears) || 0), inFull: arrearsInFull > 0 },
+    { key: 'oneTimeAllowance', label: 'Festival', amount: Number(split.oneTimeAllowance) || 0, inFull: true }
+  );
+  return { isPaid, items: items.filter((i) => i.amount > 0) };
 };

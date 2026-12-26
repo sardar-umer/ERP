@@ -12,7 +12,7 @@
  *   advance = 95% of base + one-time allowance + arrears
  * (tax on the arrears is part of the payroll's tax, so it comes out of the base.)
  */
-const { fuelAllowanceAmount } = require('./allowanceHelpers');
+const { activeAmount, fuelAllowanceAmount, vehicleAllowanceAmount } = require('./allowanceHelpers');
 
 const ADVANCE_SALARY_PERCENT = 95;
 
@@ -98,7 +98,39 @@ const advanceSplitNote = (payroll) => {
     + `Balance (${sp.fuelHeld > 0 ? 'fuel + 5%' : '5%'}) ${fmtRs(sp.heldAmount)} — ${sp.balanceStatus}.`;
 };
 
+/**
+ * Allowances the advance already covers, for the "Given in advance" label of reports (same rule as
+ * advanceAllowancesOf in client/src/utils/advanceSalarySplit.js). Fuel is not one: it is paid with the regular
+ * payroll. inFull = paid 100% with the advance, the others 95%.
+ */
+const advanceAllowanceItems = (payroll) => {
+  if (!payroll?.isAdvancePayroll) return [];
+  const a = payroll.allowances || {};
+  const sp = advanceSplitOf(payroll);
+  const arrearsInFull = Number(sp.arrears) || 0;
+  return [
+    ['conveyanceAllowance', 'Conveyance', activeAmount(a.conveyance)],
+    ['houseAllowance', 'House', activeAmount(a.houseRent)],
+    ['foodAllowance', 'Food', activeAmount(a.food)],
+    ['mobileAllowance', 'Mobile', activeAmount(a.mobile)],
+    ['vehicleAllowance', 'Vehicle', vehicleAllowanceAmount(a)],
+    ['medicalAllowance', 'Medical', activeAmount(a.medical)],
+    ['specialAllowance', 'Special', activeAmount(a.special)],
+    ['otherAllowance', 'Other', activeAmount(a.other)],
+    ['arrears', 'Arrears', arrearsInFull || payroll.arrears, arrearsInFull > 0],
+    ['oneTimeAllowance', 'Festival', sp.oneTimeAllowance, true]
+  ]
+    .map(([key, label, amount, inFull = false]) => ({ key, label, amount: Math.round(Number(amount) || 0), inFull }))
+    .filter((i) => i.amount > 0);
+};
+
+const isAdvancePaid = (payroll) => Boolean(
+  payroll?.isAdvancePayroll && (payroll?.advancePayment?.advancePaidAt || payroll?.status === 'Paid')
+);
+
 module.exports = {
+  advanceAllowanceItems,
+  isAdvancePaid,
   advanceSplitStatus,
   advanceSplitNote,
   ADVANCE_SALARY_PERCENT,

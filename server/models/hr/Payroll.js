@@ -132,6 +132,22 @@ const payrollSchema = new mongoose.Schema({
     // Arrears picked for the advance (appliedArrears): paid 100% with the advance too
     arrears: { type: Number, default: 0 }
   },
+  // Fuel updated after the advance was approved (utils/advanceFuelSync): the figures the advance was approved and
+  // booked on. The payroll's own figures are the updated ones; only the held part changed, never the advance.
+  fuelAdjustment: {
+    type: new mongoose.Schema({
+      fuel: { type: Number, default: 0 },
+      totalEarnings: { type: Number, default: 0 },
+      incomeTax: { type: Number, default: 0 },
+      totalDeductions: { type: Number, default: 0 },
+      netSalary: { type: Number, default: 0 },
+      fuelHeld: { type: Number, default: 0 },
+      heldAmount: { type: Number, default: 0 },
+      adjustedAt: { type: Date, default: null },
+      adjustedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null }
+    }, { _id: false }),
+    default: null
+  },
   // Arrears this advance payroll pays (utils/advanceArrears): which entry of the employee's arrears, so
   // removing the employee from a Draft batch puts them back to Pending. Older payrolls have none.
   appliedArrears: [{
@@ -921,6 +937,8 @@ payrollSchema.pre('save', function (next) {
   const cur = this.advanceSplit || {};
   const changed = Object.keys(next$).some((k) => Number(cur[k]) !== next$[k]);
   if (changed) this.advanceSplit = next$;
+  // Back in Draft: the split is worked out again from the current figures, so nothing older is kept
+  if (this.fuelAdjustment) this.fuelAdjustment = null;
   return next();
 });
 

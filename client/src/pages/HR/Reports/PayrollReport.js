@@ -43,6 +43,7 @@ import {
 } from '@mui/icons-material';
 import { useNavigate, useParams } from 'react-router-dom';
 import { formatPKR } from '../../../utils/currency';
+import GivenInAdvanceBadge from '../../../components/HR/GivenInAdvanceBadge';
 import api from '../../../services/api';
 import useClientPagination from '../../../hooks/useClientPagination';
 
@@ -399,6 +400,7 @@ const PayrollReport = () => {
                       {row.isAdvancePayroll ? (
                         <Box>
                           <Chip label="Advance Salary" size="small" color="success" title={row.advancePayrollReason || undefined} />
+                          <GivenInAdvanceBadge payroll={row} sx={{ mt: 0.5, display: 'flex', width: 'fit-content' }} />
                           {row.advanceAmount != null && (
                             <Typography variant="caption" display="block" color="text.secondary" sx={{ mt: 0.5, whiteSpace: 'nowrap' }}>
                               Advance {formatPKR(row.advanceAmount)} ({row.advanceStatus})

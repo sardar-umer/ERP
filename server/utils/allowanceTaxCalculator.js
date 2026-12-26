@@ -90,7 +90,8 @@ const buildTaxResult = ({
   payrollYear,
   arrearsExemptPercent = 10,
   cancelledMonths = null,
-  normalSalaryExempt = null
+  normalSalaryExempt = null,
+  normalSalaryGross = null
 }) => {
   // Arrears are taxed in full (Sidat), except when they pay for a salary month that was never paid —
   // a month of this FY with no payroll after joining this FY (joining month counts when joined by the
@@ -140,7 +141,17 @@ const buildTaxResult = ({
         .forEach((i) => gapExemptions.push({ month: fyMonthOf(i), amount: Number(normalSalaryExempt) || 0 }));
     }
     if (toppedUp) return true;
-    if (missed.some((i) => i !== joinIndex)) return true;
+    const missedFull = missed.filter((i) => i !== joinIndex);
+    if (missedFull.length) {
+      // Joined this FY and the joining month was never paid either: the arrears hold both. The full months are
+      // exempt; the joining days only up to that month's recorded payroll, as below (Waqar 06688: 6 October days
+      // taxed in full, November exempt = Sidat 727)
+      if (joinIndex != null && !paid.has(joinIndex) && Array.isArray(cancelledMonths) && normalSalaryGross != null) {
+        const rec = cancelledMonths.find((c) => fyIndex(c.month) === joinIndex);
+        joiningCap = missedFull.length * normalSalaryGross + Math.max(0, Number(rec?.gross) || 0);
+      }
+      return true;
+    }
     if (missed.includes(joinIndex)) {
       if (Array.isArray(cancelledMonths)) {
         const rec = cancelledMonths.find((c) => fyIndex(c.month) === joinIndex);
@@ -372,6 +383,7 @@ const calculatePayrollTaxWithSettings = ({
     arrearsExemptPercent: salaryExemptPercent,
     cancelledMonths,
     normalSalaryExempt: (normalGross * salaryExemptPercent) / 100,
+    normalSalaryGross: normalGross,
     hireDate,
     payrollMonth,
     payrollYear

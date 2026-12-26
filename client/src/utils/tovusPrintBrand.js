@@ -359,11 +359,12 @@ export const tovusFitScript = (opts = {}) => `
  *   html = brandPrintHtml(html, { title: 'Gate Pass', docRef: gp.number, company })
  * fit:false → multi-page records (normal size, header + footer on every page);
  * header:false → formal letters on the company letterhead (Tovus footer only);
- * margins:{topMm,leftMm,rightMm} → keep the letter's own page margins.
+ * margins:{topMm,leftMm,rightMm} → keep the letter's own page margins;
+ * minScale → smallest auto-fit size (default 0.9), lower only for very wide tables.
  */
 export const brandPrintHtml = (
   html,
-  { title, docRef, company, pageSize = 'A4', fit = true, header = true, margins } = {}
+  { title, docRef, company, pageSize = 'A4', fit = true, header = true, margins, minScale } = {}
 ) => {
   if (!html) return html;
   const portrait = !/landscape/i.test(pageSize);
@@ -378,6 +379,7 @@ export const brandPrintHtml = (
     pageWidthMm: portrait ? 210 : 297,
     pageHeightMm: portrait ? 297 : 210,
     noFit: !fit,
+    ...(minScale && { minScale }),
     ...(margins && { sideMm: (margins.leftMm + margins.rightMm) / 2, topMm: margins.topMm })
   });
   let out = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, `${css}</head>`) : css + html;

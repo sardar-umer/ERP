@@ -59,6 +59,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { useData } from '../../contexts/DataContext';
 import { advanceSplitOf } from '../../utils/advanceSalarySplit';
+import GivenInAdvanceBadge from '../../components/HR/GivenInAdvanceBadge';
 import api from '../../services/authService';
 import MonthlyPayrollApprovalSection from '../../components/HR/MonthlyPayrollApprovalSection';
 import PayrollMonthlyComparisonDialog from '../../components/HR/PayrollMonthlyComparisonDialog';
@@ -804,7 +805,9 @@ const Payroll = () => {
         Math.round(r.salaryDeduction || 0).toLocaleString('en-PK'),
         Math.round(r.deductions || 0).toLocaleString('en-PK'),
         Math.round(r.netPay || r.netPayable || 0).toLocaleString('en-PK'),
-        r.isAdvancePayroll ? 'Advance Salary' : 'Payroll',
+        r.isAdvancePayroll
+          ? `Advance Salary${r.advanceAllowances?.length ? `\n${r.advanceIsPaid ? 'Given in advance' : 'In advance'}: ${r.advanceAllowances.map((a) => `${a.label} ${Math.round(a.amount).toLocaleString('en-PK')}`).join(', ')}` : ''}`
+          : 'Payroll',
         r.isAdvancePayroll ? Math.round(r.advanceSalaryPart || 0).toLocaleString('en-PK') : '',
         r.isAdvancePayroll && r.advanceArrears ? Math.round(r.advanceArrears).toLocaleString('en-PK') : '',
         r.isAdvancePayroll ? Math.round(r.advanceAmount || 0).toLocaleString('en-PK') : '',
@@ -822,11 +825,14 @@ const Payroll = () => {
           .filter((r) => r.isAdvancePayroll)
           .reduce((sum, r) => sum + Math.round(r.netPay || r.netPayable || 0), 0);
         doc.setTextColor(46, 125, 50);
+        doc.setFontSize(8); // long line: must fit beside "Generated"
         doc.text(
           `Includes ${advanceCount} Advance Salary employee(s) — net ${advanceNet.toLocaleString('en-PK')}: advance (95% of salary + arrears/festival in full) ${Math.round(reportData.summary?.advancePaidAmount || 0).toLocaleString('en-PK')} paid early, balance (fuel + 5%) ${Math.round(reportData.summary?.advanceBalanceAmount || 0).toLocaleString('en-PK')} with the monthly payroll`,
-          120,
-          33
+          406,
+          33,
+          { align: 'right' }
         );
+        doc.setFontSize(10);
         doc.setTextColor(80, 80, 80);
       }
 
@@ -1530,6 +1536,15 @@ Do you want to:
         if (skippedCount > 0) {
           message += `\n⏭️  Skipped: ${skippedCount} employees (already had payrolls)`;
         }
+
+        const advanceFuel = response.data.data.advanceFuel || {};
+        (advanceFuel.updated || []).forEach((row) => {
+          message += `\n⛽ Advance salary ${row.employeeId} ${row.name}: fuel ${row.oldFuel.toLocaleString()} → ${row.newFuel.toLocaleString()}, held ${row.oldHeld.toLocaleString()} → ${row.newHeld.toLocaleString()}`;
+        });
+        (advanceFuel.skipped || []).forEach((row) => {
+          message += `\n⚠️  Advance salary ${row.employeeId} ${row.name}: fuel not updated (${row.reason})`;
+        });
+        if (advanceFuel.error) message += `\n⚠️  Fuel of advance salaries could not be updated: ${advanceFuel.error}`;
 
         if (errorCount > 0) {
           message += `\n⚠️  Errors: ${errorCount} (see console for details)`;
@@ -3047,6 +3062,7 @@ Do you want to:
                                                       />
                                                     </Tooltip>
                                                   )}
+                                                  <GivenInAdvanceBadge payroll={payroll} />
                                                 </Box>
                                                 <Typography variant="caption" color="textSecondary">
                                                   {formatEmployeeId(payroll.employee?.employeeId)}
