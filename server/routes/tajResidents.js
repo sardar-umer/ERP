@@ -7,6 +7,7 @@ const TajResident = require('../models/tajResidencia/TajResident');
 const TajTransaction = require('../models/tajResidencia/TajTransaction');
 const TajProperty = require('../models/tajResidencia/TajProperty');
 const PropertyInvoice = require('../models/tajResidencia/PropertyInvoice');
+const { attachElectricityReadings } = require('../utils/electricityInvoiceReadings');
 const { authMiddleware } = require('../middleware/auth');
 const asyncHandler = require('../middleware/errorHandler').asyncHandler;
 const {
@@ -582,7 +583,7 @@ router.get('/ledger', authMiddleware, asyncHandler(async (req, res) => {
       },
       selectedPropertyId: filterPropertyId || null,
       selectedProperty,
-      invoices,
+      invoices: await attachElectricityReadings(invoices),
       transactions: transactionsWithRemaining
     }
   });

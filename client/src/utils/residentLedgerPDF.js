@@ -131,9 +131,18 @@ export const generateResidentLedgerPDF = async (ledger, options = {}) => {
 
   y += infoBoxHeight + PDF_CONFIG.sectionSpacing;
 
+  // Electricity section: Meter No + Units Consumed go in right after "Period To"
+  const READING_AT = 5;
+  const formatUnits = (value) => (value == null ? '—' : Number(value).toLocaleString('en-PK', { maximumFractionDigits: 2 }));
+  const LEDGER_COLUMN_WIDTHS = [20, 30, 20, 18, 18, 21, 17, 23, 23];
+  const ELECTRICITY_COLUMN_WIDTHS = [18, 29, 18, 16, 16, 17, 15, 16, 14, 15, 16];
+
   const invoiceTableHead = [['Invoice Date', 'Invoice No', 'Due Date', 'Period From', 'Period To', 'Invoice Amount', 'Arrears', 'Amount Due', 'Balance']];
 
-  const addInvoiceTable = (sectionTitle, list) => {
+  const addInvoiceTable = (sectionTitle, list, { showReading = false } = {}) => {
+    const withReading = (row, reading) => (
+      showReading ? [...row.slice(0, READING_AT), ...reading, ...row.slice(READING_AT)] : row
+    );
     pdf.setFontSize(PDF_CONFIG.fontSizeSection);
     pdf.setFont('helvetica', 'bold');
     pdf.text(sectionTitle, margin, y);
@@ -141,8 +150,8 @@ export const generateResidentLedgerPDF = async (ledger, options = {}) => {
 
     const displayRows = buildLedgerSectionDisplayRows(list);
     const body = displayRows.length === 0
-      ? [['No records', '', '', '', '', '', '', '', '']]
-      : displayRows.map((row) => [
+      ? [withReading(['No records', '', '', '', '', '', '', '', ''], ['', ''])]
+      : displayRows.map((row) => withReading([
           formatDate(row.inv.invoiceDate),
           String(row.inv.invoiceNumber || '—'),
           formatDate(row.inv.dueDate),
@@ -152,7 +161,7 @@ export const generateResidentLedgerPDF = async (ledger, options = {}) => {
           row.arrears != null ? formatAmount(row.arrears) : '—',
           formatAmount(row.amountDue),
           formatAmount(row.balance)
-        ]);
+        ], [row.inv.meterNo || '—', formatUnits(row.inv.unitsConsumed)]));
 
     // Calculate totals
     let foot = [];
@@ -162,18 +171,19 @@ export const generateResidentLedgerPDF = async (ledger, options = {}) => {
       const totalAmountDue = displayRows.reduce((sum, r) => sum + r.amountDue, 0);
       const totalBalance = displayRows.reduce((sum, r) => sum + r.balance, 0);
       
-      foot = [[
+      const totalUnits = list.reduce((sum, inv) => sum + (Number(inv.unitsConsumed) || 0), 0);
+      foot = [withReading([
         '', '', '', '', 'Total:',
         formatAmount(totalInvoiceAmount),
         formatAmount(totalArrears),
         formatAmount(totalAmountDue),
         formatAmount(totalBalance)
-      ]];
+      ], ['', formatUnits(totalUnits)])];
     }
 
     autoTable(pdf, {
       startY: y,
-      head: invoiceTableHead,
+      head: [withReading(invoiceTableHead[0], ['Meter No', 'Units Consumed'])],
       body,
       foot,
       // Grand total only at the end of the table — autotable's default ('everyPage') repeats it
@@ -200,24 +210,20 @@ export const generateResidentLedgerPDF = async (ledger, options = {}) => {
         textColor: [0, 0, 0],
         fontSize: PDF_CONFIG.fontSizeTable
       },
-      columnStyles: {
-        0: { cellWidth: 20 },
-        1: { cellWidth: 30 },
-        2: { cellWidth: 20 },
-        3: { cellWidth: 18 },
-        4: { cellWidth: 18 },
-        5: { cellWidth: 21, halign: 'right' },
-        6: { cellWidth: 17, halign: 'right' },
-        7: { cellWidth: 23, halign: 'right' },
-        8: { cellWidth: 23, halign: 'right' }
-      }
+      columnStyles: Object.fromEntries(
+        (showReading ? ELECTRICITY_COLUMN_WIDTHS : LEDGER_COLUMN_WIDTHS).map((cellWidth, i) => [
+          i,
+          // Dates, numbers and the meter no. read left; units and amounts read right
+          i > (showReading ? READING_AT : READING_AT - 1) ? { cellWidth, halign: 'right' } : { cellWidth }
+        ])
+      )
     });
     y = pdf.lastAutoTable.finalY + PDF_CONFIG.sectionSpacing;
   };
 
   addInvoiceTable('CAM Charges', camInvoices);
   addInvoiceTable('Water Bills', waterInvoices);
-  addInvoiceTable('Electricity Bill', electricityInvoices);
+  addInvoiceTable('Electricity Bill', electricityInvoices, { showReading: true });
   addInvoiceTable('Rental Management', rentInvoices);
   if (otherInvoices.length > 0) {
     addInvoiceTable('Other / Mixed', otherInvoices);

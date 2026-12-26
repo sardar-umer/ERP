@@ -11,6 +11,7 @@ const TajTransaction = require('../models/tajResidencia/TajTransaction');
 const TajResident = require('../models/tajResidencia/TajResident');
 const { authMiddleware } = require('../middleware/auth');
 const { numberToWords, getCAMChargeForProperty, getWaterChargeForProperty } = require('../utils/camChargesHelper');
+const { attachElectricityReadings } = require('../utils/electricityInvoiceReadings');
 const { getPreviousReading, getElectricitySlabForUnits, calculateElectricityCharges, getEffectiveArrearsForInvoice } = require('../utils/electricityBillHelper');
 const dayjs = require('dayjs');
 const path = require('path');
@@ -2527,6 +2528,26 @@ router.get('/reports', authMiddleware, asyncHandler(async (req, res) => {
       }
     }
 
+    // Electricity: units consumed per billing month (bills with no saved reading are counted apart)
+    if (chargeType === 'ELECTRICITY') {
+      for (const row of Object.values(monthMap)) {
+        row.unitsConsumed = 0;
+        row.invoicesWithoutReading = 0;
+      }
+      const electricityInvoices = await attachElectricityReadings(
+        await PropertyInvoice.find({
+          ...filter,
+          $expr: { $and: [{ $gte: [periodField, monthStart] }, { $lte: [periodField, monthEnd] }] }
+        }).select('periodTo invoiceDate chargeTypes').lean()
+      );
+      for (const inv of electricityInvoices) {
+        const row = monthMap[new Date(inv.periodTo || inv.invoiceDate).toISOString().slice(0, 7)];
+        if (!row) continue;
+        if (inv.unitsConsumed == null) row.invoicesWithoutReading += 1;
+        else row.unitsConsumed += inv.unitsConsumed;
+      }
+    }
+
     // Fetch deposits for export sheet only (Deposit Date, Resident ID, Amount in Excel)
     const depositQuery = {
       transactionType: 'deposit',
@@ -2639,6 +2660,10 @@ router.get('/reports', authMiddleware, asyncHandler(async (req, res) => {
       paymentsReceived: byMonth.reduce((s, r) => s + r.paymentsReceived, 0),
       receivedInMonth: byMonth.reduce((s, r) => s + (r.receivedInMonth || 0), 0),
       invoiceCount: byMonth.reduce((s, r) => s + r.invoiceCount, 0),
+      ...(chargeType === 'ELECTRICITY' ? {
+        unitsConsumed: byMonth.reduce((s, r) => s + r.unitsConsumed, 0),
+        invoicesWithoutReading: byMonth.reduce((s, r) => s + r.invoicesWithoutReading, 0)
+      } : {}),
       /** Same as Reconciliation "Amount (Deposit + Suspense)" summed over months. */
       depositPlusSuspense: byMonth.reduce(
         (s, r) => s + (Number(r.depositTotal) || 0) + (Number(r.suspenseAmount) || 0),
@@ -3847,6 +3872,9 @@ router.get('/', authMiddleware, asyncHandler(async (req, res) => {
 
     // Apply pagination after all filtering
     invoices = invoices.slice(skip, skip + limit);
+
+    // Meter no. and units consumed on electricity invoices (Reports → month Excel)
+    if (req.query.withReadings === 'true') invoices = await attachElectricityReadings(invoices);
 
     const totalPages = Math.ceil(total / limit);
     const response = { 

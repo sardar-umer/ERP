@@ -52,6 +52,9 @@ const formatCurrency = (value) =>
     maximumFractionDigits: 0
   }).format(Number(value || 0));
 
+const formatUnits = (value) =>
+  (value == null ? '—' : Number(value).toLocaleString('en-PK', { maximumFractionDigits: 2 }));
+
 const ALL_PROPERTIES_OPTION = { _id: '', label: 'All properties' };
 
 const getTransactionTypeLabel = (type) => {
@@ -173,6 +176,9 @@ const TajUtilitiesReports = () => {
         params.chargeType = chargeTypeFilter;
         if (chargeTypeFilter === 'OPEN_INVOICE') params.openInvoices = 'true';
       }
+      // Meter No + Units Consumed are in the Excel whenever it can hold electricity bills
+      const showReadings = ['all', 'ELECTRICITY'].includes(chargeTypeFilter);
+      if (showReadings) params.withReadings = 'true';
       const response = await fetchAllInvoices(params);
       const invoices = response.data?.data || [];
       const monthData = report.byMonth.find((r) => r.month === monthKey);
@@ -244,18 +250,25 @@ const TajUtilitiesReports = () => {
           inv.sector || (inv.property?.sector?.name ?? inv.property?.sector ?? '—')
         ];
       });
+      // Meter No + Units Consumed go in right after "Period To"
+      const readingAt = headers.indexOf('Period To') + 1;
+      const withReading = (row, reading) => (
+        showReadings ? [...row.slice(0, readingAt), ...reading, ...row.slice(readingAt)] : row
+      );
+
       const { Workbook } = await import('exceljs');
       const workbook = new Workbook();
 
       const worksheet = workbook.addWorksheet('Invoices', { views: [{ state: 'frozen', ySplit: 1 }] });
-      const colWidths = [20, 14, 26, 22, 28, 24, 14, 14, 14, 16, 18, 16, 18, 16, 16, 14, 12, 18, 22, 24, 12];
-      headers.forEach((h, i) => {
+      const colWidths = withReading([20, 14, 26, 22, 28, 24, 14, 14, 14, 16, 18, 16, 18, 16, 16, 14, 12, 18, 22, 24, 12], [16, 16]);
+      const sheetHeaders = withReading(headers, ['Meter No', 'Units Consumed']);
+      sheetHeaders.forEach((h, i) => {
         worksheet.getColumn(i + 1).width = colWidths[i] || 12;
       });
-      const headerRow = worksheet.addRow(headers);
+      const headerRow = worksheet.addRow(sheetHeaders);
       headerRow.font = { bold: true, size: 12 };
       headerRow.alignment = { vertical: 'middle' };
-      rows.forEach((row) => worksheet.addRow(row));
+      rows.forEach((row, i) => worksheet.addRow(withReading(row, [invoices[i].meterNo || '—', invoices[i].unitsConsumed ?? '—'])));
 
       const totalInvoiceAmount = rows.reduce((s, row) => s + (Number(row[10]) || 0), 0);
       const totalArrears = rows.reduce((s, row) => s + (Number(row[11]) || 0), 0);
@@ -271,14 +284,15 @@ const TajUtilitiesReports = () => {
         totalBalance,
         '', '', '', '', '', ''
       ];
-      const totalsRowNode = worksheet.addRow(totalsRow);
+      const totalsRowNode = worksheet.addRow(
+        withReading(totalsRow, ['', invoices.reduce((s, inv) => s + (Number(inv.unitsConsumed) || 0), 0)])
+      );
       totalsRowNode.font = { bold: true, size: 11 };
       totalsRowNode.getCell(1).value = 'Total';
-      totalsRowNode.getCell(11).numFmt = '#,##0.00';
-      totalsRowNode.getCell(12).numFmt = '#,##0.00';
-      totalsRowNode.getCell(13).numFmt = '#,##0.00';
-      totalsRowNode.getCell(14).numFmt = '#,##0.00';
-      totalsRowNode.getCell(15).numFmt = '#,##0.00';
+      const firstAmountCol = sheetHeaders.indexOf('Invoice Amount (Subtotal)') + 1;
+      for (let col = firstAmountCol; col < firstAmountCol + 5; col += 1) {
+        totalsRowNode.getCell(col).numFmt = '#,##0.00';
+      }
 
       // "Deposited (bank)" evidence sheet: every deposit + suspense entry for the month.
       // Its total equals the "Deposited in Month (bank)" figure, so it can be ticked against the bank statement.
@@ -447,6 +461,12 @@ const TajUtilitiesReports = () => {
               <Typography variant="h6" fontWeight={700}>
                 {report.totals.invoiceCount ?? 0}
               </Typography>
+              {chargeTypeFilter === 'ELECTRICITY' && (
+                <Typography variant="caption" color="text.secondary">
+                  Units consumed: {formatUnits(report.totals.unitsConsumed)}
+                  {report.totals.invoicesWithoutReading > 0 && ` (${report.totals.invoicesWithoutReading} without a saved reading)`}
+                </Typography>
+              )}
             </CardContent>
           </Card>
         </Grid>
@@ -479,6 +499,9 @@ const TajUtilitiesReports = () => {
                 <TableHead>
                   <TableRow sx={{ bgcolor: 'action.hover' }}>
                     <TableCell><strong>Month</strong></TableCell>
+                    {chargeTypeFilter === 'ELECTRICITY' && (
+                      <TableCell align="right"><strong>Units Consumed</strong></TableCell>
+                    )}
                     <TableCell align="right"><strong>{chargeTypeFilter === 'DEPOSITS' ? 'Suspense Amount' : 'Invoice Amount'}</strong></TableCell>
                     <TableCell align="right"><strong>{chargeTypeFilter === 'DEPOSITS' ? 'Deposits' : 'Arrears'}</strong></TableCell>
                     {chargeTypeFilter === 'DEPOSITS' ? (
@@ -504,6 +527,16 @@ const TajUtilitiesReports = () => {
                   {report.byMonth.map((row) => (
                     <TableRow key={row.month} hover>
                       <TableCell>{row.monthLabel}</TableCell>
+                      {chargeTypeFilter === 'ELECTRICITY' && (
+                        <TableCell align="right">
+                          {formatUnits(row.unitsConsumed)}
+                          {row.invoicesWithoutReading > 0 && (
+                            <Typography variant="caption" display="block" color="text.secondary">
+                              {row.invoicesWithoutReading} without a saved reading
+                            </Typography>
+                          )}
+                        </TableCell>
+                      )}
                       <TableCell align="right">{formatCurrency(row.invoiceAmount)}</TableCell>
                       <TableCell align="right" sx={{ color: 'warning.main' }}>
                         {formatCurrency(row.arrears)}
@@ -768,6 +801,7 @@ const TajUtilitiesReports = () => {
                 });
 
                 const ledgerTable = (title, list) => {
+                  const showReading = title === 'Electricity';
                   const displayRows = buildLedgerSectionDisplayRows(list);
                   const totalInvoiceAmount = displayRows.reduce((sum, r) => sum + r.invoiceAmount, 0);
                   const totalArrears = displayRows.reduce((sum, r) => sum + (r.arrears || 0), 0);
@@ -784,6 +818,12 @@ const TajUtilitiesReports = () => {
                             <TableCell><strong>Due Date</strong></TableCell>
                             <TableCell><strong>Period From</strong></TableCell>
                             <TableCell><strong>Period To</strong></TableCell>
+                            {showReading && (
+                              <>
+                                <TableCell><strong>Meter No</strong></TableCell>
+                                <TableCell align="right"><strong>Units Consumed</strong></TableCell>
+                              </>
+                            )}
                             <TableCell align="right"><strong>Invoice Amount</strong></TableCell>
                             <TableCell align="right"><strong>Arrears</strong></TableCell>
                             <TableCell align="right"><strong>Amount Due</strong></TableCell>
@@ -793,7 +833,7 @@ const TajUtilitiesReports = () => {
                         <TableBody>
                           {list.length === 0 ? (
                             <TableRow>
-                              <TableCell colSpan={9} align="center" sx={{ py: 2 }}>
+                              <TableCell colSpan={showReading ? 11 : 9} align="center" sx={{ py: 2 }}>
                                 <Typography variant="body2" color="text.secondary">No records</Typography>
                               </TableCell>
                             </TableRow>
@@ -806,6 +846,12 @@ const TajUtilitiesReports = () => {
                                   <TableCell>{row.inv.dueDate ? dayjs(row.inv.dueDate).format('DD MMM YYYY') : '—'}</TableCell>
                                   <TableCell>{row.inv.periodFrom ? dayjs(row.inv.periodFrom).format('DD MMM YY') : '—'}</TableCell>
                                   <TableCell>{row.inv.periodTo ? dayjs(row.inv.periodTo).format('DD MMM YY') : '—'}</TableCell>
+                                  {showReading && (
+                                    <>
+                                      <TableCell>{row.inv.meterNo || '—'}</TableCell>
+                                      <TableCell align="right">{formatUnits(row.inv.unitsConsumed)}</TableCell>
+                                    </>
+                                  )}
                                   <TableCell align="right">{formatCurrency(row.invoiceAmount)}</TableCell>
                                   <TableCell align="right" sx={{ color: row.arrears ? 'warning.main' : 'text.secondary' }}>
                                     {row.arrears != null ? formatCurrency(row.arrears) : '—'}
@@ -817,7 +863,12 @@ const TajUtilitiesReports = () => {
                                 </TableRow>
                               ))}
                               <TableRow sx={{ bgcolor: 'grey.100' }}>
-                                <TableCell colSpan={5} align="right"><strong>Total:</strong></TableCell>
+                                <TableCell colSpan={showReading ? 6 : 5} align="right"><strong>Total:</strong></TableCell>
+                                {showReading && (
+                                  <TableCell align="right">
+                                    <strong>{formatUnits(list.reduce((sum, inv) => sum + (Number(inv.unitsConsumed) || 0), 0))}</strong>
+                                  </TableCell>
+                                )}
                                 <TableCell align="right"><strong>{formatCurrency(totalInvoiceAmount)}</strong></TableCell>
                                 <TableCell align="right" sx={{ color: 'warning.main' }}><strong>{formatCurrency(totalArrears)}</strong></TableCell>
                                 <TableCell align="right"><strong>{formatCurrency(totalAmountDue)}</strong></TableCell>
