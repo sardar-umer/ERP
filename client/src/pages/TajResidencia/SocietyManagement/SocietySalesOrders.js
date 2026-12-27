@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import {
-  Alert, Autocomplete, Box, Button, Chip, CircularProgress, Grid, LinearProgress, Link, Paper, Stack, Table, TableBody,
-  TableCell, TableContainer, TableHead, TablePagination, TableRow, TableSortLabel, TextField, Typography
+  Alert, Autocomplete, Box, Button, Chip, CircularProgress, Grid, IconButton, LinearProgress, Link, Paper, Stack, Table, TableBody,
+  TableCell, TableContainer, TableHead, TablePagination, TableRow, TableSortLabel, TextField, Tooltip, Typography
 } from '@mui/material';
-import { Add as AddIcon, FileDownload as ExportIcon, SellOutlined as PriceIcon, Sync as SyncIcon } from '@mui/icons-material';
+import { Add as AddIcon, FileDownload as ExportIcon, SellOutlined as PriceIcon, Sync as SyncIcon, Visibility as ViewIcon } from '@mui/icons-material';
 import api from '../../../services/api';
 import { SOCIETY_BASE_PATH } from '../../../config/societyManagementMenu';
 import SocietySalesOrderDetail from './SocietySalesOrderDetail';
@@ -223,6 +223,7 @@ export default function SocietySalesOrders() {
                     </TableSortLabel>
                   </TableCell>
                 ))}
+                <TableCell align="right">Actions</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -261,11 +262,18 @@ export default function SocietySalesOrders() {
                     <Typography variant="body2" fontWeight={700}>{o.agentName || '—'}</Typography>
                     <Typography variant="caption" color="text.secondary">Created on: {fmtDay(o.createdDate)}</Typography>
                   </TableCell>
+                  <TableCell align="right">
+                    <Tooltip title="View details">
+                      <IconButton size="small" component={RouterLink} to={`${SOCIETY_BASE_PATH}/sales-orders?view=${o.orderNumber}`} aria-label={`View order ${o.orderCode}`}>
+                        <ViewIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  </TableCell>
                 </TableRow>
               ))}
               {data && !orders.length ? (
                 <TableRow>
-                  <TableCell colSpan={COLUMNS.length} align="center" sx={{ py: 5, color: 'text.secondary' }}>
+                  <TableCell colSpan={COLUMNS.length + 1} align="center" sx={{ py: 5, color: 'text.secondary' }}>
                     {filtered ? 'No order matches this search.' : checkingNew
                       ? 'Reading the newest orders from the Taj ERP…'
                       : 'No orders yet. Press "Sync now" to read them from the Taj ERP.'}

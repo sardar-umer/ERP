@@ -1,7 +1,7 @@
 import React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  Alert, Box, Breadcrumbs, Card, CardActionArea, CardContent, Chip, Grid, Link, Paper, Stack, Typography
+  Alert, Box, Card, CardActionArea, CardContent, Chip, Grid, Paper, Stack, Typography
 } from '@mui/material';
 import { Apartment as SocietyIcon, ChevronRight as OpenIcon } from '@mui/icons-material';
 import {
@@ -127,28 +127,14 @@ export default function SocietyManagementPage() {
   // The dashboard starts straight with its figures, as in the Taj ERP
   const showHeader = BuiltPage !== SocietyDashboard;
   const title = isHome ? 'Society Management' : page?.name || 'Society Management';
-  const trail = isHome ? [] : page?.trail || [];
 
   return (
     <Box sx={{ p: { xs: 2, md: 3 } }}>
       {showHeader ? (
-        <>
-          <Breadcrumbs sx={{ mb: 1 }}>
-            <Link underline="hover" color="inherit" sx={{ cursor: 'pointer' }} onClick={() => navigate('/taj-residencia')}>
-              Taj Residencia
-            </Link>
-            <Link underline="hover" color="inherit" sx={{ cursor: 'pointer' }} onClick={() => navigate(SOCIETY_BASE_PATH)}>
-              Society Management
-            </Link>
-            {trail.slice(0, -1).map((t) => <Typography key={t} color="text.secondary">{t}</Typography>)}
-            {trail.length ? <Typography color="text.primary">{trail[trail.length - 1]}</Typography> : null}
-          </Breadcrumbs>
-
-          <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
-            <SocietyIcon color="primary" />
-            <Typography variant="h5" fontWeight={700}>{title}</Typography>
-          </Stack>
-        </>
+        <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
+          <SocietyIcon color="primary" />
+          <Typography variant="h5" fontWeight={700}>{title}</Typography>
+        </Stack>
       ) : null}
 
       {!page && !isHome ? (

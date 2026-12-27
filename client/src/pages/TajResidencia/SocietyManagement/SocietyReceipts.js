@@ -6,7 +6,7 @@ import {
 } from '@mui/material';
 import {
   Add as AddIcon, ContentCut as UnapplyIcon, Delete as DeleteIcon, Edit as EditIcon, FileDownload as ExportIcon, PlaylistAddCheck as ApplyIcon,
-  SwapHoriz as MoveIcon, VerifiedUser as VerifyIcon
+  SwapHoriz as MoveIcon, VerifiedUser as VerifyIcon, Visibility as ViewIcon
 } from '@mui/icons-material';
 import api from '../../../services/api';
 import { SOCIETY_BASE_PATH } from '../../../config/societyManagementMenu';
@@ -105,7 +105,6 @@ export default function SocietyReceipts({ name }) {
 
   const canEdit = Boolean(setup?.canEdit && setup?.isOn && !isCheck);
   const canVerify = Boolean(setup?.canVerify && setup?.isOn);
-  const hasActions = canEdit || (isCheck && canVerify);
   const inSuspense = (r) => /^\s*suspense\b/i.test(r.customerName || '');
   const choice = (field, label, options) => (
     <Grid item xs={6} sm={4} md={2}>
@@ -177,7 +176,7 @@ export default function SocietyReceipts({ name }) {
               <TableRow>
                 <TableCell>Sr.No</TableCell><TableCell>Receipt</TableCell><TableCell>Customer</TableCell><TableCell>Bank</TableCell><TableCell>BSEQ / Ref</TableCell><TableCell>Instrument No.</TableCell>
                 <TableCell>Narration</TableCell><TableCell>Deposit Date</TableCell><TableCell>Credit Date</TableCell><TableCell align="right">Amount</TableCell><TableCell align="right">Remaining</TableCell>
-                {hasActions ? <TableCell align="right">Actions</TableCell> : null}
+                <TableCell align="right">Actions</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -203,26 +202,25 @@ export default function SocietyReceipts({ name }) {
                   </TableCell>
                   <TableCell align="right">{fmtMoney(r.amount)}</TableCell>
                   <TableCell align="right" sx={{ color: r.left < 0 ? 'error.main' : undefined, fontWeight: r.left ? 700 : 400 }}>{fmtMoney(r.left)}</TableCell>
-                  {isCheck && canVerify ? (
-                    <TableCell align="right">
-                      {r.amount > 0 ? (
-                        <Button size="small" variant={r.verifiedByFinance ? 'text' : 'contained'} color="success" startIcon={<VerifyIcon />} aria-label={`${r.verifiedByFinance ? 'Change' : 'Verify'} ${r.instrument}`}
-                          onClick={() => setOpen({ window: 'verify', receipt: r })}>{r.verifiedByFinance ? 'Change' : 'Verify'}</Button>
-                      ) : null}
-                    </TableCell>
-                  ) : null}
-                  {canEdit ? (
-                    <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
-                      {r.left > 0 && !r.isLocked && (inSuspense(r) || canVerify) ? <Tooltip title="Move to another customer"><IconButton size="small" color="info" aria-label={`Move ${r.instrument}`} onClick={() => setOpen({ window: 'move', receipt: r })}><MoveIcon fontSize="small" /></IconButton></Tooltip> : null}
-                      {r.left > 0 && r.creditDate && !inSuspense(r) ? <Tooltip title="Apply"><IconButton size="small" color="success" aria-label={`Apply ${r.instrument}`} onClick={() => setOpen({ window: 'apply', receipt: r })}><ApplyIcon fontSize="small" /></IconButton></Tooltip> : null}
-                      {r.applied > 0 && !r.isLocked && canVerify ? <Tooltip title="Un-apply"><IconButton size="small" color="warning" aria-label={`Un-apply ${r.instrument}`} onClick={() => setOpen({ window: 'unapply', receipt: r })}><UnapplyIcon fontSize="small" /></IconButton></Tooltip> : null}
-                      {!r.verifiedByFinance && !r.isLocked ? <Tooltip title="Edit"><IconButton size="small" color="primary" aria-label={`Edit ${r.instrument}`} onClick={() => setOpen({ window: 'form', receipt: r })}><EditIcon fontSize="small" /></IconButton></Tooltip> : null}
-                      {(!r.verifiedByFinance || !r.amount) && !r.applied && !r.isLocked ? <Tooltip title="Delete"><IconButton size="small" color="error" aria-label={`Delete ${r.instrument}`} onClick={() => setOpen({ window: 'delete', receipt: r })}><DeleteIcon fontSize="small" /></IconButton></Tooltip> : null}
-                    </TableCell>
-                  ) : null}
+                  <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                    <Tooltip title="View details"><IconButton size="small" aria-label={`View ${r.instrument}`} onClick={() => setOpen({ window: 'details', receipt: r })}><ViewIcon fontSize="small" /></IconButton></Tooltip>
+                    {isCheck && canVerify && r.amount > 0 ? (
+                      <Button size="small" variant={r.verifiedByFinance ? 'text' : 'contained'} color="success" startIcon={<VerifyIcon />} aria-label={`${r.verifiedByFinance ? 'Change' : 'Verify'} ${r.instrument}`}
+                        onClick={() => setOpen({ window: 'verify', receipt: r })}>{r.verifiedByFinance ? 'Change' : 'Verify'}</Button>
+                    ) : null}
+                    {canEdit ? (
+                      <>
+                        {r.left > 0 && !r.isLocked && (inSuspense(r) || canVerify) ? <Tooltip title="Move to another customer"><IconButton size="small" color="info" aria-label={`Move ${r.instrument}`} onClick={() => setOpen({ window: 'move', receipt: r })}><MoveIcon fontSize="small" /></IconButton></Tooltip> : null}
+                        {r.left > 0 && r.creditDate && !inSuspense(r) ? <Tooltip title="Apply"><IconButton size="small" color="success" aria-label={`Apply ${r.instrument}`} onClick={() => setOpen({ window: 'apply', receipt: r })}><ApplyIcon fontSize="small" /></IconButton></Tooltip> : null}
+                        {r.applied > 0 && !r.isLocked && canVerify ? <Tooltip title="Un-apply"><IconButton size="small" color="warning" aria-label={`Un-apply ${r.instrument}`} onClick={() => setOpen({ window: 'unapply', receipt: r })}><UnapplyIcon fontSize="small" /></IconButton></Tooltip> : null}
+                        {!r.verifiedByFinance && !r.isLocked ? <Tooltip title="Edit"><IconButton size="small" color="primary" aria-label={`Edit ${r.instrument}`} onClick={() => setOpen({ window: 'form', receipt: r })}><EditIcon fontSize="small" /></IconButton></Tooltip> : null}
+                        {(!r.verifiedByFinance || !r.amount) && !r.applied && !r.isLocked ? <Tooltip title="Delete"><IconButton size="small" color="error" aria-label={`Delete ${r.instrument}`} onClick={() => setOpen({ window: 'delete', receipt: r })}><DeleteIcon fontSize="small" /></IconButton></Tooltip> : null}
+                      </>
+                    ) : null}
+                  </TableCell>
                 </TableRow>
               ))}
-              {data && !data.rows.length ? <TableRow><TableCell colSpan={hasActions ? 12 : 11} align="center" sx={{ py: 4, color: 'text.secondary' }}>No deposits found.</TableCell></TableRow> : null}
+              {data && !data.rows.length ? <TableRow><TableCell colSpan={12} align="center" sx={{ py: 4, color: 'text.secondary' }}>No deposits found.</TableCell></TableRow> : null}
             </TableBody>
           </Table>
         </TableContainer>
