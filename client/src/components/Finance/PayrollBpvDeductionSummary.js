@@ -17,6 +17,9 @@ const PayrollBpvDeductionSummary = ({
   periodLabel = '',
   companyName = '',
   employeeCount = null,
+  // Advance salary: remaining amounts this payment adds [{ id, name, given, amount }], or the part an advance holds back
+  advanceBalances = [],
+  advanceHeld = 0,
   compact = false,
   embedded = false
 }) => {
@@ -25,6 +28,9 @@ const PayrollBpvDeductionSummary = ({
   if (!summary?.grossSalary && !summary?.hasAllowances && !summary?.hasDeductions && !summary?.netPayable) {
     return null;
   }
+
+  const balanceTotal = advanceBalances.reduce((sum, row) => sum + row.amount, 0);
+  const netBankPayment = summary.netPayable + balanceTotal - advanceHeld;
 
   const table = (
     <Table size="small" sx={embedded ? { mb: 2 } : undefined}>
@@ -73,9 +79,41 @@ const PayrollBpvDeductionSummary = ({
             </TableRow>
           </>
         ) : null}
+        {balanceTotal > 0 || advanceHeld > 0 ? (
+          <TableRow>
+            <TableCell sx={{ fontWeight: 600 }}>
+              Net Salary{balanceTotal > 0 && employeeCount != null ? ` (${employeeCount - advanceBalances.length} employees)` : ''}
+            </TableCell>
+            <TableCell align="right" sx={{ fontWeight: 600 }}>{formatPKR(summary.netPayable)}</TableCell>
+          </TableRow>
+        ) : null}
+        {balanceTotal > 0 ? (
+          <>
+            <TableRow>
+              <TableCell sx={{ fontWeight: 600 }}>
+                Add: Remaining of advance salary ({advanceBalances.length} employee{advanceBalances.length === 1 ? '' : 's'})
+              </TableCell>
+              <TableCell align="right" sx={{ fontWeight: 600 }}>{formatPKR(balanceTotal)}</TableCell>
+            </TableRow>
+            {advanceBalances.map((row) => (
+              <TableRow key={row.id}>
+                <TableCell sx={{ pl: 3, color: 'text.secondary' }}>
+                  {row.name} — {formatPKR(row.given)} already given in advance
+                </TableCell>
+                <TableCell align="right" sx={{ color: 'text.secondary' }}>{formatPKR(row.amount)}</TableCell>
+              </TableRow>
+            ))}
+          </>
+        ) : null}
+        {advanceHeld > 0 ? (
+          <TableRow>
+            <TableCell sx={{ pl: 3 }}>Less: Left to pay with the regular payroll (fuel + 5%)</TableCell>
+            <TableCell align="right">{formatPKR(advanceHeld)}</TableCell>
+          </TableRow>
+        ) : null}
         <TableRow>
           <TableCell sx={{ fontWeight: 700 }}>Net Bank Payment</TableCell>
-          <TableCell align="right" sx={{ fontWeight: 700 }}>{formatPKR(summary.netPayable)}</TableCell>
+          <TableCell align="right" sx={{ fontWeight: 700 }}>{formatPKR(netBankPayment)}</TableCell>
         </TableRow>
         {summary.eobiEmployerExpense > 0 ? (
           <TableRow>

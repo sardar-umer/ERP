@@ -154,6 +154,20 @@ const payrollIdsInOtherOpenPayments = async (month, year, excludeId = null) => {
 
 const scopeLabel = (companyName, projectName) => (projectName ? `${companyName} — ${projectName}` : companyName);
 
+/** Voucher references are limited to 100 characters (JournalEntry.reference) */
+const MAX_REFERENCE_LENGTH = 100;
+
+/** Reference used when Finance types no cheque number. Too long: the company name is cut, the project name stays */
+const automaticPaymentReference = ({ month, year, advance, companyName, projectName }) => {
+  const slug = (text) => text.replace(/[\s—]+/g, '-').replace(/-+/g, '-').toUpperCase();
+  const prefix = `${advance ? 'ADV-' : ''}PAYROLL-${month}-${year}-`;
+  const full = `${prefix}${slug(scopeLabel(companyName, projectName))}`;
+  if (full.length <= MAX_REFERENCE_LENGTH) return full;
+  const project = projectName ? `-${slug(projectName)}`.slice(0, 50) : '';
+  const company = slug(companyName).slice(0, MAX_REFERENCE_LENGTH - prefix.length - project.length).replace(/[-(]+$/, '');
+  return `${prefix}${company}${project}`;
+};
+
 const filterPayrollsByCompany = (payrolls, companyName) => {
   const target = normalizeCompanyName(companyName);
   return payrolls.filter((row) => {
@@ -713,7 +727,7 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
   const periodLabel = `${MONTH_NAMES[m]} ${y}${advance ? ` (advance salary${advanceBatchNumber ? ` ${advanceBatchNumber}` : ''})` : ''}`;
   const isCash = paymentMethod === 'cash';
   const postingDate = paymentDate ? new Date(paymentDate) : new Date();
-  const payRef = reference || `${advance ? 'ADV-' : ''}PAYROLL-${m}-${y}-${label.replace(/[\s—]+/g, '-').replace(/-+/g, '-').toUpperCase()}`;
+  const payRef = reference || automaticPaymentReference({ month: m, year: y, advance, companyName: normalizedCompany, projectName });
   const narrationText = String(narration || '').trim();
 
   let journalLines = payrolls.length

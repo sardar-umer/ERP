@@ -1,5 +1,6 @@
 import { advanceSplitOf, advanceBalanceLabel } from '../../utils/advanceSalarySplit';
 import GivenInAdvanceBadge from '../../components/HR/GivenInAdvanceBadge';
+import AdvanceGivenBox from '../../components/HR/AdvanceGivenBox';
 import React, { useState, useEffect } from 'react';
 import {
   Box,
@@ -550,6 +551,8 @@ const PayrollDetail = () => {
         </CardContent>
       </Card>
 
+      <AdvanceGivenBox payroll={payroll} />
+
       {/* Database Payroll Data - Earnings */}
       <Grid container spacing={3} sx={{ mb: 3 }}>
         <Grid item xs={12} md={6}>
@@ -566,39 +569,39 @@ const PayrollDetail = () => {
                       <TableCell align="right">{formatPKR(displayBasicSalary(payroll))}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell>Conveyance Allowance <GivenInAdvanceBadge payroll={payroll} itemKey="conveyanceAllowance" /></TableCell>
+                      <TableCell>Conveyance Allowance <GivenInAdvanceBadge payroll={payroll} itemKey="conveyanceAllowance" withBalance /></TableCell>
                       <TableCell align="right">{formatPKR(payroll.allowances.conveyance.amount || 0)}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell>Food Allowance <GivenInAdvanceBadge payroll={payroll} itemKey="foodAllowance" /></TableCell>
+                      <TableCell>Food Allowance <GivenInAdvanceBadge payroll={payroll} itemKey="foodAllowance" withBalance /></TableCell>
                       <TableCell align="right">{formatPKR(payroll.allowances.food.amount || 0)}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell>Mobile Allowance <GivenInAdvanceBadge payroll={payroll} itemKey="mobileAllowance" /></TableCell>
+                      <TableCell>Mobile Allowance <GivenInAdvanceBadge payroll={payroll} itemKey="mobileAllowance" withBalance /></TableCell>
                       <TableCell align="right">{formatPKR(payroll.allowances?.mobile?.amount || 0)}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell>Vehicle Allowance <GivenInAdvanceBadge payroll={payroll} itemKey="vehicleAllowance" /></TableCell>
+                      <TableCell>Vehicle Allowance <GivenInAdvanceBadge payroll={payroll} itemKey="vehicleAllowance" withBalance /></TableCell>
                       <TableCell align="right">{formatPKR(vehicleAllowanceAmount(payroll.allowances))}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell>Fuel Allowance</TableCell>
+                      <TableCell>Fuel Allowance <GivenInAdvanceBadge payroll={payroll} itemKey="fuelAllowance" withBalance /></TableCell>
                       <TableCell align="right">{formatPKR(fuelAllowanceAmount(payroll.allowances))}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell>Special Allowance <GivenInAdvanceBadge payroll={payroll} itemKey="specialAllowance" /></TableCell>
+                      <TableCell>Special Allowance <GivenInAdvanceBadge payroll={payroll} itemKey="specialAllowance" withBalance /></TableCell>
                       <TableCell align="right">{formatPKR(payroll.allowances.special.amount || 0)}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell>Other Allowance <GivenInAdvanceBadge payroll={payroll} itemKey="otherAllowance" /></TableCell>
+                      <TableCell>Other Allowance <GivenInAdvanceBadge payroll={payroll} itemKey="otherAllowance" withBalance /></TableCell>
                       <TableCell align="right">{formatPKR(payroll.allowances.other.amount || 0)}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell>Medical Allowance (from allowances) <GivenInAdvanceBadge payroll={payroll} itemKey="medicalAllowance" /></TableCell>
+                      <TableCell>Medical Allowance (from allowances) <GivenInAdvanceBadge payroll={payroll} itemKey="medicalAllowance" withBalance /></TableCell>
                       <TableCell align="right">{formatPKR(payroll.allowances?.medical?.amount || 0)}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell>House Rent Allowance (from allowances) <GivenInAdvanceBadge payroll={payroll} itemKey="houseAllowance" /></TableCell>
+                      <TableCell>House Rent Allowance (from allowances) <GivenInAdvanceBadge payroll={payroll} itemKey="houseAllowance" withBalance /></TableCell>
                       <TableCell align="right">{formatPKR(payroll.allowances?.houseRent?.amount || 0)}</TableCell>
                     </TableRow>
                     
@@ -619,7 +622,7 @@ const PayrollDetail = () => {
                       <TableCell align="right">{formatPKR(payroll.otherBonus || 0)}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell>Arrears <GivenInAdvanceBadge payroll={payroll} itemKey="arrears" /></TableCell>
+                      <TableCell>Arrears <GivenInAdvanceBadge payroll={payroll} itemKey="arrears" withBalance /></TableCell>
                       <TableCell align="right" sx={{ color: 'warning.main', fontWeight: 600 }}>
                         {formatPKR(payroll.arrears || 0)}
                       </TableCell>
@@ -627,7 +630,7 @@ const PayrollDetail = () => {
                     {payroll.oneTimeAllowance?.amount > 0 && (
                       <TableRow>
                         <TableCell>
-                          Festival Allowance{payroll.oneTimeAllowance.reason ? ` — ${payroll.oneTimeAllowance.reason}` : ''} <GivenInAdvanceBadge payroll={payroll} itemKey="oneTimeAllowance" />
+                          Festival Allowance{payroll.oneTimeAllowance.reason ? ` — ${payroll.oneTimeAllowance.reason}` : ''} <GivenInAdvanceBadge payroll={payroll} itemKey="oneTimeAllowance" withBalance />
                           <Typography variant="caption" display="block" color="text.secondary">Tax free, this month only</Typography>
                         </TableCell>
                         <TableCell align="right" sx={{ color: 'success.main', fontWeight: 600 }}>

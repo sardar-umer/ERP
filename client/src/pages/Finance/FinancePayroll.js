@@ -29,6 +29,7 @@ import {
   TableHead,
   TableRow,
   TextField,
+  Tooltip,
   Typography,
   ToggleButton,
   ToggleButtonGroup,
@@ -46,7 +47,7 @@ import {
 } from '@mui/icons-material';
 import { useSearchParams, Link as RouterLink } from 'react-router-dom';
 import api from '../../services/api';
-import { advanceBalanceLabel } from '../../utils/advanceSalarySplit';
+import { advanceBalanceLabel, advancePartsOf } from '../../utils/advanceSalarySplit';
 import {
   fetchFinanceAuthorityCandidates,
   userOptionLabel,
@@ -57,6 +58,7 @@ import { useFinanceCompany } from '../../context/FinanceCompanyContext';
 import PayrollMonthlyComparisonDialog from '../../components/HR/PayrollMonthlyComparisonDialog';
 import SalaryHoldDialog from '../../components/Finance/SalaryHoldDialog';
 import PayrollBpvDeductionSummary from '../../components/Finance/PayrollBpvDeductionSummary';
+import PayrollPaymentsList from '../../components/Finance/PayrollPaymentsList';
 import ManualSalaryFinanceTab from '../../components/Finance/ManualSalaryFinanceTab';
 import {
   downloadPayrollBankLetterExcel,
@@ -138,6 +140,24 @@ const payAmountOfRow = (row, isAdvanceMode) => {
   if (isAdvanceMode && row.isAdvancePayroll && row.advanceSplit) return Math.round(Number(row.advanceSplit.advanceAmount) || 0);
   return Math.round(Number(row.netSalary) || 0);
 };
+// Advance marked Paid: the payroll itself stays GM Finance Approved until the regular payment pays its balance (fuel + 5%)
+const shownStatus = (row, isAdvanceMode) => {
+  if (!row.isAdvancePayroll || !row.advancePaidAt || row.status !== PAYROLL_FINANCE_APPROVED) return row.status;
+  return isAdvanceMode ? 'Paid' : 'Advance Paid';
+};
+
+// Advance salary: what the advance gives, and what this view still pays the employee (regular payroll: the balance; others: full net)
+const advanceGivenOf = (row) => (row.isAdvancePayroll ? Math.round(Number(row.advanceSplit?.advanceAmount) || 0) : 0);
+const leftToPayOf = (row) => {
+  if (row.salaryHold?.isHeld) return 0;
+  return row.isAdvancePayroll
+    ? Math.round(Number(row.advanceSplit?.heldAmount) || 0)
+    : Math.round(Number(row.netPayable ?? row.netSalary) || 0);
+};
+const partLines = (lines) => (
+  <>{lines.map((l) => <div key={l.label}>{l.label}: {fmt(l.amount)}</div>)}</>
+);
+
 const payrollEmployeeStatusChip = (status, salaryHold = null) => {
   if (salaryHold?.isHeld) {
     return (
@@ -150,7 +170,7 @@ const payrollEmployeeStatusChip = (status, salaryHold = null) => {
     );
   }
   const label = status || '—';
-  const isPaid = String(status || '').trim().toLowerCase() === 'paid';
+  const isPaid = ['paid', 'advance paid'].includes(String(status || '').trim().toLowerCase());
   const financeApproved = status === PAYROLL_FINANCE_APPROVED;
   return (
     <Chip
@@ -189,7 +209,7 @@ export default function FinancePayroll() {
   const { selectedCompanyId, companies: financeCompanies } = useFinanceCompany();
   const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
   const [processingPayment, setProcessingPayment] = useState(false);
-  const [markingPaid, setMarkingPaid] = useState(false);
+  const [markingPaidId, setMarkingPaidId] = useState('');
   const [holdPayment, setHoldPayment] = useState(null);
   const [activeDraftId, setActiveDraftId] = useState(null);
   const [financeAuthorityCandidates, setFinanceAuthorityCandidates] = useState([]);
@@ -472,7 +492,13 @@ export default function FinancePayroll() {
     }
     const totalDebit = lines.filter((l) => l.side === 'Debit').reduce((sum, l) => sum + l.amount, 0);
     const totalCredit = lines.filter((l) => l.side === 'Credit').reduce((sum, l) => sum + l.amount, 0);
-    return { ...preview, lines, totalDebit, totalCredit, balanced: Math.abs(totalDebit - totalCredit) <= 1 };
+    const advanceBalances = balanceRows.map((row) => ({
+      id: row._id,
+      name: `${row.employee?.name || '—'} (${row.employee?.employeeId || '—'})`,
+      given: advanceGivenOf(row),
+      amount: payAmountOfRow(row, false)
+    }));
+    return { ...preview, lines, advanceBalances, advanceHeld, totalDebit, totalCredit, balanced: Math.abs(totalDebit - totalCredit) <= 1 };
   }, [companyFilter, scopeLabel, companyPendingPayrolls, detail?.periodLabel, selected?.periodLabel, isAdvanceMode]);
 
   const applyDraftToPaymentForm = (draft) => {
@@ -753,6 +779,27 @@ export default function FinancePayroll() {
 
   const netPayableColumnLabel = getNetPayableColumnLabel(detail?.periodLabel || selected?.periodLabel);
 
+  const handleMarkPaid = async (payment, label) => {
+    if (!window.confirm(`Mark the salaries of ${label} (${fmt(payment.amount)}) as paid? Do this once the money has been sent. Loan installments and salary advances are then recovered.`)) return;
+    try {
+      setMarkingPaidId(payment._id);
+      const res = await api.put(`/finance/payroll-period-payments/${payment._id}/mark-paid`);
+      setSnackbar({ open: true, severity: (res.data?.data?.failed || res.data?.data?.loanWarnings?.length) ? 'warning' : 'success', message: res.data?.message || 'Marked as paid' });
+      if (selected) await Promise.all([loadQueue(), loadDetail(selected.month, selected.year)]);
+    } catch (err) {
+      setSnackbar({ open: true, severity: 'error', message: err.response?.data?.message || 'Could not mark as paid' });
+    } finally {
+      setMarkingPaidId('');
+    }
+  };
+
+  // Payments list: a click on the company shows that payment's employees, bank letter and vouchers below
+  const handleSelectPayment = (line) => {
+    setPaymentKind(line.isAdvance ? `adv:${line.advanceBatch || 'none'}` : 'regular');
+    setCompanyFilter(line.companyName);
+    setProjectFilter(line.projectId || '');
+  };
+
   const handleSelectPeriod = (row) => {
     setSearchParams({ month: String(row.month), year: String(row.year) });
   };
@@ -990,6 +1037,13 @@ export default function FinancePayroll() {
             <Box sx={{ py: 4, textAlign: 'center' }}><CircularProgress /></Box>
           ) : detail ? (
             <>
+              <PayrollPaymentsList
+                companyPayments={detail.companyPayments}
+                markingPaidId={markingPaidId}
+                onMarkPaid={handleMarkPaid}
+                onSelect={handleSelectPayment}
+              />
+
               <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" spacing={2} sx={{ mb: 2 }}>
                 <Box>
                   <Typography variant="h6">{detail.periodLabel}</Typography>
@@ -1131,22 +1185,10 @@ export default function FinancePayroll() {
                       variant="contained"
                       color="success"
                       size="small"
-                      disabled={markingPaid}
-                      onClick={async () => {
-                        if (!window.confirm(`Mark the salaries of ${scopeLabel} (${fmt(approvedCompanyPayment.amount)}) as paid? Do this once the money has been sent. Loan installments and salary advances are then recovered.`)) return;
-                        try {
-                          setMarkingPaid(true);
-                          const res = await api.put(`/finance/payroll-period-payments/${approvedCompanyPayment._id}/mark-paid`);
-                          setSnackbar({ open: true, severity: (res.data?.data?.failed || res.data?.data?.loanWarnings?.length) ? 'warning' : 'success', message: res.data?.message || 'Marked as paid' });
-                          if (selected) await Promise.all([loadQueue(), loadDetail(selected.month, selected.year)]);
-                        } catch (err) {
-                          setSnackbar({ open: true, severity: 'error', message: err.response?.data?.message || 'Could not mark as paid' });
-                        } finally {
-                          setMarkingPaid(false);
-                        }
-                      }}
+                      disabled={Boolean(markingPaidId)}
+                      onClick={() => handleMarkPaid(approvedCompanyPayment, scopeLabel)}
                     >
-                      {markingPaid ? 'Marking…' : 'Mark as Paid'}
+                      {markingPaidId === approvedCompanyPayment._id ? 'Marking…' : 'Mark as Paid'}
                     </Button>
                   ) : null}
                 >
@@ -1407,13 +1449,19 @@ export default function FinancePayroll() {
                       <TableCell align="right" sx={{ whiteSpace: 'nowrap', minWidth: 120 }}>
                         {netPayableColumnLabel}
                       </TableCell>
+                      {periodHasAdvance && (
+                        <>
+                          <TableCell align="right" sx={{ whiteSpace: 'nowrap', minWidth: 130 }}>Given in Advance</TableCell>
+                          <TableCell align="right" sx={{ whiteSpace: 'nowrap', minWidth: 130 }}>{isAdvanceMode ? 'Left to Pay Later' : 'To Pay Now'}</TableCell>
+                        </>
+                      )}
                       <TableCell sx={{ minWidth: 120 }}>Status</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
                     {filteredPayrolls.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={PROJECT_SUMMARY_AMOUNT_COLUMNS.length + 9} align="center">
+                        <TableCell colSpan={PROJECT_SUMMARY_AMOUNT_COLUMNS.length + (periodHasAdvance ? 11 : 9)} align="center">
                           No employees match the selected company filter.
                         </TableCell>
                       </TableRow>
@@ -1430,7 +1478,7 @@ export default function FinancePayroll() {
                             {row.isAdvancePayroll && (
                               <Chip
                                 label={row.advanceBalancePending
-                                  ? `Advance paid · balance ${fmt(row.advanceSplit?.heldAmount)} pending`
+                                  ? `Advance paid ${fmt(row.advanceSplit?.advanceAmount)} · left to pay ${fmt(row.advanceSplit?.heldAmount)}`
                                   : row.balancePaidAt
                                     ? 'Advance · balance paid'
                                     : row.advanceSplit
@@ -1478,7 +1526,24 @@ export default function FinancePayroll() {
                           </TableCell>
                         ))}
                         <TableCell align="right">{fmt(row.netPayable ?? row.netSalary)}</TableCell>
-                        <TableCell>{payrollEmployeeStatusChip(row.status, row.salaryHold)}</TableCell>
+                        {periodHasAdvance && (() => {
+                          const parts = advancePartsOf(row);
+                          return (
+                            <>
+                              <TableCell align="right">
+                                {parts ? (
+                                  <Tooltip title={partLines(parts.given)}><strong>{fmt(advanceGivenOf(row))}</strong></Tooltip>
+                                ) : '—'}
+                              </TableCell>
+                              <TableCell align="right">
+                                {parts ? (
+                                  <Tooltip title={partLines(parts.left)}><Box component="strong" sx={{ color: 'warning.main' }}>{fmt(leftToPayOf(row))}</Box></Tooltip>
+                                ) : fmt(leftToPayOf(row))}
+                              </TableCell>
+                            </>
+                          );
+                        })()}
+                        <TableCell>{payrollEmployeeStatusChip(shownStatus(row, isAdvanceMode), row.salaryHold)}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -1498,6 +1563,11 @@ export default function FinancePayroll() {
                         <TableCell align="right" sx={pageTotalRowSx}>
                           <strong>{fmt(pageDetailTotals.netPayable)}</strong>
                         </TableCell>
+                        {periodHasAdvance && [advanceGivenOf, leftToPayOf].map((amountOf, i) => (
+                          <TableCell key={i} align="right" sx={pageTotalRowSx}>
+                            <strong>{fmt(pg.rows.reduce((sum, row) => sum + amountOf(row), 0))}</strong>
+                          </TableCell>
+                        ))}
                         <TableCell sx={pageTotalRowSx} />
                       </TableRow>
                     ) : null}
@@ -1517,6 +1587,11 @@ export default function FinancePayroll() {
                       <TableCell align="right" sx={grandTotalRowSx}>
                         <strong>{fmt(employeeDetailTotals.netPayable)}</strong>
                       </TableCell>
+                      {periodHasAdvance && [advanceGivenOf, leftToPayOf].map((amountOf, i) => (
+                        <TableCell key={i} align="right" sx={grandTotalRowSx}>
+                          <strong>{fmt(filteredPayrolls.reduce((sum, row) => sum + amountOf(row), 0))}</strong>
+                        </TableCell>
+                      ))}
                       <TableCell sx={grandTotalRowSx} />
                     </TableRow>
                   </TableFooter>
@@ -1937,6 +2012,8 @@ export default function FinancePayroll() {
                   periodLabel={bpvPreview.periodLabel || detail?.periodLabel || ''}
                   companyName={bpvPreview.companyName || companyFilter}
                   employeeCount={companyPendingPayrolls.length}
+                  advanceBalances={bpvPreview.advanceBalances}
+                  advanceHeld={bpvPreview.advanceHeld}
                 />
               </Grid>
             ) : null}

@@ -65,6 +65,41 @@ export const advanceAllowancesOf = (payroll) => {
   return { isPaid, items: items.filter((i) => i.amount > 0 && !later.has(i.label)) };
 };
 
+/**
+ * The two parts of an advance payroll, line by line: given (95% of salary, arrears / festival in full) and left
+ * (fuel, allowances given after the advance, 5% of salary). Each list adds up to its total. Null for a normal payroll.
+ */
+export const advancePartsOf = (payroll) => {
+  if (!payroll?.isAdvancePayroll) return null;
+  const sp = advanceSplitOf(payroll);
+  const num = (v) => Math.round(Number(v) || 0);
+  const oneTime = num(sp.oneTimeAllowance);
+  const arrears = num(sp.arrears);
+  const salaryGiven = num(sp.advanceAmount) - oneTime - arrears;
+  const later = (sp.laterAllowances || []).map((a) => ({ label: `${a.label} (added after the advance)`, amount: num(a.amount) }));
+  const heldAmount = num(payroll.netSalary) - num(sp.advanceAmount);
+  const fuel = num(sp.fuelHeld);
+  const inAdvance = (advanceAllowancesOf(payroll)?.items || []).filter((i) => !i.inFull && i.key !== 'arrears').map((i) => i.label.toLowerCase());
+  const salary = inAdvance.length ? `salary with ${inAdvance.join(', ')}` : 'salary';
+  const used = (lines) => lines.filter((l) => l.amount !== 0);
+  return {
+    isPaid: Boolean(payroll.advancePayment?.advancePaidAt || payroll.status === 'Paid'),
+    isBalancePaid: Boolean(payroll.advancePayment?.balancePaidAt || payroll.status === 'Paid'),
+    advanceAmount: num(sp.advanceAmount),
+    heldAmount,
+    given: used([
+      { label: `95% of ${salary}, after deductions`, amount: salaryGiven },
+      { label: 'Arrears (in full)', amount: arrears },
+      { label: 'Festival allowance (in full)', amount: oneTime }
+    ]),
+    left: used([
+      { label: 'Fuel', amount: fuel },
+      ...later,
+      { label: '5% of salary', amount: heldAmount - fuel - later.reduce((t, a) => t + a.amount, 0) }
+    ])
+  };
+};
+
 /** What an update of the held part changed: "fuel 27,775 → 24,664, food 0 → 5,200" */
 export const advanceUpdateText = (row) => {
   const fmt = (n) => Math.round(Number(n) || 0).toLocaleString();

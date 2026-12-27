@@ -159,7 +159,8 @@ const listCompanyPaymentStatus = async (month, year) => {
     draftPayment: companyApps.find((app) => app.workflowStatus === 'draft') || null,
     pendingPayment: companyApps.find((app) => app.workflowStatus === 'pending_authority') || null,
     latestRejection: companyApps.find((app) => app.workflowStatus === 'rejected') || null,
-    latestApproval: companyApps.find((app) => app.workflowStatus === 'fully_approved') || null
+    latestApproval: companyApps.find((app) => app.workflowStatus === 'fully_approved') || null,
+    approvedPayments: companyApps.filter((app) => app.workflowStatus === 'fully_approved')
   }));
 };
 
