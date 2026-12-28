@@ -306,6 +306,16 @@ const PayrollMonthlyComparisonDialog = ({
 
   const displayPeriodLabel = periodLabel || reportPeriodLabel || '—';
 
+  // Full salary earned − advance paid in its own payment = what the month's payroll still pays.
+  // Reports approved before this was added have no advance amount: they keep the old line.
+  const advance = { current: report?.advanceSalary?.current || {}, previous: report?.advanceSalary?.previous || {} };
+  const advanceKnown = Boolean(advance.current.count || advance.previous.count) && advance.current.totalAdvanceAmount != null;
+  const advancePaid = { current: advance.current.totalAdvanceAmount || 0, previous: advance.previous.totalAdvanceAmount || 0 };
+  const leftToPay = {
+    current: (current?.totalNetSalary || 0) - advancePaid.current,
+    previous: (previous?.totalNetSalary || 0) - advancePaid.previous
+  };
+
   const handleApprovalUpdated = async (doc) => {
     onApprovalUpdated?.(doc);
     await onRefreshApproval?.();
@@ -444,7 +454,32 @@ const PayrollMonthlyComparisonDialog = ({
                         <ChangeChip value={comparison?.netSalaryChange} />
                       </TableCell>
                     </TableRow>
-                    {(report?.advanceSalary?.current?.count || report?.advanceSalary?.previous?.count) ? (
+                    {advanceKnown ? (
+                      <>
+                        <TableRow>
+                          <TableCell>
+                            Less: Advance Salary (paid separately)
+                            <Typography variant="caption" color="text.secondary" display="block">
+                              {advance.current.count || 0} employee(s) this month; their full salary is in Total Net Salary
+                            </Typography>
+                          </TableCell>
+                          <TableCell align="right">{formatCurrency(advancePaid.previous)}</TableCell>
+                          <TableCell align="right">{formatCurrency(advancePaid.current)}</TableCell>
+                          <TableCell align="right"><ChangeChip value={advancePaid.current - advancePaid.previous} /></TableCell>
+                        </TableRow>
+                        <TableRow sx={{ '& td': { fontWeight: 700 } }}>
+                          <TableCell>
+                            Net to Pay with Monthly Payroll
+                            <Typography variant="caption" color="text.secondary" display="block">
+                              Same as Total Net Pay in Monthly Payroll Summary
+                            </Typography>
+                          </TableCell>
+                          <TableCell align="right">{formatCurrency(leftToPay.previous)}</TableCell>
+                          <TableCell align="right">{formatCurrency(leftToPay.current)}</TableCell>
+                          <TableCell align="right"><ChangeChip value={leftToPay.current - leftToPay.previous} /></TableCell>
+                        </TableRow>
+                      </>
+                    ) : (report?.advanceSalary?.current?.count || report?.advanceSalary?.previous?.count) ? (
                       <TableRow>
                         <TableCell>
                           Advance Salary (paid early) — employees / net

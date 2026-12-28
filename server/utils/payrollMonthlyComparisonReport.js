@@ -84,6 +84,7 @@ const mapIncrementRow = (increment, empMap = new Map()) => {
 };
 
 const { payrollExportGross } = require('./payrollExportGross');
+const { advanceSplitOf } = require('./advanceSalarySplit');
 
 const aggregatePayrollTotals = (payrolls = []) => {
   const totals = payrolls.reduce(
@@ -111,7 +112,9 @@ const summarizeAdvancePayrolls = (payrolls = [], { withItems = false } = {}) => 
   const summary = {
     count: advances.length,
     totalGrossSalary: advances.reduce((sum, row) => sum + payrollExportGross(row), 0),
-    totalNetSalary: advances.reduce((sum, row) => sum + netOf(row), 0)
+    totalNetSalary: advances.reduce((sum, row) => sum + netOf(row), 0),
+    // The part paid early in its own payment; the rest (fuel + 5%) goes with the month's payroll
+    totalAdvanceAmount: advances.reduce((sum, row) => sum + advanceSplitOf(row).advanceAmount, 0)
   };
   if (withItems) {
     summary.items = advances.map((row) => ({
