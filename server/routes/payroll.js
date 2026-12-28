@@ -1126,7 +1126,7 @@ router.get('/current-overview',
         effectiveLoanDeductionForPayroll,
         activeLoanStatusFilter
       } = require('../utils/loanPayrollDeduction');
-      await require('../utils/loanFinance').syncLoanDisbursements(); // loans Finance has paid → Disbursed
+      await require('../utils/loanFinance').syncLoanDisbursements(); // loans Finance has paid → Active
       const activeLoans = await LoanModel.find({
         employee: { $in: employeeIds },
         ...activeLoanStatusFilter()

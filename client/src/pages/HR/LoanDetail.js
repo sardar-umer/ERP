@@ -1113,7 +1113,7 @@ const LoanDetail = () => {
       {loan.status === 'Pending Finance' && (
         <Alert severity={loan.financeApBillId ? 'warning' : 'error'} sx={{ mb: 2 }}>
           {loan.financeApBillId
-            ? <>With Finance for payment — bill <strong>{loan.financeApBillNumber}</strong>. Payroll deducts nothing until Finance pays it; then the loan is Disbursed and installments start from the next payroll.</>
+            ? <>With Finance for payment — bill <strong>{loan.financeApBillNumber}</strong>. Payroll deducts nothing until Finance pays it; then the loan is Active and installments start from the Deduction Start Month (not before the month Finance pays).</>
             : <>Approved, but no Finance bill: {loan.financePostError || 'the bill was not raised'}. Fix it and use <strong>Send to Finance</strong>.</>}
         </Alert>
       )}

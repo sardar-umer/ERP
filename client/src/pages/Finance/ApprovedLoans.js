@@ -260,8 +260,8 @@ const ApprovedLoans = () => {
 
       <Alert severity="info" sx={{ mb: 2 }}>
         Employee loans approved by the CEO or through Loan – Direct Approval. Each approved loan comes with a bill to the
-        employee: pay it from <b>Payables</b> (type “Employee loans (HR)”). Once paid, the loan is Disbursed and payroll starts
-        deducting installments from the next month.
+        employee: pay it from <b>Payables</b> (type “Employee loans (HR)”). Once paid, the loan is Active and payroll
+        deducts installments from the start month HR chose, not before the month it is paid.
       </Alert>
       {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>{error}</Alert>}
 

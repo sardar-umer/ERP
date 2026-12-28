@@ -869,7 +869,7 @@ accountsPayableSchema.statics.getVendorStatement = async function(vendorId, star
     .sort({ billDate: 1 });
 };
 
-// Employee loan bill paid / voided → loan Disbursed / unlinked (server/utils/loanFinance.js)
+// Employee loan bill paid / voided → loan Active / unlinked (server/utils/loanFinance.js)
 accountsPayableSchema.post('save', function(doc) {
   if (doc.referenceType !== 'employee_loan' || !doc.referenceId) return;
   setImmediate(() => {

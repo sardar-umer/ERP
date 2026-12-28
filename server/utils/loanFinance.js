@@ -3,8 +3,8 @@
  *
  * On final approval (CEO approval or Loan – Direct Approval) the loan gets a payable bill to the employee
  * (Dr Employee Loan 1125, plus Dr Donation Expense for a donation given with it / Cr Accounts Payable) and waits as "Pending Finance". Payroll does not deduct it.
- * When Finance pays the bill (Payables), the loan becomes Disbursed: disbursement date = payment date,
- * installments start from the payroll month after payment (or HR's later Deduction Start Month).
+ * When Finance pays the bill (Payables), the loan becomes Active: disbursement date = payment date,
+ * installments start from HR's Deduction Start Month, never before the month Finance paid.
  * A voided bill leaves the loan in "Pending Finance" without a bill (still not deducted) until HR sends it again.
  */
 const mongoose = require('mongoose');
@@ -211,38 +211,55 @@ const paidOnOf = (bill) => {
 };
 
 /**
- * Paid bill → loan Disbursed. First deduction: the payroll month after payment, or HR's Deduction Start Month
- * when that is later. The schedule is rebuilt from that month (nothing was deducted yet).
+ * Paid bill → loan Active. First deduction: HR's Deduction Start Month, never before the month Finance paid.
+ * With no month chosen, or when the payment month's payroll is already past Draft, the next month.
+ * The schedule is rebuilt from that month (nothing was deducted yet) and a Draft payroll takes the installment at once.
  */
-const markDisbursed = async (loan, bill) => {
-  const paidOn = paidOnOf(bill);
-  const next = new Date(paidOn.getFullYear(), paidOn.getMonth() + 1, 1);
-  const chosen = loan.deductionStartMonth && loan.deductionStartYear
-    ? new Date(loan.deductionStartYear, loan.deductionStartMonth - 1, 1)
-    : null;
-  const start = chosen && chosen > next ? chosen : next;
-  loan.status = 'Disbursed';
-  loan.disbursementDate = paidOn;
-  const by = actorOf(bill, loan);
-  loan.disbursedBy = loan.disbursedBy || by || undefined;
-  loan.financePaidAt = paidOn;
-  const nothingDeducted = !(Number(loan.totalPaid) > 0)
-    && !(loan.loanSchedule || []).some((i) => ['Paid', 'Partial'].includes(i.status));
-  if (nothingDeducted) {
-    loan.deductionStartMonth = start.getMonth() + 1;
-    loan.deductionStartYear = start.getFullYear();
-    loan.generateLoanSchedule();
+const markPaidByFinance = async (loan, bill) => {
+  const { Loan } = models();
+  // Several requests can see the same paid bill together: only one may go on, or the installment is deducted twice
+  const claim = await Loan.updateOne({ _id: loan._id, status: PENDING_FINANCE }, { $set: { status: 'Active' } });
+  if (!claim.modifiedCount) return false;
+  try {
+    const { saveStartChange, monthIsSigned } = require('./loanDeductionStart');
+    const paidOn = paidOnOf(bill);
+    const paidMonth = new Date(paidOn.getFullYear(), paidOn.getMonth(), 1);
+    const next = new Date(paidOn.getFullYear(), paidOn.getMonth() + 1, 1);
+    const chosen = loan.deductionStartMonth && loan.deductionStartYear
+      ? new Date(loan.deductionStartYear, loan.deductionStartMonth - 1, 1)
+      : next;
+    let start = chosen > paidMonth ? chosen : paidMonth;
+    if (start.getTime() === paidMonth.getTime()
+      && await monthIsSigned(loan, { month: start.getMonth() + 1, year: start.getFullYear() })) start = next;
+    const by = actorOf(bill, loan);
+    const nothingDeducted = !(Number(loan.totalPaid) > 0)
+      && !(loan.loanSchedule || []).some((i) => ['Paid', 'Partial'].includes(i.status));
+    await saveStartChange(loan, () => {
+      loan.status = 'Active';
+      loan.disbursementDate = paidOn;
+      loan.disbursedBy = loan.disbursedBy || by || undefined;
+      loan.financePaidAt = paidOn;
+      if (nothingDeducted) {
+        loan.deductionStartMonth = start.getMonth() + 1;
+        loan.deductionStartYear = start.getFullYear();
+        loan.generateLoanSchedule();
+      }
+      loan.notes.push({
+        content: `Paid by Finance on ${paidOn.toLocaleDateString('en-GB')} (bill ${bill.billNumber}). `
+          + `Payroll deductions start ${start.toLocaleString('en-GB', { month: 'long', year: 'numeric' })}.`,
+        addedBy: by
+      });
+    });
+    return true;
+  } catch (err) {
+    // Not saved as paid: wait for the next check again
+    await Loan.updateOne({ _id: loan._id, status: 'Active', financePaidAt: null }, { $set: { status: PENDING_FINANCE } }).catch(() => {});
+    throw err;
   }
-  loan.notes.push({
-    content: `Paid by Finance on ${paidOn.toLocaleDateString('en-GB')} (bill ${bill.billNumber}). `
-      + `Payroll deductions start ${start.toLocaleString('en-GB', { month: 'long', year: 'numeric' })}.`,
-    addedBy: by
-  });
-  await loan.save();
 };
 
 /**
- * Bring loans waiting on Finance up to date with their bills: paid → Disbursed; voided → unlinked (send again).
+ * Bring loans waiting on Finance up to date with their bills: paid → Active; voided → unlinked (send again).
  * Pass loan ids or documents; with none, checks every loan in Pending Finance. Never throws.
  */
 const syncLoanDisbursements = async (loansOrIds = null) => {
@@ -271,8 +288,7 @@ const syncLoanDisbursements = async (loansOrIds = null) => {
         await loan.save();
         changed += 1;
       } else if (getBillPayState(bill).balance <= 0.01) {
-        await markDisbursed(loan, bill);
-        changed += 1;
+        if (await markPaidByFinance(loan, bill)) changed += 1;
       }
     }
     return changed;

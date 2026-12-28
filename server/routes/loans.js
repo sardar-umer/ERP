@@ -130,7 +130,7 @@ const assertNoRunningLoan = async (loan) => {
 // Get all loans with pagination and filters
 router.get('/', authMiddleware, async (req, res) => {
   try {
-    await syncLoanDisbursements(); // loans Finance has paid → Disbursed
+    await syncLoanDisbursements(); // loans Finance has paid → Active
     const {
       page = 1,
       limit = 10,
@@ -460,7 +460,7 @@ router.put('/:id/workflow', authMiddleware, async (req, res) => {
       Object.assign(loan, { workflowStatus: 'Forwarded to CEO', avpApprovedBy: uid, avpApprovedAt: now, avpComments: comments });
       message = 'Loan approved by AVP — forwarded to CEO';
     } else {
-      // CEO approval is final: a payable bill goes to Finance; the loan is Disbursed when Finance pays it
+      // CEO approval is final: a payable bill goes to Finance; the loan is Active when Finance pays it
       Object.assign(loan, {
         workflowStatus: 'Approved by CEO',
         ceoApprovedBy: uid,
@@ -950,7 +950,7 @@ router.post('/:id/send-to-finance', authMiddleware, checkPermission('hr.loan.dis
   }
 });
 
-// Disburse loan — retired: Finance pays loans from Payables (the loan becomes Disbursed when the bill is paid)
+// Disburse loan — retired: Finance pays loans from Payables (the loan becomes Active when the bill is paid)
 router.patch('/:id/disburse', authMiddleware, checkPermission('hr.loan.disburse'), (req, res) => {
   res.status(400).json({
     message: 'Loans are now paid by Finance: approve the loan (or use Send to Finance) and it is disbursed when Finance pays the bill.'
@@ -1061,27 +1061,30 @@ router.patch('/:id/deduction-start', authMiddleware, async (req, res) => {
       return res.status(400).json({ message: `Deduction already starts in ${monthLabel(next.month, next.year)}` });
     }
 
-    loan.deductionStartMonth = next.month;
-    loan.deductionStartYear = next.year;
-    // Nothing recovered yet, so the schedule can be rebuilt from the new first month
-    loan.generateLoanSchedule();
-    if ((loan.pausedMonths || []).length > 0) loan.reconcileScheduleWithPauses();
-    loan.markModified('loanSchedule');
-
     const reason = String(req.body.reason || '').trim();
-    loan.notes.push({
-      content: `Deduction start month changed from ${prevM && prevY ? monthLabel(prevM, prevY) : 'not set'} to ${monthLabel(next.month, next.year)}.${reason ? ` Reason: ${reason}` : ''}`,
-      addedBy: req.user.id
-    });
-    loan.updatedBy = req.user.id;
-    await loan.save();
+    // The loan and any Draft payroll change together; a signed payroll is never changed
+    const { saveStartChange } = require('../utils/loanDeductionStart');
+    const payrollText = await saveStartChange(loan, () => {
+      loan.deductionStartMonth = next.month;
+      loan.deductionStartYear = next.year;
+      // Nothing recovered yet, so the schedule can be rebuilt from the new first month
+      loan.generateLoanSchedule();
+      if ((loan.pausedMonths || []).length > 0) loan.reconcileScheduleWithPauses();
+      loan.markModified('loanSchedule');
+      loan.notes.push({
+        content: `Deduction start month changed from ${prevM && prevY ? monthLabel(prevM, prevY) : 'not set'} to ${monthLabel(next.month, next.year)}.${reason ? ` Reason: ${reason}` : ''}`,
+        addedBy: req.user.id
+      });
+      loan.updatedBy = req.user.id;
+    }, { refuseSigned: true });
     await loan.populate('employee', 'employeeId firstName lastName email');
 
     res.json({
-      message: `Payroll deduction will start from ${monthLabel(next.month, next.year)}`,
+      message: `Payroll deduction will start from ${monthLabel(next.month, next.year)}.${payrollText}`,
       loan
     });
   } catch (error) {
+    if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
     console.error('Error changing loan deduction start month:', error);
     res.status(500).json({ message: 'Error changing deduction start month', error: error.message });
   }

@@ -119,4 +119,4 @@ const resumeLoan = async (loan, { months, userId }) => {
   return { removed: wanted, message: `Loan deduction resumed for ${listOf(wanted)}.${payrollText}` };
 };
 
-module.exports = { pauseLoan, resumeLoan };
+module.exports = { pauseLoan, resumeLoan, saveWithPayrolls, label };
