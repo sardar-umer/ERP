@@ -109,6 +109,7 @@ async function buildDesired(mapping) {
     return acc ? { account: acc } : { problem: `Bank account …${String(doc.bankAccountNumber).slice(-4)} is not linked in Mapping` };
   };
   const common = (kind, doc, day) => {
+    if (doc.status === 'suspense') return 'In suspense: the school has not matched it to a student yet';
     if (!doc.studentId) return 'No student';
     if (!campusOk.has(doc.campusCode)) return doc.campusCode ? `Campus ${doc.campusCode} has no cost center` : 'No campus';
     // Vouchers are prepared first and issued days or weeks later

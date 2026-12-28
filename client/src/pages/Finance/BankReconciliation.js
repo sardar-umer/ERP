@@ -139,7 +139,7 @@ const RECON_CELL_CLIP = {
 };
 
 /** Unpresented column template for header + react-window rows (sum = 100%). */
-const UP_GRID = '3% 7% 10% 16% 8% 9% 5% 10% 11% 7% 8% 6%';
+const UP_GRID = '3% 7% 10% 14% 8% 9% 5% 9% 11% 9% 9% 6%';
 const UP_HEADER_SX = {
   display: 'grid',
   gridTemplateColumns: UP_GRID,
@@ -265,6 +265,58 @@ const buildReconcilePayload = (txn, clearanceStatus, clearedAt) => {
   };
 };
 
+/** Calendar day in the user's own time zone, the same day formatDate shows. */
+const toLocalYmd = (raw) => {
+  if (!raw) return '';
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/**
+ * Date the paper voucher was signed. Saved on leaving the field or Enter, not on every key,
+ * because typing a year passes through dates like 0002. Escape puts the saved date back.
+ */
+const SignedDateCell = memo(({ value, vrNo, onSave }) => {
+  const saved = toLocalYmd(value);
+  const [draft, setDraft] = useState(saved);
+  const [saving, setSaving] = useState(false);
+  const draftRef = useRef(saved);
+  const change = (v) => { draftRef.current = v; setDraft(v); };
+  useEffect(() => { change(saved); }, [saved]);
+
+  const commit = async () => {
+    const next = draftRef.current;
+    if (saving || next === saved) return;
+    if (!isValidYmd(next)) { change(saved); return; } // cleared or half typed
+    setSaving(true);
+    const ok = await onSave(next);
+    setSaving(false);
+    if (!ok) change(saved);
+  };
+
+  return (
+    <TextField
+      type="date"
+      size="small"
+      fullWidth
+      value={draft}
+      disabled={saving}
+      onChange={(e) => change(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') change(saved);
+        if (e.key === 'Enter' || e.key === 'Escape') e.target.blur();
+      }}
+      inputProps={{
+        max: toLocalYmd(new Date()),
+        'aria-label': `Signed date ${vrNo || ''}`.trim(),
+        style: { fontSize: '0.75rem', padding: '4px 2px', height: 28, boxSizing: 'border-box' }
+      }}
+    />
+  );
+});
+
 /** One Unpresented row inside react-window FixedSizeList. */
 const UnpresentedVirtualRow = memo(({ index, style, data: itemData }) => {
   const {
@@ -282,7 +334,8 @@ const UnpresentedVirtualRow = memo(({ index, style, data: itemData }) => {
     openClearanceDialog,
     openRefDlg,
     openAttachDlg,
-    saveSignedDocumentStatus
+    saveSignedDocumentStatus,
+    saveSignedDate
   } = getHandlers();
   const t = rows[index];
   if (!t) return null;
@@ -376,9 +429,15 @@ const UnpresentedVirtualRow = memo(({ index, style, data: itemData }) => {
           {t.signedBySignatory || '—'}
         </Typography>
       </Tooltip>
-      <Typography variant="body2" noWrap sx={RECON_CELL_CLIP}>
-        {t.signedDocumentAt ? formatDate(t.signedDocumentAt) : '—'}
-      </Typography>
+      {isSigned ? (
+        <Box sx={{ px: 0.25, overflow: 'hidden' }}>
+          <SignedDateCell key={key} value={t.signedDocumentAt} vrNo={t.vrNo} onSave={(ymd) => saveSignedDate(t, ymd)} />
+        </Box>
+      ) : (
+        <Tooltip title="Mark as Signed first, then set the date">
+          <Typography variant="body2" color="text.secondary">—</Typography>
+        </Tooltip>
+      )}
       <Box sx={{ px: 0.25, overflow: 'hidden' }}>
         <TextField
           type="date"
@@ -579,6 +638,36 @@ export default function BankReconciliation() {
       load();
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to update signed document status');
+    }
+  };
+
+  /** Change only the paper signed date. The rows are updated in place, so the list keeps its scroll position. */
+  const saveSignedDate = async (txn, ymd) => {
+    const targetJeId = String(txn.journalEntryId || String(txn._id).split('-')[0]);
+    if (!/^[0-9a-fA-F]{24}$/.test(targetJeId)) {
+      setError('Linked voucher not found.');
+      return false;
+    }
+    setError('');
+    try {
+      const res = await api.put(`/finance/journal-entries/${targetJeId}/signed-document`, {
+        signedDocumentStatus: 'signed',
+        signedDocumentAt: `${ymd}T12:00:00+05:00`
+      });
+      const signedDocumentAt = res.data?.data?.signedDocumentAt || `${ymd}T12:00:00+05:00`;
+      const apply = (rows) => (rows || []).map((r) => (
+        String(r.journalEntryId || String(r._id).split('-')[0]) === targetJeId ? { ...r, signedDocumentAt } : r
+      ));
+      setData((prev) => (prev ? {
+        ...prev,
+        unpresentedTransactions: apply(prev.unpresentedTransactions),
+        ...(prev.periodTransactions ? { periodTransactions: apply(prev.periodTransactions) } : {})
+      } : prev));
+      setSuccess(`Signed date of ${txn.vrNo || 'voucher'} changed to ${formatDate(signedDocumentAt)}`);
+      return true;
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not change the signed date');
+      return false;
     }
   };
 
@@ -1068,7 +1157,8 @@ export default function BankReconciliation() {
     openClearanceDialog,
     openRefDlg,
     openAttachDlg,
-    saveSignedDocumentStatus
+    saveSignedDocumentStatus,
+    saveSignedDate
   };
   const unpresentedItemData = useMemo(() => ({
     rows: unpresentedRows,

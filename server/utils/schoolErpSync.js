@@ -117,7 +117,8 @@ const mapPayment = (p) => ({
   bankAccountNumber: p.bankAccountNumber || null,
   bankReference: str(p.bankReference),
   lateFine: num(p.lateFine),
-  status: p.status || null,
+  status: p.isSuspense === true ? 'suspense' : (p.status || null),
+  remarks: p.remarks || null,
   reversedAt: toDate(p.reversedAt),
   reversedReason: p.reversedReason || null,
   sourceCreatedAt: toDate(p.createdAt),
@@ -206,7 +207,27 @@ async function syncList(http, state, list, { full }) {
     return d && (!max || d > max) ? d : max;
   }, cursor || null);
   if (newest) state.cursors.set(list.key, newest);
-  return { fetched: raw.length, ...counts, since: params.updatedSince || null };
+  const suspense = list.key === 'feePayments' ? await syncSuspense(http, full ? raw : null) : null;
+  return { fetched: raw.length, ...counts, since: params.updatedSince || null, ...(suspense ? { suspense } : {}) };
+}
+
+/**
+ * Suspense receipts (SUSP-…) as the school holds them now. When the school matches one to a student it
+ * drops out of the API and a normal receipt comes instead, which updatedSince never tells us. So the whole
+ * payment list is read, and a stored suspense receipt no longer in it is removed (else it counts twice).
+ * The API has no working suspense filter; every page repeats all suspense rows.
+ */
+async function syncSuspense(http, allRows) {
+  const raw = allRows || await fetchAllPages(http, '/fee-payments');
+  if (!raw.length) return null; // no payments at all is a bad answer, not "suspense cleared"
+  const stored = new Set(await SchoolFeePayment.distinct('paymentId', { source: SOURCE, status: 'suspense' }));
+  const rows = oneRowPerId(raw.map((r) => ({ raw: r, doc: mapPayment(r) })), 'paymentId');
+  const suspense = rows.filter((r) => r.doc.status === 'suspense');
+  await upsertRows(SchoolFeePayment, 'paymentId', rows.filter((r) => r.doc.status === 'suspense' || stored.has(r.doc.paymentId)));
+  const present = new Set(rows.map((r) => r.doc.paymentId));
+  const gone = [...stored].filter((id) => !present.has(id));
+  if (gone.length) await SchoolFeePayment.deleteMany({ source: SOURCE, status: 'suspense', paymentId: { $in: gone } });
+  return { count: suspense.length, cleared: gone.length };
 }
 
 /** Opening balances are a snapshot at one date: replace that date's rows with what the school sends now. */
@@ -397,7 +418,9 @@ async function getSchoolSummary({ month = null } = {}) {
       { $match: { ...match, ...dated('receivedDate') } },
       { $group: {
         _id: { campus: '$campusCode', reversed: { $or: [{ $eq: ['$status', 'reversed'] }, { $in: ['$paymentId', reversedIds] }] } },
-        count: { $sum: 1 }, amount: { $sum: '$amount' }
+        count: { $sum: 1 }, amount: { $sum: '$amount' },
+        suspenseCount: { $sum: { $cond: [{ $eq: ['$status', 'suspense'] }, 1, 0] } },
+        suspenseAmount: { $sum: { $cond: [{ $eq: ['$status', 'suspense'] }, '$amount', 0] } }
       } }
     ]),
     SchoolOpeningBalance.aggregate([{ $match: { ...match, asOf: OPENING_AS_OF() } }, { $group: { _id: '$campusCode', count: { $sum: 1 }, balance: { $sum: '$balance' } } }])
@@ -432,6 +455,8 @@ async function getSchoolSummary({ month = null } = {}) {
       activeStudents: sum(pick(students).filter((r) => r._id.status === 'active'), 'count'),
       vouchers: { count: sum(billed, 'count'), amount: sum(billed, 'amount') },
       payments: { count: sum(good, 'count'), amount: sum(good, 'amount') },
+      // Part of payments: received, but not matched to a student yet
+      suspense: { count: sum(good, 'suspenseCount'), amount: sum(good, 'suspenseAmount') },
       refunds: { count: refunds.length, amount: sum(refunds, 'amount') },
       ...(owed.get(code) || { arrears: { count: 0, amount: 0 }, owed: { count: 0, amount: 0 } }),
       records: { vouchers: sum(v, 'count'), payments: sum(p, 'count') },

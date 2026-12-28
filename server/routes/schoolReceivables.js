@@ -12,6 +12,7 @@ const {
 const { SOURCE, runSchoolErpSync, getSchoolSummary, getSchoolReport, isMonth, monthRange } = require('../utils/schoolErpSync');
 const { getMapping, saveMapping, getMappingLookup } = require('../utils/schoolErpMapping');
 const { previewPosting, startPosting, getPostingStatus, bookedMap } = require('../utils/schoolErpPosting');
+const { voucherFigures, totalFigures } = require('../utils/schoolVoucherFigures');
 
 const router = express.Router();
 const FINANCE_ROLES = ['super_admin', 'admin', 'finance_manager', 'developer'];
@@ -32,6 +33,14 @@ const LISTS = {
     sort: { receivedDate: -1, paymentId: -1 },
     search: ['paymentId', 'bankReference', 'studentId', 'voucherNumbers.voucherNumber'],
     dateField: 'receivedDate'
+  },
+  // Received in the bank but not matched to a student by the school yet
+  suspense: {
+    Model: SchoolFeePayment,
+    sort: { receivedDate: -1, paymentId: -1 },
+    search: ['paymentId', 'bankReference', 'bankName', 'remarks'],
+    dateField: 'receivedDate',
+    only: { status: 'suspense' }
   },
   adjustments: {
     Model: SchoolFeeAdjustment,
@@ -135,6 +144,7 @@ router.get('/:list', financeOnly, asyncHandler(async (req, res) => {
   else if (req.query.campus) filter.campusCode = String(req.query.campus);
   if (req.query.status) filter.status = String(req.query.status);
   if (req.query.type && req.params.list === 'adjustments') filter.type = String(req.query.type);
+  if (cfg.only) Object.assign(filter, cfg.only);
   if (req.params.list === 'opening-balances') filter.asOf = process.env.SCHOOL_ERP_OPENING_AS_OF || '2026-06-30';
 
   const search = String(req.query.search || '').trim();
@@ -162,7 +172,7 @@ router.get('/:list', financeOnly, asyncHandler(async (req, res) => {
   if (req.params.list === 'payments' && req.query.issue === 'no-bank') {
     and.push({ mode: { $ne: 'cash' }, $or: [{ bankAccountNumber: null }, { bankAccountNumber: '' }] });
   }
-  const lookup = ['payments', 'adjustments'].includes(req.params.list) ? await getMappingLookup() : null;
+  const lookup = ['payments', 'suspense', 'adjustments'].includes(req.params.list) ? await getMappingLookup() : null;
   if (req.params.list === 'payments' && req.query.issue === 'unknown-bank') {
     const mapped = lookup.mappedBankDigits;
     and.push({
@@ -189,8 +199,17 @@ router.get('/:list', financeOnly, asyncHandler(async (req, res) => {
       if (s) r.rollNumber = s.rollNumber;
     });
   }
-  if (req.params.list === 'payments' || req.params.list === 'adjustments') {
+  if (lookup) {
     rows.forEach((r) => { r.tovusBankAccount = r.mode === 'cash' ? null : lookup.bankAccountFor(r.bankAccountNumber); });
+  }
+
+  // Paid, arrears and balance like the school's voucher report, with a grand total of the whole filter
+  let totals;
+  if (req.params.list === 'vouchers') {
+    const all = await SchoolFeeVoucher.find(filter).select('voucherId voucherNumber amount arrears status').lean();
+    const figures = await voucherFigures(all);
+    totals = totalFigures(all, figures);
+    rows.forEach((r) => { r.figures = figures.get(r.voucherId) || null; });
   }
 
   const postedKey = {
@@ -202,7 +221,7 @@ router.get('/:list', financeOnly, asyncHandler(async (req, res) => {
     rows.forEach((r) => { r.booked = booked.get(r[postedKey[1]]) || null; });
   }
 
-  res.json({ success: true, data: rows, pagination: { page, limit, total, pages: Math.ceil(total / limit) || 1 } });
+  res.json({ success: true, data: rows, ...(totals ? { totals } : {}), pagination: { page, limit, total, pages: Math.ceil(total / limit) || 1 } });
 }));
 
 module.exports = router;

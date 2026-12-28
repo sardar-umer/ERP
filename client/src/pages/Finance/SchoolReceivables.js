@@ -17,6 +17,7 @@ import SchoolPostingDialog from '../../components/Finance/SchoolPostingDialog';
  */
 
 const formatPKR = (n) => `PKR ${(Number(n) || 0).toLocaleString('en-PK', { maximumFractionDigits: 0 })}`;
+const formatAmount = (n) => (Number(n) || 0).toLocaleString('en-PK', { maximumFractionDigits: 0 });
 const formatDate = (d) => {
   if (!d) return '—';
   const x = new Date(d);
@@ -30,7 +31,7 @@ const formatMonth = (m) => new Date(`${m}-01T00:00:00`).toLocaleDateString('en-G
 
 const STATUS_COLOR = {
   paid: 'success', partial: 'warning', unpaid: 'default', cancelled: 'error',
-  active: 'success', reversed: 'error', left: 'default'
+  active: 'success', reversed: 'error', suspense: 'warning', left: 'default'
 };
 const StatusChip = ({ value }) => (value
   ? <Chip size="small" label={value} color={STATUS_COLOR[value] || 'default'} variant="outlined" />
@@ -38,7 +39,8 @@ const StatusChip = ({ value }) => (value
 
 const TABS = [
   { value: 'vouchers', label: 'Fee Vouchers', month: true, statuses: ['unpaid', 'partial', 'paid', 'cancelled'] },
-  { value: 'payments', label: 'Received', month: true, statuses: ['active', 'reversed'] },
+  { value: 'payments', label: 'Received', month: true, statuses: ['active', 'suspense', 'reversed'] },
+  { value: 'suspense', label: 'Suspense', month: true, statuses: [] },
   { value: 'adjustments', label: 'Adjustments', month: true, statuses: ['active', 'reversed', 'cancelled'] },
   { value: 'opening-balances', label: 'Opening Balances', statuses: [] },
   { value: 'students', label: 'Students', statuses: ['active', 'left'] }
@@ -68,30 +70,67 @@ const BankCell = ({ row }) => {
   );
 };
 
+const FeeDetail = ({ row }) => (
+  <Box>
+    {(row.feeHeads || []).map((h, i) => <div key={`${h.code || h.head}-${i}`}>{h.head}: {formatAmount(h.amount)}</div>)}
+    {row.discount > 0 && <div>Discount: {formatAmount(row.discount)}</div>}
+    <div>Due date: {formatDate(row.dueDate)}</div>
+  </Box>
+);
+
 const COLUMNS = {
+  // Same layout as the school's own voucher report (it does not send the class)
   vouchers: [
-    { label: 'Voucher #', render: (r) => r.voucherNumber },
-    { label: 'Student', render: (r) => r.studentName || r.studentId },
-    { label: 'Campus', campus: true },
-    { label: 'Fee month', render: (r) => r.feeMonth || '—' },
-    { label: 'Issued', render: (r) => formatDate(r.issueDate) },
-    { label: 'Due', render: (r) => formatDate(r.dueDate) },
-    { label: 'Fee heads', render: (r) => (r.feeHeads || []).map((h) => `${h.head} ${(h.amount || 0).toLocaleString()}`).join(', ') || '—' },
-    { label: 'Discount', align: 'right', render: (r) => (r.discount ? formatPKR(r.discount) : '—') },
-    { label: 'Amount', align: 'right', render: (r) => formatPKR(r.amount) },
-    // Printed by the school; the same money is on the earlier vouchers, so it is never posted
+    { label: 'Voucher #', render: (r) => <Typography variant="body2" fontWeight={600}>{r.voucherNumber}</Typography> },
     {
-      label: 'Arrears on voucher',
-      hint: 'As printed by the school, already in earlier vouchers',
+      label: 'Student',
+      render: (r) => (
+        <>
+          <Typography variant="body2" fontWeight={600}>{r.studentName || r.studentId}</Typography>
+          {r.rollNumber && <Typography variant="caption" color="text.secondary">Roll: {r.rollNumber}</Typography>}
+        </>
+      )
+    },
+    { label: 'Campus', campus: true },
+    { label: 'Fee month', render: (r) => (r.feeMonth ? formatMonth(r.feeMonth) : '—') },
+    { label: 'Generated date', render: (r) => formatDate(r.issueDate) },
+    { label: 'Payment date', render: (r) => formatDate(r.figures?.paidOn) },
+    { label: 'Current fee', align: 'right', total: 'fee', render: (r) => <Tooltip title={<FeeDetail row={r} />}><span>{formatAmount(r.amount)}</span></Tooltip> },
+    { label: 'Arrears', align: 'right', total: 'arrears', repeats: true, render: (r) => formatAmount(r.figures?.arrears) },
+    { label: 'Total due', align: 'right', total: 'totalDue', repeats: true, render: (r) => <b>{formatAmount(r.figures?.totalDue)}</b> },
+    {
+      label: 'Paid amount',
       align: 'right',
-      render: (r) => <Typography variant="body2" color="text.secondary">{r.arrears ? formatPKR(r.arrears) : '—'}</Typography>
+      total: 'paid',
+      render: (r) => (
+        <>
+          <Typography variant="body2" fontWeight={600} color="success.main">{formatAmount(r.figures?.paid)}</Typography>
+          {r.figures?.paidElsewhere && <Typography variant="caption" color="text.secondary">Fee settled on another voucher</Typography>}
+        </>
+      )
+    },
+    {
+      label: 'Balance',
+      align: 'right',
+      total: 'balance',
+      repeats: true,
+      render: (r) => <Typography variant="body2" fontWeight={600} color={r.figures?.balance > 0 ? 'error.main' : 'success.main'}>{formatAmount(r.figures?.balance)}</Typography>
     },
     { label: 'Status', render: (r) => <StatusChip value={r.status} /> },
+    {
+      label: 'Bank / FT #',
+      render: (r) => (r.figures?.receipts?.length ? r.figures.receipts.map((x) => (
+        <Box key={`${x.bank}|${x.reference}`}>
+          <Typography variant="body2">{x.bank || '—'}</Typography>
+          <Typography variant="caption" color="text.secondary">{x.reference}</Typography>
+        </Box>
+      )) : '—')
+    },
     BOOKED
   ],
   payments: [
     { label: 'Receipt #', render: (r) => r.paymentId },
-    { label: 'Student', render: (r) => r.studentName || r.studentId },
+    { label: 'Student', render: (r) => (r.status === 'suspense' ? 'Not matched yet' : r.studentName || r.studentId) },
     { label: 'Campus', campus: true },
     { label: 'Received date', render: (r) => formatDate(r.receivedDate) },
     { label: 'Vouchers', render: (r) => (r.voucherNumbers || []).map((v) => v.voucherNumber).join(', ') || '—' },
@@ -100,6 +139,16 @@ const COLUMNS = {
     { label: 'Amount', align: 'right', render: (r) => formatPKR(r.amount) },
     { label: 'Status', render: (r) => <StatusChip value={r.status} /> },
     BOOKED
+  ],
+  suspense: [
+    { label: 'Entry #', render: (r) => r.paymentId },
+    { label: 'Received date', render: (r) => formatDate(r.receivedDate) },
+    { label: 'Campus', campus: true },
+    { label: 'Bank', render: (r) => <BankCell row={r} /> },
+    { label: 'Reference', render: (r) => r.bankReference || '—' },
+    { label: 'Remarks', render: (r) => r.remarks || '—' },
+    { label: 'Amount', align: 'right', render: (r) => formatPKR(r.amount) },
+    { label: 'Status', render: (r) => <StatusChip value={r.status} /> }
   ],
   adjustments: [
     { label: 'Type', render: (r) => <Chip size="small" label={r.type || '—'} /> },
@@ -155,6 +204,7 @@ const SchoolReceivables = () => {
   const [rowsPerPage, setRowsPerPage] = useState(50);
   const [rows, setRows] = useState([]);
   const [total, setTotal] = useState(0);
+  const [listTotals, setListTotals] = useState(null); // grand total of the voucher list
   const [loading, setLoading] = useState(false);
   const [listError, setListError] = useState('');
   const [reportKey, setReportKey] = useState(0); // bumped to read the school report again
@@ -184,9 +234,11 @@ const SchoolReceivables = () => {
       const res = await api.get(`/finance/school-receivables/${tab}`, { params });
       setRows(res.data.data || []);
       setTotal(res.data.pagination?.total || 0);
+      setListTotals(res.data.totals || null);
     } catch (err) {
       setRows([]);
       setTotal(0);
+      setListTotals(null);
       setListError(err.response?.data?.message || 'Could not load records');
     } finally {
       setLoading(false);
@@ -232,12 +284,14 @@ const SchoolReceivables = () => {
   const issues = summary?.issues || {};
   const tabCfg = TABS.find((t) => t.value === tab);
   const columns = COLUMNS[tab];
+  const firstTotal = columns.findIndex((c) => c.total);
   const months = summary?.months || [];
   const shownCampuses = (summary?.campuses || []).filter((c) => !campus || (c.code || 'none') === campus);
   const add = (pick) => shownCampuses.reduce((sum, c) => sum + (pick(c) || 0), 0);
   const totals = {
     vouchers: { count: add((c) => c.vouchers.count), amount: add((c) => c.vouchers.amount) },
     payments: { count: add((c) => c.payments.count), amount: add((c) => c.payments.amount) },
+    suspense: { count: add((c) => c.suspense?.count), amount: add((c) => c.suspense?.amount) },
     refunds: { count: add((c) => c.refunds.count), amount: add((c) => c.refunds.amount) },
     arrears: { count: add((c) => c.arrears.count), amount: add((c) => c.arrears.amount) },
     owed: { count: add((c) => c.owed.count), amount: add((c) => c.owed.amount) }
@@ -393,6 +447,9 @@ const SchoolReceivables = () => {
                 <SummaryCard title="Received">
                   <Typography variant="h6">{formatPKR(totals.payments.amount)}</Typography>
                   <Typography variant="caption" color="text.secondary">{totals.payments.count.toLocaleString()} receipt(s), reversed excluded</Typography>
+                  {totals.suspense.count > 0 && (
+                    <Typography variant="caption" color="warning.main" display="block">Includes {formatPKR(totals.suspense.amount)} in suspense</Typography>
+                  )}
                 </SummaryCard>
               </Grid>
               <Grid item xs={12} sm={6} md={3}>
@@ -451,7 +508,7 @@ const SchoolReceivables = () => {
         <Tabs value={tab} onChange={changeTab} variant="scrollable" scrollButtons="auto" sx={{ borderBottom: 1, borderColor: 'divider' }}>
           {TABS.map((t) => {
             const n = {
-              vouchers: add((c) => c.records.vouchers), payments: add((c) => c.records.payments), students: add((c) => c.students)
+              vouchers: add((c) => c.records.vouchers), payments: add((c) => c.records.payments), suspense: totals.suspense.count, students: add((c) => c.students)
             }[t.value];
             return <Tab key={t.value} value={t.value} label={summary && n !== undefined ? `${t.label} (${n.toLocaleString()})` : t.label} />;
           })}
@@ -485,6 +542,13 @@ const SchoolReceivables = () => {
             </FormControl>
           )}
         </Stack>
+        {tab === 'suspense' && summary && (
+          <Alert severity={totals.suspense.count ? 'warning' : 'success'} sx={{ mx: 2, mb: 2 }}>
+            {totals.suspense.count
+              ? `${formatPKR(totals.suspense.amount)} in ${totals.suspense.count.toLocaleString()} receipt(s) is in the bank, but the school has not matched it to a student yet. It is not posted to the books until the school matches it.`
+              : 'Nothing in suspense for this campus and month.'}
+          </Alert>
+        )}
         {month && !tabCfg.month && (
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', px: 2, pb: 1 }}>
             This list is not monthly, so it shows all records.
@@ -529,6 +593,19 @@ const SchoolReceivables = () => {
                   ))}
                 </TableRow>
               ))}
+              {!loading && rows.length > 0 && listTotals && firstTotal > 0 && (
+                <TableRow sx={{ '& td': { fontWeight: 700, borderTop: 2, borderTopColor: 'text.primary' } }}>
+                  <TableCell colSpan={firstTotal} align="right">
+                    Grand total ({listTotals.count.toLocaleString()} voucher(s), cancelled excluded)
+                    {!month && <Typography variant="caption" display="block" color="text.secondary">Pick a month to total arrears and balance: the same arrears repeat on every later voucher.</Typography>}
+                  </TableCell>
+                  {columns.slice(firstTotal).map((c) => (
+                    <TableCell key={c.label} align={c.align || 'left'}>
+                      {c.total && (c.repeats && !month ? '—' : formatAmount(listTotals[c.total]))}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              )}
             </TableBody>
           </Table>
         </TableContainer>

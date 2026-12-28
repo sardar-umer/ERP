@@ -61,7 +61,9 @@ const paymentSchema = new Schema({
   bankAccountNumber: String,
   bankReference: String,
   lateFine: { type: Number, default: 0 },
+  /** active | reversed | suspense (money in the bank the school has not matched to a student yet) */
   status: { type: String, index: true },
+  remarks: String,
   reversedAt: Date,
   reversedReason: String
 }, { timestamps: true });

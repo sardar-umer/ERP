@@ -1445,6 +1445,17 @@ router.put('/journal-entries/:id/signed-document',
     if (!['signed', 'not_signed'].includes(signedDocumentStatus)) {
       return res.status(400).json({ success: false, message: 'Invalid signed document status' });
     }
+    // The day the paper voucher was signed, as typed by Finance
+    if (signedDocumentStatus === 'signed' && signedDocumentAt) {
+      const signedOn = new Date(signedDocumentAt);
+      if (Number.isNaN(signedOn.getTime()) || signedOn.getUTCFullYear() < 2000) {
+        return res.status(400).json({ success: false, message: 'Enter a valid signed date' });
+      }
+      const pkDay = (d) => new Date(d.getTime() + 5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      if (pkDay(signedOn) > pkDay(new Date())) {
+        return res.status(400).json({ success: false, message: 'Signed date can\'t be in the future' });
+      }
+    }
 
     const entry = await JournalEntry.findById(req.params.id);
     if (!entry) return res.status(404).json({ success: false, message: 'Journal entry not found' });

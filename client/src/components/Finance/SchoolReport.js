@@ -12,7 +12,8 @@ const FIGURES = [
   { key: 'vouchers', label: 'Vouchers' },
   { key: 'arrears', label: 'Arrears' },
   { key: 'grandTotal', label: 'Grand total' },
-  { key: 'received', label: 'Received' },
+  { key: 'received', label: 'Received', note: '(reconciled + suspense)' },
+  { key: 'suspenseInPeriod', label: 'Suspense', hint: 'Included in Received, not matched to a student yet' },
   { key: 'balance', label: 'Balance' }
 ];
 
@@ -62,8 +63,12 @@ const SchoolReport = ({ month, campus, refreshKey }) => {
             {FIGURES.map((f) => (
               <Grid item xs={6} md key={f.key}>
                 <Paper variant="outlined" sx={{ p: 2, height: '100%' }}>
-                  <Typography variant="subtitle2" color="text.secondary" gutterBottom>{f.label}</Typography>
+                  <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+                    {f.label}
+                    {f.note && <Typography variant="caption" display="block">{f.note}</Typography>}
+                  </Typography>
                   <Typography variant="h6">{money(totals[f.key])}</Typography>
+                  {f.hint && <Typography variant="caption" color="text.secondary">{f.hint}</Typography>}
                 </Paper>
               </Grid>
             ))}
@@ -74,7 +79,12 @@ const SchoolReport = ({ month, campus, refreshKey }) => {
                 <TableRow>
                   <TableCell>Campus</TableCell>
                   <TableCell align="right">Students</TableCell>
-                  {FIGURES.map((f) => <TableCell key={f.key} align="right">{f.label}</TableCell>)}
+                  {FIGURES.map((f) => (
+                    <TableCell key={f.key} align="right">
+                      {f.label}
+                      {f.note && <Typography variant="caption" display="block" color="text.secondary">{f.note}</Typography>}
+                    </TableCell>
+                  ))}
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -85,7 +95,7 @@ const SchoolReport = ({ month, campus, refreshKey }) => {
                     {FIGURES.map((f) => <TableCell key={f.key} align="right">{money(c[f.key])}</TableCell>)}
                   </TableRow>
                 ))}
-                {!rows.length && <TableRow><TableCell colSpan={7} align="center">The school report has no row for this campus.</TableCell></TableRow>}
+                {!rows.length && <TableRow><TableCell colSpan={FIGURES.length + 2} align="center">The school report has no row for this campus.</TableCell></TableRow>}
                 {!campus && rows.length > 1 && (
                   <TableRow sx={{ '& td': { fontWeight: 700 } }}>
                     <TableCell>Total</TableCell>

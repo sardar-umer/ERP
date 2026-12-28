@@ -1,0 +1,373 @@
+COLLEGE RECEIVABLES: API REQUIREMENTS FOR TOVUS ERP
+===================================================
+Version 1, 28 December 2026
+For: developer of the College system
+
+PURPOSE
+-------
+Tovus ERP will read fee vouchers, receipts and suspense from the College system
+every hour, and Finance will book them in the accounts. The API is read-only:
+Tovus never changes anything in the College system.
+
+Please keep the endpoint and field names exactly as written here.
+
+
+SUMMARY OF ENDPOINTS
+--------------------
+Base URL example: https://<college-server>/api/v1/erp
+
+  1. GET /campuses             campuses
+  2. GET /fee-heads            fee types
+  3. GET /banks                bank accounts that receive fees
+  4. GET /students             students, with class / program
+  5. GET /fee-vouchers         every fee voucher (bill)
+  6. GET /fee-payments         every receipt matched to a student
+  7. GET /suspense-receipts    money received but not matched to a student yet
+  8. GET /fee-adjustments      refunds, waivers, write-offs
+  9. GET /opening-balances     what each student owed on the start date
+ 10. GET /receivable-report    monthly totals per campus, for checking
+
+
+GENERAL RULES (all endpoints)
+-----------------------------
+A. Security: HTTPS only. API key in the header "x-api-key". A wrong or missing
+   key returns HTTP 401. Please send us the key privately, not in this document.
+
+B. Lists 4 to 8 accept these parameters:
+     updatedSince   ISO time; return records with updatedAt >= this time
+     page           starts at 1
+     limit          up to 1000 records per page
+   Without updatedSince, return ALL records. Sort by updatedAt, then by id.
+   Each record comes only once, on one page only.
+
+C. Every list answers in this form:
+
+{
+  "success": true,
+  "page": 1,
+  "limit": 500,
+  "total": 1240,
+  "totalPages": 3,
+  "data": []
+}
+
+   "total" is the number of records in the whole answer, not on this page.
+   On an error return the right HTTP code (400, 401, 500) and:
+
+{ "success": false, "message": "what went wrong" }
+
+D. Ids (studentId, voucherId, paymentId ...) are text, unique, never changed and
+   never used again. Do not build voucherId from student + month: if a voucher is
+   deleted and made again, the new one must get a new id.
+
+E. updatedAt must change on EVERY change: edit, payment, cancellation, reversal,
+   matching, and also when data is corrected directly in the database. Tovus finds
+   changes only by this field.
+
+F. Never drop a record. A deleted voucher must still come, with status
+   "cancelled". A wrong receipt must still come, with status "reversed".
+
+G. Amounts are numbers in PKR, not text (20000, not "20,000").
+   Days are "YYYY-MM-DD" in Pakistan time (issueDate, dueDate, receivedDate).
+   Times are ISO with time zone (createdAt, updatedAt).
+   Months are "YYYY-MM" (feeMonth).
+
+H. A field with no value is sent as null. Do not leave the field out.
+
+I. campusCode must be filled on every record, also on suspense receipts.
+
+
+1. CAMPUSES       GET /campuses
+-------------------------------
+
+{ "code": "C01", "name": "Main Campus" }
+
+
+2. FEE HEADS      GET /fee-heads
+--------------------------------
+type: "income" for normal fees, "refundable" for money returned to the student
+later (security deposit).
+Do not send "Arrears" as a fee head. Arrears are old fees, already billed.
+
+{ "code": "TUI", "name": "Tuition Fee", "type": "income" }
+
+{ "code": "SEC", "name": "Security Deposit", "type": "refundable" }
+
+
+3. BANKS          GET /banks
+----------------------------
+Every account that students pay into. The full account number is needed.
+
+{
+  "bankName": "Example Bank",
+  "accountTitle": "Example College",
+  "accountNumber": "0010000012345678",
+  "campusCode": "C01"
+}
+
+
+4. STUDENTS       GET /students
+-------------------------------
+status: active | left | graduated
+
+{
+  "studentId": "STU-1001",
+  "name": "Student Name",
+  "rollNumber": "52",
+  "enrollmentNumber": "2026-CS-052",
+  "campusCode": "C01",
+  "program": "ICS",
+  "className": "1st Year",
+  "section": "A",
+  "session": "2026-2028",
+  "status": "active",
+  "createdAt": "2026-08-01T09:00:00+05:00",
+  "updatedAt": "2026-08-01T09:00:00+05:00"
+}
+
+
+5. FEE VOUCHERS   GET /fee-vouchers
+-----------------------------------
+One row per voucher.
+
+{
+  "voucherId": "V-5002",
+  "voucherNumber": "COL-2026-12-05002",
+  "studentId": "STU-1001",
+  "studentName": "Student Name",
+  "rollNumber": "52",
+  "className": "1st Year",
+  "campusCode": "C01",
+  "feeMonth": "2026-12",
+  "periodLabel": "December 2026",
+  "issueDate": "2026-12-01",
+  "dueDate": "2026-12-10",
+  "feeHeads": [
+    { "code": "TUI", "head": "Tuition Fee", "amount": 18000 },
+    { "code": "LAB", "head": "Lab Fee", "amount": 2000 }
+  ],
+  "discount": 2000,
+  "discountReason": "Sibling discount",
+  "amount": 20000,
+  "arrears": 10000,
+  "totalDue": 30000,
+  "paidAmount": 20000,
+  "balance": 0,
+  "status": "paid",
+  "cancelledAt": null,
+  "cancelReason": null,
+  "createdAt": "2026-12-01T10:00:00+05:00",
+  "updatedAt": "2026-12-09T12:30:00+05:00"
+}
+
+amount       This voucher's own fee, after discount, WITHOUT arrears.
+             The feeHeads amounts must add up to it (heads are after discount).
+arrears      Unpaid fees of earlier vouchers on the day this one was issued.
+             For information only. It must stay as printed and must NOT become 0
+             when the voucher is paid.
+totalDue     amount + arrears, as printed.
+paidAmount   Paid against this voucher's own amount only, not against arrears.
+balance      What is still unpaid of this voucher's own amount:
+             amount - paidAmount - waivers and write-offs on this voucher.
+status       unpaid | partial | paid | cancelled, always following balance.
+feeMonth     For a semester or yearly fee send the first month of the period, and
+             the name in periodLabel, e.g. "Semester 1, 2026".
+
+If the fee is paid in instalments, send one voucher per instalment.
+
+
+6. RECEIPTS       GET /fee-payments
+-----------------------------------
+One row per receipt. This example is one bank transfer of 30,000 that paid the
+December fee (20,000) and the November fee (10,000):
+
+{
+  "paymentId": "RCP-2026-003522",
+  "studentId": "STU-1001",
+  "campusCode": "C01",
+  "amount": 30000,
+  "voucherNumbers": [
+    { "voucherId": "V-5002", "voucherNumber": "COL-2026-12-05002", "amount": 20000 },
+    { "voucherId": "V-4801", "voucherNumber": "COL-2026-11-04801", "amount": 10000 }
+  ],
+  "unallocatedAmount": 0,
+  "lateFine": 0,
+  "receivedDate": "2026-12-09",
+  "mode": "bank",
+  "bankName": "Example Bank",
+  "bankAccountNumber": "0010000012345678",
+  "bankReference": "TT26343ABC/XYZ",
+  "suspenseId": null,
+  "status": "active",
+  "reversedAt": null,
+  "reversedReason": null,
+  "createdAt": "2026-12-09T12:30:00+05:00",
+  "updatedAt": "2026-12-09T12:30:00+05:00"
+}
+
+voucherNumbers     Every voucher this money paid. When arrears are paid, name the
+                   OLD voucher they belong to, not the new one.
+unallocatedAmount  Extra money of a known student, not used on a voucher yet
+                   (advance). When it is used later, update this receipt.
+lateFine           Part of the amount that is late fine and not on any voucher.
+                   If the fine is already a fee head on the voucher, send 0.
+CHECK              Sum of voucherNumbers amounts + unallocatedAmount + lateFine
+                   must be equal to amount.
+receivedDate       The day the money reached the bank or cash counter, not the day
+                   it was typed in. Please block dates in the future and dates
+                   more than one year old when staff enter them.
+mode               cash | bank | online | cheque
+bankAccountNumber  Our account that received the money, same as in /banks.
+                   Must be filled for every mode except cash.
+bankReference      As on the bank statement. Do not add anything to it.
+status             active | reversed
+
+Wrong receipt: keep it, set status "reversed", reversedAt and reversedReason.
+Do not also send it in /fee-adjustments.
+
+
+7. SUSPENSE       GET /suspense-receipts
+----------------------------------------
+Money that is in the bank, but the student is not known yet.
+
+{
+  "suspenseId": "SUSP-0068",
+  "campusCode": "C01",
+  "amount": 12000,
+  "receivedDate": "2026-12-16",
+  "mode": "bank",
+  "bankName": "Example Bank",
+  "bankAccountNumber": "0010000012345678",
+  "bankReference": "FT26350ABC/XYZ",
+  "remarks": "Inter branch transfer",
+  "status": "matched",
+  "matchedPaymentIds": ["RCP-2026-003590"],
+  "matchedAt": "2026-12-18T11:00:00+05:00",
+  "createdAt": "2026-12-16T15:00:00+05:00",
+  "updatedAt": "2026-12-18T11:00:00+05:00"
+}
+
+status       open | matched | refunded | cancelled
+
+When the student is found:
+  1. Create a normal receipt in /fee-payments, with suspenseId filled and the SAME
+     receivedDate, bank account and bankReference.
+  2. Change the suspense record to "matched", with matchedPaymentIds and matchedAt.
+  3. Keep the suspense record in the API. It must not disappear.
+If only a part is matched, close it as "matched" and create a new open suspense
+record for the rest, so that both together equal the bank amount.
+Do not send suspense in /fee-payments.
+
+
+8. ADJUSTMENTS    GET /fee-adjustments
+--------------------------------------
+One row for each change that is not a normal voucher or receipt.
+
+{
+  "adjustmentId": "ADJ-0101",
+  "type": "waiver",
+  "studentId": "STU-1002",
+  "campusCode": "C01",
+  "voucherId": "V-5003",
+  "voucherNumber": "COL-2026-12-05003",
+  "paymentId": null,
+  "amount": 1500,
+  "date": "2026-12-15",
+  "mode": null,
+  "bankName": null,
+  "bankAccountNumber": null,
+  "bankReference": null,
+  "reason": "Need based concession",
+  "approvedBy": "Principal",
+  "status": "active",
+  "createdAt": "2026-12-15T10:00:00+05:00",
+  "updatedAt": "2026-12-15T10:00:00+05:00"
+}
+
+type         refund      money paid back to the student. paymentId, mode and bank
+                         fields must be filled (which account paid it).
+             waiver      discount or concession given after the voucher was issued.
+                         Do not change the voucher's own amount.
+             write_off   fee that will not be collected.
+amount       Always positive.
+status       active | cancelled
+
+
+9. OPENING BALANCES   GET /opening-balances?asOf=2026-06-30
+-----------------------------------------------------------
+What each student owed at the end of that day. Use only vouchers issued and money
+received up to that day. A voucher paid in July was still unpaid on 30 June, so it
+must be included. A student who paid in advance has a negative balance.
+
+{
+  "studentId": "STU-1001",
+  "campusCode": "C01",
+  "balance": 15000,
+  "vouchers": [
+    { "voucherId": "V-3301", "voucherNumber": "COL-2026-06-03301", "balance": 15000 }
+  ]
+}
+
+This list also uses page and limit. The start date will be confirmed by Finance.
+
+
+10. MONTHLY REPORT    GET /receivable-report?month=2026-12
+----------------------------------------------------------
+For checking only. One row per campus, and "totals" with the same fields.
+
+{
+  "campusCode": "C01",
+  "campusName": "Main Campus",
+  "noOfStudents": 420,
+  "openingBalance": 5000000,
+  "billed": 3000000,
+  "reconciledReceived": 2400000,
+  "waivers": 50000,
+  "refunds": 20000,
+  "closingBalance": 5570000,
+  "lateFine": 10000,
+  "suspense": 120000,
+  "totalReceived": 2530000
+}
+
+closingBalance = openingBalance + billed - reconciledReceived - waivers + refunds
+totalReceived  = reconciledReceived + lateFine + suspense
+
+- billed: vouchers with issueDate in the month, cancelled ones left out.
+- reconciledReceived: active receipts by receivedDate, without late fine.
+- waivers: waivers and write-offs by date.
+- suspense: receipts of the month still not matched ("open").
+- The closing balance of one month must be the opening balance of the next month.
+- Answer within 30 seconds.
+
+
+PLEASE TEST THESE BEFORE SENDING
+--------------------------------
+[ ]  1. All pages together give exactly "total" records, with no id twice.
+[ ]  2. A new voucher appears with updatedSince of 10 minutes ago.
+[ ]  3. A paid voucher: status "paid", balance 0, and arrears unchanged.
+[ ]  4. One transfer for two months shows both vouchers with their amounts.
+[ ]  5. A part payment: status "partial" and the right balance.
+[ ]  6. A deleted voucher still comes, with status "cancelled" and cancelledAt.
+        The same month made again gets a new voucherId.
+[ ]  7. A reversed receipt still comes, with status "reversed".
+[ ]  8. A suspense receipt that is matched changes to "matched", and the new
+        receipt has its suspenseId.
+[ ]  9. Every bank receipt has a bankAccountNumber that is in /banks.
+[ ] 10. No record without studentId (except suspense) or campusCode.
+[ ] 11. For each student: opening balance + vouchers - receipts - waivers
+        + refunds = the balance on the College system's own screen.
+[ ] 12. No test students, test vouchers or test receipts in the live data.
+
+
+WHAT WE NEED FROM YOU
+---------------------
+- The base URL, and the API key (privately).
+- A date when the first version is ready to test.
+- Answers to these questions:
+    a. Are fees charged monthly, per semester, yearly or in instalments?
+    b. Does any campus take cash?
+    c. Do hostel, transport or exam fees come from another system?
+    d. From which date is the data in the system complete and correct?
+
+You can send the endpoints one by one. Best order: 1 to 4, then 5 and 6, then the rest.
