@@ -20,6 +20,8 @@ import dayjs from 'dayjs';
 import { getApprovalsInbox, getInspectionReports } from '../../services/projectManagementService';
 import api from '../../services/api';
 import BudgetApprovalDialog from '../../components/ProjectManagement/BudgetApprovalDialog';
+import IpcReviewDialog from '../../components/ProjectManagement/IpcReviewDialog';
+import IpcApproverActions from '../../components/ProjectManagement/IpcApproverActions';
 import InspectionReportDialog from '../../components/ProjectManagement/InspectionReportDialog';
 
 const fmt = (v) =>
@@ -139,11 +141,11 @@ const MineTable = ({ title, icon, rows, columns, action, onOpen }) => (
   </Box>
 );
 
-const mineCount = (d) => (d?.budgetsToApprove || []).length + (d?.inspectionsToSign || []).length;
+const mineCount = (d) => (d?.budgetsToApprove || []).length + (d?.ipcsToApprove || []).length + (d?.inspectionsToSign || []).length;
 
 /**
  * Project Management approvals.
- * "Waiting for me": budgets and inspection reports the signed-in user approves / signs, acted on right here.
+ * "Waiting for me": budgets, IPCs and inspection reports the signed-in user approves / signs, acted on right here.
  * The other tabs: the team pipeline across all projects, opened in their project.
  */
 export default function ProjectApprovals() {
@@ -154,6 +156,7 @@ export default function ProjectApprovals() {
   const [notice, setNotice] = useState('');
   const [tab, setTab] = useState('mine');
   const [budgetId, setBudgetId] = useState(null);
+  const [ipcId, setIpcId] = useState(null);
   const [inspection, setInspection] = useState(null); // { projectId, report, context }
   const [openingInspection, setOpeningInspection] = useState(null);
 
@@ -184,6 +187,7 @@ export default function ProjectApprovals() {
   const queue = QUEUES.find((q) => q.key === tab) || QUEUES[0];
   const rows = data?.[queue.key] || [];
   const myBudgets = data?.budgetsToApprove || [];
+  const myIpcs = data?.ipcsToApprove || [];
   const myInspections = data?.inspectionsToSign || [];
 
   // Desk time: average days IPCs spend at each desk + what is waiting now
@@ -240,7 +244,7 @@ export default function ProjectApprovals() {
         <Box>
           <Typography variant="h5" fontWeight={700}>Approvals</Typography>
           <Typography variant="body2" color="text.secondary">
-            "Waiting for me" holds the budgets and inspection reports you approve or sign. The other tabs show what is waiting on the project team across all projects.
+            "Waiting for me" holds the budgets, IPCs and inspection reports you approve or sign. The other tabs show what is waiting on the project team across all projects.
           </Typography>
         </Box>
         <Tooltip title="Refresh">
@@ -305,6 +309,22 @@ export default function ProjectApprovals() {
                         {Number(r.utilized) > 0 && <Typography variant="caption" display="block" color="text.secondary">{fmt(r.utilized)} utilized + {fmt(r.amount)} remaining</Typography>}
                       </>
                     ), 'right'],
+                    ['Sent', (r) => fmtDate(r.submittedAt)]
+                  ]}
+                />
+              )}
+              {myIpcs.length > 0 && (
+                <MineTable
+                  title="IPCs to approve"
+                  icon={<PayIcon fontSize="small" color="action" />}
+                  rows={myIpcs}
+                  action="Review & sign"
+                  onOpen={(r) => setIpcId(r._id)}
+                  columns={[
+                    ['IPC', (r) => <><strong>{r.invoiceNumber}</strong><Typography variant="caption" display="block" color="text.secondary">IPC #{r.ipcNumber}{r.ipcKind && r.ipcKind !== 'Work' ? ` · ${r.ipcKind}` : ''}</Typography></>],
+                    ['Subcontractor', (r) => r.contractor?.name || '—'],
+                    ['Initiator', (r) => [r.createdBy?.firstName, r.createdBy?.lastName].filter(Boolean).join(' ') || '—'],
+                    ['Net payable', (r) => fmt(r.netPayableAmount || r.invoiceAmount), 'right'],
                     ['Sent', (r) => fmtDate(r.submittedAt)]
                   ]}
                 />
@@ -435,6 +455,15 @@ export default function ProjectApprovals() {
         onClose={() => setBudgetId(null)}
         onDone={(msg) => { setBudgetId(null); if (msg) setNotice(msg); load(); }}
         onError={onBudgetError}
+      />
+
+      <IpcReviewDialog
+        open={Boolean(ipcId)}
+        ipcId={ipcId}
+        onClose={() => setIpcId(null)}
+        actions={(ipc) => (ipc.approvalStatus === 'Pending Approver'
+          ? <IpcApproverActions ipc={ipc} onDone={(msg) => { setIpcId(null); if (msg) setNotice(msg); load(); }} />
+          : null)}
       />
 
       <InspectionReportDialog

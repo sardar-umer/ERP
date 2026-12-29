@@ -70,7 +70,7 @@ const buildSteps = (w, basis) => {
       hint: ipcs.rejected > 0
         ? 'Revise the rejected IPC and resubmit it with your response'
         : ipcs.draft > 0
-          ? 'Submit the draft IPC for approval (Pre-Audit → Audit Director → CEO Secretariat → CEO)'
+          ? 'Submit the draft IPC for approval (Approver → Pre-Audit → Audit Director → CEO Secretariat → CEO)'
           : 'Raise an IPC from a verified check request'
     },
     {

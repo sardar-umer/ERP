@@ -126,18 +126,32 @@ const projectInvoiceSchema = new mongoose.Schema({
   cancellationReason: { type: String, trim: true, default: '' },
 
   // ─── IPC approval chain (same stages as Cash Approvals) ─────────────────────
-  // Draft → Pending Audit (pre-audit initial approval) → Forwarded to Audit Director →
+  // Draft → Pending Approver (IPCs: the approver the initiator picked) → Pending Audit (pre-audit initial approval) → Forwarded to Audit Director →
   // Send to CEO Office (PS) → Forwarded to CEO → Approved (posted to Finance AP).
   // Any stage can reject → Rejected (returnedFromStatus remembers where), initiator revises and resubmits.
   approvalStatus: {
     type: String,
-    enum: ['Draft', 'Pending Audit', 'Forwarded to Audit Director', 'Send to CEO Office', 'Forwarded to CEO', 'Rejected', 'Approved'],
+    enum: ['Draft', 'Pending Approver', 'Pending Audit', 'Forwarded to Audit Director', 'Send to CEO Office', 'Forwarded to CEO', 'Rejected', 'Approved'],
     default: 'Draft',
     index: true
   },
   returnedFromStatus: { type: String, trim: true, default: '' },
   submittedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   submittedAt: { type: Date },
+  // Files added with an Advance (memo, request, agreement copy...): optional
+  attachments: [{
+    _id: false,
+    url: { type: String, required: true },
+    originalName: { type: String, trim: true, default: '' },
+    mimeType: { type: String, trim: true, default: '' },
+    size: { type: Number, default: 0 },
+    uploadedAt: { type: Date, default: Date.now }
+  }],
+  // Picked by the initiator; signs before the IPC reaches Pre-Audit (IPCs submitted before this step have none)
+  approver: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null, index: true },
+  approverApprovedAt: { type: Date },
+  approverComments: { type: String, trim: true, default: '' },
+  approverSignature: { type: String, trim: true, default: '' },
   preAuditInitialApprovedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   preAuditInitialApprovedAt: { type: Date },
   preAuditInitialComments: { type: String, trim: true, default: '' },

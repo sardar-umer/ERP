@@ -28,7 +28,7 @@ const projectTypeLabel = (t) => PROJECT_TYPE_LABEL[t] || t || 'Other';
 const sectorLabel = (s) => s || 'No sector';
 
 const CR_STAGES = ['Draft', 'Submitted', 'Verified', 'Billed'];
-const IPC_STAGES = ['Draft', 'Pending Audit', 'Forwarded to Audit Director', 'Send to CEO Office', 'Forwarded to CEO', 'Approved'];
+const IPC_STAGES = ['Draft', 'Pending Approver', 'Pending Audit', 'Forwarded to Audit Director', 'Send to CEO Office', 'Forwarded to CEO', 'Approved'];
 
 /** Roll a set of contract rows up into counts and money */
 const rollup = (rows) => {

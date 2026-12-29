@@ -43,7 +43,7 @@ export const cancelledNote = (date, workDone, original) => [
 ].join(' · ');
 export const CR_STATUS_COLOR = { Draft: 'default', Submitted: 'info', Verified: 'success', Billed: 'primary', Rejected: 'error' };
 export const IPC_APPROVAL_COLOR = {
-  Draft: 'default', 'Pending Audit': 'warning', 'Forwarded to Audit Director': 'warning',
+  Draft: 'default', 'Pending Approver': 'warning', 'Pending Audit': 'warning', 'Forwarded to Audit Director': 'warning',
   'Send to CEO Office': 'warning', 'Forwarded to CEO': 'warning', Approved: 'success', Rejected: 'error'
 };
 export const HEALTH_COLOR = { 'On Track': 'success', 'Needs Attention': 'warning', 'Over Budget': 'error' };

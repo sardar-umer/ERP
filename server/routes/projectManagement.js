@@ -93,7 +93,7 @@ const crAttachmentUpload = multer({
   }
 }).array('files', 10);
 
-/** Attachments sent with a check request: only files uploaded through the check request upload */
+/** Attachments sent with a check request or an advance: only files uploaded through the check request upload */
 const cleanCrAttachments = (list) => (Array.isArray(list) ? list : [])
   .filter((a) => a && typeof a.url === 'string' && a.url.startsWith(CR_ATTACHMENT_PREFIX) && !a.url.includes('..'))
   .slice(0, 20)
@@ -466,7 +466,7 @@ const resolvePropertyPercent = (project, raw, fallback = 0) => {
 const contractBasisLabel = (b) => (b === 'Slab' ? 'Slab-wise' : 'BOQ-wise');
 
 /** IPC approval stages still waiting on someone */
-const PENDING_IPC_STAGES = ['Pending Audit', 'Forwarded to Audit Director', 'Send to CEO Office', 'Forwarded to CEO'];
+const PENDING_IPC_STAGES = ['Pending Approver', 'Pending Audit', 'Forwarded to Audit Director', 'Send to CEO Office', 'Forwarded to CEO'];
 
 // Dates on the portfolio are judged in Pakistan time (UTC+5, no DST)
 const PK_TZ = 'Asia/Karachi';
@@ -1195,7 +1195,7 @@ router.get('/projects/:id/tree', asyncHandler(async (req, res) => {
       .select('project checkRequestNumber title contractor claimType subletContract slab status claimedTotal verifiedTotal createdAt')
       .sort({ createdAt: 1 }).lean(),
     ProjectInvoice.find({ project: { $in: subIds }, invoiceType: 'Subcontractor_IPC', status: { $ne: 'Cancelled' } })
-      .select('project invoiceNumber ipcNumber ipcKind checkRequest subletContract grossAmount netPayableAmount paidAmount approvalStatus status issueDate submittedAt createdAt')
+      .select('project invoiceNumber ipcNumber ipcKind checkRequest subletContract grossAmount netPayableAmount paidAmount approvalStatus approver status issueDate submittedAt createdAt')
       .sort({ issueDate: 1 }).lean(),
     InspectionReport.find({ project: { $in: subIds }, status: { $ne: 'Cancelled' } })
       .select('checkRequest reportNumber inspectionDate location remarks claimType items slab inspectedTotal inspectors.name inspectors.designation inspectors.status inspectors.observations inspectors.signature inspectors.attachments inspectors.actedAt status completedAt')
@@ -1211,7 +1211,7 @@ router.get('/projects/:id/tree', asyncHandler(async (req, res) => {
   const ipcView = (i) => ({
     _id: i._id, invoiceNumber: i.invoiceNumber, ipcNumber: i.ipcNumber, ipcKind: i.ipcKind,
     grossAmount: round2(i.grossAmount), netPayableAmount: round2(i.netPayableAmount), paidAmount: round2(i.paidAmount),
-    approvalStatus: i.approvalStatus, status: i.status, issueDate: i.issueDate, submittedAt: i.submittedAt || null
+    approvalStatus: i.approvalStatus, hasApprover: Boolean(i.approver), status: i.status, issueDate: i.issueDate, submittedAt: i.submittedAt || null
   });
   const ipcsByCr = new Map();
   ipcs.filter((i) => i.checkRequest).forEach((i) => {
@@ -1457,7 +1457,7 @@ router.get('/projects/:id/workflow', asyncHandler(async (req, res) => {
         total: ipcs.length,
         draft: ipcs.filter((i) => (i.approvalStatus || 'Draft') === 'Draft').length,
         rejected: ipcs.filter((i) => i.approvalStatus === 'Rejected').length,
-        inApproval: ipcs.filter((i) => ['Pending Audit', 'Forwarded to Audit Director', 'Send to CEO Office', 'Forwarded to CEO'].includes(i.approvalStatus)).length,
+        inApproval: ipcs.filter((i) => PENDING_IPC_STAGES.includes(i.approvalStatus)).length,
         approved: ipcs.filter((i) => i.approvalStatus === 'Approved').length,
         unpaid: unpaid.length,
         unpaidAmount: unpaid.reduce(
@@ -3979,6 +3979,7 @@ router.get('/projects/:id/invoices', asyncHandler(async (req, res) => {
   })
     .populate('contractor', 'name email phone vendorType')
     .populate('createdBy', 'firstName lastName')
+    .populate('approver', 'firstName lastName')
     .populate('items.boqItem', 'title description unit estimatedQuantity estimatedUnitPrice contractorUnitPrice contractorBilledQuantity')
     .sort({ issueDate: -1 })
     .lean();
@@ -4375,6 +4376,13 @@ router.post('/projects/:id/invoices', asyncHandler(async (req, res) => {
     }
   }
 
+  let ipcApprover = null;
+  if (invoiceType === 'Subcontractor_IPC') {
+    const picked = await resolveIpcApprover(req.body.approver, [req.user?._id]);
+    if (picked.error) return badRequest(res, picked.error);
+    ipcApprover = picked.approver._id;
+  }
+
   // An IPC pays the subcontractor who raised the check request — never someone picked on the form
   if (linkedCheckRequest) {
     if (!linkedCheckRequest.contractor) return badRequest(res, 'This check request has no subcontractor to pay');
@@ -4511,6 +4519,7 @@ router.post('/projects/:id/invoices', asyncHandler(async (req, res) => {
     issueDate: issueDate ? new Date(issueDate) : new Date(),
     dueDate: dueDate ? new Date(dueDate) : undefined,
     notes,
+    approver: ipcApprover,
     createdBy: req.user?._id
   });
 
@@ -4725,12 +4734,14 @@ router.delete('/projects/:id/invoices/:invoiceId', asyncHandler(async (req, res)
 }));
 
 // ─── IPC APPROVAL CHAIN ──────────────────────────────────────────────────────
-// Draft → Pending Audit (pre-audit initial approval, then forward) → Forwarded to Audit Director →
+// Draft → Pending Approver (IPCs only: the approver the initiator picked signs) →
+// Pending Audit (pre-audit initial approval, then forward) → Forwarded to Audit Director →
 // Send to CEO Office (PS forwards) → Forwarded to CEO → Approved → posted to Finance (AP).
 // Any desk can reject: IPC goes back to its initiator as Rejected (returnedFromStatus = that desk);
 // after revising, resubmission returns it straight to the desk that rejected it.
 
 const IPC_STAGE_LABEL = {
+  'Pending Approver': 'Approver',
   'Pending Audit': 'Pre-Audit',
   'Forwarded to Audit Director': 'Audit Director',
   'Send to CEO Office': 'CEO Secretariat',
@@ -4739,6 +4750,24 @@ const IPC_STAGE_LABEL = {
 
 /** IPC is back with the project team (never submitted, or rejected) */
 const ipcWithInitiator = (inv) => ['Draft', 'Rejected', undefined, null, ''].includes(inv.approvalStatus);
+
+const IPC_APPROVALS_URL = '/general/project-management/approvals';
+
+/** The approver an initiator picked: an active user, never one of `initiatorIds` */
+const resolveIpcApprover = async (approverId, initiatorIds = []) => {
+  const id = String(approverId?._id || approverId || '');
+  if (!id || !isValidId(id)) return { error: 'Select the approver who signs this IPC before Pre-Audit' };
+  if (initiatorIds.filter(Boolean).some((i) => String(i?._id || i) === id)) {
+    return { error: 'The initiator cannot be the approver — select another person' };
+  }
+  const approver = await User.findOne({ _id: id, isActive: true }).select('firstName lastName email').lean();
+  if (!approver) return { error: 'The selected approver is not an active user — select another person' };
+  return { approver };
+};
+
+/** The approver can change until they have signed */
+const approverChangeable = (inv) => ipcWithInitiator(inv) && !inv.approverApprovedAt
+  && (inv.approvalStatus !== 'Rejected' || inv.returnedFromStatus === 'Pending Approver');
 
 const userIdsByRoles = async (roles) =>
   (await User.find({ isActive: true, role: { $in: roles } }).select('_id').lean()).map((u) => String(u._id));
@@ -4777,8 +4806,9 @@ const populateIpc = (query) =>
     .populate('contractor', 'name email phone')
     .populate({ path: 'project', select: 'name projectNumber sector society parentProject companyId', populate: { path: 'parentProject', select: 'name projectNumber companyId' } })
     .populate('checkRequest', 'checkRequestNumber title claimType slab verifiedBy verifiedAt')
-    .populate('createdBy', 'firstName lastName email')
+    .populate('createdBy', 'firstName lastName email position digitalSignature')
     .populate('submittedBy', 'firstName lastName email')
+    .populate('approver', 'firstName lastName email position')
     .populate('workflowHistory.changedBy', 'firstName lastName email employeeId digitalSignature approvalStamp')
     .populate('observations.addedBy', 'firstName lastName')
     .populate('preAuditInitialApprovedBy auditApprovedBy ceoForwardedBy ceoApprovedBy', 'firstName lastName digitalSignature')
@@ -4796,6 +4826,18 @@ const ipcDone = async (res, inv, message) => {
   const data = await populateIpc(ProjectInvoice.findById(inv._id)).lean();
   return res.json({ success: true, message, data });
 };
+
+/** Tell the picked approver an IPC is waiting for their signature */
+const notifyIpcApprover = (inv, actorId, title = `IPC ${inv.invoiceNumber} needs your approval`) => notifyIpc([inv.approver], actorId, title,
+  `IPC #${inv.ipcNumber} — PKR ${Number(inv.netPayableAmount || inv.invoiceAmount || 0).toLocaleString()}. Review and sign it in Project Management → Approvals → Waiting for me.`,
+  inv, IPC_APPROVALS_URL);
+
+/** Tell Pre-Audit a document reached their queue */
+const notifyPreAudit = async (inv, actorId) => notifyIpc(
+  await require('../utils/auditRecipients').userIdsForRoles(['audit_manager', 'auditor', 'admin', 'super_admin']), actorId,
+  `${inv.invoiceType === 'Client_Invoice' ? 'Client invoice' : 'IPC'} ${inv.invoiceNumber} pending pre-audit`,
+  `${inv.invoiceType === 'Client_Invoice' ? `Client invoice for ${inv.clientName || 'the client'}` : `Subcontractor IPC #${inv.ipcNumber}`} — PKR ${Number(inv.netPayableAmount || inv.invoiceAmount || 0).toLocaleString()} is waiting in Pre-Audit.`,
+  inv, '/audit/pre-audit');
 
 /** Reject from any desk: back to the initiator with comments + observations; remembers the desk */
 const rejectIpc = async (req, res, inv, stage) => {
@@ -4889,7 +4931,7 @@ const checkRetentionRelease = async (projectId, contractorId, amount, excludeInv
 };
 
 /** Shared create for the non-work IPC kinds (no check request, no deductions) */
-const createNonWorkIpc = async (req, { kind, contractor, amount, subletContract = null, recoveryPercent = 0, propertyPercent = 0 }) => {
+const createNonWorkIpc = async (req, { kind, contractor, amount, approver, subletContract = null, recoveryPercent = 0, propertyPercent = 0 }) => {
   const split = barterSplit({ kind, gross: amount }, propertyPercent);
   const project = await ConstructionProject.findById(req.params.id).select('parentProject').lean();
   const lastIpc = await ProjectInvoice.findOne({ project: req.params.id, contractor, invoiceType: 'Subcontractor_IPC' })
@@ -4914,6 +4956,8 @@ const createNonWorkIpc = async (req, { kind, contractor, amount, subletContract 
     issueDate: req.body.issueDate ? new Date(req.body.issueDate) : new Date(),
     dueDate: req.body.dueDate ? new Date(req.body.dueDate) : undefined,
     notes: req.body.notes || '',
+    attachments: kind === 'Advance' ? cleanCrAttachments(req.body.attachments) : [],
+    approver,
     createdBy: req.user?._id
   });
 };
@@ -4952,7 +4996,9 @@ router.post('/projects/:id/advances', asyncHandler(async (req, res) => {
   if (check.error) return badRequest(res, check.error);
   const contract = await SubletContract.findOne({ _id: req.body.subletContract, project: req.params.id }).select('contractor').lean();
   if (!contract) return badRequest(res, 'That contract is not on this Sub Project');
-  const inv = await createNonWorkIpc(req, { kind: 'Advance', contractor: contract.contractor, amount, subletContract: contract._id, recoveryPercent });
+  const picked = await resolveIpcApprover(req.body.approver, [req.user?._id]);
+  if (picked.error) return badRequest(res, picked.error);
+  const inv = await createNonWorkIpc(req, { kind: 'Advance', contractor: contract.contractor, amount, approver: picked.approver._id, subletContract: contract._id, recoveryPercent });
   await syncProjectInvoiceTotals(req.params.id);
   return ipcDone(res.status(201), inv, `Advance IPC created — submit it for approval`);
 }));
@@ -4969,12 +5015,14 @@ router.post('/projects/:id/retention-releases', asyncHandler(async (req, res) =>
   // Retention released on a barter contract is settled in the same cash / property share
   const share = await ipcPropertyPercent(req.params.id, req.body.contractor);
   if (share.error) return badRequest(res, share.error);
-  const inv = await createNonWorkIpc(req, { kind: 'Retention Release', contractor: req.body.contractor, amount, propertyPercent: share.percent });
+  const picked = await resolveIpcApprover(req.body.approver, [req.user?._id]);
+  if (picked.error) return badRequest(res, picked.error);
+  const inv = await createNonWorkIpc(req, { kind: 'Retention Release', contractor: req.body.contractor, amount, approver: picked.approver._id, propertyPercent: share.percent });
   await syncProjectInvoiceTotals(req.params.id);
   return ipcDone(res.status(201), inv, 'Retention release IPC created — submit it for approval');
 }));
 
-// POST /api/project-management/ipcs/:ipcId/submit — initiator sends a Draft IPC to Pre-Audit
+// POST /api/project-management/ipcs/:ipcId/submit — initiator sends a Draft IPC to its approver (client invoices go straight to Pre-Audit)
 router.post('/ipcs/:ipcId/submit', asyncHandler(async (req, res) => {
   const inv = await loadIpc(req, res); if (!inv) return;
   if ((inv.approvalStatus || 'Draft') !== 'Draft') return badRequest(res, `This IPC is already ${inv.approvalStatus}`);
@@ -4989,18 +5037,82 @@ router.post('/ipcs/:ipcId/submit', asyncHandler(async (req, res) => {
     const main = await findMainProject(project);
     return badRequest(res, `Main Project "${main?.name || project?.name || ''}" has no Finance Company — open Projects, edit "${main?.name || 'the Main Project'}", select its Finance Company and submit again`);
   }
-  pushIpcHistory(inv, 'Draft', 'Pending Audit', req.user._id, req.body.comments || 'Submitted for pre-audit', 'Project Management');
-  inv.approvalStatus = 'Pending Audit';
+  const needsApprover = inv.invoiceType === 'Subcontractor_IPC';
+  let approverName = '';
+  if (needsApprover) {
+    const picked = await resolveIpcApprover(req.body.approver || inv.approver, [inv.createdBy, req.user._id]);
+    if (picked.error) return badRequest(res, picked.error);
+    inv.approver = picked.approver._id;
+    approverName = fullName(picked.approver);
+  }
+  const firstDesk = needsApprover ? 'Pending Approver' : 'Pending Audit';
+  pushIpcHistory(inv, 'Draft', firstDesk, req.user._id,
+    req.body.comments || (needsApprover ? `Submitted to ${approverName} for approval` : 'Submitted for pre-audit'), 'Project Management');
+  inv.approvalStatus = firstDesk;
   inv.submittedBy = req.user._id;
   inv.submittedAt = new Date();
   // IPCs count as issued once submitted; a client invoice stays Draft until the CEO approves it
   if (inv.status === 'Draft' && inv.invoiceType === 'Subcontractor_IPC') inv.status = 'Sent';
   await inv.save();
-  await notifyIpc(await require('../utils/auditRecipients').userIdsForRoles(['audit_manager', 'auditor', 'admin', 'super_admin']), req.user._id,
-    `${inv.invoiceType === 'Client_Invoice' ? 'Client invoice' : 'IPC'} ${inv.invoiceNumber} pending pre-audit`,
-    `${inv.invoiceType === 'Client_Invoice' ? `Client invoice for ${inv.clientName || 'the client'}` : `Subcontractor IPC #${inv.ipcNumber}`} — PKR ${Number(inv.netPayableAmount || inv.invoiceAmount || 0).toLocaleString()} is waiting in Pre-Audit.`,
-    inv, '/audit/pre-audit');
-  return ipcDone(res, inv, 'IPC submitted to Pre-Audit');
+  if (needsApprover) {
+    await notifyIpcApprover(inv, req.user._id);
+    return ipcDone(res, inv, `IPC submitted to ${approverName} for approval`);
+  }
+  await notifyPreAudit(inv, req.user._id);
+  return ipcDone(res, inv, 'Client invoice submitted to Pre-Audit');
+}));
+
+/** Loads an IPC waiting for its approver; only that person passes */
+const loadIpcForApprover = async (req, res) => {
+  const inv = await loadIpc(req, res); if (!inv) return null;
+  if (inv.approvalStatus !== 'Pending Approver') { badRequest(res, `This IPC is ${inv.approvalStatus || 'Draft'}, not waiting for its approver`); return null; }
+  if (String(inv.approver || '') !== String(req.user._id)) {
+    res.status(403).json({ success: false, message: 'Only the approver selected on this IPC can approve or reject it' });
+    return null;
+  }
+  return inv;
+};
+
+// POST /api/project-management/ipcs/:ipcId/approver-approve — the picked approver signs; the IPC goes to Pre-Audit
+router.post('/ipcs/:ipcId/approver-approve', asyncHandler(async (req, res) => {
+  const inv = await loadIpcForApprover(req, res); if (!inv) return;
+  const user = await User.findById(req.user._id).select('digitalSignature').lean();
+  if (!user?.digitalSignature) return badRequest(res, 'Upload your digital signature in your profile before signing an IPC');
+  const comments = String(req.body.comments || '').trim();
+  pushIpcHistory(inv, 'Pending Approver', 'Pending Audit', req.user._id, comments || 'Approved and signed', IPC_STAGE_LABEL['Pending Approver']);
+  inv.approvalStatus = 'Pending Audit';
+  inv.approverApprovedAt = new Date();
+  inv.approverComments = comments;
+  inv.approverSignature = user.digitalSignature;
+  inv.updatedBy = req.user._id;
+  await inv.save();
+  await notifyPreAudit(inv, req.user._id);
+  return ipcDone(res, inv, 'IPC approved and signed — sent to Pre-Audit');
+}));
+
+// POST /api/project-management/ipcs/:ipcId/approver-reject — back to the initiator with a reason
+router.post('/ipcs/:ipcId/approver-reject', asyncHandler(async (req, res) => {
+  const inv = await loadIpcForApprover(req, res); if (!inv) return;
+  return rejectIpc(req, res, inv, 'Pending Approver');
+}));
+
+// POST /api/project-management/ipcs/:ipcId/change-approver — initiator moves an unsigned IPC to another approver (leave, left the company)
+router.post('/ipcs/:ipcId/change-approver', asyncHandler(async (req, res) => {
+  const inv = await loadIpc(req, res); if (!inv) return;
+  if (inv.approvalStatus !== 'Pending Approver') return badRequest(res, 'The approver can only be changed here while the IPC is waiting for them');
+  const mine = [inv.createdBy, inv.submittedBy].filter(Boolean).map(String).includes(String(req.user._id));
+  if (!mine && !['admin', 'super_admin', 'developer'].includes(req.user.role)) {
+    return res.status(403).json({ success: false, message: 'Only the initiator can change the approver' });
+  }
+  const picked = await resolveIpcApprover(req.body.approver, [inv.createdBy, inv.submittedBy]);
+  if (picked.error) return badRequest(res, picked.error);
+  if (String(inv.approver || '') === String(picked.approver._id)) return badRequest(res, `${fullName(picked.approver)} is already the approver`);
+  inv.approver = picked.approver._id;
+  pushIpcHistory(inv, 'Pending Approver', 'Pending Approver', req.user._id, `Approver changed to ${fullName(picked.approver)}`, 'Project Management');
+  inv.updatedBy = req.user._id;
+  await inv.save();
+  await notifyIpcApprover(inv, req.user._id);
+  return ipcDone(res, inv, `IPC is now with ${fullName(picked.approver)} for approval`);
 }));
 
 // POST /api/project-management/ipcs/:ipcId/resubmit — after revising, back to the desk that rejected it
@@ -5010,6 +5122,11 @@ router.post('/ipcs/:ipcId/resubmit', asyncHandler(async (req, res) => {
   const comments = String(req.body.comments || '').trim();
   if (!comments) return badRequest(res, 'Write what you changed / your response to the observations');
   const target = IPC_STAGE_LABEL[inv.returnedFromStatus] ? inv.returnedFromStatus : 'Pending Audit';
+  if (target === 'Pending Approver') {
+    // They may have left since rejecting it
+    const picked = await resolveIpcApprover(inv.approver, [inv.createdBy, req.user._id]);
+    if (picked.error) return badRequest(res, `${picked.error}. Revise the IPC to choose the approver.`);
+  }
   // Rejected at the first desk → that desk approves again from scratch
   if (target === 'Pending Audit') {
     inv.preAuditInitialApprovedAt = undefined;
@@ -5023,6 +5140,10 @@ router.post('/ipcs/:ipcId/resubmit', asyncHandler(async (req, res) => {
   inv.returnedFromStatus = '';
   inv.updatedBy = req.user._id;
   await inv.save();
+  if (target === 'Pending Approver') {
+    await notifyIpcApprover(inv, req.user._id, `IPC ${inv.invoiceNumber} resubmitted for your approval`);
+    return ipcDone(res, inv, 'Resubmitted to the approver');
+  }
   const recipients = target === 'Forwarded to CEO'
     ? await userIdsByRoles(['higher_management', 'admin', 'super_admin'])
     : target === 'Send to CEO Office'
@@ -5039,6 +5160,13 @@ router.post('/projects/:id/invoices/:invoiceId/revise', asyncHandler(async (req,
   const inv = await ProjectInvoice.findOne({ _id: req.params.invoiceId, project: req.params.id, invoiceType: 'Subcontractor_IPC' });
   if (!inv) return notFound(res, 'IPC');
   if (!ipcWithInitiator(inv) || inv.status === 'Cancelled') return badRequest(res, 'Only Draft or Rejected IPCs can be revised');
+  // Checked before any billing is touched below
+  if (req.body.approver && String(req.body.approver) !== String(inv.approver || '')) {
+    if (!approverChangeable(inv)) return badRequest(res, 'The approver has already signed and cannot be changed');
+    const picked = await resolveIpcApprover(req.body.approver, [inv.createdBy, req.user._id]);
+    if (picked.error) return badRequest(res, picked.error);
+    inv.approver = picked.approver._id;
+  }
 
   if (NON_WORK_IPC_KINDS.includes(inv.ipcKind)) {
     const amount = round2(req.body.amount ?? inv.grossAmount);
@@ -5051,6 +5179,7 @@ router.post('/projects/:id/invoices/:invoiceId/revise', asyncHandler(async (req,
       if (!(pct > 0 && pct <= 100)) return badRequest(res, 'Recovery % must be between 1 and 100');
       inv.advanceRecoveryPercent = pct;
     }
+    if (inv.ipcKind === 'Advance' && req.body.attachments !== undefined) inv.attachments = cleanCrAttachments(req.body.attachments);
     const before = `amount ${inv.grossAmount}`;
     Object.assign(inv, { grossAmount: amount, netPayableAmount: amount, invoiceAmount: amount });
     ['description', 'issueDate', 'dueDate', 'notes'].forEach((k) => { if (req.body[k] !== undefined) inv[k] = req.body[k]; });
@@ -7400,7 +7529,7 @@ router.get('/approvals', asyncHandler(async (req, res) => {
     .lean();
 
   const me = req.user?._id;
-  const [myBudgets, myInspections, runningInspections] = await Promise.all([
+  const [myBudgets, myInspections, runningInspections, myIpcs] = await Promise.all([
     myBudgetRows(req.user, true).then((rows) => rows.filter((r) => r.waitingForMe)),
     me
       ? InspectionReport.find({ status: 'Pending', inspectors: { $elemMatch: { user: me, status: 'Pending' } } })
@@ -7415,7 +7544,12 @@ router.get('/approvals', asyncHandler(async (req, res) => {
         .limit(200)
         .lean()
       : [],
-    InspectionReport.find({ status: 'Pending' }).distinct('checkRequest')
+    InspectionReport.find({ status: 'Pending' }).distinct('checkRequest'),
+    me
+      ? withProject(ProjectInvoice.find({ invoiceType: 'Subcontractor_IPC', status: { $ne: 'Cancelled' }, approvalStatus: 'Pending Approver', approver: me })
+        .select('invoiceNumber ipcNumber ipcKind grossAmount netPayableAmount invoiceAmount project contractor createdBy submittedAt updatedAt')
+        .populate('createdBy', 'firstName lastName'))
+      : []
   ]);
   const inspecting = new Set(runningInspections.map(String));
 
@@ -7463,6 +7597,7 @@ router.get('/approvals', asyncHandler(async (req, res) => {
     data: {
       contractsToActivate: contracts,
       budgetsToApprove: myBudgets,
+      ipcsToApprove: myIpcs,
       inspectionsToSign: myInspections.map((r) => ({
         ...r,
         contractor: r.checkRequest?.contractor,

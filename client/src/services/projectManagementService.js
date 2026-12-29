@@ -275,11 +275,15 @@ export const recordInvoicePayment = (projectId, invoiceId, data) =>
 export const cancelProjectInvoice = (projectId, invoiceId, reason) =>
   api.post(`${BASE}/projects/${projectId}/invoices/${invoiceId}/cancel`, { reason });
 
-// ─── IPC approval chain (Pre-Audit → Audit Director → CEO Secretariat → CEO → Finance) ───
+// ─── IPC approval chain (Approver → Pre-Audit → Audit Director → CEO Secretariat → CEO → Finance) ───
 export const getIpc = (ipcId) => api.get(`${BASE}/ipcs/${ipcId}`);
 /** IPC + every supporting record (contract, check request, inspections, earlier IPCs, project documents) */
 export const getIpcDossier = (ipcId) => api.get(`${BASE}/ipcs/${ipcId}/dossier`);
-export const submitIpc = (ipcId, comments) => api.post(`${BASE}/ipcs/${ipcId}/submit`, { comments });
+/** data: { approver } — required for IPCs; client invoices have none */
+export const submitIpc = (ipcId, data = {}) => api.post(`${BASE}/ipcs/${ipcId}/submit`, data);
+export const changeIpcApprover = (ipcId, approver) => api.post(`${BASE}/ipcs/${ipcId}/change-approver`, { approver });
+export const approveIpcAsApprover = (ipcId, comments) => api.post(`${BASE}/ipcs/${ipcId}/approver-approve`, { comments });
+export const rejectIpcAsApprover = (ipcId, comments) => api.post(`${BASE}/ipcs/${ipcId}/approver-reject`, { comments });
 export const resubmitIpc = (ipcId, comments) => api.post(`${BASE}/ipcs/${ipcId}/resubmit`, { comments });
 export const reviseIpc = (projectId, invoiceId, data) =>
   api.post(`${BASE}/projects/${projectId}/invoices/${invoiceId}/revise`, data);

@@ -1,4 +1,4 @@
-import { SOCIETY_BASE_PATH, societySidebarItems, societyPermissionPaths } from '../config/societyManagementMenu';
+import { SOCIETY_BASE_PATH, SOCIETY_PERMISSION, societySidebarItems, societyPermissionPaths } from '../config/societyManagementMenu';
 // Import centralized permissions from server config
 // Note: In production, this should be shared via a common package or API endpoint
 
@@ -1253,7 +1253,9 @@ const CATALOG_PATH_OVERRIDES = {
   '/hr/biometric': 'attendance_management',
   '/hr/attendance-record': 'attendance_management',
   '/asset-tagging': 'asset_tagging_dashboard',
-  '/asset-tagging/register': 'asset_tagging_assets'
+  '/asset-tagging/register': 'asset_tagging_assets',
+  // One tick opens every Society Management page: a tick per page would do nothing
+  [SOCIETY_BASE_PATH]: SOCIETY_PERMISSION
 };
 
 /** Last path segment → snake_case submodule key (e.g. /finance/credit-notes → credit_notes). */

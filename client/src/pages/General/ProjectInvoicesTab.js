@@ -8,7 +8,7 @@ import {
 import {
   Add as AddIcon, CheckCircle as PaidIcon, Delete as DeleteIcon,
   Edit as EditIcon, Receipt as InvoiceIcon, Refresh as RefreshIcon,
-  Send as SendIcon, Visibility as ViewIcon, Block as CancelInvoiceIcon
+  Send as SendIcon, ManageAccounts as ChangeApproverIcon, Visibility as ViewIcon, Block as CancelInvoiceIcon
 } from '@mui/icons-material';
 import dayjs from 'dayjs';
 import {
@@ -18,6 +18,8 @@ import {
   getIpc, submitIpc, resubmitIpc, reviseIpc, retryIpcFinancePosting, getSubcontractorBalances
 } from '../../services/projectManagementService';
 import IpcKindDialog from '../../components/ProjectManagement/IpcKindDialog';
+import IpcApproverPicker, { approverChangeable } from '../../components/ProjectManagement/IpcApproverPicker';
+import IpcSubmitDialog from '../../components/ProjectManagement/IpcSubmitDialog';
 import ClientBillingLines from '../../components/ProjectManagement/ClientBillingLines';
 import IpcApprovalTrail, { IPC_APPROVAL_COLOR, ipcStageText } from '../../components/ProjectManagement/IpcApprovalTrail';
 import IpcReviewDialog from '../../components/ProjectManagement/IpcReviewDialog';
@@ -54,6 +56,7 @@ const EMPTY_FORM = {
   dueDate: '', billingPercentage: '', clientName: '', clientContact: '',
   clientAddress: '', notes: '', status: 'Draft', boqItemId: '',
   retentionPercentage: 5, advanceRecoveryAmount: 0, whtPercentage: 0,
+  approver: '', // who signs an IPC before Pre-Audit
   ipcItems: [], // [{ boqItemId, currentQuantity, unitPrice }]
   clientMode: 'verified', // Client invoice: 'verified' (from verified work) or 'manual' (milestone amount)
   clientLines: [] // [{ crItem, quantity }]
@@ -66,6 +69,7 @@ const ProjectInvoicesTab = ({ project, onGoToTab }) => {
   // Retention held / advances outstanding per subcontractor on this Sub Project
   const [balances, setBalances] = useState([]);
   const [kindDialog, setKindDialog] = useState(null); // { kind: 'Advance' | 'Retention Release', editing? }
+  const [submitting, setSubmitting] = useState(null); // IPC being submitted, or moved to another approver
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -166,6 +170,7 @@ const ProjectInvoicesTab = ({ project, onGoToTab }) => {
           retentionPercentage: inv.retentionPercentage || 0,
           advanceRecoveryAmount: inv.advanceRecoveryAmount || 0,
           whtPercentage: inv.whtPercentage || 0,
+          approver: String(inv.approver?._id || inv.approver || ''),
           revisionComment: ''
         });
         setDialogOpen(true);
@@ -285,9 +290,11 @@ const ProjectInvoicesTab = ({ project, onGoToTab }) => {
   const netPayableAmt = Math.max(0, grossAmt - retAmt - advAmt - whtAmt);
 
   const isIpcEdit = Boolean(editInvoice) && editInvoice.invoiceType === 'Subcontractor_IPC';
+  const canPickApprover = form.invoiceType === 'Subcontractor_IPC' && (!editInvoice || approverChangeable(editInvoice));
 
   const handleSave = async () => {
     setError('');
+    if (canPickApprover && !form.approver) { setError('Select the approver who signs this IPC before Pre-Audit'); return; }
     if (isIpcEdit) {
       const over = form.ipcItems.find((i) => Number(i.currentQuantity) > Number(i.billableQty ?? Infinity));
       if (over) { setError(`Quantity for "${over.label}" is more than the ${over.billableQty} ${over.unit || ''} available`); return; }
@@ -304,6 +311,7 @@ const ProjectInvoicesTab = ({ project, onGoToTab }) => {
           issueDate: form.issueDate,
           dueDate: form.dueDate || undefined,
           notes: form.notes,
+          approver: canPickApprover ? form.approver : undefined,
           comments: form.revisionComment
         });
         setSuccess(editInvoice.approvalStatus === 'Rejected' ? 'IPC revised — now resubmit it with your response' : 'IPC revised');
@@ -416,11 +424,12 @@ const ProjectInvoicesTab = ({ project, onGoToTab }) => {
   };
 
   const handleSubmitIpc = async (inv) => {
-    const label = isIpc(inv) ? `IPC #${inv.ipcNumber}` : `client invoice ${inv.invoiceNumber}`;
-    if (!window.confirm(`Submit ${label} (${fmt(inv.netPayableAmount || inv.invoiceAmount)}) for approval?\n\nIt goes to Pre-Audit → Audit Director → CEO Secretariat → CEO, and reaches Finance only after the CEO approves it. It can't be edited unless it is rejected.`)) return;
+    // IPCs go to their approver first; the dialog shows who, and asks older drafts for one
+    if (isIpc(inv)) { setSubmitting(inv); return; }
+    if (!window.confirm(`Submit client invoice ${inv.invoiceNumber} (${fmt(inv.netPayableAmount || inv.invoiceAmount)}) for approval?\n\nIt goes to Pre-Audit → Audit Director → CEO Secretariat → CEO, and reaches Finance only after the CEO approves it. It can't be edited unless it is rejected.`)) return;
     try {
       const res = await submitIpc(inv._id);
-      setSuccess(res.data?.message || 'IPC submitted');
+      setSuccess(res.data?.message || 'Client invoice submitted');
       load();
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to submit');
@@ -663,8 +672,13 @@ const ProjectInvoicesTab = ({ project, onGoToTab }) => {
                         </Tooltip>
                       )}
                       {inChain(inv) && !['Cancelled', 'Paid', 'Partially Paid'].includes(inv.status) && (inv.approvalStatus || 'Draft') === 'Draft' && (
-                        <Tooltip title="Submit for approval (Pre-Audit)">
+                        <Tooltip title={isIpc(inv) ? 'Submit for approval (Approver, then Pre-Audit)' : 'Submit for approval (Pre-Audit)'}>
                           <IconButton size="small" color="primary" onClick={() => handleSubmitIpc(inv)}><SendIcon fontSize="small" /></IconButton>
+                        </Tooltip>
+                      )}
+                      {isIpc(inv) && inv.approvalStatus === 'Pending Approver' && inv.status !== 'Cancelled' && (
+                        <Tooltip title="Change approver">
+                          <IconButton size="small" onClick={() => setSubmitting(inv)}><ChangeApproverIcon fontSize="small" /></IconButton>
                         </Tooltip>
                       )}
                       {inChain(inv) && inv.approvalStatus === 'Rejected' && inv.status !== 'Cancelled' && (
@@ -953,6 +967,12 @@ const ProjectInvoicesTab = ({ project, onGoToTab }) => {
             <Grid item xs={12}>
               <TextField fullWidth label="Description / Bill Notes" value={form.description} onChange={e => setForm(p => ({ ...p, description: e.target.value }))} multiline rows={2} />
             </Grid>
+            {dialogOpen && canPickApprover && (
+              <Grid item xs={12}>
+                <IpcApproverPicker value={form.approver} initiator={editInvoice?.createdBy}
+                  onChange={(approver) => setForm((p) => ({ ...p, approver }))} />
+              </Grid>
+            )}
             {isIpcEdit && (
               <Grid item xs={12}>
                 <TextField fullWidth label="What did you change? (kept in the approval history)" value={form.revisionComment || ''}
@@ -1177,6 +1197,11 @@ const ProjectInvoicesTab = ({ project, onGoToTab }) => {
           </Button>
         </DialogActions>
       </Dialog>
+      <IpcSubmitDialog
+        ipc={submitting}
+        onClose={() => setSubmitting(null)}
+        onDone={(message) => { setSubmitting(null); setSuccess(message || 'Saved'); load(); }}
+      />
       <IpcKindDialog
         open={Boolean(kindDialog)}
         kind={kindDialog?.kind}

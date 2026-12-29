@@ -1,11 +1,12 @@
 import React from 'react';
-import { Alert, Box, Chip, Paper, Stack, Step, StepLabel, Stepper, Typography } from '@mui/material';
+import { Alert, Box, Chip, Paper, Stack, Step, StepLabel, Stepper, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
 import dayjs from 'dayjs';
 import { AUDIT_RED_TEXT_SX } from '../Audit/auditRedBoxStyles';
 
 /** Desks an IPC passes through, in order (same chain as Cash Approvals) */
 export const IPC_STAGES = [
   { status: 'Draft', label: 'Project team' },
+  { status: 'Pending Approver', label: 'Approver' },
   { status: 'Pending Audit', label: 'Pre-Audit' },
   { status: 'Forwarded to Audit Director', label: 'Audit Director' },
   { status: 'Send to CEO Office', label: 'CEO Secretariat (PS)' },
@@ -13,8 +14,14 @@ export const IPC_STAGES = [
   { status: 'Approved', label: 'Finance' }
 ];
 
+/** Client invoices, and IPCs submitted before the approver step existed, have no Approver desk */
+export const ipcStagesFor = (inv) => (inv?.approver || (inv?.invoiceType !== 'Client_Invoice' && (inv?.approvalStatus || 'Draft') === 'Draft')
+  ? IPC_STAGES
+  : IPC_STAGES.filter((s) => s.status !== 'Pending Approver'));
+
 export const IPC_APPROVAL_COLOR = {
   Draft: 'default',
+  'Pending Approver': 'warning',
   'Pending Audit': 'warning',
   'Forwarded to Audit Director': 'warning',
   'Send to CEO Office': 'info',
@@ -22,6 +29,8 @@ export const IPC_APPROVAL_COLOR = {
   Rejected: 'error',
   Approved: 'success'
 };
+
+const person = (u) => (u && typeof u === 'object' ? [u.firstName, u.lastName].filter(Boolean).join(' ') : '');
 
 /** Short human label for where the IPC is now */
 export const ipcStageText = (inv) => {
@@ -35,25 +44,30 @@ export const ipcStageText = (inv) => {
     return ref ? `Approved · in Finance (${ref})` : 'Approved · Finance posting pending';
   }
   if (st === 'Pending Audit' && inv.preAuditInitialApprovedAt) return 'Pre-Audit approved · to forward';
+  if (st === 'Pending Approver' && person(inv.approver)) return `With Approver · ${person(inv.approver)}`;
   return IPC_STAGES.find((s) => s.status === st)?.label ? `With ${IPC_STAGES.find((s) => s.status === st).label}` : st;
 };
-
-const person = (u) => (u && typeof u === 'object' ? [u.firstName, u.lastName].filter(Boolean).join(' ') : '');
 
 /** Stage stepper + history + observations + Finance hand-off for one IPC. */
 export default function IpcApprovalTrail({ ipc }) {
   if (!ipc) return null;
   const st = ipc.approvalStatus || 'Draft';
-  const rejectedAt = st === 'Rejected' ? IPC_STAGES.findIndex((s) => s.status === ipc.returnedFromStatus) : -1;
-  const activeIdx = st === 'Rejected' ? rejectedAt : IPC_STAGES.findIndex((s) => s.status === st);
+  const stages = ipcStagesFor(ipc);
+  const rejectedAt = st === 'Rejected' ? stages.findIndex((s) => s.status === ipc.returnedFromStatus) : -1;
+  const activeIdx = st === 'Rejected' ? rejectedAt : stages.findIndex((s) => s.status === st);
   const history = [...(ipc.workflowHistory || [])].reverse();
 
   return (
     <Box>
-      <Stepper activeStep={st === 'Approved' ? IPC_STAGES.length : Math.max(0, activeIdx)} alternativeLabel sx={{ mb: 2 }}>
-        {IPC_STAGES.map((s, idx) => (
+      <Stepper activeStep={st === 'Approved' ? stages.length : Math.max(0, activeIdx)} alternativeLabel sx={{ mb: 2 }}>
+        {stages.map((s, idx) => (
           <Step key={s.status} completed={st === 'Approved' || (activeIdx > idx && st !== 'Rejected') || (st === 'Rejected' && idx < rejectedAt)}>
-            <StepLabel error={st === 'Rejected' && idx === rejectedAt}>{s.label}</StepLabel>
+            <StepLabel error={st === 'Rejected' && idx === rejectedAt}>
+              {s.label}
+              {s.status === 'Pending Approver' && person(ipc.approver) && (
+                <Typography variant="caption" color="text.secondary" display="block">{person(ipc.approver)}</Typography>
+              )}
+            </StepLabel>
           </Step>
         ))}
       </Stepper>
@@ -109,20 +123,22 @@ export default function IpcApprovalTrail({ ipc }) {
       {history.length > 0 && (
         <Box>
           <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 0.5 }}>Approval history</Typography>
-          <Stack spacing={0.5}>
-            {history.map((h, idx) => (
-              <Stack key={idx} direction="row" gap={1} alignItems="baseline" sx={{ borderLeft: 2, borderColor: 'divider', pl: 1 }}>
-                <Typography variant="caption" color="text.secondary" sx={{ minWidth: 118 }}>
-                  {dayjs(h.changedAt).format('DD MMM YYYY, hh:mm A')}
-                </Typography>
-                <Typography variant="body2">
-                  <strong>{h.module || '—'}</strong>{person(h.changedBy) ? ` · ${person(h.changedBy)}` : ''}:{' '}
-                  {h.fromStatus === h.toStatus ? h.toStatus : `${h.fromStatus} → ${h.toStatus}`}
-                  {h.comments ? ` — ${h.comments}` : ''}
-                </Typography>
-              </Stack>
-            ))}
-          </Stack>
+          <Box sx={{ overflowX: 'auto' }}>
+            <Table size="small" sx={{ '& th, & td': { border: '1px solid', borderColor: 'divider', verticalAlign: 'top' }, '& th': { fontWeight: 700, bgcolor: 'grey.100', whiteSpace: 'nowrap' } }}>
+              <TableHead><TableRow><TableCell>Date &amp; Time</TableCell><TableCell>Desk</TableCell><TableCell>By</TableCell><TableCell>Action</TableCell><TableCell>Comments</TableCell></TableRow></TableHead>
+              <TableBody>
+                {history.map((h, idx) => (
+                  <TableRow key={idx}>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>{dayjs(h.changedAt).format('DD MMM YYYY, hh:mm A')}</TableCell>
+                    <TableCell>{h.module || '—'}</TableCell>
+                    <TableCell>{person(h.changedBy) || '—'}</TableCell>
+                    <TableCell>{h.fromStatus === h.toStatus ? h.toStatus : `${h.fromStatus} → ${h.toStatus}`}</TableCell>
+                    <TableCell>{h.comments || '—'}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Box>
         </Box>
       )}
     </Box>

@@ -461,10 +461,12 @@ const IrLevel = ({ ir, color }) => {
   );
 };
 
-const APPROVAL_STEPS = ['Draft', 'Pending Audit', 'Forwarded to Audit Director', 'Send to CEO Office', 'Forwarded to CEO', 'Approved'];
+const APPROVAL_STEPS = ['Draft', 'Pending Approver', 'Pending Audit', 'Forwarded to Audit Director', 'Send to CEO Office', 'Forwarded to CEO', 'Approved'];
 
 const IpcLevel = ({ ipc: i, color }) => {
-  const reached = APPROVAL_STEPS.indexOf(i.approvalStatus);
+  // IPCs submitted before the approver step existed never pass that desk
+  const steps = i.hasApprover || i.approvalStatus === 'Draft' ? APPROVAL_STEPS : APPROVAL_STEPS.filter((s) => s !== 'Pending Approver');
+  const reached = steps.indexOf(i.approvalStatus);
   const rejected = i.approvalStatus === 'Rejected';
   const pending = !['Draft', 'Approved', 'Rejected'].includes(i.approvalStatus);
   const waiting = pending && i.submittedAt ? Math.max(0, dayjs().diff(dayjs(i.submittedAt), 'day')) : null;
@@ -496,14 +498,14 @@ const IpcLevel = ({ ipc: i, color }) => {
       <SectionTitle>Approval progress</SectionTitle>
       {rejected ? <Alert severity="error">This IPC was rejected and sent back for revision.</Alert> : (
         <Box sx={{ p: 2, borderRadius: 2.5, border: `1px solid ${LINE}` }}>
-          {APPROVAL_STEPS.map((step, n) => {
+          {steps.map((step, n) => {
             const done = n <= reached;
             const current = n === reached;
             return (
               <Stack key={step} direction="row" gap={1.5} alignItems="stretch">
                 <Stack alignItems="center" sx={{ width: 18 }}>
                   <Box sx={{ width: 14, height: 14, borderRadius: '50%', mt: 0.25, bgcolor: done ? color : 'background.paper', border: `2px solid ${done ? color : '#cbd5e1'}`, boxShadow: current ? `0 0 0 4px ${color}33` : 'none' }} />
-                  {n < APPROVAL_STEPS.length - 1 && <Box sx={{ flex: 1, width: 2, my: 0.25, minHeight: 14, bgcolor: n < reached ? color : 'grey.200' }} />}
+                  {n < steps.length - 1 && <Box sx={{ flex: 1, width: 2, my: 0.25, minHeight: 14, bgcolor: n < reached ? color : 'grey.200' }} />}
                 </Stack>
                 <Typography sx={{ pb: 1, fontSize: 13, fontWeight: current ? 900 : 600, color: done ? INK : MUTED }}>{step}{current && ' · current'}</Typography>
               </Stack>

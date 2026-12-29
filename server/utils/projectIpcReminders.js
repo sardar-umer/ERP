@@ -9,6 +9,7 @@ const { createAndEmitNotification } = require('../services/realtimeNotificationS
 
 const DESKS = [
   { status: 'Draft', label: 'Project team (to submit)' },
+  { status: 'Pending Approver', label: 'Approver', url: '/general/project-management/approvals' },
   { status: 'Pending Audit', label: 'Pre-Audit', roles: ['audit_manager', 'auditor'], url: '/audit/pre-audit' },
   { status: 'Forwarded to Audit Director', label: 'Audit Director', roles: ['audit_director'], url: '/audit/pre-audit' },
   { status: 'Send to CEO Office', label: 'CEO Secretariat (PS)', roles: ['hr_manager'], url: '/general/ceo-secretariat/payments' },
@@ -115,21 +116,23 @@ const runIpcReminderSweep = async () => {
       status: { $ne: 'Cancelled' },
       approvalStatus: { $in: DESKS.map((d) => d.status) },
       $or: [{ lastReminderAt: null }, { lastReminderAt: { $lt: new Date(now - DAY + 60 * 60 * 1000) } }]
-    }).select('invoiceNumber ipcNumber approvalStatus workflowHistory createdAt submittedAt updatedAt createdBy submittedBy project lastReminderAt');
+    }).select('invoiceNumber ipcNumber approvalStatus workflowHistory createdAt submittedAt updatedAt createdBy submittedBy approver project lastReminderAt');
 
     let sent = 0;
     for (const inv of open) {
       const days = (now - enteredCurrentStatusAt(inv)) / DAY;
       if (days * DAY < threshold) continue;
       const desk = DESKS.find((d) => d.status === inv.approvalStatus);
+      const atApprover = inv.approvalStatus === 'Pending Approver';
       const recipients = desk.roles
         ? await userIdsByRoles(desk.roles)
-        : [inv.createdBy, inv.submittedBy].filter(Boolean).map(String);
+        : atApprover ? [inv.approver].filter(Boolean).map(String)
+          : [inv.createdBy, inv.submittedBy].filter(Boolean).map(String);
       if (!recipients.length) continue;
       await createAndEmitNotification({
         recipientIds: [...new Set(recipients)],
         title: `IPC ${inv.invoiceNumber} waiting ${Math.floor(days)} days with ${desk.label}`,
-        message: desk.roles
+        message: desk.roles || atApprover
           ? `Subcontractor IPC #${inv.ipcNumber} has been waiting since ${enteredCurrentStatusAt(inv).toDateString()}. Please approve or reject it.`
           : `Your IPC #${inv.ipcNumber} is ${inv.approvalStatus === 'Rejected' ? 'rejected and waiting for revision' : 'still a draft'} — please ${inv.approvalStatus === 'Rejected' ? 'revise and resubmit' : 'submit'} it.`,
         type: 'warning',

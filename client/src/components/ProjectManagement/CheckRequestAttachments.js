@@ -45,8 +45,11 @@ const FileRow = ({ a, onRemove }) => (
   </Stack>
 );
 
-/** Upload field: value = [{ url, originalName, mimeType, size }] */
-export function CheckRequestAttachmentsField({ projectId, value = [], onChange, error }) {
+/** Upload field: value = [{ url, originalName, mimeType, size }]; onBusy(true | false) while files upload */
+export function CheckRequestAttachmentsField({
+  projectId, value = [], onChange, error, onBusy, required = true,
+  title = 'Supporting documents', hint = 'Measurement sheet, site photos, contractor\'s bill'
+}) {
   const input = useRef(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -54,6 +57,7 @@ export function CheckRequestAttachmentsField({ projectId, value = [], onChange, 
   const pick = async (files) => {
     if (!files?.length) return;
     setBusy(true);
+    onBusy?.(true);
     setMessage('');
     try {
       const res = await uploadCheckRequestAttachments(projectId, files);
@@ -63,6 +67,7 @@ export function CheckRequestAttachmentsField({ projectId, value = [], onChange, 
       setMessage(e.response?.data?.message || 'Upload failed');
     } finally {
       setBusy(false);
+      onBusy?.(false);
       if (input.current) input.current.value = '';
     }
   };
@@ -72,9 +77,9 @@ export function CheckRequestAttachmentsField({ projectId, value = [], onChange, 
       <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1} sx={{ mb: 1 }}>
         <Box>
           <Typography variant="subtitle2" fontWeight={700}>
-            Supporting documents <Box component="span" sx={{ color: 'error.main' }}>*</Box>
+            {title} {required && <Box component="span" sx={{ color: 'error.main' }}>*</Box>}
           </Typography>
-          <Typography variant="caption" color="text.secondary">Measurement sheet, site photos, contractor&apos;s bill — photos, PDF, Word or Excel, up to 20 MB each</Typography>
+          <Typography variant="caption" color="text.secondary">{hint} — photos, PDF, Word or Excel, up to 20 MB each</Typography>
         </Box>
         <Button
           variant="outlined" size="small" startIcon={busy ? <CircularProgress size={14} /> : <AttachIcon />} disabled={busy}

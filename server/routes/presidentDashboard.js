@@ -114,7 +114,7 @@ const peoplePanel = async () => {
 const CEO_STAGES = ['Send to CEO Office', 'Forwarded to CEO'];
 const PO_IN_APPROVAL = ['Pending Approval', 'Pending Audit', 'Forwarded to Audit Director', 'Pending Finance', ...CEO_STAGES];
 const CA_IN_APPROVAL = ['Pending Approval', 'Pending Audit', 'Forwarded to Audit Director', 'Pending Finance', ...CEO_STAGES];
-const IPC_IN_APPROVAL = ['Pending Audit', 'Forwarded to Audit Director', ...CEO_STAGES];
+const IPC_IN_APPROVAL = ['Pending Approver', 'Pending Audit', 'Forwarded to Audit Director', ...CEO_STAGES];
 const INDENT_PENDING = ['Submitted', 'Under Review'];
 
 /**

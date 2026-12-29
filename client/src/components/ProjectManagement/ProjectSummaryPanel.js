@@ -19,7 +19,7 @@ import {
 } from './mainProjectUi';
 
 const CATEGORY_COLORS = ['#4f46e5', '#0ea5e9', '#d97706', '#9333ea', '#be123c', '#16a34a'];
-const PENDING_STAGES = ['Pending Audit', 'Forwarded to Audit Director', 'Send to CEO Office', 'Forwarded to CEO'];
+const PENDING_STAGES = ['Pending Approver', 'Pending Audit', 'Forwarded to Audit Director', 'Send to CEO Office', 'Forwarded to CEO'];
 const CARD_BG = 'rgba(255,255,255,0.88)';
 const fmtDate = (d) => (d ? dayjs(d).format('DD MMM YYYY') : null);
 const pct = (part, whole) => (whole > 0 ? Math.round((part / whole) * 100) : 0);

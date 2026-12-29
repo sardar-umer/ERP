@@ -584,18 +584,19 @@ export const HELP_GUIDES = [
         ]
       },
       {
-        title: 'Dates and notes, then save',
-        details: ['Set Issue Date and Due Date, add Description / Bill Notes, and save. It is a Draft until submitted.']
+        title: 'Approver, dates and notes, then save',
+        details: ['Select the Approver (e.g. the project manager) who signs before Pre-Audit. You cannot choose yourself.', 'Set Issue Date and Due Date, add Description / Bill Notes, and save. It is a Draft until submitted.']
       },
       {
         title: 'Submit for approval',
         details: [
-          'In the list, click Submit for approval (Pre-Audit) and confirm.',
+          'In the list, click Submit for approval, check the approver and click Submit.',
           'After submitting it cannot be edited unless it is rejected.'
         ]
       }
     ],
     afterSubmit: [
+      'The approver gets an alert and signs it in Project Management → Approvals → Waiting for me.',
       'Pre-Audit reviews it, then the Audit Director.',
       'Then the CEO Secretariat forwards it to the CEO.',
       'It reaches Finance for payment only after the CEO approves.',

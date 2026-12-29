@@ -3,6 +3,8 @@ import {
   Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, FormHelperText, Grid,
   InputLabel, MenuItem, Select, TextField
 } from '@mui/material';
+import { CheckRequestAttachmentsField } from './CheckRequestAttachments';
+import IpcApproverPicker, { approverChangeable } from './IpcApproverPicker';
 import { createAdvanceIpc, createRetentionRelease, reviseIpc } from '../../services/projectManagementService';
 
 const fmt = (v) =>
@@ -17,6 +19,7 @@ const fmt = (v) =>
 export default function IpcKindDialog({ open, kind, onClose, onSaved, projectId, balances = [], editing = null }) {
   const [form, setForm] = useState({});
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const isAdvance = kind === 'Advance';
 
@@ -33,14 +36,17 @@ export default function IpcKindDialog({ open, kind, onClose, onSaved, projectId,
           amount: editing.grossAmount,
           recoveryPercent: editing.advanceRecoveryPercent || '',
           description: editing.description || '',
+          attachments: editing.attachments || [],
+          approver: String(editing.approver?._id || editing.approver || ''),
           comments: ''
         }
-      : { subletContract: '', contractor: '', amount: '', recoveryPercent: 10, description: '', comments: '' });
+      : { subletContract: '', contractor: '', amount: '', recoveryPercent: 10, description: '', attachments: [], approver: '', comments: '' });
   }, [open, editing]);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const selectedBalance = balances.find((b) => String(b.contractor._id) === String(form.contractor));
   // A release being revised may use its own amount again
+  const canPickApprover = !editing || approverChangeable(editing);
   const releaseCap = (selectedBalance?.retentionAvailable || 0) + (editing ? Number(editing.grossAmount) || 0 : 0);
 
   const handleSave = async () => {
@@ -51,20 +57,23 @@ export default function IpcKindDialog({ open, kind, onClose, onSaved, projectId,
     if (!isAdvance && !editing && !form.contractor) { setError('Select the subcontractor'); return; }
     if (!isAdvance && amount > releaseCap + 0.01) { setError(`Only ${fmt(releaseCap)} of retention can be released`); return; }
     if (!isAdvance && !String(form.description).trim()) { setError('Say why the retention is being released'); return; }
+    if (canPickApprover && !form.approver) { setError('Select the approver who signs this IPC before Pre-Audit'); return; }
+    const approver = canPickApprover ? form.approver : undefined;
     try {
       setSaving(true);
       setError('');
       let res;
       if (editing) {
         res = await reviseIpc(projectId, editing._id, {
-          amount, recoveryPercent: isAdvance ? Number(form.recoveryPercent) : undefined, description: form.description, comments: form.comments
+          amount, recoveryPercent: isAdvance ? Number(form.recoveryPercent) : undefined, description: form.description, approver, comments: form.comments,
+          attachments: isAdvance ? form.attachments : undefined
         });
       } else if (isAdvance) {
         res = await createAdvanceIpc(projectId, {
-          subletContract: form.subletContract, amount, recoveryPercent: Number(form.recoveryPercent), description: form.description
+          subletContract: form.subletContract, amount, recoveryPercent: Number(form.recoveryPercent), description: form.description, approver, attachments: form.attachments
         });
       } else {
-        res = await createRetentionRelease(projectId, { contractor: form.contractor, amount, description: form.description });
+        res = await createRetentionRelease(projectId, { contractor: form.contractor, amount, description: form.description, approver });
       }
       onSaved?.(res.data?.message);
     } catch (err) {
@@ -132,6 +141,21 @@ export default function IpcKindDialog({ open, kind, onClose, onSaved, projectId,
               label={isAdvance ? 'Description' : 'Reason for release (e.g. defects liability period ended on …)'}
               value={form.description || ''} onChange={set('description')} />
           </Grid>
+          {isAdvance && (
+            <Grid item xs={12}>
+              <CheckRequestAttachmentsField
+                projectId={projectId} value={form.attachments || []} required={false}
+                title="Attachments (optional)" hint="Memo, contractor's request, copy of agreement"
+                onBusy={setUploading} onChange={(attachments) => setForm((f) => ({ ...f, attachments }))}
+              />
+            </Grid>
+          )}
+          {open && canPickApprover && (
+            <Grid item xs={12}>
+              <IpcApproverPicker value={form.approver} initiator={editing?.createdBy}
+                onChange={(approver) => setForm((f) => ({ ...f, approver }))} />
+            </Grid>
+          )}
           {editing && (
             <Grid item xs={12}>
               <TextField fullWidth label="What did you change?" value={form.comments || ''} onChange={set('comments')} />
@@ -141,7 +165,7 @@ export default function IpcKindDialog({ open, kind, onClose, onSaved, projectId,
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={saving}>Cancel</Button>
-        <Button variant="contained" onClick={handleSave} disabled={saving}>
+        <Button variant="contained" onClick={handleSave} disabled={saving || uploading}>
           {saving ? 'Saving…' : editing ? 'Save revision' : 'Create (then submit for approval)'}
         </Button>
       </DialogActions>

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert, Box, Button, Dialog, Grid, Link, Skeleton, Stack, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, Typography
 } from '@mui/material';
@@ -8,62 +8,59 @@ import { getImageUrl } from '../../utils/imageService';
 import { DigitalSignatureImage } from '../common/DigitalSignatureImage';
 import IpcApprovalTrail, { ipcStageText } from './IpcApprovalTrail';
 import { BudgetDocumentFrame } from './ProjectBudgetPanel';
+import { printBudgetDocument } from './budgetApprovalDocument';
+import BillAttachmentPages from '../Finance/BillAttachmentPages';
+import { TovusDocDetails, TovusDocFooter, TovusDocHeader } from '../common/TovusDocumentBrand';
+import { printTovusDocumentsIn } from '../../utils/tovusPrintBrand';
+import LightDocument from '../../theme/LightDocument';
 import { CheckRequestAttachmentsList } from './CheckRequestAttachments';
-import { certificateTitle, day, ipcCertificateHtml, money, pkr, printIpcCertificate } from './ipcCertificateDocument';
+import { certificateTitle, day, ipcCertificateHtml, money, person, pkr, printIpcCertificate } from './ipcCertificateDocument';
 import { AuditActionAttachmentsPanel } from '../Audit/AuditActionAttachments';
 import CeoAuditFeedbackPanel from '../Audit/CeoAuditFeedbackPanel';
 
-// Same quiet document style as the certificate: hairline rules, small uppercase labels, no colour
+// Standard document look: Tovus header and footer, "Label: value" details, bordered tables with grey headings
 const INK = '#18181b';
 const MUTED = '#71717a';
 const RULE = '#e4e4e7';
 const label = { fontSize: 10, fontWeight: 600, letterSpacing: '0.09em', textTransform: 'uppercase', color: MUTED };
 const docTable = {
-  '& th': { ...label, borderBottom: `1px solid ${INK}`, py: 0.75, px: 1, whiteSpace: 'nowrap' },
-  '& td': { borderBottom: `1px solid ${RULE}`, py: 1, px: 1, fontSize: 13, color: INK, verticalAlign: 'top' },
-  '& th:first-of-type, & td:first-of-type': { pl: 0 },
-  '& th:last-of-type, & td:last-of-type': { pr: 0 },
-  '& .MuiTableCell-alignRight': { fontVariantNumeric: 'tabular-nums' }
+  '& th, & td': { border: '1px solid', borderColor: 'divider', py: 0.75, px: 1.1, fontSize: 13, verticalAlign: 'top' },
+  '& th': { fontWeight: 700, bgcolor: 'grey.100' },
+  '& .MuiTableCell-alignRight': { whiteSpace: 'nowrap' }
 };
 
-/** Company name for the letterhead of every page */
-const CompanyContext = createContext('');
+/** Company document for the header and footer of every page */
+const CompanyContext = createContext(null);
 
-/** White page on the grey canvas, with the same letterhead as the certificate */
-const Sheet = ({ kicker, title, children }) => {
+/** One A4 document page; marked so Print puts each one on its own Tovus page */
+const Sheet = ({ kicker, docNo, title, children }) => {
   const company = useContext(CompanyContext);
   return (
-    <Box sx={{ bgcolor: 'background.paper', border: '1px solid #dcdfe4', maxWidth: 820, mx: 'auto', px: { xs: 3, sm: 7 }, py: { xs: 3, sm: 6 }, mb: 3 }}>
-      <Box sx={{ borderBottom: `2px solid ${INK}`, pb: 2, mb: 1 }}>
-        <Stack direction="row" justifyContent="space-between" alignItems="baseline" spacing={2}>
-          <Typography sx={{ fontSize: 15, fontWeight: 700, letterSpacing: '0.02em', textTransform: 'uppercase', color: INK }}>{company}</Typography>
-          <Typography sx={{ ...label, letterSpacing: '0.14em', textAlign: 'right' }}>{kicker}</Typography>
-        </Stack>
-        <Typography sx={{ fontSize: 22, fontWeight: 300, color: INK, lineHeight: 1.25, mt: 1.5 }}>{title}</Typography>
+    <LightDocument>
+      <Box
+        data-print-doc={kicker} data-print-ref={docNo || ''} data-print-strip=".tv-doc-header, .tv-doc-footer"
+        sx={{
+          bgcolor: 'background.paper', color: 'text.primary', border: '1px solid', borderColor: 'divider', maxWidth: '210mm', mx: 'auto', mb: 3,
+          p: { xs: 2, sm: 4 }, fontFamily: 'Arial, sans-serif', '& .MuiTypography-root, & .MuiTableCell-root': { fontFamily: 'inherit' },
+          '@media print': { p: 0, border: 0, maxWidth: '100%' }
+        }}
+      >
+        <TovusDocHeader title={kicker} docNumber={docNo} companyName={company?.name} />
+        {title && <Typography sx={{ fontSize: 16, fontWeight: 700 }}>{title}</Typography>}
+        {children}
+        <TovusDocFooter company={company} />
       </Box>
-      {children}
-    </Box>
+    </LightDocument>
   );
 };
 
 const Heading = ({ children }) => (
-  <Typography sx={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: INK, mt: 4, mb: 1 }}>
-    {children}
-  </Typography>
+  <Typography variant="subtitle2" fontWeight={700} sx={{ mt: 2.5, mb: 1 }}>{children}</Typography>
 );
 
-/** Label / value pairs in two columns, separated by hairlines */
+/** "Label: value" pairs in two columns, as on every other document */
 const Facts = ({ rows }) => (
-  <Grid container columnSpacing={5}>
-    {rows.filter(Boolean).map(([k, v]) => (
-      <Grid item xs={12} sm={6} key={k}>
-        <Box sx={{ py: 1.25, borderBottom: `1px solid ${RULE}` }}>
-          <Typography sx={label}>{k}</Typography>
-          <Typography sx={{ fontSize: 13.5, color: INK, fontWeight: 500 }}>{v || '—'}</Typography>
-        </Box>
-      </Grid>
-    ))}
-  </Grid>
+  <TovusDocDetails columns={2} blank="—" sx={{ mt: 1.5, mb: 2 }} fields={rows.filter(Boolean).map(([k, v]) => ({ label: k, value: v }))} />
 );
 
 const Evidence = ({ attachments }) => {
@@ -122,12 +119,16 @@ export default function IpcReviewDialog({ ipcId, open, onClose, actions = null, 
   const [dossier, setDossier] = useState(null);
   const [error, setError] = useState('');
   const [tab, setTab] = useState('certificate');
+  const [filesReady, setFilesReady] = useState(false);
+  const markFilesReady = useCallback(() => setFilesReady(true), []);
+  const pages = useRef(null);
 
   useEffect(() => {
     if (!open || !ipcId) return;
     setDossier(null);
     setError('');
     setTab('certificate');
+    setFilesReady(false);
     getIpcDossier(ipcId)
       .then((res) => setDossier(res.data?.data || null))
       .catch((err) => setError(err.response?.data?.message || 'Could not load the IPC'));
@@ -144,6 +145,7 @@ export default function IpcReviewDialog({ ipcId, open, onClose, actions = null, 
   ] : [];
   const tabs = dossier ? [
     { key: 'certificate', label: 'Certificate' },
+    { key: 'attachments', label: `Attachments · ${ipc.attachments?.length || 0}`, hide: !ipc.attachments?.length },
     { key: 'contract', label: 'Contract', hide: !dossier.contract },
     { key: 'check', label: 'Check Request', hide: !dossier.checkRequest },
     { key: 'inspection', label: `Inspection${evidenceCount ? ` · ${evidenceCount} files` : ''}`, hide: !dossier.inspections.length },
@@ -152,6 +154,16 @@ export default function IpcReviewDialog({ ipcId, open, onClose, actions = null, 
     { key: 'project', label: `Project & documents${documents.length ? ` · ${documents.length}` : ''}` },
     { key: 'approvals', label: 'Approvals' }
   ].filter((t) => !t.hide) : [];
+
+  /** Prints the document(s) of the open tab */
+  const print = () => {
+    if (tab !== 'certificate' && tab !== 'budget') {
+      printTovusDocumentsIn(pages.current, { company: dossier.company, extraSelector: '.bill-attachment-page' });
+      return;
+    }
+    const opened = tab === 'budget' ? printBudgetDocument({ ...dossier.budget, company: dossier.company }) : printIpcCertificate(dossier);
+    if (!opened) setError('Allow pop-ups for this site to print the document');
+  };
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="lg" fullWidth PaperProps={{ sx: { height: '94vh', borderRadius: 1 } }}>
@@ -177,8 +189,7 @@ export default function IpcReviewDialog({ ipcId, open, onClose, actions = null, 
           </Box>
         )}
         {dossier && (
-          <Button variant="outlined" color="inherit" size="small"
-            onClick={() => { if (!printIpcCertificate(dossier)) setError('Allow pop-ups for this site to print the certificate'); }}>
+          <Button variant="outlined" color="inherit" size="small" onClick={print} disabled={tab === 'attachments' && !filesReady}>
             Print
           </Button>
         )}
@@ -197,18 +208,18 @@ export default function IpcReviewDialog({ ipcId, open, onClose, actions = null, 
       )}
 
       {/* Grey canvas with the document pages */}
-      <CompanyContext.Provider value={dossier?.company?.name || ''}>
-      <Box sx={{ flex: 1, overflowY: 'auto', bgcolor: '#eceef1', p: tab === 'certificate' || tab === 'budget' ? 0 : { xs: 1.5, sm: 3.5 } }}>
+      <CompanyContext.Provider value={dossier?.company || null}>
+      <Box ref={pages} sx={{ flex: 1, overflowY: 'auto', bgcolor: '#eceef1', p: tab === 'certificate' || tab === 'budget' ? 0 : { xs: 1.5, sm: 3.5 } }}>
         {error && <Alert severity="error" sx={{ m: 2 }}>{error}</Alert>}
         {open && ipcId && (
           <AuditActionAttachmentsPanel
             documentId={ipcId}
             title="Attachments from Audit"
-            sx={{ maxWidth: 820, mx: 'auto', mt: 2, bgcolor: 'background.paper' }}
+            sx={{ maxWidth: '210mm', mx: 'auto', mt: 2, bgcolor: 'background.paper' }}
           />
         )}
         {!dossier && !error && (
-          <Box sx={{ maxWidth: 820, mx: 'auto', mt: 4, bgcolor: 'background.paper', p: 6 }}><Skeleton height={40} /><Skeleton height={160} /><Skeleton height={220} /></Box>
+          <Box sx={{ maxWidth: '210mm', mx: 'auto', mt: 4, bgcolor: 'background.paper', p: 6 }}><Skeleton height={40} /><Skeleton height={160} /><Skeleton height={220} /></Box>
         )}
 
         {dossier && tab === 'certificate' && <CertificateFrame dossier={dossier} />}
@@ -216,7 +227,7 @@ export default function IpcReviewDialog({ ipcId, open, onClose, actions = null, 
         {dossier && tab === 'budget' && dossier.budget && (
           <>
             {dossier.subProject && (dossier.subProject.allocatedBudget > 0 || dossier.subProject.utilizedBudget > 0) && (
-              <Box sx={{ maxWidth: 820, mx: 'auto', mt: 2, px: 2.5, py: 1.5, bgcolor: 'background.paper', border: '1px solid #e4e4e7', borderRadius: 1 }}>
+              <Box sx={{ maxWidth: '210mm', mx: 'auto', mt: 2, px: 2.5, py: 1.5, bgcolor: 'background.paper', border: '1px solid #e4e4e7', borderRadius: 1 }}>
                 <Typography sx={{ fontSize: 11, fontWeight: 800, color: '#71717a', textTransform: 'uppercase', letterSpacing: 0.6 }}>
                   This IPC&apos;s sub project · {dossier.subProject.name}
                 </Typography>
@@ -234,8 +245,29 @@ export default function IpcReviewDialog({ ipcId, open, onClose, actions = null, 
           </>
         )}
 
+        {dossier && tab === 'attachments' && (
+          <>
+            <Sheet kicker="Attachments" docNo={ipc.invoiceNumber} title={`Files added by ${person(ipc.createdBy) || 'the initiator'}`}>
+              <Table size="small" sx={{ ...docTable, mt: 2 }}>
+                <TableHead><TableRow><TableCell>S#</TableCell><TableCell>File</TableCell><TableCell>Uploaded</TableCell></TableRow></TableHead>
+                <TableBody>
+                  {(ipc.attachments || []).map((a, idx) => (
+                    <TableRow key={a.url}>
+                      <TableCell>{idx + 1}</TableCell>
+                      <TableCell><Link href={getImageUrl(a.url)} target="_blank" rel="noopener">{a.originalName || 'Attachment'}</Link></TableCell>
+                      <TableCell>{day(a.uploadedAt)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </Sheet>
+            {/* Every photo and PDF page shown in full, as in the Voucher Center */}
+            <BillAttachmentPages attachments={ipc.attachments || []} onReady={markFilesReady} />
+          </>
+        )}
+
         {dossier && tab === 'contract' && dossier.contract && (
-          <Sheet kicker="Sublet contract" title={`${dossier.contract.contractNumber} · ${dossier.contract.title}`}>
+          <Sheet kicker="Sublet Contract" docNo={dossier.contract.contractNumber} title={dossier.contract.title}>
             <Facts rows={[
               ['Subcontractor', dossier.contractor?.name],
               ['Contract type', `${dossier.contract.contractType}-wise`],
@@ -287,7 +319,7 @@ export default function IpcReviewDialog({ ipcId, open, onClose, actions = null, 
         {dossier && tab === 'check' && dossier.checkRequest && (() => {
           const cr = dossier.checkRequest;
           return (
-            <Sheet kicker="Check request" title={`${cr.checkRequestNumber} · ${cr.title}`}>
+            <Sheet kicker="Check Request" docNo={cr.checkRequestNumber} title={cr.title}>
               <Facts rows={[
                 ['Claim', cr.claimType === 'Slab' ? `Payment stage “${cr.slab?.name || ''}”, ${cr.slab?.percentage || 0}%` : 'BOQ quantities'],
                 ['Status', cr.status],
@@ -330,8 +362,9 @@ export default function IpcReviewDialog({ ipcId, open, onClose, actions = null, 
         })()}
 
         {dossier && tab === 'inspection' && dossier.inspections.map((r) => (
-          <Sheet key={r._id} kicker="Inspection report" title={`${r.reportNumber} · ${r.status}`}>
+          <Sheet key={r._id} kicker="Inspection Report" docNo={r.reportNumber}>
             <Facts rows={[
+              ['Status', r.status],
               ['Date of inspection', day(r.inspectionDate)],
               ['Location', r.location],
               r.claimType === 'Slab' && ['Stage inspected', `${r.slab?.name}, ${r.slab?.percentage}% (${pkr(r.slab?.amount)})`],
@@ -351,27 +384,35 @@ export default function IpcReviewDialog({ ipcId, open, onClose, actions = null, 
                 </Table>
               </>
             )}
-            {r.inspectors.map((i, idx) => (
-              <Box key={idx}>
-                <Heading>Inspector {idx + 1}</Heading>
-                <Stack direction="row" justifyContent="space-between" alignItems="flex-end" spacing={2} sx={{ pb: 1.5, mb: 1.5, borderBottom: `1px solid ${RULE}` }}>
-                  <Box>
-                    <Typography sx={{ fontSize: 14, fontWeight: 600, color: INK }}>{i.name}</Typography>
-                    <Typography sx={{ fontSize: 12.5, color: MUTED }}>
-                      {[i.designation, `${i.status}${i.actedAt ? ` on ${dayjs(i.actedAt).format('DD MMM YYYY, hh:mm A')}` : ''}`].filter(Boolean).join(' · ')}
-                    </Typography>
-                  </Box>
-                  {i.signature && <DigitalSignatureImage userOrPath={i.signature} alt={`${i.name} signature`} sx={{ maxHeight: 44, maxWidth: 150, mx: 0 }} />}
-                </Stack>
-                {i.observations && <Typography sx={{ fontSize: 13.5, color: INK, mb: 1.5 }}>{i.observations}</Typography>}
-                <Evidence attachments={i.attachments} />
-              </Box>
-            ))}
+            <Heading>Inspectors</Heading>
+            <Table size="small" sx={docTable}>
+              <TableHead><TableRow><TableCell>Inspector</TableCell><TableCell>Observations</TableCell><TableCell>Status</TableCell><TableCell>Date &amp; Time</TableCell><TableCell align="center">Digital Signature</TableCell></TableRow></TableHead>
+              <TableBody>
+                {r.inspectors.map((i, idx) => (
+                  <TableRow key={idx}>
+                    <TableCell><strong>{i.name}</strong>{i.designation && <Typography component="div" sx={{ fontSize: 12, color: MUTED }}>{i.designation}</Typography>}</TableCell>
+                    <TableCell sx={{ whiteSpace: 'pre-wrap' }}>{i.observations || '—'}</TableCell>
+                    <TableCell>{i.status}</TableCell>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>{i.actedAt ? dayjs(i.actedAt).format('DD-MMM-YYYY hh:mm A') : '—'}</TableCell>
+                    <TableCell align="center">{i.signature ? <DigitalSignatureImage userOrPath={i.signature} alt={`${i.name} signature`} sx={{ maxHeight: 46, maxWidth: 140 }} /> : '—'}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            <Heading>Site photos and videos</Heading>
+            {r.inspectors.some((i) => i.attachments.length > 0)
+              ? r.inspectors.filter((i) => i.attachments.length > 0).map((i, idx) => (
+                <Box key={idx} sx={{ mb: 2 }}>
+                  <Typography sx={{ fontSize: 13, fontWeight: 600, mb: 0.75 }}>{i.name}</Typography>
+                  <Evidence attachments={i.attachments} />
+                </Box>
+              ))
+              : <Typography sx={{ fontSize: 13, color: MUTED }}>None attached.</Typography>}
           </Sheet>
         ))}
 
         {dossier && tab === 'history' && (
-          <Sheet kicker="Payment history" title={`${dossier.contractor?.name || 'Subcontractor'} · ${dossier.subProject?.name || ''}`}>
+          <Sheet kicker="Payment History" docNo={ipc.invoiceNumber} title={`${dossier.contractor?.name || 'Subcontractor'} · ${dossier.subProject?.name || ''}`}>
             {dossier.previousIpcs.length ? (
               <Table size="small" sx={{ ...docTable, mt: 2 }}>
                 <TableHead>
@@ -424,10 +465,9 @@ export default function IpcReviewDialog({ ipcId, open, onClose, actions = null, 
 
         {dossier && tab === 'project' && (
           <>
-            {[['Main project', dossier.mainProject], ['Sub project', dossier.subProject]].filter(([, p]) => p).map(([k, p]) => (
-              <Sheet key={k} kicker={k} title={p.name}>
+            {[['Main Project', dossier.mainProject], ['Sub Project', dossier.subProject]].filter(([, p]) => p).map(([k, p]) => (
+              <Sheet key={k} kicker={k} docNo={p.projectNumber} title={p.name}>
                 <Facts rows={[
-                  ['Project number', p.projectNumber],
                   ['Status', p.status],
                   p.projectType && ['Type', p.projectType],
                   ['Location', [p.street && (/^\d/.test(String(p.street)) ? `Street ${p.street}` : p.street), p.sector, p.society].filter(Boolean).join(', ')],
@@ -438,7 +478,7 @@ export default function IpcReviewDialog({ ipcId, open, onClose, actions = null, 
                 ]} />
               </Sheet>
             ))}
-            <Sheet kicker="Project documents" title={documents.length ? `${documents.length} document(s)` : 'No documents'}>
+            <Sheet kicker="Project Documents" title={documents.length ? `${documents.length} document(s)` : 'No documents'}>
               {documents.length ? (
                 <Table size="small" sx={{ ...docTable, mt: 2 }}>
                   <TableHead><TableRow><TableCell>Document</TableCell><TableCell>Category</TableCell><TableCell>Project</TableCell><TableCell>Uploaded</TableCell></TableRow></TableHead>
@@ -458,7 +498,7 @@ export default function IpcReviewDialog({ ipcId, open, onClose, actions = null, 
         )}
 
         {dossier && tab === 'approvals' && (
-          <Sheet kicker="Approvals" title={ipcStageText(ipc)}>
+          <Sheet kicker="Approvals" docNo={ipc.invoiceNumber} title={ipcStageText(ipc)}>
             <Box sx={{ mt: 3 }}><IpcApprovalTrail ipc={ipc} /></Box>
           </Sheet>
         )}
