@@ -762,7 +762,8 @@ const CreateUserForm = ({ onSave, onCancel, departments }) => {
     const fetchEmployeesWithoutUsers = async () => {
       try {
         setLoadingEmployees(true);
-        const response = await api.get('/hr/employees?getAll=true&withoutUser=true');
+        // approval=all: "Approval not given" employees may have a login too (they stay out of payroll and reports)
+        const response = await api.get('/hr/employees?getAll=true&withoutUser=true&approval=all');
         const allEmployees = response.data.data || [];
         setEmployees(Array.isArray(allEmployees) ? allEmployees : []);
       } catch (error) {
@@ -1008,8 +1009,11 @@ const CreateUserForm = ({ onSave, onCancel, departments }) => {
           renderOption={(props, option) => (
             <Box component="li" {...props} key={option._id}>
               <Box sx={{ display: 'flex', flexDirection: 'column', width: '100%' }}>
-                <Typography variant="body1">
+                <Typography variant="body1" component="div">
                   <strong>{option.employeeId}</strong> - {option.firstName} {option.lastName || ''}
+                  {option.approvalNotGiven && (
+                    <Chip label="Approval not given" size="small" color="error" variant="outlined" sx={{ ml: 1 }} />
+                  )}
                 </Typography>
                 <Box sx={{ display: 'flex', gap: 1, mt: 0.5, flexWrap: 'wrap' }}>
                   {option.idCard && (
