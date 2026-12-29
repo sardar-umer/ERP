@@ -537,7 +537,8 @@ export const HELP_GUIDES = [
       { message: 'Attach at least one supporting document (measurement sheet, photos or the contractor’s bill)', fix: 'Upload at least one proof document.' },
       { message: 'Select the slab (stage) being claimed', fix: 'For a slab-wise contract, choose which stage is finished.' },
       { message: 'Select the WBS activity this check request is for', fix: 'Choose the WBS activity the work belongs to.' },
-      { message: 'Select at least one BOQ line with claimed quantity', fix: 'Enter a claimed quantity on at least one BOQ line.' }
+      { message: 'Select at least one BOQ line with claimed quantity', fix: 'Enter a claimed quantity on at least one BOQ line.' },
+      { message: '… is too much — BOQ quantity …, up to … allowed with the 5% margin', fix: 'Work may go up to 5% over an item\'s BOQ quantity, counting all its check requests together. Reduce the quantity to the limit shown.' }
     ],
     tips: [
       'Order of work: Check Request → inspection → Verified → IPC. There is no way to pay a subcontractor for work without a Verified Check Request.'

@@ -5544,6 +5544,48 @@ const checkRequestBillable = (cr) => {
   );
 };
 
+/** Work measured on site may go this much over an item's BOQ quantity (all its check requests together) */
+const BOQ_OVER_QTY_PERCENT = 5;
+
+/**
+ * Error text when a quantity takes a BOQ item past its quantity + the allowed margin, else ''.
+ * lines = [{ boqItem, quantity }]; other check requests count at their verified (or still claimed) quantity.
+ */
+const overBoqQuantityError = async (projectId, lines, excludeCrId = null) => {
+  const errors = [];
+  for (const line of lines) {
+    const boq = await BOQItem.findById(line.boqItem).select('estimatedQuantity title description unit').lean();
+    if (!boq || !(line.quantity > 0)) continue;
+    const [others] = await CheckRequest.aggregate([
+      {
+        $match: {
+          project: new mongoose.Types.ObjectId(String(projectId)),
+          ...(excludeCrId ? { _id: { $ne: excludeCrId } } : {}),
+          status: { $in: ['Verified', 'Billed', 'Submitted'] }
+        }
+      },
+      { $unwind: '$items' },
+      { $match: { 'items.boqItem': boq._id } },
+      {
+        $group: {
+          _id: null,
+          qty: { $sum: { $cond: [{ $in: ['$status', ['Verified', 'Billed']] }, '$items.verifiedQuantity', '$items.claimedQuantity'] } }
+        }
+      }
+    ]);
+    const used = Number(others?.qty) || 0;
+    const estimated = Number(boq.estimatedQuantity) || 0;
+    const limit = estimated * (1 + BOQ_OVER_QTY_PERCENT / 100);
+    if (used + line.quantity > limit + 0.005) {
+      const r = (n) => Math.round(n * 100) / 100;
+      errors.push(`"${boq.title || boq.description}": ${r(line.quantity)} ${boq.unit} is too much — BOQ quantity ${r(estimated)}, up to ${r(limit)} allowed with the ${BOQ_OVER_QTY_PERCENT}% margin${used > 0 ? `, ${r(used)} already claimed, so ${r(Math.max(0, limit - used))} left` : ''}`);
+    }
+  }
+  return errors.join('. ');
+};
+
+const claimLines = (items) => (items || []).map((i) => ({ boqItem: i.boqItem, quantity: Number(i.claimedQuantity) || 0 }));
+
 const buildCheckRequestItems = async (projectId, masterProjectId, rawItems = []) => {
   const items = [];
   let claimedTotal = 0;
@@ -5724,6 +5766,8 @@ router.post('/projects/:id/check-requests', asyncHandler(async (req, res) => {
     if (!builtItems.length) {
       return badRequest(res, 'Add at least one BOQ line with claimed quantity');
     }
+    const overError = await overBoqQuantityError(req.params.id, claimLines(builtItems));
+    if (overError) return badRequest(res, overError);
     cr = await CheckRequest.create({ ...base, activity: activityId, units, items: builtItems, claimedTotal });
   }
 
@@ -5820,6 +5864,8 @@ router.put('/projects/:id/check-requests/:crId', asyncHandler(async (req, res) =
       if (!builtItems.length) {
         return badRequest(res, 'Add at least one BOQ line with claimed quantity');
       }
+      const overError = await overBoqQuantityError(req.params.id, claimLines(builtItems), cr._id);
+      if (overError) return badRequest(res, overError);
       cr.items = builtItems;
       cr.claimedTotal = claimedTotal;
       cr.verifiedTotal = 0;
@@ -5851,6 +5897,10 @@ router.post('/projects/:id/check-requests/:crId/submit', asyncHandler(async (req
   }
   if (cr.claimType !== 'Slab' && !cr.items?.length) return badRequest(res, 'Check Request has no items');
   if (!cr.attachments?.length) return badRequest(res, `${CR_ATTACHMENT_REQUIRED} — edit the check request to add it`);
+  if (cr.claimType !== 'Slab') {
+    const overError = await overBoqQuantityError(req.params.id, claimLines(cr.items), cr._id);
+    if (overError) return badRequest(res, overError);
+  }
 
   cr.status = 'Submitted';
   cr.submittedAt = new Date();
@@ -5907,45 +5957,16 @@ const applyCheckRequestVerification = async (cr, {
       return { error: `Verified qty for "${item.title || item.description}" cannot exceed claimed qty (${item.claimedQuantity} ${item.unit})` };
     }
 
-    // Cap against remaining BOQ estimate after already-verified (other CRs) + billed
-    const boq = await BOQItem.findById(item.boqItem).select('estimatedQuantity title description unit').lean();
-    if (boq) {
-      const otherVerified = await CheckRequest.aggregate([
-        {
-          $match: {
-            project: new mongoose.Types.ObjectId(projectId),
-            _id: { $ne: cr._id },
-            status: { $in: ['Verified', 'Billed', 'Submitted'] }
-          }
-        },
-        { $unwind: '$items' },
-        { $match: { 'items.boqItem': boq._id } },
-        {
-          $group: {
-            _id: null,
-            qty: {
-              $sum: {
-                $cond: [
-                  { $in: ['$status', ['Verified', 'Billed']] },
-                  '$items.verifiedQuantity',
-                  '$items.claimedQuantity'
-                ]
-              }
-            }
-          }
-        }
-      ]);
-      const reserved = Number(otherVerified[0]?.qty) || 0;
-      const remainingEst = Math.max(0, (Number(boq.estimatedQuantity) || 0) - reserved);
-      if (verifiedQuantity > remainingEst) {
-        return { error: `Verified qty for "${boq.title || boq.description}" exceeds remaining BOQ quantity (${remainingEst} ${boq.unit})` };
-      }
-    }
-
     item.verifiedQuantity = verifiedQuantity;
     item.verifiedAmount = verifiedQuantity * (Number(item.unitPrice) || 0);
     verifiedTotal += item.verifiedAmount;
   }
+
+  // Other check requests may have used the quantity since this one was submitted
+  const overError = await overBoqQuantityError(
+    projectId, cr.items.map((i) => ({ boqItem: i.boqItem, quantity: Number(i.verifiedQuantity) || 0 })), cr._id
+  );
+  if (overError) return { error: overError };
 
   if (verifiedTotal <= 0 && !cr.items.some((i) => (Number(i.verifiedQuantity) || 0) > 0)) {
     return { error: 'At least one line must have verified quantity greater than zero' };
@@ -6089,6 +6110,10 @@ router.post('/projects/:id/check-requests/:crId/inspection-reports', asyncHandle
     if (!reportItems.some((i) => i.inspectedQuantity > 0)) {
       return badRequest(res, 'At least one line must have an inspected quantity greater than zero');
     }
+    const overError = await overBoqQuantityError(
+      req.params.id, reportItems.map((i) => ({ boqItem: i.boqItem, quantity: i.inspectedQuantity })), cr._id
+    );
+    if (overError) return badRequest(res, overError);
   }
 
   const project = await ConstructionProject.findById(req.params.id).select('parentProject').lean();

@@ -70,6 +70,12 @@ const fmt = (v) =>
     maximumFractionDigits: 0
   }).format(Number(v || 0));
 
+// Same margin as the server: claimed work may go 5% over an item's BOQ quantity
+const BOQ_OVER_QTY_PERCENT = 5;
+const maxBoqQty = (line) => line.boqQuantity * (1 + BOQ_OVER_QTY_PERCENT / 100);
+const isOverBoq = (line) => line.selected && line.boqQuantity > 0 && Number(line.claimedQuantity) > maxBoqQty(line) + 0.005;
+const qtyText = (n) => new Intl.NumberFormat('en-PK', { maximumFractionDigits: 2 }).format(n);
+
 const STATUS_COLOR = {
   Draft: 'default',
   Submitted: 'warning',
@@ -409,6 +415,7 @@ const CheckRequestsTab = ({ projectId, project, onGoToTab }) => {
         boqItemId: b._id,
         label: b.title || b.description,
         unit: b.unit,
+        boqQuantity: Number(b.estimatedQuantity) || 0,
         rate: boqRates?.get(String(b._id))?.rate ?? (b.contractorUnitPrice || b.estimatedUnitPrice || 0)
       }));
     // Contracted lines outside this Sub's BOQ list (e.g. allocated from Main) still need to be claimable
@@ -418,6 +425,7 @@ const CheckRequestsTab = ({ projectId, project, onGoToTab }) => {
           boqItemId: id,
           label: item.title || item.boqItem?.title || item.description || item.boqItem?.description || 'BOQ line',
           unit: item.unit || item.boqItem?.unit || '',
+          boqQuantity: Number(item.boqItem?.estimatedQuantity) || 0,
           rate
         }))
       : [];
@@ -1160,7 +1168,14 @@ const CheckRequestsTab = ({ projectId, project, onGoToTab }) => {
                             }}
                           />
                         </TableCell>
-                        <TableCell>{line.label}</TableCell>
+                        <TableCell>
+                          {line.label}
+                          {line.boqQuantity > 0 && (
+                            <Typography variant="caption" display="block" color={isOverBoq(line) ? 'error.main' : 'text.secondary'}>
+                              BOQ {qtyText(line.boqQuantity)} {line.unit}, up to {qtyText(maxBoqQty(line))} allowed
+                            </Typography>
+                          )}
+                        </TableCell>
                         <TableCell>{line.unit}</TableCell>
                         <TableCell align="right">
                           <TextField
@@ -1168,6 +1183,7 @@ const CheckRequestsTab = ({ projectId, project, onGoToTab }) => {
                             type="number"
                             disabled={!line.selected}
                             value={line.claimedQuantity}
+                            error={isOverBoq(line)}
                             onChange={(e) => {
                               const claimedQuantity = e.target.value;
                               setForm((f) => {
