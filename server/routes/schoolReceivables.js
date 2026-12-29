@@ -9,10 +9,12 @@ const { asyncHandler } = require('../middleware/errorHandler');
 const {
   SchoolStudent, SchoolFeeVoucher, SchoolFeePayment, SchoolFeeAdjustment, SchoolOpeningBalance
 } = require('../models/finance/SchoolErp');
-const { SOURCE, runSchoolErpSync, getSchoolSummary, getSchoolReport, isMonth, monthRange } = require('../utils/schoolErpSync');
+const { SOURCE, runSchoolErpSync, getSchoolSummary, getUnpostedSchoolReceivable, getSchoolReport, isMonth, monthRange } = require('../utils/schoolErpSync');
 const { getMapping, saveMapping, getMappingLookup } = require('../utils/schoolErpMapping');
 const { previewPosting, startPosting, getPostingStatus, bookedMap } = require('../utils/schoolErpPosting');
 const { voucherFigures, totalFigures } = require('../utils/schoolVoucherFigures');
+
+const { financeScope } = require('../utils/financeRouteScope');
 
 const router = express.Router();
 const FINANCE_ROLES = ['super_admin', 'admin', 'finance_manager', 'developer'];
@@ -64,6 +66,12 @@ const LISTS = {
 
 router.get('/summary', financeOnly, asyncHandler(async (req, res) => {
   res.json({ success: true, data: await getSchoolSummary({ month: isMonth(req.query.month) ? req.query.month : null }) });
+}));
+
+// Fees owed but not in the books yet, for the company chosen on the Finance Dashboard (null for other companies)
+router.get('/not-in-books', financeOnly, asyncHandler(async (req, res) => {
+  const { companyId } = await financeScope(req);
+  res.json({ success: true, data: await getUnpostedSchoolReceivable(companyId) });
 }));
 
 // The school's own receivable report (arrears, received, balance …) exactly as its API sends it

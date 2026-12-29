@@ -102,6 +102,8 @@ export default function FinanceDashboard() {
   const loadNo = useRef(0);
   const arData = aging?.companyId === selectedCompanyId ? aging.ar : null;
   const apData = aging?.companyId === selectedCompanyId ? aging.ap : null;
+  // School fees owed that are not posted to the books yet: only for the school's company (and All Companies)
+  const schoolFees = aging?.companyId === selectedCompanyId ? aging.schoolFees : null;
   const [taxes,    setTaxes]    = useState([]);
   const [period,   setPeriod]   = useState(null);
   // Books balance from the dashboard actions (every posted voucher line of the company, or of each company)
@@ -120,12 +122,14 @@ export default function FinanceDashboard() {
       api.get('/finance/reports/aged-payables',       { params: { asOfDate: today } }),
       api.get('/finance/taxes', { params: { active: true } }),
       api.get('/finance/fiscal-periods'),
+      api.get('/finance/school-receivables/not-in-books'),
     ]);
     if (thisLoad !== loadNo.current) return; // another company was chosen meanwhile
     setAging({
       companyId: selectedCompanyId,
       ar: results[0].status === 'fulfilled' ? results[0].value.data.data : null,
-      ap: results[1].status === 'fulfilled' ? results[1].value.data.data : null
+      ap: results[1].status === 'fulfilled' ? results[1].value.data.data : null,
+      schoolFees: results[4].status === 'fulfilled' ? results[4].value.data.data : null
     });
     if (results[2].status === 'fulfilled') setTaxes(results[2].value.data.data || []);
     if (results[3].status === 'fulfilled') {
@@ -220,6 +224,7 @@ export default function FinanceDashboard() {
       <FinanceOverview
         ar={arData ? { total: arTotal, overdue: overdueOf(arData) } : null}
         ap={apData ? { total: apTotal, overdue: overdueOf(apData) } : null}
+        schoolFees={schoolFees}
         companyName={companyName}
         reloadKey={scopeKey}
       />
@@ -228,6 +233,7 @@ export default function FinanceDashboard() {
       <FinanceWorkQueue
         ar={arData}
         ap={apData}
+        schoolFees={schoolFees}
         reloadKey={scopeKey}
         onActions={handleActions}
       />

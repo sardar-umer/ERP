@@ -87,7 +87,7 @@ const AgingStrip = ({ totals }) => {
 };
 
 /** Ageing + the five parties with the most outstanding */
-const PartyPanel = ({ title, subtitle, aging, color, emptyText, onOpen, onAll }) => {
+const PartyPanel = ({ title, subtitle, aging, color, emptyText, onOpen, onAll, extra }) => {
   const parties = (aging?.parties || []).slice(0, 5);
   const max = Math.max(1, ...parties.map((p) => p.balance));
   return (
@@ -98,6 +98,7 @@ const PartyPanel = ({ title, subtitle, aging, color, emptyText, onOpen, onAll })
     >
       {!aging ? <Skeleton variant="rounded" height={220} /> : (
         <>
+          {extra}
           <AgingStrip totals={aging.totals} />
           <Divider sx={{ my: 1.75 }} />
           <Typography sx={{ fontSize: 11.5, fontWeight: 800, color: MUTED, textTransform: 'uppercase', letterSpacing: 0.4, mb: 1 }}>
@@ -281,7 +282,7 @@ const NeedsAction = ({ actions, ar, ap, onGo }) => {
  * list. ar / ap are the ageing reports the dashboard already loads; onActions gets the actions (books balance,
  * bank reconciliation, …) for the dashboard header.
  */
-export default function FinanceWorkQueue({ ar, ap, reloadKey, onActions }) {
+export default function FinanceWorkQueue({ ar, ap, schoolFees, reloadKey, onActions }) {
   const navigate = useNavigate();
   const [actions, setActions] = useState(null);
 
@@ -305,6 +306,20 @@ export default function FinanceWorkQueue({ ar, ap, reloadKey, onActions }) {
         <PartyPanel
           title="Receivables" subtitle="customers owing" aging={ar} color="#15803d" emptyText="No customer owes anything."
           onOpen={() => navigate('/finance/aged-receivables')} onAll={() => navigate('/finance/aged-receivables')}
+          extra={schoolFees?.total > 0 && (
+            <Box
+              onClick={() => navigate('/finance/school-receivables')}
+              sx={{ cursor: 'pointer', border: `1px solid ${LINE}`, borderRadius: 2, px: 1.25, py: 1, mb: 1.5, '&:hover': { bgcolor: 'grey.100' } }}
+            >
+              <Stack direction="row" justifyContent="space-between" gap={1}>
+                <Typography sx={{ fontSize: 13, fontWeight: 700, color: INK }}>School fees</Typography>
+                <Typography sx={{ fontSize: 13, fontWeight: 800, color: INK, whiteSpace: 'nowrap' }}>{full(schoolFees.total)}</Typography>
+              </Stack>
+              <Typography sx={{ fontSize: 11, color: MUTED }}>
+                {schoolFees.students} student{schoolFees.students === 1 ? '' : 's'} · not in the books yet, so not in the figures below
+              </Typography>
+            </Box>
+          )}
         />
         <PartyPanel
           title="Payables" subtitle="vendors to pay" aging={ap} color="#b45309" emptyText="Nothing owed to vendors."

@@ -349,14 +349,13 @@ async function recordMonths() {
 const currentMonth = () => new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString().slice(0, 7);
 
 /**
- * What students owe, per campus. Not the arrears printed on the vouchers: those repeat the same unpaid
+ * What each student owes. Not the arrears printed on the vouchers: those repeat the same unpaid
  * month on every later voucher, so adding them up counts it many times.
  *   arrears  unpaid fees of the months before `month`, with the payments received before it started
  *            (no month: months before the current one, with every payment received until now)
  *   owed     everything unpaid today
- * A student who paid too much does not lower what the others owe.
  */
-async function owedByCampus(month, reversedIds, refunds) {
+async function owedByStudent(month, reversedIds, refunds) {
   const before = month || currentMonth();
   const cutoff = month ? monthRange(month).$gte : null;
   const [students, vouchers, payments] = await Promise.all([
@@ -380,7 +379,12 @@ async function owedByCampus(month, reversedIds, refunds) {
   const inTime = (date) => !cutoff || date < cutoff;
   payments.forEach((p) => add(p.studentId, -(p.amount || 0), inTime(p.receivedDate)));
   refunds.forEach((r) => add(r.studentId, r.amount || 0, inTime(r.date)));
+  return { byStudent, campusOf };
+}
 
+/** The same per campus; a student who paid ahead does not lower what others owe */
+async function owedByCampus(month, reversedIds, refunds) {
+  const { byStudent, campusOf } = await owedByStudent(month, reversedIds, refunds);
   const result = new Map();
   byStudent.forEach((b, studentId) => {
     const code = campusOf.get(studentId) || '';
@@ -536,8 +540,41 @@ async function getSchoolReport({ month = null } = {}) {
   }
 }
 
+/**
+ * School fees owed today that the company's books do not hold yet (synced, not posted), for the Finance Dashboard.
+ * What is already posted sits in the receivable account and is taken off per student, so it never counts twice.
+ * companyId: the finance company, or null for all. Returns null when the school does not belong to it.
+ */
+async function getUnpostedSchoolReceivable(companyId = null) {
+  const { SchoolErpMapping, SchoolPosting } = require('../models/finance/SchoolErp');
+  const mapping = await SchoolErpMapping.findOne({ source: SOURCE }).select('companyId').lean();
+  if (!mapping?.companyId || (companyId && String(mapping.companyId) !== String(companyId))) return null;
+
+  const { isReversal } = require('./schoolErpPosting');
+  const [adjustments, posted] = await Promise.all([
+    SchoolFeeAdjustment.find({ source: SOURCE, status: { $nin: ['reversed', 'cancelled'] } })
+      .select('paymentId studentId type reason amount date').lean(),
+    SchoolPosting.aggregate([
+      { $match: { source: SOURCE, posted: { $ne: null } } },
+      { $group: { _id: '$studentId', amount: { $sum: '$posted.amount' } } }
+    ])
+  ]);
+  const reversedIds = adjustments.filter((a) => a.paymentId && isReversal(a)).map((a) => a.paymentId);
+  const { byStudent } = await owedByStudent(null, reversedIds, adjustments.filter((a) => !isReversal(a)));
+  const inBooks = new Map(posted.map((p) => [p._id, p.amount || 0]));
+
+  let total = 0;
+  let students = 0;
+  byStudent.forEach((b, studentId) => {
+    const left = b.owed - (inBooks.get(studentId) || 0);
+    if (left >= 1) { total += left; students += 1; }
+  });
+  return { total: Math.round(total * 100) / 100, students };
+}
+
 module.exports = {
   SOURCE,
+  getUnpostedSchoolReceivable,
   getSchoolReport,
   isConfigured,
   runSchoolErpSync,
