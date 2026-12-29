@@ -147,6 +147,16 @@ const mappingSchema = new Schema({
   cashMode: { type: String, enum: ['single', 'per_campus'], default: 'single' },
   cashAccount: ref('Account'),
   cashByCampus: [{ _id: false, code: String, account: ref('Account') }],
+  /** Vouchers Finance typed by hand for school receipts, with the receipts each one covers (their bank side is never booked again) */
+  handBooked: [{
+    _id: false,
+    journalEntryId: ref('JournalEntry'),
+    entryNumber: String,
+    amount: Number,
+    paymentIds: [String],
+    linkedBy: ref('User'),
+    linkedAt: Date
+  }],
   updatedBy: ref('User')
 }, { timestamps: true });
 

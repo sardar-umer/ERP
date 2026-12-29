@@ -123,6 +123,7 @@ async function getMapping() {
       code: c.code,
       account: (saved?.cashByCampus || []).find((x) => x.code === c.code)?.account || null
     })),
+    handBooked: saved?.handBooked || [],
     ...lists
   };
   return { mapping, options, problems: mappingProblems(mapping) };

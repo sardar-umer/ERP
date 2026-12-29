@@ -4,6 +4,8 @@
  *   Opening balance   Dr Receivable                    Cr Opening balance account (Cr deposit account for deposit heads)
  *   Fee voucher       Dr Receivable                    Cr income per fee head / deposit account (liability heads)
  *   Payment           Dr bank or cash                  Cr Receivable
+ *   Payment typed in  Dr the income account of that    Cr Receivable
+ *   by hand before    voucher (bank is already there)
  *   Reversal          Dr Receivable                    Cr bank  (only when the wrong payment was already booked;
  *                                                      a payment reversed before it was ever booked is never booked)
  *   Refund            Dr Receivable                    Cr bank
@@ -20,7 +22,7 @@
 const crypto = require('crypto');
 const mongoose = require('mongoose');
 const {
-  SchoolStudent, SchoolFeeVoucher, SchoolFeePayment, SchoolFeeAdjustment, SchoolOpeningBalance, SchoolErpSyncState, SchoolPosting
+  SchoolStudent, SchoolFeeVoucher, SchoolFeePayment, SchoolFeeAdjustment, SchoolOpeningBalance, SchoolErpSyncState, SchoolErpMapping, SchoolPosting
 } = require('../models/finance/SchoolErp');
 const { getMapping, bankDigits } = require('./schoolErpMapping');
 
@@ -57,13 +59,146 @@ const dateProblem = (day, enteredAt, { canBeLater = false } = {}) => {
 /** The school marks corrections of a wrong entry as "reversal"; a few older ones are typed "refund" but say so in the reason */
 const isReversal = (adj) => adj.type === 'reversal' || /revers|voucher deleted/i.test(adj.reason || '');
 
+// ── Vouchers Finance typed by hand ──────────────────────────────────────────
+
+const HAND_DAYS_BEFORE = 7;
+const HAND_DAYS_AFTER = 3;
+const FEE_ENTRY_FIELDS = 'entryNumber date description reference lines status isReversed reversalOf module';
+const standing = (je) => Boolean(je) && je.status === 'posted' && !je.isReversed && !je.reversalOf;
+
+/** Payments that count: not reversed by the school (a reversed one still counts once it is in the books) */
+async function loadPaymentFacts() {
+  const src = { source: SOURCE };
+  const [payments, adjustments, bookedRows] = await Promise.all([
+    SchoolFeePayment.find(src).select('paymentId amount receivedDate status bankAccountNumber bankReference studentId mode').lean(),
+    SchoolFeeAdjustment.find({ ...src, status: { $nin: ['reversed', 'cancelled'] } }).select('paymentId type reason amount').lean(),
+    SchoolPosting.find({ ...src, kind: 'payment', posted: { $ne: null } }).select('key').lean()
+  ]);
+  const booked = new Set(bookedRows.map((b) => b.key));
+  const reversed = new Map(adjustments.filter((a) => a.paymentId && isReversal(a)).map((a) => [a.paymentId, r2(a.amount)]));
+  const undone = (p) => p.status === 'reversed' || reversed.get(p.paymentId) === r2(p.amount);
+  return { payments, booked, undone };
+}
+
+/**
+ * Which receipts a hand-typed voucher stands for. Each of its bank lines must equal one bank's receipts of one day:
+ * first the receipts carrying the line's bank reference, else the only day and bank with exactly that total.
+ */
+function matchHandEntry(entry, feeAccounts, facts, taken) {
+  const debits = entry.lines.filter((l) => r2(l.debit) > 0);
+  const credits = entry.lines.filter((l) => r2(l.credit) > 0);
+  if (!debits.length || credits.some((l) => !feeAccounts.has(String(l.account)))) return { ok: false, reason: 'It also holds other accounts than student fees', lines: [] };
+  if (new Set(credits.map((l) => String(l.account))).size !== 1) return { ok: false, reason: 'It uses more than one fee account', lines: [] };
+  const from = dayOf(new Date(new Date(entry.date).getTime() - HAND_DAYS_BEFORE * DAY_MS));
+  const to = dayOf(new Date(new Date(entry.date).getTime() + HAND_DAYS_AFTER * DAY_MS));
+  const used = new Set(taken);
+  const free = () => facts.payments.filter((p) => {
+    const day = dayOf(p.receivedDate);
+    return p.studentId && ['active', 'reversed'].includes(p.status) && !facts.undone(p) && !used.has(p.paymentId) && day > cutOff() && day >= from && day <= to;
+  });
+  const groupsOf = (list) => {
+    const m = new Map();
+    list.forEach((p) => {
+      const k = `${dayOf(p.receivedDate)}|${p.mode === 'cash' ? 'cash' : bankDigits(p.bankAccountNumber)}`;
+      if (!m.has(k)) m.set(k, []);
+      m.get(k).push(p);
+    });
+    return [...m.values()];
+  };
+  const lines = new Array(debits.length);
+  const take = (i, group, by) => {
+    group.forEach((p) => used.add(p.paymentId));
+    lines[i] = {
+      amount: r2(debits[i].debit), reference: debits[i].reference || '', account: debits[i].account, by,
+      day: dayOf(group[0].receivedDate), bankAccountNumber: group[0].bankAccountNumber || '', paymentIds: group.map((p) => p.paymentId)
+    };
+  };
+  const equal = (groups, amount) => groups.filter((g) => r2(g.reduce((s, p) => s + p.amount, 0)) === amount);
+  // Lines with a reference first, so an amount-only match never takes their receipts
+  debits.forEach((l, i) => {
+    const ref = String(l.reference || '').trim();
+    if (ref.length < 6) return;
+    const hit = equal(groupsOf(free().filter((p) => String(p.bankReference || '').includes(ref))), r2(l.debit));
+    if (hit.length === 1) take(i, hit[0], 'reference');
+  });
+  debits.forEach((l, i) => {
+    if (lines[i]) return;
+    const hit = equal(groupsOf(free()), r2(l.debit));
+    if (hit.length === 1) take(i, hit[0], 'amount');
+    else lines[i] = { amount: r2(l.debit), reference: l.reference || '', account: l.account, by: null, paymentIds: [] };
+  });
+  const ok = lines.every((l) => l.by);
+  return { ok, reason: ok ? null : 'No matching school receipts for every line', lines };
+}
+
+/**
+ * The linked vouchers as they stand now: which receipts they cover and the income account they used.
+ * A voucher reversed later covers nothing any more, so its receipts are booked the normal way.
+ */
+async function handBookedCover(mapping, facts) {
+  const cover = new Map();
+  const problems = [];
+  const active = new Set();
+  if (!mapping.handBooked?.length) return { cover, problems, active };
+  const entries = await mongoose.model('JournalEntry').find({ _id: { $in: mapping.handBooked.map((h) => h.journalEntryId) } }).select(FEE_ENTRY_FIELDS).lean();
+  const byId = new Map(entries.map((e) => [String(e._id), e]));
+  const { payments, booked, undone } = facts || await loadPaymentFacts();
+  const payById = new Map(payments.map((p) => [p.paymentId, p]));
+  mapping.handBooked.forEach((h) => {
+    const je = byId.get(String(h.journalEntryId));
+    if (!standing(je)) return;
+    active.add(String(je._id));
+    const total = r2(h.paymentIds.map((id) => payById.get(id)).filter((p) => p && (booked.has(p.paymentId) || !undone(p))).reduce((s, p) => s + p.amount, 0));
+    const inBooks = r2(je.lines.reduce((s, l) => s + (l.debit || 0), 0));
+    if (total !== inBooks) problems.push(`${je.entryNumber} is ${inBooks.toLocaleString('en-PK')} but its school receipts are now ${total.toLocaleString('en-PK')}: unlink it and check`);
+    const account = je.lines.find((l) => l.credit > 0)?.account;
+    h.paymentIds.forEach((id) => cover.set(id, { account, entryNumber: je.entryNumber }));
+  });
+  return { cover, problems, active };
+}
+
+/** Finance confirms that a hand-typed voucher stands for the receipts Tovus matched to it */
+async function linkHandEntry(journalEntryId, userId) {
+  if (!mongoose.isValidObjectId(journalEntryId)) throw httpError(400, 'Voucher not found');
+  const { mapping } = await getMapping();
+  if (!mapping.saved) throw httpError(400, 'Save the school mapping first');
+  await refuseWhileRunning();
+  const found = (await manualFeeEntries(mapping)).find((e) => String(e._id) === String(journalEntryId));
+  if (!found) throw httpError(404, 'This voucher is not a posted student fee entry');
+  if (found.linked) throw httpError(409, `${found.entryNumber} is already linked`);
+  if (!found.match.ok) throw httpError(400, `${found.entryNumber}: ${found.match.reason}`);
+  const row = {
+    journalEntryId: found._id, entryNumber: found.entryNumber, amount: found.amount,
+    paymentIds: found.match.lines.flatMap((l) => l.paymentIds), linkedBy: userId || null, linkedAt: new Date()
+  };
+  // The same voucher or receipt can't be linked twice, even by two people at once
+  const res = await SchoolErpMapping.updateOne(
+    { source: SOURCE, 'handBooked.journalEntryId': { $ne: found._id }, 'handBooked.paymentIds': { $nin: row.paymentIds } },
+    { $push: { handBooked: row } }
+  );
+  if (!res.modifiedCount) throw httpError(409, 'Already linked. Refresh and try again.');
+}
+
+async function unlinkHandEntry(journalEntryId) {
+  if (!mongoose.isValidObjectId(journalEntryId)) throw httpError(400, 'Voucher not found');
+  await refuseWhileRunning();
+  const res = await SchoolErpMapping.updateOne({ source: SOURCE, 'handBooked.journalEntryId': journalEntryId }, { $pull: { handBooked: { journalEntryId } } });
+  if (!res.modifiedCount) throw httpError(404, 'This voucher is not linked');
+}
+
+async function refuseWhileRunning() {
+  if (await SchoolErpSyncState.exists({ source: SOURCE, postingRunning: true, postingSince: { $gte: new Date(Date.now() - STALE_LOCK_MS) } })) {
+    throw httpError(409, 'Posting is running. Try again when it has finished.');
+  }
+}
+
 // ── What the books should hold ──────────────────────────────────────────────
 
 /**
  * Every school record → a row to book, or a held row with the reason. Pure reading, nothing is written.
  * Returns { rows, held, notes, opening }.
  */
-async function buildDesired(mapping) {
+async function buildDesired(mapping, cover = new Map()) {
   const src = { source: SOURCE };
   const [students, vouchers, payments, adjustments, bookedRows] = await Promise.all([
     SchoolStudent.find(src).select('studentId name campusCode').lean(),
@@ -170,7 +305,8 @@ async function buildDesired(mapping) {
       return; // the booked payment stays, its reversal is booked below
     }
     if (r2(p.amount) <= 0) return;
-    const bank = bankFor(p);
+    const hand = cover.get(p.paymentId); // its bank side is in a voucher Finance typed by hand
+    const bank = hand ? { account: hand.account } : bankFor(p);
     const refs = (p.voucherNumbers || []).map((x) => x.voucherNumber).filter(Boolean);
     let problem = common('payment', p, day);
     if (!problem && r2(p.lateFine) > 0) problem = 'Late fine: no account chosen for it';
@@ -193,10 +329,13 @@ async function buildDesired(mapping) {
     const amount = r2(p.amount);
     rows.push({
       kind: 'payment', key: p.paymentId, label: p.paymentId, day, campusCode: p.campusCode, studentId: p.studentId, studentName: name, amount: -amount,
-      sig: sigOf([day, p.campusCode, p.studentId, amount, p.mode === 'cash' ? 'cash' : bankDigits(p.bankAccountNumber)]),
-      bankAccount: String(bank.account),
+      sig: sigOf([day, p.campusCode, p.studentId, amount, hand ? `hand ${hand.entryNumber}` : p.mode === 'cash' ? 'cash' : bankDigits(p.bankAccountNumber)]),
+      bankAccount: hand ? `hand|${hand.entryNumber}` : String(bank.account),
+      handEntry: hand?.entryNumber || null,
       lines: [
-        { role: 'bank', account: bank.account, debit: amount, credit: 0, description: name, reference: p.bankReference || p.paymentId, bankRef: `${p.studentId}|${p.bankReference || p.paymentId}` },
+        hand
+          ? { role: 'sum', account: hand.account, debit: amount, credit: 0, description: `Already received in ${hand.entryNumber}`, reference: hand.entryNumber }
+          : { role: 'bank', account: bank.account, debit: amount, credit: 0, description: name, reference: p.bankReference || p.paymentId, bankRef: `${p.studentId}|${p.bankReference || p.paymentId}` },
         { role: 'ar', account: ar, debit: 0, credit: amount, description: `${name} · ${p.paymentId}${refs.length ? ` · ${refs.join(', ')}` : ''}`, reference: p.paymentId }
       ]
     });
@@ -278,7 +417,8 @@ const flip = (lines) => lines.map((l) => ({ ...l, debit: l.credit, credit: l.deb
 /** Compare the desired rows with what is booked. `upTo` (YYYY-MM-DD) leaves later records for another run. */
 async function buildPlan({ upTo } = {}) {
   const { mapping, problems, options } = await getMapping();
-  const desired = await buildDesired(mapping);
+  const { cover, problems: handProblems } = await handBookedCover(mapping);
+  const desired = await buildDesired(mapping, cover);
   const existing = await SchoolPosting.find({ source: SOURCE }).lean();
   const byKey = new Map(existing.map((e) => [`${e.kind}|${e.key}`, e]));
   const limitDay = upTo || dayOf(new Date());
@@ -294,7 +434,7 @@ async function buildPlan({ upTo } = {}) {
     if (!old && row.day > limitDay) { later += 1; return; }
     actions.push({ ...row, action: old ? 'change' : 'new', old });
   });
-  return { mapping, problems, options, desired, existing, actions, later, limitDay };
+  return { mapping, problems: [...problems, ...handProblems], options, desired, existing, actions, later, limitDay };
 }
 const pickMeta = (e) => ({ label: e.label, campusCode: e.campusCode, studentId: e.studentId, studentName: e.studentName });
 
@@ -426,7 +566,7 @@ async function postBatch(batch, { mapping, userId, department }) {
       companyId: mapping.companyId,
       date: dateOf(batch.day),
       reference: `SCHOOL-${batch.kind.toUpperCase()}-${batch.campusCode}-${batch.day}`,
-      description: `${KIND_TEXT[batch.kind]} · ${campus} · ${niceDay(batch.day)} · ${batch.items.length} record(s)${
+      description: `${KIND_TEXT[batch.kind]}${batch.kind === 'payment' && batch.items[0].handEntry ? ` (bank already in ${batch.items[0].handEntry})` : ''} · ${campus} · ${niceDay(batch.day)} · ${batch.items.length} record(s)${
         own.length ? ` · dated ${[...new Set([own[0], own[own.length - 1]])].map(niceDay).join(' to ')} by the school, that month is closed` : ''}`,
       department,
       module: MODULE,
@@ -448,7 +588,10 @@ async function postBatch(batch, { mapping, userId, department }) {
 
 // ── Run ─────────────────────────────────────────────────────────────────────
 
-/** Student fee income Finance typed in by hand: booking the school data on top would count it twice */
+/**
+ * Student fee income Finance typed in by hand: booking the school data on top would count it twice.
+ * `linked`: its receipts are known, so posting leaves the bank alone. Otherwise `match` is what Tovus found for it.
+ */
 async function manualFeeEntries(mapping) {
   const Account = mongoose.model('Account');
   const heads = mapping.feeHeads.filter((h) => h.treatment === 'income' && h.account).map((h) => h.account);
@@ -457,13 +600,20 @@ async function manualFeeEntries(mapping) {
   const ids = [...heads, ...parents, ...studentFee.map((a) => a._id)];
   const entries = await mongoose.model('JournalEntry').find({
     companyId: mapping.companyId, status: 'posted', isReversed: { $ne: true }, reversalOf: null, module: { $ne: MODULE }, 'lines.account': { $in: ids }
-  }).select('entryNumber date description reference lines').sort({ date: 1 }).lean();
+  }).select(FEE_ENTRY_FIELDS).sort({ date: 1 }).lean();
   const set = new Set(ids.map(String));
+  const facts = entries.length ? await loadPaymentFacts() : null;
+  const { active } = await handBookedCover(mapping, facts);
+  const taken = (mapping.handBooked || []).flatMap((h) => h.paymentIds);
+  const linkOf = new Map((mapping.handBooked || []).map((h) => [String(h.journalEntryId), h]));
   return entries
     .filter((e) => !/^REV-/.test(e.reference || ''))
     .map((e) => ({
       _id: e._id, entryNumber: e.entryNumber, date: e.date, description: e.description,
-      amount: r2(e.lines.filter((l) => set.has(String(l.account))).reduce((s, l) => s + (l.credit || 0) - (l.debit || 0), 0))
+      amount: r2(e.lines.filter((l) => set.has(String(l.account))).reduce((s, l) => s + (l.credit || 0) - (l.debit || 0), 0)),
+      linked: active.has(String(e._id)),
+      receipts: linkOf.get(String(e._id))?.paymentIds.length || 0,
+      match: active.has(String(e._id)) ? null : matchHandEntry(e, set, facts, taken)
     }))
     .filter((e) => e.amount !== 0);
 }
@@ -528,7 +678,17 @@ async function previewPosting({ upTo } = {}) {
     heldRows: desired.held.sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).slice(0, 1000),
     notes: groupTotals(desired.notes, (n) => n.type),
     noteRows: desired.notes.slice(0, 500),
-    manualEntries: manual,
+    manualEntries: manual.map((m) => (m.match ? {
+      ...m,
+      match: { ...m.match, lines: m.match.lines.map((l) => {
+        const school = mapping.banks.find((b) => l.bankAccountNumber && bankDigits(b.accountNumber) === bankDigits(l.bankAccountNumber))?.account;
+        return {
+          ...l, bookedIn: accountName.get(String(l.account)) || '',
+          // The school says the money reached another bank than the voucher does
+          schoolBank: school && String(school) !== String(l.account) ? accountName.get(String(school)) || '' : null
+        };
+      }) }
+    } : m)),
     booked: {
       records: bookedRows.length,
       receivable: r2(bookedRows.reduce((s, e) => s + e.posted.amount, 0)),
@@ -554,8 +714,10 @@ async function startPosting({ upTo, userId, manualEntriesChecked = false } = {})
   const { mapping, problems } = await getMapping();
   if (!mapping.saved) throw httpError(400, 'Save the school mapping first');
   if (problems.length) throw httpError(400, `Mapping incomplete: ${problems.join('; ')}`);
-  if (!manualEntriesChecked && (await manualFeeEntries(mapping)).length) {
-    throw httpError(409, 'Student fees were already booked by hand. Reverse those entries, or confirm they are not part of the school data.');
+  const { problems: handProblems } = await handBookedCover(mapping);
+  if (handProblems.length) throw httpError(400, handProblems.join('; '));
+  if (!manualEntriesChecked && (await manualFeeEntries(mapping)).some((m) => !m.linked)) {
+    throw httpError(409, 'Student fees were already booked by hand. Link those entries to their receipts, reverse them, or confirm they are not part of the school data.');
   }
   const started = new Date();
   const lock = await SchoolErpSyncState.findOneAndUpdate(
@@ -610,4 +772,4 @@ async function bookedMap(kinds, keys) {
   return new Map(rows.map((r) => [r.key, { journalEntryId: r.posted.journalEntryId, entryNumber: r.posted.entryNumber }]));
 }
 
-module.exports = { previewPosting, startPosting, getPostingStatus, studentReceivables, bookedMap, buildDesired, dateProblem, isReversal, dayOf };
+module.exports = { linkHandEntry, unlinkHandEntry, previewPosting, startPosting, getPostingStatus, studentReceivables, bookedMap, buildDesired, dateProblem, isReversal, dayOf };

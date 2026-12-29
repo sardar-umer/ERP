@@ -11,7 +11,7 @@ const {
 } = require('../models/finance/SchoolErp');
 const { SOURCE, runSchoolErpSync, getSchoolSummary, getUnpostedSchoolReceivable, getSchoolReport, isMonth, monthRange } = require('../utils/schoolErpSync');
 const { getMapping, saveMapping, getMappingLookup } = require('../utils/schoolErpMapping');
-const { previewPosting, startPosting, getPostingStatus, bookedMap } = require('../utils/schoolErpPosting');
+const { previewPosting, startPosting, linkHandEntry, unlinkHandEntry, getPostingStatus, bookedMap } = require('../utils/schoolErpPosting');
 const { voucherFigures, totalFigures } = require('../utils/schoolVoucherFigures');
 
 const { financeScope } = require('../utils/financeRouteScope');
@@ -126,6 +126,19 @@ router.get('/posting/preview', financeOnly, asyncHandler(async (req, res) => {
 router.get('/posting/status', financeOnly, asyncHandler(async (req, res) => {
   res.json({ success: true, data: await getPostingStatus() });
 }));
+
+// A fee voucher typed by hand ↔ the school receipts it stands for, so posting does not count them twice
+const handEntry = (work) => asyncHandler(async (req, res) => {
+  try {
+    await work(req.params.id, req.user?._id || req.user?.id);
+    res.json({ success: true });
+  } catch (err) {
+    if (err.statusCode) return res.status(err.statusCode).json({ success: false, message: err.message });
+    throw err;
+  }
+});
+router.post('/posting/hand-booked/:id', financeOnly, handEntry(linkHandEntry));
+router.delete('/posting/hand-booked/:id', financeOnly, handEntry(unlinkHandEntry));
 
 // Answers at once and posts in the background (the first run books months of records); the screen asks /status
 router.post('/posting/run', financeOnly, asyncHandler(async (req, res) => {

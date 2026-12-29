@@ -39,6 +39,7 @@ const SchoolPostingDialog = ({ open, onClose, onPosted, onOpenMapping }) => {
   const [run, setRun] = useState(null); // { running, progress, last }
   const [result, setResult] = useState(null);
   const [manualChecked, setManualChecked] = useState(false);
+  const [linking, setLinking] = useState(null);
   const [showHeld, setShowHeld] = useState(null);
   const requestNo = useRef(0);
 
@@ -96,7 +97,21 @@ const SchoolPostingDialog = ({ open, onClose, onPosted, onOpenMapping }) => {
     }
   };
 
-  const manual = data?.manualEntries || [];
+  const setLink = async (entry, link) => {
+    setError('');
+    setLinking(entry._id);
+    try {
+      await (link ? api.post(`${BASE}/hand-booked/${entry._id}`) : api.delete(`${BASE}/hand-booked/${entry._id}`));
+      await load(upTo);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not change the link');
+    } finally {
+      setLinking(null);
+    }
+  };
+
+  const manual = (data?.manualEntries || []).filter((m) => !m.linked);
+  const linked = (data?.manualEntries || []).filter((m) => m.linked);
   const total = (data?.toPost || []).reduce((s, r) => s + r.count, 0) + (data?.correctionCount || 0);
   const progress = run?.progress;
   const heldRows = showHeld ? (data?.heldRows || []).filter((h) => h.kind === showHeld.kind && h.reason === showHeld.reason) : [];
@@ -140,11 +155,22 @@ const SchoolPostingDialog = ({ open, onClose, onPosted, onOpenMapping }) => {
                 <Typography variant="subtitle2">
                   Student fees already booked by hand: {pkr(manual.reduce((s, m) => s + m.amount, 0))}
                 </Typography>
-                <Typography variant="body2">If the school data holds the same fees, posting counts them twice. Reverse these entries first.</Typography>
+                <Typography variant="body2">If the school data holds the same fees, posting counts them twice. Link each entry to its school receipts, or reverse it.</Typography>
                 <Box component="ul" sx={{ my: 0.5, pl: 2.5 }}>
                   {manual.map((m) => (
                     <li key={m._id}>
                       <RouterLink to={`/finance/vouchers/${m._id}`}>{m.entryNumber}</RouterLink> · {day(m.date)} · {pkr(m.amount)} · {m.description}
+                      {(m.match?.lines || []).map((l, i) => (
+                        <Typography key={`${l.amount}-${l.reference}-${i}`} variant="body2" color="text.secondary">
+                          {pkr(l.amount)}: {l.by
+                            ? `${num(l.paymentIds.length)} school receipt(s) of ${day(l.day)}, same total${l.by === 'reference' ? ' and bank reference' : ' (bank reference is different, please check)'}`
+                            : 'no school receipts with this total'}
+                          {l.schoolBank && <Box component="span" color="warning.main"> · Voucher says {l.bookedIn}, the school says {l.schoolBank}</Box>}
+                        </Typography>
+                      ))}
+                      {m.match?.ok
+                        ? <Button size="small" variant="outlined" sx={{ my: 0.5 }} disabled={Boolean(linking) || loading || running} onClick={() => setLink(m, true)}>Link these receipts</Button>
+                        : <Typography variant="body2">Cannot be linked: {m.match?.reason}</Typography>}
                     </li>
                   ))}
                 </Box>
@@ -152,6 +178,20 @@ const SchoolPostingDialog = ({ open, onClose, onPosted, onOpenMapping }) => {
                   control={<Checkbox size="small" checked={manualChecked} onChange={(e) => setManualChecked(e.target.checked)} />}
                   label="I checked: these fees are not in the school data"
                 />
+              </Alert>
+            )}
+
+            {linked.length > 0 && (
+              <Alert severity="success" sx={{ mb: 2 }}>
+                <Typography variant="subtitle2">Booked by hand and linked: these receipts are not counted again</Typography>
+                <Box component="ul" sx={{ my: 0.5, pl: 2.5 }}>
+                  {linked.map((m) => (
+                    <li key={m._id}>
+                      <RouterLink to={`/finance/vouchers/${m._id}`}>{m.entryNumber}</RouterLink> · {pkr(m.amount)} · {num(m.receipts)} receipt(s)
+                      <Button size="small" sx={{ ml: 1 }} disabled={Boolean(linking) || loading || running} onClick={() => setLink(m, false)}>Unlink</Button>
+                    </li>
+                  ))}
+                </Box>
               </Alert>
             )}
 
