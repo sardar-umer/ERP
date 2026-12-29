@@ -23,8 +23,6 @@ import { printInspectionReport } from '../../utils/inspectionReportPrint';
 import { useAuth } from '../../contexts/AuthContext';
 import { getImageUrl } from '../../utils/imageService';
 
-const MIN_IMAGES = 3;
-const MIN_VIDEOS = 1;
 const IMAGE_MAX_MB = 10;
 const VIDEO_MAX_MB = 200;
 const mb = (bytes) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -109,7 +107,6 @@ export default function InspectionReportDialog({ open, onClose, projectId, check
     (kind === 'image' ? setImages : setVideos)((prev) => [...prev, ...entries]);
   };
   const removeFile = (kind, idx) => (kind === 'image' ? setImages : setVideos)((prev) => prev.filter((_, i) => i !== idx));
-  const evidenceReady = images.length >= MIN_IMAGES && videos.length >= MIN_VIDEOS;
 
   const inspectedTotal = useMemo(() => (isSlab
     ? Number(cr.slab?.amount) || Number(cr.claimedTotal) || 0
@@ -141,10 +138,6 @@ export default function InspectionReportDialog({ open, onClose, projectId, check
 
   const handleDecision = async (decision) => {
     if (decision === 'Rejected' && !observations.trim()) { setError('Write your observations to reject'); return; }
-    if (!evidenceReady) {
-      setError(`Attach at least ${MIN_IMAGES} photos and ${MIN_VIDEOS} video of the site before you decide`);
-      return;
-    }
     const body = new FormData();
     body.append('decision', decision);
     body.append('observations', observations.trim());
@@ -153,9 +146,9 @@ export default function InspectionReportDialog({ open, onClose, projectId, check
     try {
       setSaving(true);
       setError('');
-      setUploadPct(0);
+      setUploadPct(images.length || videos.length ? 0 : null);
       const res = await decideInspectionReport(projectId, report._id, body, (e) => {
-        if (e.total) setUploadPct(Math.round((e.loaded / e.total) * 100));
+        if (e.total && (images.length || videos.length)) setUploadPct(Math.round((e.loaded / e.total) * 100));
       });
       onChanged?.(res.data?.message || `Inspection ${decision.toLowerCase()}`);
     } catch (err) {
@@ -396,7 +389,7 @@ export default function InspectionReportDialog({ open, onClose, projectId, check
               />
 
               <Typography variant="subtitle2" fontWeight={700} sx={{ mt: 2 }}>
-                Site evidence — at least {MIN_IMAGES} photos and {MIN_VIDEOS} video
+                Site photos and video (optional)
               </Typography>
               <Stack direction="row" gap={1} sx={{ mt: 1 }} flexWrap="wrap">
                 <Button component="label" variant="outlined" size="small" startIcon={<PhotoIcon />} disabled={saving}>
@@ -409,8 +402,8 @@ export default function InspectionReportDialog({ open, onClose, projectId, check
                   <input hidden type="file" accept="video/*" capture="environment"
                     onChange={(e) => { addFiles('video', e.target.files); e.target.value = ''; }} />
                 </Button>
-                <Chip size="small" color={images.length >= MIN_IMAGES ? 'success' : 'default'} label={`Photos ${images.length}/${MIN_IMAGES}`} />
-                <Chip size="small" color={videos.length >= MIN_VIDEOS ? 'success' : 'default'} label={`Video ${videos.length}/${MIN_VIDEOS}`} />
+                {images.length > 0 && <Chip size="small" color="success" label={`Photos: ${images.length}`} />}
+                {videos.length > 0 && <Chip size="small" color="success" label={`Videos: ${videos.length}`} />}
               </Stack>
               {(images.length > 0 || videos.length > 0) && (
                 <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: 1.5 }}>
@@ -465,10 +458,10 @@ export default function InspectionReportDialog({ open, onClose, projectId, check
         )}
         {canSign && (
           <>
-            <Button color="error" variant="outlined" startIcon={<RejectIcon />} onClick={() => handleDecision('Rejected')} disabled={saving || !evidenceReady}>
+            <Button color="error" variant="outlined" startIcon={<RejectIcon />} onClick={() => handleDecision('Rejected')} disabled={saving}>
               Reject
             </Button>
-            <Button color="success" variant="contained" startIcon={<ApproveIcon />} onClick={() => handleDecision('Approved')} disabled={saving || !evidenceReady}>
+            <Button color="success" variant="contained" startIcon={<ApproveIcon />} onClick={() => handleDecision('Approved')} disabled={saving}>
               Approve & sign
             </Button>
           </>

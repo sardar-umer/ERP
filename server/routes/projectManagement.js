@@ -48,8 +48,6 @@ if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
 
 
 // Inspection evidence: photos + site videos, kept apart from other PM uploads
-const INSPECTION_MIN_IMAGES = 3;
-const INSPECTION_MIN_VIDEOS = 1;
 const INSPECTION_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 const inspectionDir = path.join(uploadDir, 'inspections');
 if (!fs.existsSync(inspectionDir)) fs.mkdirSync(inspectionDir, { recursive: true });
@@ -6010,9 +6008,6 @@ router.post('/projects/:id/inspection-reports/:irId/decision', withInspectionUpl
   }
   const images = req.files?.images || [];
   const videos = req.files?.videos || [];
-  if (images.length < INSPECTION_MIN_IMAGES || videos.length < INSPECTION_MIN_VIDEOS) {
-    return fail(400, `Attach at least ${INSPECTION_MIN_IMAGES} photos and ${INSPECTION_MIN_VIDEOS} video of the site (got ${images.length} photo(s), ${videos.length} video(s))`);
-  }
   const bigImage = images.find((f) => f.size > INSPECTION_IMAGE_MAX_BYTES);
   if (bigImage) return fail(400, `${bigImage.originalname} is over 10 MB — photos must be under 10 MB each`);
 

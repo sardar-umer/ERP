@@ -22,7 +22,7 @@ const inspectorSchema = new mongoose.Schema(
     status: { type: String, enum: ['Pending', 'Approved', 'Rejected'], default: 'Pending' },
     observations: { type: String, trim: true, default: '' },
     signature: { type: String, trim: true, default: '' },
-    /** Site evidence uploaded with the decision — at least 3 images and 1 video */
+    /** Site evidence (photos, videos) uploaded with the decision — optional */
     attachments: [
       {
         _id: false,
