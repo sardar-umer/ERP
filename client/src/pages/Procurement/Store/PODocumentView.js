@@ -173,6 +173,10 @@ const PODocumentView = ({ data, hideAuditRevision = false, extras = true, onItem
       : null;
   const indentItem = (index) => data?.indent?.items?.[index] || {};
   const taxAmount = Number(data?.taxAmount || 0);
+  // totalAmount is already net of the lumpsum discount and includes freight
+  const orderDiscount = Number(data?.orderDiscount) || 0;
+  const freightCharges = Number(data?.shippingCost) || 0;
+  const totalBeforeDiscount = (Number(data?.totalAmount) || 0) + orderDiscount - freightCharges;
   const authorityApprovalHistory = Array.isArray(data?.workflowHistory)
     ? [...data.workflowHistory]
         .reverse()
@@ -490,15 +494,21 @@ const PODocumentView = ({ data, hideAuditRevision = false, extras = true, onItem
           )}
           <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
             <Typography component="span" fontWeight={600}>Total (Rupees):</Typography>
-            <Typography component="span">{formatNumber(data.totalAmount || 0)}</Typography>
+            <Typography component="span">{formatNumber(totalBeforeDiscount)}</Typography>
           </Box>
+          {orderDiscount > 0 && (
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
+              <Typography component="span" fontWeight={600}>Discount:</Typography>
+              <Typography component="span">- {formatNumber(orderDiscount)}</Typography>
+            </Box>
+          )}
           <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
-            <Typography component="span" fontWeight={600}>Net Total:</Typography>
-            <Typography component="span">{formatNumber(data.totalAmount || 0)}</Typography>
+            <Typography component="span" fontWeight={600}>Freight Charges:</Typography>
+            <Typography component="span">{formatNumber(freightCharges)}</Typography>
           </Box>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2 }}>
-            <Typography component="span" fontWeight={600}>Freight Charges:</Typography>
-            <Typography component="span">{formatNumber(data.shippingCost || 0)}</Typography>
+            <Typography component="span" fontWeight={600}>Net Total:</Typography>
+            <Typography component="span">{formatNumber(data.totalAmount || 0)}</Typography>
           </Box>
           <Typography sx={{ fontSize: '0.85rem', fontWeight: 600, fontStyle: 'italic' }}>Rupees {numberToWords(data.totalAmount || 0)}</Typography>
           {hasAuditRateRevision(data) && (
