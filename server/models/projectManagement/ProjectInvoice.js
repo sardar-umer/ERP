@@ -47,6 +47,12 @@ const projectInvoiceSchema = new mongoose.Schema({
   subletContract: { type: mongoose.Schema.Types.ObjectId, ref: 'SubletContract', default: null },
   /** Advance only: % of each later Work IPC's gross recovered against this advance */
   advanceRecoveryPercent: { type: Number, default: 0, min: 0, max: 100 },
+  /**
+   * Advance only: the money was given before the contract was in Tovus. It is a record for later IPCs to recover:
+   * the approver's signature completes it, and Audit, the CEO and Finance (no bill, no payment) are skipped.
+   */
+  givenBeforeTovus: { type: Boolean, default: false },
+  givenOn: { type: Date, default: null }, // when it was given, if the project team knows
 
   // Line items for Progress-Based IPC Invoices
   items: [{

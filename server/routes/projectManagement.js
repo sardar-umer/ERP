@@ -1195,7 +1195,7 @@ router.get('/projects/:id/tree', asyncHandler(async (req, res) => {
       .select('project checkRequestNumber title contractor claimType subletContract slab status claimedTotal verifiedTotal createdAt')
       .sort({ createdAt: 1 }).lean(),
     ProjectInvoice.find({ project: { $in: subIds }, invoiceType: 'Subcontractor_IPC', status: { $ne: 'Cancelled' } })
-      .select('project invoiceNumber ipcNumber ipcKind checkRequest subletContract grossAmount netPayableAmount paidAmount approvalStatus approver status issueDate submittedAt createdAt')
+      .select('project invoiceNumber ipcNumber ipcKind givenBeforeTovus checkRequest subletContract grossAmount netPayableAmount paidAmount approvalStatus approver status issueDate submittedAt createdAt')
       .sort({ issueDate: 1 }).lean(),
     InspectionReport.find({ project: { $in: subIds }, status: { $ne: 'Cancelled' } })
       .select('checkRequest reportNumber inspectionDate location remarks claimType items slab inspectedTotal inspectors.name inspectors.designation inspectors.status inspectors.observations inspectors.signature inspectors.attachments inspectors.actedAt status completedAt')
@@ -1209,7 +1209,7 @@ router.get('/projects/:id/tree', asyncHandler(async (req, res) => {
   });
 
   const ipcView = (i) => ({
-    _id: i._id, invoiceNumber: i.invoiceNumber, ipcNumber: i.ipcNumber, ipcKind: i.ipcKind,
+    _id: i._id, invoiceNumber: i.invoiceNumber, ipcNumber: i.ipcNumber, ipcKind: i.ipcKind, givenBeforeTovus: Boolean(i.givenBeforeTovus),
     grossAmount: round2(i.grossAmount), netPayableAmount: round2(i.netPayableAmount), paidAmount: round2(i.paidAmount),
     approvalStatus: i.approvalStatus, hasApprover: Boolean(i.approver), status: i.status, issueDate: i.issueDate, submittedAt: i.submittedAt || null
   });
@@ -3968,7 +3968,8 @@ const applyBoqCounters = (items, sign) => Promise.all((items || []).map((item) =
   )
 ));
 
-const invoiceBalance = (inv) => Math.max(0, (Number(inv.netPayableAmount) || Number(inv.invoiceAmount) || 0) - (Number(inv.paidAmount) || 0));
+// An advance given before Tovus is never owed
+const invoiceBalance = (inv) => (inv.givenBeforeTovus ? 0 : Math.max(0, (Number(inv.netPayableAmount) || Number(inv.invoiceAmount) || 0) - (Number(inv.paidAmount) || 0)));
 
 // GET /api/project-management/projects/:id/invoices
 router.get('/projects/:id/invoices', asyncHandler(async (req, res) => {
@@ -4091,7 +4092,7 @@ const subcontractorBalances = async (projectId, contractorId, excludeInvoiceId =
   };
   if (excludeInvoiceId) filter._id = { $ne: new mongoose.Types.ObjectId(String(excludeInvoiceId)) };
   const rows = await ProjectInvoice.find(filter)
-    .select('ipcKind approvalStatus grossAmount retentionAmount advanceRecoveryAmount advanceRecoveryPercent ceoApprovedAt createdAt')
+    .select('ipcKind approvalStatus grossAmount retentionAmount advanceRecoveryAmount advanceRecoveryPercent ceoApprovedAt createdAt givenBeforeTovus')
     .lean();
   const approved = (r) => r.approvalStatus === 'Approved';
   const sum = (list, f) => round2(list.reduce((t, r) => t + (Number(r[f]) || 0), 0));
@@ -4111,6 +4112,7 @@ const subcontractorBalances = async (projectId, contractorId, excludeInvoiceId =
     retentionReleased,
     retentionAvailable: Math.max(0, round2(retentionHeld - retentionReleased)),
     advancePaid,
+    advanceBeforeTovus: sum(advances.filter((r) => approved(r) && r.givenBeforeTovus), 'grossAmount'), // part of advancePaid
     advancePendingApproval: sum(advances.filter((r) => !approved(r)), 'grossAmount'),
     advanceRecovered,
     advanceOutstanding: Math.max(0, round2(advancePaid - advanceRecovered)),
@@ -4687,6 +4689,27 @@ router.post('/projects/:id/invoices/:invoiceId/payments', asyncHandler(async (re
   });
 }));
 
+/** A wrong "given before Tovus" record is taken back by its approver (or an admin), unless IPCs already deduct it */
+const cancelRecordedAdvance = async (req, res, invoice) => {
+  if (String(invoice.approver || '') !== String(req.user._id) && !['admin', 'super_admin', 'developer'].includes(req.user.role)) {
+    return res.status(403).json({ success: false, message: 'Only the approver who signed this advance can cancel it' });
+  }
+  const reason = String(req.body?.reason || '').trim();
+  if (!reason) return badRequest(res, 'Write why this advance is cancelled');
+  const others = await subcontractorBalances(req.params.id, invoice.contractor, invoice._id);
+  if (others.advanceRecovered > others.advancePaid + 0.01) {
+    return badRequest(res, 'IPCs already deduct this advance — cancel or revise those IPCs first');
+  }
+  pushIpcHistory(invoice, 'Approved', 'Cancelled', req.user._id, reason, 'Project Management');
+  invoice.status = 'Cancelled';
+  invoice.cancelledAt = new Date();
+  invoice.cancellationReason = reason;
+  invoice.paidAmount = 0;
+  await invoice.save();
+  await syncProjectInvoiceTotals(req.params.id);
+  return res.json({ success: true, message: 'Advance cancelled — IPCs can no longer deduct it', data: invoice });
+};
+
 // POST /api/project-management/projects/:id/invoices/:invoiceId/cancel — void an unpaid invoice, freeing its work to rebill
 router.post('/projects/:id/invoices/:invoiceId/cancel', asyncHandler(async (req, res) => {
   if (!isValidId(req.params.id) || !isValidId(req.params.invoiceId)) return badRequest(res, 'Invalid ID');
@@ -4694,6 +4717,7 @@ router.post('/projects/:id/invoices/:invoiceId/cancel', asyncHandler(async (req,
   const invoice = await ProjectInvoice.findOne({ _id: req.params.invoiceId, project: req.params.id });
   if (!invoice) return notFound(res, 'Invoice');
   if (invoice.status === 'Cancelled') return badRequest(res, 'Already cancelled');
+  if (invoice.givenBeforeTovus && invoice.approvalStatus === 'Approved') return cancelRecordedAdvance(req, res, invoice);
   if ((Number(invoice.paidAmount) || 0) > 0) return badRequest(res, 'Payments have been recorded — a paid invoice cannot be cancelled');
   if (invoice.invoiceType === 'Subcontractor_IPC' && !ipcWithInitiator(invoice)) {
     return badRequest(res, `This IPC is ${invoice.approvalStatus} — it can only be cancelled while Draft or Rejected`);
@@ -4874,7 +4898,7 @@ router.get('/ipcs/ceo-secretariat', asyncHandler(async (req, res) => {
   if (hasCeoSecretariatCoordinatorAccess(req.user)) statuses.push('Send to CEO Office', 'Forwarded to CEO', 'Approved', 'Rejected');
   if (isDesignatedCeoApprover(req.user)) statuses.push('Forwarded to CEO');
   if (!statuses.length) return res.json({ success: true, data: [] });
-  const filter = { invoiceType: { $in: ['Subcontractor_IPC', 'Client_Invoice'] }, approvalStatus: { $in: [...new Set(statuses)] } };
+  const filter = { invoiceType: { $in: ['Subcontractor_IPC', 'Client_Invoice'] }, approvalStatus: { $in: [...new Set(statuses)] }, givenBeforeTovus: { $ne: true } };
   // Finished items only for the recent past so the queue stays readable
   const since = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000);
   const list = await populateIpc(ProjectInvoice.find({
@@ -4934,8 +4958,17 @@ const checkRetentionRelease = async (projectId, contractorId, amount, excludeInv
   return { bal };
 };
 
+/** The day an advance was given before Tovus: optional, never in the future */
+const readGivenOn = (value) => {
+  if (!value) return { date: null };
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return { error: 'Enter a correct date for when the advance was given' };
+  if (date > new Date()) return { error: 'The date the advance was given cannot be in the future' };
+  return { date };
+};
+
 /** Shared create for the non-work IPC kinds (no check request, no deductions) */
-const createNonWorkIpc = async (req, { kind, contractor, amount, approver, subletContract = null, recoveryPercent = 0, propertyPercent = 0 }) => {
+const createNonWorkIpc = async (req, { kind, contractor, amount, approver, subletContract = null, recoveryPercent = 0, propertyPercent = 0, givenBeforeTovus = false, givenOn = null }) => {
   const split = barterSplit({ kind, gross: amount }, propertyPercent);
   const project = await ConstructionProject.findById(req.params.id).select('parentProject').lean();
   const lastIpc = await ProjectInvoice.findOne({ project: req.params.id, contractor, invoiceType: 'Subcontractor_IPC' })
@@ -4950,6 +4983,8 @@ const createNonWorkIpc = async (req, { kind, contractor, amount, approver, suble
     ipcNumber,
     subletContract,
     advanceRecoveryPercent: kind === 'Advance' ? recoveryPercent : 0,
+    givenBeforeTovus: kind === 'Advance' && givenBeforeTovus,
+    givenOn,
     items: [],
     grossAmount: amount,
     netPayableAmount: split.netPayableAmount,
@@ -4988,6 +5023,7 @@ router.get('/projects/:id/subcontractor-balances', asyncHandler(async (req, res)
 }));
 
 // POST /api/project-management/projects/:id/advances — mobilisation advance IPC against an active sublet contract
+// givenBeforeTovus: already given outside Tovus — recorded once its approver signs, never paid by Finance
 router.post('/projects/:id/advances', asyncHandler(async (req, res) => {
   if (!isValidId(req.params.id)) return badRequest(res, 'Invalid project ID');
   const amount = round2(req.body.amount);
@@ -5000,11 +5036,19 @@ router.post('/projects/:id/advances', asyncHandler(async (req, res) => {
   if (check.error) return badRequest(res, check.error);
   const contract = await SubletContract.findOne({ _id: req.body.subletContract, project: req.params.id }).select('contractor').lean();
   if (!contract) return badRequest(res, 'That contract is not on this Sub Project');
+  const givenBeforeTovus = req.body.givenBeforeTovus === true;
+  const given = givenBeforeTovus ? readGivenOn(req.body.givenOn) : { date: null };
+  if (given.error) return badRequest(res, given.error);
   const picked = await resolveIpcApprover(req.body.approver, [req.user?._id]);
   if (picked.error) return badRequest(res, picked.error);
-  const inv = await createNonWorkIpc(req, { kind: 'Advance', contractor: contract.contractor, amount, approver: picked.approver._id, subletContract: contract._id, recoveryPercent });
+  const inv = await createNonWorkIpc(req, {
+    kind: 'Advance', contractor: contract.contractor, amount, approver: picked.approver._id, subletContract: contract._id, recoveryPercent,
+    givenBeforeTovus, givenOn: given.date
+  });
   await syncProjectInvoiceTotals(req.params.id);
-  return ipcDone(res.status(201), inv, `Advance IPC created — submit it for approval`);
+  return ipcDone(res.status(201), inv, givenBeforeTovus
+    ? 'Advance saved — submit it to the approver. IPCs can deduct it once they sign.'
+    : 'Advance IPC created — submit it for approval');
 }));
 
 // POST /api/project-management/projects/:id/retention-releases — pay back retention held from a subcontractor
@@ -5037,7 +5081,8 @@ router.post('/ipcs/:ipcId/submit', asyncHandler(async (req, res) => {
   // IPCs paid from Project Management before the approval chain existed must not reach Finance a second time
   if ((Number(inv.paidAmount) || 0) > 0) return badRequest(res, 'This IPC was already paid outside the approval chain and cannot be submitted');
   const project = await ConstructionProject.findById(inv.project).select('name companyId parentProject').lean();
-  if (!(await resolveProjectCompanyId(project))) {
+  // An advance given before Tovus never reaches Finance
+  if (!inv.givenBeforeTovus && !(await resolveProjectCompanyId(project))) {
     const main = await findMainProject(project);
     return badRequest(res, `Main Project "${main?.name || project?.name || ''}" has no Finance Company — open Projects, edit "${main?.name || 'the Main Project'}", select its Finance Company and submit again`);
   }
@@ -5078,18 +5123,37 @@ const loadIpcForApprover = async (req, res) => {
 };
 
 // POST /api/project-management/ipcs/:ipcId/approver-approve — the picked approver signs; the IPC goes to Pre-Audit
+// (an advance given before Tovus is complete here: recorded as already paid, nothing goes to Finance)
 router.post('/ipcs/:ipcId/approver-approve', asyncHandler(async (req, res) => {
   const inv = await loadIpcForApprover(req, res); if (!inv) return;
   const user = await User.findById(req.user._id).select('digitalSignature').lean();
   if (!user?.digitalSignature) return badRequest(res, 'Upload your digital signature in your profile before signing an IPC');
   const comments = String(req.body.comments || '').trim();
-  pushIpcHistory(inv, 'Pending Approver', 'Pending Audit', req.user._id, comments || 'Approved and signed', IPC_STAGE_LABEL['Pending Approver']);
-  inv.approvalStatus = 'Pending Audit';
+  const before = Boolean(inv.givenBeforeTovus);
+  if (before) {
+    // The contract or its other advances may have changed since it was sent
+    const check = await checkAdvanceAmount(inv.subletContract, inv.grossAmount, inv._id);
+    if (check.error) return badRequest(res, check.error);
+  }
+  const next = before ? 'Approved' : 'Pending Audit';
+  pushIpcHistory(inv, 'Pending Approver', next, req.user._id,
+    comments || (before ? 'Approved and signed: given before Tovus, no payment' : 'Approved and signed'), IPC_STAGE_LABEL['Pending Approver']);
+  inv.approvalStatus = next;
+  if (before) {
+    inv.status = 'Paid';
+    inv.paidAmount = inv.grossAmount;
+    inv.paidDate = inv.givenOn || undefined;
+  }
   inv.approverApprovedAt = new Date();
   inv.approverComments = comments;
   inv.approverSignature = user.digitalSignature;
   inv.updatedBy = req.user._id;
   await inv.save();
+  if (before) {
+    await notifyIpc([inv.createdBy, inv.submittedBy], req.user._id, `Advance ${inv.invoiceNumber} approved`,
+      `The advance of PKR ${Number(inv.grossAmount || 0).toLocaleString()} given before Tovus is recorded. IPCs can deduct it now.`, inv, ipcInitiatorUrl(inv));
+    return ipcDone(res, inv, 'Advance approved and signed — IPCs can deduct it now. Nothing goes to Finance.');
+  }
   await notifyPreAudit(inv, req.user._id);
   return ipcDone(res, inv, 'IPC approved and signed — sent to Pre-Audit');
 }));
@@ -5182,6 +5246,11 @@ router.post('/projects/:id/invoices/:invoiceId/revise', asyncHandler(async (req,
       const pct = Number(req.body.recoveryPercent);
       if (!(pct > 0 && pct <= 100)) return badRequest(res, 'Recovery % must be between 1 and 100');
       inv.advanceRecoveryPercent = pct;
+    }
+    if (inv.givenBeforeTovus && req.body.givenOn !== undefined) {
+      const given = readGivenOn(req.body.givenOn);
+      if (given.error) return badRequest(res, given.error);
+      inv.givenOn = given.date;
     }
     if (inv.ipcKind === 'Advance' && req.body.attachments !== undefined) inv.attachments = cleanCrAttachments(req.body.attachments);
     const before = `amount ${inv.grossAmount}`;
@@ -7513,7 +7582,7 @@ router.get('/subcontractors/:supplierId/statement', asyncHandler(async (req, res
     ProjectInvoice.find({ contractor: supplier._id, invoiceType: 'Subcontractor_IPC' })
       .populate(projectPopulate)
       .populate('checkRequest', 'checkRequestNumber')
-      .select('invoiceNumber ipcNumber ipcKind approvalStatus status issueDate grossAmount retentionAmount advanceRecoveryAmount whtAmount netPayableAmount paidAmount financeBillNumber project checkRequest cancelledAt')
+      .select('invoiceNumber ipcNumber ipcKind givenBeforeTovus approvalStatus status issueDate grossAmount retentionAmount advanceRecoveryAmount whtAmount netPayableAmount paidAmount financeBillNumber project checkRequest cancelledAt')
       .sort({ issueDate: 1, createdAt: 1 }).lean()
   ]);
 
@@ -7576,7 +7645,7 @@ router.get('/approvals', asyncHandler(async (req, res) => {
     InspectionReport.find({ status: 'Pending' }).distinct('checkRequest'),
     me
       ? withProject(ProjectInvoice.find({ invoiceType: 'Subcontractor_IPC', status: { $ne: 'Cancelled' }, approvalStatus: 'Pending Approver', approver: me })
-        .select('invoiceNumber ipcNumber ipcKind grossAmount netPayableAmount invoiceAmount project contractor createdBy submittedAt updatedAt')
+        .select('invoiceNumber ipcNumber ipcKind givenBeforeTovus grossAmount netPayableAmount invoiceAmount project contractor createdBy submittedAt updatedAt')
         .populate('createdBy', 'firstName lastName'))
       : []
   ]);

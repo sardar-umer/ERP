@@ -21,7 +21,7 @@ export default function IpcSubmitDialog({ ipc, onClose, onDone }) {
   }, [ipc?._id, current]);
 
   const save = async () => {
-    if (!approver) { setError('Select the approver who signs this IPC before Pre-Audit'); return; }
+    if (!approver) { setError('Select the approver'); return; }
     try {
       setSaving(true);
       setError('');
@@ -42,9 +42,11 @@ export default function IpcSubmitDialog({ ipc, onClose, onDone }) {
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           {changing
             ? 'The IPC moves to the person you select, and they get an alert. The present approver can no longer sign it.'
-            : `${pkr(ipc?.netPayableAmount || ipc?.invoiceAmount)} goes to the approver first, then Pre-Audit → Audit Director → CEO Secretariat → CEO. It can't be edited after this unless it is rejected.`}
+            : ipc?.givenBeforeTovus
+              ? `The advance of ${pkr(ipc.grossAmount)}, given before Tovus, goes to the approver. Once they sign, IPCs can deduct it. It does not go to Audit, the CEO or Finance.`
+              : `${pkr(ipc?.netPayableAmount || ipc?.invoiceAmount)} goes to the approver first, then Pre-Audit → Audit Director → CEO Secretariat → CEO. It can't be edited after this unless it is rejected.`}
         </Typography>
-        {ipc && <IpcApproverPicker value={approver} onChange={setApprover} initiator={ipc.createdBy} />}
+        {ipc && <IpcApproverPicker value={approver} onChange={setApprover} initiator={ipc.createdBy} recordOnly={Boolean(ipc.givenBeforeTovus)} />}
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={saving}>Cancel</Button>

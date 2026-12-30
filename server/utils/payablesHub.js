@@ -401,7 +401,7 @@ const buildHubWarnings = async () => {
     ProjectInvoice.countDocuments({
       approvalStatus: 'Approved',
       status: { $ne: 'Cancelled' },
-      $or: [{ invoiceType: 'Subcontractor_IPC', financeApBillId: null }, { invoiceType: 'Client_Invoice', financeArId: null }]
+      $or: [{ invoiceType: 'Subcontractor_IPC', financeApBillId: null, givenBeforeTovus: { $ne: true } }, { invoiceType: 'Client_Invoice', financeArId: null }]
     }),
     mongoose.connection.collection('placementcompanies').find({ isActive: { $ne: false } }).project({ name: 1 }).toArray(),
     FiscalPeriod.distinct('companyId')

@@ -14,8 +14,11 @@ export const IPC_STAGES = [
   { status: 'Approved', label: 'Finance' }
 ];
 
+/** An advance given before Tovus is only a record: its approver signs and it is done */
+const RECORD_STAGES = [...IPC_STAGES.slice(0, 2), { status: 'Approved', label: 'Recorded' }];
+
 /** Client invoices, and IPCs submitted before the approver step existed, have no Approver desk */
-export const ipcStagesFor = (inv) => (inv?.approver || (inv?.invoiceType !== 'Client_Invoice' && (inv?.approvalStatus || 'Draft') === 'Draft')
+export const ipcStagesFor = (inv) => (inv?.givenBeforeTovus ? RECORD_STAGES : inv?.approver || (inv?.invoiceType !== 'Client_Invoice' && (inv?.approvalStatus || 'Draft') === 'Draft')
   ? IPC_STAGES
   : IPC_STAGES.filter((s) => s.status !== 'Pending Approver'));
 
@@ -39,6 +42,7 @@ export const ipcStageText = (inv) => {
     const from = IPC_STAGES.find((s) => s.status === inv.returnedFromStatus)?.label;
     return `Rejected${from ? ` by ${from}` : ''}`;
   }
+  if (st === 'Approved' && inv.givenBeforeTovus) return 'Approved · given before Tovus, no payment';
   if (st === 'Approved') {
     const ref = inv.invoiceType === 'Client_Invoice' ? inv.financeArNumber : inv.financeBillNumber;
     return ref ? `Approved · in Finance (${ref})` : 'Approved · Finance posting pending';
@@ -83,7 +87,12 @@ export default function IpcApprovalTrail({ ipc }) {
         </Alert>
       )}
 
-      {st === 'Approved' && (() => {
+      {st === 'Approved' && ipc.givenBeforeTovus && (
+        <Alert severity="success" sx={{ mb: 1.5 }}>
+          This advance was given before Tovus. It is recorded so that IPCs can deduct it; Finance does not pay it.
+        </Alert>
+      )}
+      {st === 'Approved' && !ipc.givenBeforeTovus && (() => {
         const isClient = ipc.invoiceType === 'Client_Invoice';
         const posted = isClient ? ipc.financeArId : ipc.financeApBillId;
         return (

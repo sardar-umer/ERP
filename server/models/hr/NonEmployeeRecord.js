@@ -19,6 +19,8 @@ const employeeLineSchema = new mongoose.Schema({
   jobDescription: { type: String, trim: true, default: '' },
   /** Candidate's photo uploaded on this form (/uploads/...) */
   photo: { type: String, trim: true, default: '' },
+  /** Photo removed by the developer: the employee profile photo is not shown in its place */
+  photoHidden: { type: Boolean, default: false },
   /** Per-candidate files (CNIC, CV, photo, etc.) — travel with the approval batch */
   attachments: [{
     filename: String,
@@ -201,6 +203,7 @@ nonEmployeeRecordSchema.statics.normalizeEmployeeLine = (raw = {}) => {
 
   return {
     name,
+    photoHidden: !photo && raw.photoHidden === true,
     cnic: String(raw.cnic || raw.cnicPassport || '').trim(),
     designation,
     departmentSubject: String(raw.departmentSubject || raw.department || '').trim(),

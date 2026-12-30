@@ -16,6 +16,7 @@ export const person = (u) => (u && typeof u === 'object' ? [u.firstName, u.lastN
 
 export const certificateTitle = (ipc) => {
   if (ipc?.invoiceType === 'Client_Invoice') return 'Client Invoice';
+  if (ipc?.givenBeforeTovus) return 'Record of Advance Given Before Tovus';
   if (ipc?.ipcKind === 'Advance') return 'Advance Payment Certificate';
   if (ipc?.ipcKind === 'Retention Release') return 'Retention Release Certificate';
   return 'Interim Payment Certificate';
@@ -64,9 +65,11 @@ export const signatories = (ipc) => [
   ...(ipcStagesFor(ipc).some((s) => s.status === 'Pending Approver')
     ? [{ role: 'Approver', stage: 'Pending Approver', user: ipc.approver, at: ipc.approverApprovedAt, signature: ipc.approverApprovedAt ? ipc.approverSignature : '' }]
     : []),
-  { role: 'Pre-Audit', stage: 'Pending Audit', user: ipc.preAuditInitialApprovedBy, at: ipc.preAuditInitialApprovedAt },
-  { role: 'Audit Director', stage: 'Forwarded to Audit Director', user: ipc.auditApprovedBy, at: ipc.auditApprovedAt },
-  { role: 'CEO', stage: 'Forwarded to CEO', user: ipc.ceoApprovedBy, at: ipc.ceoApprovedAt }
+  ...(ipc.givenBeforeTovus ? [] : [
+    { role: 'Pre-Audit', stage: 'Pending Audit', user: ipc.preAuditInitialApprovedBy, at: ipc.preAuditInitialApprovedAt },
+    { role: 'Audit Director', stage: 'Forwarded to Audit Director', user: ipc.auditApprovedBy, at: ipc.auditApprovedAt },
+    { role: 'CEO', stage: 'Forwarded to CEO', user: ipc.ceoApprovedBy, at: ipc.ceoApprovedAt }
+  ])
 ].map((s) => {
   const rejected = ipc.approvalStatus === 'Rejected' && s.stage && s.stage === ipc.returnedFromStatus;
   return {
@@ -100,8 +103,11 @@ export const ipcCertificateHtml = (d, { print = false } = {}) => {
   const { ipc } = d;
   const isClient = ipc.invoiceType === 'Client_Invoice';
   const isAdvance = ipc.ipcKind === 'Advance';
+  const isBefore = Boolean(ipc.givenBeforeTovus);
   const isRelease = ipc.ipcKind === 'Retention Release';
-  const net = ipc.netPayableAmount || ipc.invoiceAmount;
+  // An advance given before Tovus is a record: nothing is payable, the words state the advance itself
+  const net = ipc.givenBeforeTovus ? 0 : ipc.netPayableAmount || ipc.invoiceAmount;
+  const oldAdvance = Number(ipc.advanceRecoveryAmount) > 0 ? Number(d.balances?.advanceBeforeTovus) || 0 : 0;
   const p = d.contractProgress;
   const co = d.company || {};
   const street = String(d.subProject?.street || '').trim();
@@ -119,6 +125,7 @@ export const ipcCertificateHtml = (d, { print = false } = {}) => {
     !isClient && ['Phone', d.contractor?.phone],
     d.contract && ['Contract', contractName, true],
     d.checkRequest && ['Check Request', `${d.checkRequest.checkRequestNumber}, verified ${day(d.checkRequest.verifiedAt)}${d.checkRequest.verifiedBy ? ` by ${d.checkRequest.verifiedBy}` : ''}`, true],
+    isBefore && ['Date given', ipc.givenOn ? day(ipc.givenOn) : 'Not known'],
     ['Status', ipcStageText(ipc), true],
     ipc.description && ['Remarks', ipc.description, true]
   ]);
@@ -134,7 +141,7 @@ export const ipcCertificateHtml = (d, { print = false } = {}) => {
       </tbody></table>`
     : isAdvance
       ? lump([
-        ['Description', 'Mobilisation advance against the sublet contract'],
+        ['Description', isBefore ? 'Mobilisation advance given before Tovus, still to be recovered' : 'Mobilisation advance against the sublet contract'],
         ['Contract value', money(d.contract?.totalAmount), 'r'],
         ['Recovery from each work certificate', `${ipc.advanceRecoveryPercent || 0}%`, 'r']
       ], 'Advance (PKR)')
@@ -160,6 +167,8 @@ export const ipcCertificateHtml = (d, { print = false } = {}) => {
 
   const statement = isClient
     ? 'Certified that the work billed above has been executed and verified, and that the amount stated is receivable from the client.'
+    : isBefore
+      ? `Confirmed that the advance stated above was given to the subcontractor before the contract was entered in Tovus. This is a record only and nothing is payable on it. It will be recovered at ${ipc.advanceRecoveryPercent || 0}% of each later work certificate, or as entered on the certificate.`
     : isAdvance
       ? `Certified that the advance stated above is payable to the subcontractor under the sublet contract, and will be recovered at ${ipc.advanceRecoveryPercent || 0}% of each later work certificate.`
       : isRelease
@@ -167,7 +176,7 @@ export const ipcCertificateHtml = (d, { print = false } = {}) => {
         : 'Certified that the work stated above has been measured and verified in accordance with the sublet contract, and that the net amount shown is due to the subcontractor after the deductions listed.';
 
   const heading = isAdvance ? 'Advance' : isRelease ? 'Retention release' : 'Valuation of work';
-  const netLabel = isClient ? 'Amount receivable' : Number(ipc.propertySettlementAmount) > 0 ? 'Net cash payable' : 'Net amount payable';
+  const netLabel = isBefore ? 'Payable now' : isClient ? 'Amount receivable' : Number(ipc.propertySettlementAmount) > 0 ? 'Net cash payable' : 'Net amount payable';
 
   const body = `
     ${companyHtml(co)}
@@ -182,14 +191,16 @@ export const ipcCertificateHtml = (d, { print = false } = {}) => {
         <table><tbody>${position.map(([l, v, cls]) => `<tr class="${cls || ''}"><td>${esc(l)}</td><td class="r">${money(v)}</td></tr>`).join('')}</tbody></table>
       </div>` : ''}
       <div>
-        <h2>Amount ${isClient ? 'receivable' : 'payable'} (PKR)</h2>
+        <h2>Amount ${isBefore ? 'given' : isClient ? 'receivable' : 'payable'} (PKR)</h2>
         <table><tbody>
           ${moneyLines(ipc).map(([l, v, neg, sub]) => `<tr${sub ? ' style="font-weight:700"' : ''}><td>${esc(neg ? `Less: ${l}` : sub ? l : (isAdvance ? 'Advance amount' : isRelease ? 'Retention released' : l))}</td><td class="r">${neg ? `(${money(v)})` : money(v)}</td></tr>`).join('')}
           <tr class="total"><td>${netLabel}</td><td class="r">${money(net)}</td></tr>
         </tbody></table>
       </div>
     </div>
-    <div class="words"><b>Amount in words:</b> ${esc(numberToWords(Math.round(net || 0)))}</div>
+    <div class="words"><b>Amount in words:</b> ${esc(numberToWords(Math.round((ipc.givenBeforeTovus ? ipc.grossAmount : net) || 0)))}</div>
+
+    ${oldAdvance ? `<p style="margin-top:10px"><b>Note:</b> the advance recovery includes an advance of ${pkr(oldAdvance)} given before Tovus. It was recorded and signed by its approver, and was not paid through Tovus.</p>` : ''}
 
     <h2>Certification</h2>
     <p>${statement}</p>

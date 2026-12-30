@@ -63,7 +63,7 @@ const PaymentCell = ({ ipcs }) => {
         const paid = ipc.paidAmount > 0 && ipc.paidAmount >= due - 0.5;
         let label = 'Waiting approval';
         let color = 'default';
-        if (paid) { label = 'Paid'; color = 'success'; } else if (ipc.paidAmount > 0) { label = `Part paid ${fmt(ipc.paidAmount)}`; color = 'info'; } else if (ipc.approvalStatus === 'Approved') { label = 'Unpaid'; color = 'warning'; }
+        if (ipc.givenBeforeTovus) { label = paid ? 'Given before Tovus' : 'Waiting approval'; color = paid ? 'success' : 'default'; } else if (paid) { label = 'Paid'; color = 'success'; } else if (ipc.paidAmount > 0) { label = `Part paid ${fmt(ipc.paidAmount)}`; color = 'info'; } else if (ipc.approvalStatus === 'Approved') { label = 'Unpaid'; color = 'warning'; }
         return (
           <Box key={ipc._id} sx={{ minHeight: 44, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
             <Chip size="small" variant="outlined" label={label} color={color} sx={{ alignSelf: 'flex-start' }} />
@@ -126,7 +126,7 @@ const ContractCard = ({ contract, go, unlinked = false }) => {
   } else {
     contract.checkRequests.forEach((cr) => rows.push({ key: `${cr._id}`, name: cr.title || 'Claim', note: '', cr, ipcs: cr.ipcs }));
   }
-  contract.otherIpcs.forEach((ipc) => rows.push({ key: `x-${ipc._id}`, name: ipc.ipcKind, note: 'Not from a check request', cr: null, ipcs: [ipc], direct: true }));
+  contract.otherIpcs.forEach((ipc) => rows.push({ key: `x-${ipc._id}`, name: ipc.ipcKind, note: ipc.givenBeforeTovus ? 'Given before Tovus' : 'Not from a check request', cr: null, ipcs: [ipc], direct: true }));
 
   return (
     <Paper

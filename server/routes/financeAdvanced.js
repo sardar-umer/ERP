@@ -10945,7 +10945,7 @@ router.get('/dashboard/actions',
         approvalStatus: 'Approved',
         status: { $ne: 'Cancelled' },
         $or: [
-          { invoiceType: 'Subcontractor_IPC', financeApBillId: null, financePostedAt: null },
+          { invoiceType: 'Subcontractor_IPC', financeApBillId: null, financePostedAt: null, givenBeforeTovus: { $ne: true } },
           { invoiceType: 'Client_Invoice', financeArId: null }
         ]
       }).select('netPayableAmount invoiceAmount grossAmount').lean()
@@ -13612,7 +13612,7 @@ router.get('/posting-exceptions',
         status: { $ne: 'Cancelled' },
         $or: [
           // An IPC settled fully in property (barter) posts a journal only — no AP bill
-          { invoiceType: 'Subcontractor_IPC', financeApBillId: null, financePostedAt: null },
+          { invoiceType: 'Subcontractor_IPC', financeApBillId: null, financePostedAt: null, givenBeforeTovus: { $ne: true } },
           { invoiceType: 'Client_Invoice', financeArId: null }
         ]
       }).populate('contractor', 'name').populate('project', 'name')

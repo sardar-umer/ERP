@@ -116,7 +116,7 @@ const buildIpcDossier = async (ipc, { subcontractorBalances, resolveProjectCompa
   const history = projectId && contractorId
     ? await ProjectInvoice.find({
       project: projectId, contractor: contractorId, invoiceType: 'Subcontractor_IPC', _id: { $ne: ipc._id }
-    }).select('invoiceNumber ipcNumber ipcKind issueDate grossAmount retentionAmount advanceRecoveryAmount whtAmount netPayableAmount approvalStatus status paidAmount subletContract checkRequest financeBillNumber')
+    }).select('invoiceNumber ipcNumber ipcKind givenBeforeTovus issueDate grossAmount retentionAmount advanceRecoveryAmount whtAmount netPayableAmount approvalStatus status paidAmount subletContract checkRequest financeBillNumber')
       .sort({ issueDate: 1, ipcNumber: 1 }).lean()
     : [];
 

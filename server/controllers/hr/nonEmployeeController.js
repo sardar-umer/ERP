@@ -433,6 +433,8 @@ const withEmployeesShape = (record) => {
   return obj;
 };
 
+const isDeveloperUser = (user) => user?.role === 'developer' || user?.email === 'developer@tovus.net';
+
 /** The ways the same 13-digit CNIC is written on employee profiles; passports only as typed. */
 const idCardVariants = (cnic) => {
   const raw = String(cnic || '').trim();
@@ -448,7 +450,7 @@ const idCardVariants = (cnic) => {
 const withProfilePhotos = async (records) => {
   const list = records.map(withEmployeesShape);
   const rows = list.flatMap((r) => (Array.isArray(r?.employees) ? r.employees : []));
-  const variants = [...new Set(rows.filter((e) => !e.photo).flatMap((e) => idCardVariants(e.cnic)))];
+  const variants = [...new Set(rows.filter((e) => !e.photo && !e.photoHidden).flatMap((e) => idCardVariants(e.cnic)))];
   if (!variants.length) return list;
   try {
     const profiles = await Employee.find({ idCard: { $in: variants }, profileImage: { $nin: [null, ''] } })
@@ -458,7 +460,7 @@ const withProfilePhotos = async (records) => {
       .lean();
     const photoByIdCard = new Map(profiles.map((p) => [String(p.idCard).trim(), p.profileImage]));
     rows.forEach((e) => {
-      if (e.photo) return;
+      if (e.photo || e.photoHidden) return;
       const hit = idCardVariants(e.cnic).find((v) => photoByIdCard.has(v));
       if (hit) e.profilePhoto = photoByIdCard.get(hit);
     });
@@ -651,6 +653,46 @@ exports.updateRecord = async (req, res) => {
   } catch (error) {
     console.error('Error updating NonEmployeeRecord:', error);
     res.status(500).json({ success: false, error: 'Server Error' });
+  }
+};
+
+/**
+ * Developer only: change or remove one candidate's photo at any stage, even after approval.
+ * With a file (`employeePhoto_0`) it is changed, without one it is removed. Nothing else on the record moves.
+ */
+exports.updateCandidatePhoto = async (req, res) => {
+  try {
+    if (!isDeveloperUser(req.user)) {
+      return res.status(403).json({ success: false, error: 'Only the developer can change this photo' });
+    }
+    const record = await NonEmployeeRecord.findById(req.params.id);
+    if (!record) return res.status(404).json({ success: false, error: 'Record not found' });
+
+    const { employees = [] } = withEmployeesShape(record);
+    const index = Number(req.params.index);
+    if (!Number.isInteger(index) || !employees[index]) {
+      return res.status(404).json({ success: false, error: 'Candidate not found' });
+    }
+    const photo = splitUploadedFiles(req.files).photoByEmployeeIndex[0] || '';
+    if (req.method === 'PUT' && !photo) {
+      return res.status(400).json({ success: false, error: 'Select a photo' });
+    }
+
+    const rows = employees.map((e, i) => NonEmployeeRecord.normalizeEmployeeLine(
+      i === index ? { ...e, photo, photoHidden: !photo } : e
+    ));
+    // Older approved records have no employees list yet, so theirs is written whole
+    const set = record.employees?.length
+      ? { [`employees.${index}.photo`]: photo, [`employees.${index}.photoHidden`]: !photo }
+      : { employees: rows };
+    await NonEmployeeRecord.updateOne({ _id: record._id }, { $set: set });
+
+    const saved = await populateApprovalAuthorities(NonEmployeeRecord.findById(record._id));
+    const [data] = await withProfilePhotos([saved]);
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    console.error('Error updating candidate photo:', error);
+    return res.status(500).json({ success: false, error: 'Server Error' });
   }
 };
 

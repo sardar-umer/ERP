@@ -25,6 +25,7 @@ import IpcApprovalTrail, { IPC_APPROVAL_COLOR, ipcStageText } from '../../compon
 import IpcReviewDialog from '../../components/ProjectManagement/IpcReviewDialog';
 import { AFTER_DEDUCTIONS_LABEL, ipcWhtBasis } from '../../components/ProjectManagement/ipcCertificateDocument';
 import { AuditActionAttachmentsPanel } from '../../components/Audit/AuditActionAttachments';
+import { useAuth } from '../../contexts/AuthContext';
 import useClientPagination from '../../hooks/useClientPagination';
 
 const isIpc = (inv) => inv?.invoiceType === 'Subcontractor_IPC';
@@ -32,11 +33,12 @@ const isIpc = (inv) => inv?.invoiceType === 'Subcontractor_IPC';
 const inChain = (inv) => isIpc(inv)
   || (inv?.invoiceType === 'Client_Invoice' && (inv.status === 'Draft' || (inv.approvalStatus && inv.approvalStatus !== 'Draft')));
 const isNonWorkIpc = (inv) => isIpc(inv) && ['Advance', 'Retention Release'].includes(inv.ipcKind);
-const ipcKindLabel = (inv) => (inv.ipcKind === 'Advance' ? 'Advance' : inv.ipcKind === 'Retention Release' ? 'Retention Release' : 'Subcontractor IPC');
+const ipcKindLabel = (inv) => (inv.givenBeforeTovus ? 'Advance (before Tovus)' : inv.ipcKind === 'Advance' ? 'Advance' : inv.ipcKind === 'Retention Release' ? 'Retention Release' : 'Subcontractor IPC');
 /** IPC is with the project team: never submitted, or rejected back */
 const ipcEditable = (inv) => ['Draft', 'Rejected', undefined, null, ''].includes(inv?.approvalStatus);
 
-const balanceOf = (inv) => Math.max(0, (Number(inv.netPayableAmount) || Number(inv.invoiceAmount) || 0) - (Number(inv.paidAmount) || 0));
+const balanceOf = (inv) => (inv.givenBeforeTovus ? 0
+  : Math.max(0, (Number(inv.netPayableAmount) || Number(inv.invoiceAmount) || 0) - (Number(inv.paidAmount) || 0)));
 
 const fmt = (v) =>
   new Intl.NumberFormat('en-PK', { style: 'currency', currency: 'PKR', maximumFractionDigits: 0 })
@@ -64,6 +66,7 @@ const EMPTY_FORM = {
 };
 
 const ProjectInvoicesTab = ({ project, onGoToTab }) => {
+  const { user } = useAuth();
   const [data, setData] = useState(null);
   const [boqItems, setBoqItems] = useState([]);
   const [billableCheckRequests, setBillableCheckRequests] = useState([]);
@@ -415,12 +418,18 @@ const ProjectInvoicesTab = ({ project, onGoToTab }) => {
     } finally { setSaving(false); }
   };
 
+  /** A wrong "given before Tovus" record: its approver or an admin can take it back */
+  const canCancelRecord = (inv) => inv.givenBeforeTovus && inv.approvalStatus === 'Approved'
+    && (['admin', 'super_admin', 'developer'].includes(user?.role) || String(inv.approver?._id || inv.approver || '') === String(user?._id || user?.id || ''));
+
   const handleCancelInvoice = async (inv) => {
-    const reason = window.prompt(`Cancel ${inv.invoiceNumber}? Its verified work becomes billable again.\n\nReason:`);
+    const reason = window.prompt(inv.givenBeforeTovus
+      ? `Cancel the advance ${inv.invoiceNumber}? IPCs can no longer deduct it.\n\nReason:`
+      : `Cancel ${inv.invoiceNumber}? Its verified work becomes billable again.\n\nReason:`);
     if (reason === null) return;
     try {
       await cancelProjectInvoice(project._id, inv._id, reason);
-      setSuccess('Invoice cancelled — its verified work can be billed again');
+      setSuccess(inv.givenBeforeTovus ? 'Advance cancelled' : 'Invoice cancelled — its verified work can be billed again');
       load();
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to cancel');
@@ -554,6 +563,7 @@ const ProjectInvoicesTab = ({ project, onGoToTab }) => {
                   <TableCell align="right"><strong>{fmt(b.retentionAvailable)}</strong></TableCell>
                   <TableCell align="right">
                     {fmt(b.advancePaid)}
+                    {b.advanceBeforeTovus > 0 && <Typography variant="caption" display="block" color="text.secondary">{fmt(b.advanceBeforeTovus)} before Tovus</Typography>}
                     {b.advancePendingApproval > 0 && <Typography variant="caption" display="block" color="text.secondary">+{fmt(b.advancePendingApproval)} in approval</Typography>}
                   </TableCell>
                   <TableCell align="right">{fmt(b.advanceRecovered)}</TableCell>
@@ -637,13 +647,14 @@ const ProjectInvoicesTab = ({ project, onGoToTab }) => {
                   <TableCell>{inv.issueDate ? dayjs(inv.issueDate).format('DD MMM YYYY') : '—'}</TableCell>
                   <TableCell align="right">{fmt(inv.grossAmount || inv.invoiceAmount)}</TableCell>
                   <TableCell align="right">
-                    <strong>{fmt(inv.netPayableAmount || inv.invoiceAmount)}</strong>
+                    <strong>{inv.givenBeforeTovus ? '—' : fmt(inv.netPayableAmount || inv.invoiceAmount)}</strong>
+                    {inv.givenBeforeTovus && <Typography variant="caption" color="text.secondary" display="block">Already given, no payment</Typography>}
                     {Number(inv.propertySettlementAmount) > 0 && (
                       <Typography variant="caption" color="warning.main" display="block">
                         + {fmt(inv.propertySettlementAmount)} in property
                       </Typography>
                     )}
-                    {Number(inv.paidAmount) > 0 && inv.status !== 'Cancelled' && (
+                    {Number(inv.paidAmount) > 0 && inv.status !== 'Cancelled' && !inv.givenBeforeTovus && (
                       <Typography variant="caption" color="text.secondary" display="block">
                         Paid {fmt(inv.paidAmount)} · Due {fmt(balanceOf(inv))}
                       </Typography>
@@ -653,7 +664,7 @@ const ProjectInvoicesTab = ({ project, onGoToTab }) => {
                     {inChain(inv) && inv.status !== 'Cancelled' ? (
                       <Stack alignItems="center" spacing={0.5}>
                         <Chip size="small" label={ipcStageText(inv)} color={IPC_APPROVAL_COLOR[inv.approvalStatus || 'Draft'] || 'default'} />
-                        {['Paid', 'Partially Paid'].includes(inv.status) && (
+                        {['Paid', 'Partially Paid'].includes(inv.status) && !inv.givenBeforeTovus && (
                           <Chip size="small" variant="outlined" label={inv.status} color={STATUS_COLOR[inv.status]} />
                         )}
                         {inv.approvalStatus === 'Rejected' && inv.rejection?.comments && (
@@ -676,7 +687,7 @@ const ProjectInvoicesTab = ({ project, onGoToTab }) => {
                         </Tooltip>
                       )}
                       {inChain(inv) && !['Cancelled', 'Paid', 'Partially Paid'].includes(inv.status) && (inv.approvalStatus || 'Draft') === 'Draft' && (
-                        <Tooltip title={isIpc(inv) ? 'Submit for approval (Approver, then Pre-Audit)' : 'Submit for approval (Pre-Audit)'}>
+                        <Tooltip title={inv.givenBeforeTovus ? 'Submit to the approver' : isIpc(inv) ? 'Submit for approval (Approver, then Pre-Audit)' : 'Submit for approval (Pre-Audit)'}>
                           <IconButton size="small" color="primary" onClick={() => handleSubmitIpc(inv)}><SendIcon fontSize="small" /></IconButton>
                         </Tooltip>
                       )}
@@ -709,8 +720,8 @@ const ProjectInvoicesTab = ({ project, onGoToTab }) => {
                           <IconButton size="small" onClick={() => openEdit(inv)}><EditIcon fontSize="small" /></IconButton>
                         </Tooltip>
                       )}
-                      {inv.status !== 'Cancelled' && !(Number(inv.paidAmount) > 0) && (!inChain(inv) || ipcEditable(inv) || (!isIpc(inv) && inv.approvalStatus === 'Approved')) && (
-                        <Tooltip title="Cancel (frees the verified work to rebill)">
+                      {inv.status !== 'Cancelled' && (canCancelRecord(inv) || (!(Number(inv.paidAmount) > 0) && (!inChain(inv) || ipcEditable(inv) || (!isIpc(inv) && inv.approvalStatus === 'Approved')))) && (
+                        <Tooltip title={isNonWorkIpc(inv) ? 'Cancel' : 'Cancel (frees the verified work to rebill)'}>
                           <IconButton size="small" color="warning" onClick={() => handleCancelInvoice(inv)}><CancelInvoiceIcon fontSize="small" /></IconButton>
                         </Tooltip>
                       )}
@@ -914,7 +925,9 @@ const ProjectInvoicesTab = ({ project, onGoToTab }) => {
                           const { bal } = suggestedRecovery(form.contractor, 0);
                           return bal?.advanceOutstanding > 0
                             ? `Outstanding ${fmt(bal.advanceOutstanding)} · ${bal.recoveryPercent}% suggested`
-                            : 'No advance outstanding';
+                            : bal?.advancePendingApproval > 0
+                              ? `${fmt(bal.advancePendingApproval)} is waiting for approval and can't be deducted yet`
+                              : 'No advance outstanding. If one was already given, add it with the Advance button first';
                         })()}
                       />
                     </Grid>
@@ -1007,7 +1020,7 @@ const ProjectInvoicesTab = ({ project, onGoToTab }) => {
         open={Boolean(viewIpcDialog) && ['Subcontractor_IPC', 'Client_Invoice'].includes(viewIpcDialog?.invoiceType)}
         ipcId={viewIpcDialog?._id}
         onClose={() => setViewIpcDialog(null)}
-        actions={(ipc) => (ipc.approvalStatus === 'Approved' && !(ipc.financeApBillId || ipc.financeArId)
+        actions={(ipc) => (ipc.approvalStatus === 'Approved' && !ipc.givenBeforeTovus && !(ipc.financeApBillId || ipc.financeArId)
           ? <Button variant="outlined" onClick={handleRetryFinance}>Retry posting to Finance</Button>
           : null)}
       />

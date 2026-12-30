@@ -483,6 +483,7 @@ router.get('/',
       const ProjectInvoice = require('../models/projectManagement/ProjectInvoice');
       const ipcQuery = {
         invoiceType: { $in: ['Subcontractor_IPC', 'Client_Invoice'] },
+        givenBeforeTovus: { $ne: true }, // recorded by its approver, never with Audit
         $or: [
           { approvalStatus: { $in: ['Pending Audit', 'Forwarded to Audit Director', 'Send to CEO Office', 'Forwarded to CEO', 'Approved'] } },
           { approvalStatus: 'Rejected', returnedFromStatus: { $in: ['Pending Audit', 'Forwarded to Audit Director'] } },

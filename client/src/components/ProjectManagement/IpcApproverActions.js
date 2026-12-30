@@ -38,7 +38,9 @@ export default function IpcApproverActions({ ipc, onDone }) {
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
             {rejecting
               ? 'It goes back to the initiator, who revises it and sends it to you again.'
-              : 'Your profile signature and today\'s date go on the certificate, and the IPC moves to Pre-Audit.'}
+              : ipc.givenBeforeTovus
+                ? 'You confirm that this advance was already given before Tovus. Your signature and today\'s date go on it, later IPCs can deduct it, and Finance does not pay it.'
+                : 'Your profile signature and today\'s date go on the certificate, and the IPC moves to Pre-Audit.'}
           </Typography>
           <TextField
             fullWidth multiline minRows={2} autoFocus required={rejecting}

@@ -181,7 +181,7 @@ export default function IpcReviewDialog({ ipcId, open, onClose, actions = null, 
         </Box>
         {ipc && (
           <Box sx={{ textAlign: 'right', pr: 1, display: { xs: 'none', sm: 'block' } }}>
-            <Typography sx={label}>{ipc.invoiceType === 'Client_Invoice' ? 'Receivable' : Number(ipc.propertySettlementAmount) > 0 ? 'Net cash payable' : 'Net payable'}</Typography>
+            <Typography sx={label}>{ipc.givenBeforeTovus ? 'Already given' : ipc.invoiceType === 'Client_Invoice' ? 'Receivable' : Number(ipc.propertySettlementAmount) > 0 ? 'Net cash payable' : 'Net payable'}</Typography>
             <Typography noWrap sx={{ fontSize: 18, fontWeight: 600, color: INK, fontVariantNumeric: 'tabular-nums' }}>{pkr(ipc.netPayableAmount || ipc.invoiceAmount)}</Typography>
             {Number(ipc.propertySettlementAmount) > 0 && (
               <Typography sx={{ fontSize: 12, color: MUTED }} noWrap>+ {pkr(ipc.propertySettlementAmount)} in property</Typography>
@@ -426,7 +426,7 @@ export default function IpcReviewDialog({ ipcId, open, onClose, actions = null, 
                   {dossier.previousIpcs.map((h) => (
                     <TableRow key={h._id} sx={h.status === 'Cancelled' ? { '& td': { color: `${MUTED} !important`, textDecoration: 'line-through' } } : undefined}>
                       <TableCell>No. {String(h.ipcNumber || 1).padStart(2, '0')}<Typography component="div" sx={{ fontSize: 11.5, color: MUTED }}>{h.invoiceNumber}{h.sameContract ? ' · same contract' : ''}</Typography></TableCell>
-                      <TableCell>{h.ipcKind || 'Work'}</TableCell>
+                      <TableCell>{h.givenBeforeTovus ? 'Advance given before Tovus' : h.ipcKind || 'Work'}</TableCell>
                       <TableCell>{day(h.issueDate)}</TableCell>
                       <TableCell align="right">{money(h.grossAmount)}</TableCell>
                       <TableCell align="right">{money(h.retentionAmount)}</TableCell>
@@ -454,6 +454,7 @@ export default function IpcReviewDialog({ ipcId, open, onClose, actions = null, 
                     ['Retention held on approved certificates', dossier.balances.retentionHeld],
                     ['Retention released', dossier.balances.retentionReleased],
                     ['Advance paid', dossier.balances.advancePaid],
+                    ...(dossier.balances.advanceBeforeTovus > 0 ? [['of which given before Tovus', dossier.balances.advanceBeforeTovus]] : []),
                     ['Advance outstanding', dossier.balances.advanceOutstanding]
                   ].map(([k, v]) => <TableRow key={k}><TableCell>{k}</TableCell><TableCell align="right">{money(v)}</TableCell></TableRow>)}
                   {dossier.finance && <TableRow><TableCell>Finance bill {dossier.finance.billNumber}, paid</TableCell><TableCell align="right">{money(dossier.finance.paid)}</TableCell></TableRow>}

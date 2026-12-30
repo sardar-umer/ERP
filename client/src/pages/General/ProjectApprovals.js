@@ -321,7 +321,7 @@ export default function ProjectApprovals() {
                   action="Review & sign"
                   onOpen={(r) => setIpcId(r._id)}
                   columns={[
-                    ['IPC', (r) => <><strong>{r.invoiceNumber}</strong><Typography variant="caption" display="block" color="text.secondary">IPC #{r.ipcNumber}{r.ipcKind && r.ipcKind !== 'Work' ? ` · ${r.ipcKind}` : ''}</Typography></>],
+                    ['IPC', (r) => <><strong>{r.invoiceNumber}</strong><Typography variant="caption" display="block" color="text.secondary">IPC #{r.ipcNumber}{r.givenBeforeTovus ? ' · Advance given before Tovus' : r.ipcKind && r.ipcKind !== 'Work' ? ` · ${r.ipcKind}` : ''}</Typography></>],
                     ['Subcontractor', (r) => r.contractor?.name || '—'],
                     ['Initiator', (r) => [r.createdBy?.firstName, r.createdBy?.lastName].filter(Boolean).join(' ') || '—'],
                     ['Net payable', (r) => fmt(r.netPayableAmount || r.invoiceAmount), 'right'],

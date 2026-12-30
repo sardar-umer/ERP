@@ -56,6 +56,11 @@ router.route('/')
 // Initiator submits a Draft to HOD HR
 router.put('/:id/submit', nonEmployeeController.submitDraft);
 
+// Developer only: change or remove a candidate's photo at any stage
+router.route('/:id/employees/:index/photo')
+  .put(uploadFiles, nonEmployeeController.updateCandidatePhoto)
+  .delete(nonEmployeeController.updateCandidatePhoto);
+
 // CEO Dashboard specific routes
 router.get('/ceo-dashboard', nonEmployeeController.getForCEO);
 router.put('/:id/approve-ceo', nonEmployeeController.approveByCEO);

@@ -32,6 +32,7 @@ import NonEmployeeForm from './NonEmployeeForm';
 import ResubmissionHistory from './ResubmissionHistory';
 import JobDescriptions from './JobDescriptions';
 import CandidatePhoto from './CandidatePhoto';
+import DeveloperPhotoActions from './DeveloperPhotoActions';
 import { useAuth } from '../../../contexts/AuthContext';
 import toast from 'react-hot-toast';
 import { getImageUrl } from '../../../utils/imageService';
@@ -106,6 +107,7 @@ const NonEmployeeOnboarding = () => {
       remark: String(e.remark || e.justification || '').trim(),
       jobDescription: String(e.jobDescription || '').trim(),
       photo: e.photo || '',
+      photoHidden: Boolean(e.photoHidden),
       attachments: Array.isArray(e.attachments) ? e.attachments : []
     }));
     const inferredResubmitStatus =
@@ -842,6 +844,17 @@ const NonEmployeeOnboarding = () => {
                         <TableCell align="center">
                           <Box mb={0.5}>{index + 1}</Box>
                           <CandidatePhoto employee={emp} />
+                          {(user?.role === 'developer' || user?.email === 'developer@tovus.net') && (
+                            <DeveloperPhotoActions
+                              recordId={viewDialog.record._id}
+                              index={index}
+                              employee={emp}
+                              onSaved={(updated) => {
+                                setViewDialog((v) => (v.record?._id === updated._id ? { ...v, record: updated } : v));
+                                setRecords((list) => list.map((r) => (r._id === updated._id ? updated : r)));
+                              }}
+                            />
+                          )}
                         </TableCell>
                         <TableCell>{name}</TableCell>
                         <TableCell>{emp.cnic || '—'}</TableCell>

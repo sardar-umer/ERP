@@ -182,6 +182,7 @@ const postIpcToFinance = async (invoiceId, actorId) => {
   const invoice = await ProjectInvoice.findById(invoiceId);
   if (!invoice) return { posted: false, error: 'IPC not found' };
   if (invoice.invoiceType !== 'Subcontractor_IPC') return { posted: false, skipped: true, error: 'Not a subcontractor IPC' };
+  if (invoice.givenBeforeTovus) return { posted: false, skipped: true, error: 'This advance was given before Tovus: Finance does not pay it' };
   if (invoice.approvalStatus !== 'Approved') return { posted: false, skipped: true, error: 'IPC is not CEO-approved yet' };
   if (invoice.financeApBillId || invoice.financePostedAt) {
     return { posted: true, skipped: true, apId: invoice.financeApBillId ? String(invoice.financeApBillId) : '', billNumber: invoice.financeBillNumber };
@@ -241,6 +242,9 @@ const postIpcToFinance = async (invoiceId, actorId) => {
   if (await AccountsPayable.exists({ billNumber })) billNumber = `${billNumber}-${Date.now().toString().slice(-5)}`;
 
   const projectLabel = [project?.parentProject?.name, project?.name].filter(Boolean).join(' / ');
+  const oldAdvance = advance > 0 && await ProjectInvoice.exists({
+    project: invoice.project?._id || invoice.project, contractor: contractor._id, givenBeforeTovus: true, approvalStatus: 'Approved', status: { $ne: 'Cancelled' }
+  });
   const billDate = invoice.ceoApprovedAt || new Date();
   const dueDate = invoice.dueDate && new Date(invoice.dueDate) >= billDate
     ? invoice.dueDate
@@ -252,6 +256,7 @@ const postIpcToFinance = async (invoiceId, actorId) => {
       : kind === 'Advance'
         ? `Mobilisation advance ${gross}, recovered at ${invoice.advanceRecoveryPercent || 0}% of later IPCs.`
         : `Release of retention money held: ${gross}.`,
+    oldAdvance ? 'This subcontractor has an advance given before Tovus: check that it is in the opening balance of the advance account.' : '',
     property > 0 ? `Settled in property (barter, ${invoice.propertyPercent || 0}%): ${property}; cash payable ${apAmount}.` : '',
     invoice.whtPercentage ? `Deduct WHT @ ${invoice.whtPercentage}% when paying (proposed by Project Management).` : '',
     `CEO approved ${billDate.toISOString().slice(0, 10)}.`

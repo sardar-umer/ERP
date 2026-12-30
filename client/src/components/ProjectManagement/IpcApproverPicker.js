@@ -14,9 +14,10 @@ export const approverChangeable = (inv) => !inv?.approverApprovedAt
 
 /**
  * One person who approves and signs an IPC before it reaches Pre-Audit. `value` = user id.
+ * `recordOnly` = an advance given before Tovus, which ends with the approver.
  * The signed-in user and `initiator` are left out: an initiator can't approve their own IPC.
  */
-export default function IpcApproverPicker({ value, onChange, initiator = null, size = 'medium' }) {
+export default function IpcApproverPicker({ value, onChange, initiator = null, size = 'medium', recordOnly = false }) {
   const { user } = useAuth();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -38,7 +39,9 @@ export default function IpcApproverPicker({ value, onChange, initiator = null, s
   }, [users, user, initiator]);
   const selected = options.find((u) => idOf(u) === idOf(value)) || null;
 
-  let hint = 'e.g. the project manager. They approve and sign before the IPC goes to Pre-Audit.';
+  let hint = recordOnly
+    ? 'e.g. the project manager. They confirm and sign that this advance was given.'
+    : 'e.g. the project manager. They approve and sign before the IPC goes to Pre-Audit.';
   if (failed) hint = 'The list of users could not be loaded — close and open this form again';
   else if (selected && !selected.digitalSignature) hint = `${personName(selected)} has no digital signature on their profile yet — they must upload one before they can sign.`;
 

@@ -67,6 +67,15 @@ const nonEmployeeService = {
     return api.put(`/hr/non-employees/${id}`, formData);
   },
 
+  // Developer only, at any stage: a file changes the candidate's photo, no file removes it
+  setCandidatePhoto: async (id, index, file) => {
+    const url = `/hr/non-employees/${id}/employees/${index}/photo`;
+    if (!file) return api.delete(url);
+    const formData = new FormData();
+    formData.append('employeePhoto_0', file, file.name || 'photo.jpg');
+    return api.put(url, formData);
+  },
+
   // Send a Draft to HOD HR
   submitDraft: async (id) => {
     return api.put(`/hr/non-employees/${id}/submit`);

@@ -88,6 +88,7 @@ const normalizeFromEdit = (emp = {}) => ({
   remark: emp.remark || emp.justification || '',
   jobDescription: emp.jobDescription || '',
   photo: emp.photo || '',
+  photoHidden: Boolean(emp.photoHidden),
   profilePhoto: emp.profilePhoto || '',
   newPhoto: null,
   newPhotoUrl: '',
@@ -316,6 +317,7 @@ const NonEmployeeForm = ({
         remark: String(r.remark || '').trim(),
         jobDescription: String(r.jobDescription || '').trim(),
         photo: r.photo || '',
+        photoHidden: Boolean(r.photoHidden),
         newPhoto: r.newPhoto || null,
         attachments: Array.isArray(r.attachments) ? r.attachments : [],
         newFiles: Array.isArray(r.newFiles) ? r.newFiles : []

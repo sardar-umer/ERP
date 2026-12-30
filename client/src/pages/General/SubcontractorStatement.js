@@ -13,7 +13,7 @@ import { IPC_APPROVAL_COLOR, ipcStageText } from '../../components/ProjectManage
 const fmt = (v) =>
   new Intl.NumberFormat('en-PK', { style: 'currency', currency: 'PKR', maximumFractionDigits: 0 }).format(Number(v || 0));
 const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const kindLabel = (k) => (k === 'Advance' ? 'Advance' : k === 'Retention Release' ? 'Retention release' : 'Work IPC');
+const kindLabel = (k, before) => (before ? 'Advance given before Tovus' : k === 'Advance' ? 'Advance' : k === 'Retention Release' ? 'Retention release' : 'Work IPC');
 const projectLabel = (p) => [p?.parentProject?.name || p?.mainProject, p?.name].filter(Boolean).join(' / ');
 
 /** A cancelled contract is held at the work done on it */
@@ -46,7 +46,7 @@ const printStatement = (d) => {
   <h2>Contracts</h2><table><tr><th>Contract</th><th>Project</th><th>Type</th><th>Status</th><th class="r">Value</th></tr>
   ${rows(d.contracts, [{ v: (c) => esc(c.contractNumber) }, { v: (c) => esc(projectLabel(c.project)) }, { v: (c) => (c.contractType === 'Slab' ? 'Slab wise' : 'BOQ wise') }, { v: (c) => esc(c.status === 'Cancelled' ? `Cancelled${c.cancellation?.cancellationDate ? ` ${dayjs(c.cancellation.cancellationDate).format('DD MMM YYYY')}` : ''}` : c.status) }, { r: 1, v: (c) => esc(fmt(heldValue(c))) + (c.status === 'Cancelled' ? ` <span class="muted">of ${esc(fmt(c.totalAmount))}</span>` : '') }])}</table>
   <h2>IPC ledger</h2><table><tr><th>Date</th><th>IPC</th><th>Kind</th><th>Project</th><th class="r">Gross</th><th class="r">Retention</th><th class="r">Adv. recovered</th><th class="r">WHT</th><th class="r">Net</th><th class="r">Paid</th><th>Stage</th></tr>
-  ${rows(d.ipcs, [{ v: (i) => esc(dayjs(i.issueDate).format('DD MMM YYYY')) }, { v: (i) => `#${i.ipcNumber} ${esc(i.invoiceNumber)}` }, { v: (i) => kindLabel(i.ipcKind) }, { v: (i) => esc(projectLabel(i.project)) },
+  ${rows(d.ipcs, [{ v: (i) => esc(dayjs(i.issueDate).format('DD MMM YYYY')) }, { v: (i) => `#${i.ipcNumber} ${esc(i.invoiceNumber)}` }, { v: (i) => kindLabel(i.ipcKind, i.givenBeforeTovus) }, { v: (i) => esc(projectLabel(i.project)) },
     { r: 1, v: (i) => esc(fmt(i.grossAmount)) }, { r: 1, v: (i) => esc(fmt(i.retentionAmount)) }, { r: 1, v: (i) => esc(fmt(i.advanceRecoveryAmount)) }, { r: 1, v: (i) => esc(fmt(i.whtAmount)) },
     { r: 1, v: (i) => esc(fmt(i.netPayableAmount)) }, { r: 1, v: (i) => esc(fmt(i.paidAmount)) }, { v: (i) => esc(i.status === 'Cancelled' ? 'Cancelled' : ipcStageText(i)) }])}</table>
   </body></html>`);
@@ -198,7 +198,7 @@ export default function SubcontractorStatement() {
                       <TableCell>
                         #{i.ipcNumber} {i.invoiceNumber}
                         <Typography variant="caption" display="block" color="text.secondary">
-                          {kindLabel(i.ipcKind)}{i.checkRequest?.checkRequestNumber ? ` · ${i.checkRequest.checkRequestNumber}` : ''}{i.financeBillNumber ? ` · AP ${i.financeBillNumber}` : ''}
+                          {kindLabel(i.ipcKind, i.givenBeforeTovus)}{i.checkRequest?.checkRequestNumber ? ` · ${i.checkRequest.checkRequestNumber}` : ''}{i.financeBillNumber ? ` · AP ${i.financeBillNumber}` : ''}
                         </Typography>
                       </TableCell>
                       <TableCell>{projectLabel(i.project)}</TableCell>
