@@ -580,7 +580,7 @@ export const HELP_GUIDES = [
       {
         title: 'Deductions',
         details: [
-          'Set Retention Money (%), Advance Recovery (PKR) and WHT Tax (%).',
+          'Set Retention Money (%), Advance Recovery (PKR) and WHT Tax (%). WHT is cut on the amount left after retention and advance.',
           'Check the Net Amount Payable to Subcontractor.'
         ]
       },

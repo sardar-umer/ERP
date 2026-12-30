@@ -23,6 +23,7 @@ import IpcSubmitDialog from '../../components/ProjectManagement/IpcSubmitDialog'
 import ClientBillingLines from '../../components/ProjectManagement/ClientBillingLines';
 import IpcApprovalTrail, { IPC_APPROVAL_COLOR, ipcStageText } from '../../components/ProjectManagement/IpcApprovalTrail';
 import IpcReviewDialog from '../../components/ProjectManagement/IpcReviewDialog';
+import { AFTER_DEDUCTIONS_LABEL, ipcWhtBasis } from '../../components/ProjectManagement/ipcCertificateDocument';
 import { AuditActionAttachmentsPanel } from '../../components/Audit/AuditActionAttachments';
 import useClientPagination from '../../hooks/useClientPagination';
 
@@ -284,10 +285,13 @@ const ProjectInvoicesTab = ({ project, onGoToTab }) => {
   };
 
   const grossAmt = calcGross();
-  const retAmt = Math.round(grossAmt * ((Number(form.retentionPercentage) || 0) / 100));
+  const round2 = (n) => Math.round(n * 100) / 100;
+  const retAmt = round2(grossAmt * ((Number(form.retentionPercentage) || 0) / 100));
   const advAmt = Number(form.advanceRecoveryAmount) || 0;
-  const whtAmt = Math.round(grossAmt * ((Number(form.whtPercentage) || 0) / 100));
-  const netPayableAmt = Math.max(0, grossAmt - retAmt - advAmt - whtAmt);
+  // WHT is cut on what is left after retention and advance recovery (same rule on the server)
+  const whtBase = Math.max(0, round2(grossAmt - retAmt - advAmt));
+  const whtAmt = round2(whtBase * ((Number(form.whtPercentage) || 0) / 100));
+  const netPayableAmt = Math.max(0, round2(whtBase - whtAmt));
 
   const isIpcEdit = Boolean(editInvoice) && editInvoice.invoiceType === 'Subcontractor_IPC';
   const canPickApprover = form.invoiceType === 'Subcontractor_IPC' && (!editInvoice || approverChangeable(editInvoice));
@@ -299,7 +303,7 @@ const ProjectInvoicesTab = ({ project, onGoToTab }) => {
       const over = form.ipcItems.find((i) => Number(i.currentQuantity) > Number(i.billableQty ?? Infinity));
       if (over) { setError(`Quantity for "${over.label}" is more than the ${over.billableQty} ${over.unit || ''} available`); return; }
       if (!form.slabClaim && !form.ipcItems.some((i) => Number(i.currentQuantity) > 0)) { setError('Bill at least one line'); return; }
-      if (retAmt + advAmt + whtAmt > grossAmt) { setError('Deductions are more than the gross bill'); return; }
+      if (round2(retAmt + advAmt + whtAmt) > round2(grossAmt)) { setError('Deductions are more than the gross bill'); return; }
       setSaving(true);
       try {
         await reviseIpc(project._id, editInvoice._id, {
@@ -333,7 +337,7 @@ const ProjectInvoicesTab = ({ project, onGoToTab }) => {
         setError(`Quantity for "${over.label}" is more than the verified unbilled ${over.billableQty} ${over.unit || ''}`);
         return;
       }
-      if (retAmt + advAmt + whtAmt > grossAmt) {
+      if (round2(retAmt + advAmt + whtAmt) > round2(grossAmt)) {
         setError('Deductions are more than the gross bill');
         return;
       }
@@ -923,7 +927,7 @@ const ProjectInvoicesTab = ({ project, onGoToTab }) => {
                         type="number"
                         value={form.whtPercentage}
                         onChange={e => setForm(p => ({ ...p, whtPercentage: e.target.value }))}
-                        helperText={`Deducted: ${fmt(whtAmt)}`}
+                        helperText={`Deducted: ${fmt(whtAmt)} (on ${fmt(whtBase)} after retention and advance)`}
                       />
                     </Grid>
                     <Grid item xs={12}>
@@ -1083,9 +1087,15 @@ const ProjectInvoicesTab = ({ project, onGoToTab }) => {
                     <Grid item xs={6} align="right"><Typography variant="body2" color="error.main">−{fmt(viewIpcDialog.advanceRecoveryAmount)}</Typography></Grid>
                   </>
                 )}
+                {ipcWhtBasis(viewIpcDialog).after !== null && (
+                  <>
+                    <Grid item xs={6}><Typography variant="body2" fontWeight={700}>{AFTER_DEDUCTIONS_LABEL}:</Typography></Grid>
+                    <Grid item xs={6} align="right"><Typography variant="body2" fontWeight={700}>{fmt(ipcWhtBasis(viewIpcDialog).after)}</Typography></Grid>
+                  </>
+                )}
                 {viewIpcDialog.whtAmount > 0 && (
                   <>
-                    <Grid item xs={6}><Typography variant="body2" color="error.main">Less Withholding Tax ({viewIpcDialog.whtPercentage}%):</Typography></Grid>
+                    <Grid item xs={6}><Typography variant="body2" color="error.main">Less Withholding Tax ({viewIpcDialog.whtPercentage}%{ipcWhtBasis(viewIpcDialog).note}):</Typography></Grid>
                     <Grid item xs={6} align="right"><Typography variant="body2" color="error.main">−{fmt(viewIpcDialog.whtAmount)}</Typography></Grid>
                   </>
                 )}

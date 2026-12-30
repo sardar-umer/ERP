@@ -4166,6 +4166,10 @@ const barterSplit = ({ kind = 'Work', gross, retentionAmount = 0, advanceRecover
   return { propertyPercent: pct, propertySettlementAmount: property, netPayableAmount: Math.max(0, cash) };
 };
 
+/** WHT is cut on what is left after retention and advance recovery, the same amount Finance pays on */
+const ipcWhtAmount = (gross, retentionAmount, advanceRecoveryAmount, whtPercentage) =>
+  round2(Math.max(0, gross - retentionAmount - advanceRecoveryAmount) * (whtPercentage / 100));
+
 /** Retention / WHT / advance → net payable, or { error } when they don't fit the gross. */
 const computeIpcDeductions = (gross, { retentionPercentage = 0, whtPercentage = 0, advanceRecoveryAmount = 0 }) => {
   const retentionP = Number(retentionPercentage) || 0;
@@ -4175,9 +4179,9 @@ const computeIpcDeductions = (gross, { retentionPercentage = 0, whtPercentage = 
   if (whtP < 0 || whtP > 100) return { error: 'WHT must be between 0% and 100%' };
   if (advRec < 0) return { error: 'Advance recovery cannot be negative' };
   const retentionAmount = Math.round(gross * (retentionP / 100) * 100) / 100;
-  const whtAmount = Math.round(gross * (whtP / 100) * 100) / 100;
-  if (retentionAmount + whtAmount + advRec > gross) {
-    return { error: `Deductions (${retentionAmount + whtAmount + advRec}) exceed the gross bill (${gross})` };
+  const whtAmount = ipcWhtAmount(gross, retentionAmount, advRec, whtP);
+  if (round2(retentionAmount + whtAmount + advRec) > round2(gross)) {
+    return { error: `Deductions (${round2(retentionAmount + whtAmount + advRec)}) exceed the gross bill (${gross})` };
   }
   return {
     retentionPercentage: retentionP,
@@ -4464,9 +4468,9 @@ router.post('/projects/:id/invoices', asyncHandler(async (req, res) => {
   if (whtP < 0 || whtP > 100) return badRequest(res, 'WHT must be between 0% and 100%');
   if (advRec < 0) return badRequest(res, 'Advance recovery cannot be negative');
   const retentionAmount = Math.round(finalGross * (retentionP / 100) * 100) / 100;
-  const whtAmount = Math.round(finalGross * (whtP / 100) * 100) / 100;
-  if (computedGross && retentionAmount + whtAmount + advRec > finalGross) {
-    return badRequest(res, `Deductions (${retentionAmount + whtAmount + advRec}) exceed the gross bill (${finalGross})`);
+  const whtAmount = ipcWhtAmount(finalGross, retentionAmount, advRec, whtP);
+  if (computedGross && round2(retentionAmount + whtAmount + advRec) > round2(finalGross)) {
+    return badRequest(res, `Deductions (${round2(retentionAmount + whtAmount + advRec)}) exceed the gross bill (${finalGross})`);
   }
 
   let netPayableAmount = Math.max(0, Math.round((finalGross - retentionAmount - advRec - whtAmount) * 100) / 100);

@@ -523,7 +523,7 @@ export const HELP_GUIDES_UR = {
       {
         title: 'کٹوتیاں',
         details: [
-          '"Retention Money (%)"، "Advance Recovery (PKR)" اور "WHT Tax (%)" لکھیں۔',
+          '"Retention Money (%)"، "Advance Recovery (PKR)" اور "WHT Tax (%)" لکھیں۔ WHT ریٹینشن اور ایڈوانس کاٹنے کے بعد بچنے والی رقم پر کٹتا ہے۔',
           '"Net Amount Payable to Subcontractor" چیک کریں۔'
         ]
       },

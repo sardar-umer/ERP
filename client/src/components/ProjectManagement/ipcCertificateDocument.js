@@ -21,12 +21,32 @@ export const certificateTitle = (ipc) => {
   return 'Interim Payment Certificate';
 };
 
-/** Deduction lines (only those that apply) */
+export const AFTER_DEDUCTIONS_LABEL = 'Amount after retention & advance';
+
+/**
+ * WHT is cut on what is left after retention and advance recovery. `after` is that amount, or null when there
+ * is nothing to show apart from the gross. IPCs made before this rule had WHT on the gross: `note` says so.
+ */
+export const whtBasis = ({ gross, retention, advance, wht, percent }) => {
+  const n = (v) => Number(v) || 0;
+  if (!(n(wht) > 0) || !(n(retention) + n(advance) > 0)) return { after: null, note: '' };
+  const after = Math.round((n(gross) - n(retention) - n(advance)) * 100) / 100;
+  const off = (base) => Math.abs((base * n(percent)) / 100 - n(wht));
+  return { after, note: off(n(gross)) < off(after) ? ' on gross' : '' };
+};
+
+export const ipcWhtBasis = (ipc) => whtBasis({
+  gross: ipc.grossAmount || ipc.invoiceAmount, retention: ipc.retentionAmount, advance: ipc.advanceRecoveryAmount,
+  wht: ipc.whtAmount, percent: ipc.whtPercentage
+});
+
+/** Deduction lines (only those that apply): [label, amount, is a deduction, is a subtotal] */
 export const moneyLines = (ipc) => [
   ['Gross value certified', ipc.grossAmount, false],
   [`Retention @ ${ipc.retentionPercentage || 0}%`, ipc.retentionAmount, true],
   ['Advance recovery', ipc.advanceRecoveryAmount, true],
-  [`Withholding tax @ ${ipc.whtPercentage || 0}% (at payment)`, ipc.whtAmount, true],
+  ...(ipcWhtBasis(ipc).after !== null ? [[AFTER_DEDUCTIONS_LABEL, ipcWhtBasis(ipc).after, false, true]] : []),
+  [`Withholding tax @ ${ipc.whtPercentage || 0}%${ipcWhtBasis(ipc).note} (at payment)`, ipc.whtAmount, true],
   [`Settled in property (barter ${ipc.propertyPercent || 0}%)`, ipc.propertySettlementAmount, true]
 ].filter(([, v, neg]) => !neg || Number(v) > 0);
 
@@ -164,7 +184,7 @@ export const ipcCertificateHtml = (d, { print = false } = {}) => {
       <div>
         <h2>Amount ${isClient ? 'receivable' : 'payable'} (PKR)</h2>
         <table><tbody>
-          ${moneyLines(ipc).map(([l, v, neg]) => `<tr><td>${esc(neg ? `Less: ${l}` : (isAdvance ? 'Advance amount' : isRelease ? 'Retention released' : l))}</td><td class="r">${neg ? `(${money(v)})` : money(v)}</td></tr>`).join('')}
+          ${moneyLines(ipc).map(([l, v, neg, sub]) => `<tr${sub ? ' style="font-weight:700"' : ''}><td>${esc(neg ? `Less: ${l}` : sub ? l : (isAdvance ? 'Advance amount' : isRelease ? 'Retention released' : l))}</td><td class="r">${neg ? `(${money(v)})` : money(v)}</td></tr>`).join('')}
           <tr class="total"><td>${netLabel}</td><td class="r">${money(net)}</td></tr>
         </tbody></table>
       </div>

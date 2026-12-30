@@ -4,6 +4,7 @@ import { Alert, Box, Chip, Stack, Tooltip, Typography } from '@mui/material';
 import { keyframes } from '@mui/material/styles';
 import dayjs from 'dayjs';
 import { INK, fmt } from './mainProjectUi';
+import { AFTER_DEDUCTIONS_LABEL, whtBasis } from './ipcCertificateDocument';
 
 const MUTED = 'var(--sgc-muted, #64748b)';
 const LINE = 'var(--sgc-line, #e2e8f0)';
@@ -292,11 +293,13 @@ export const IrCost = ({ ir }) => {
 
 /** Gross → deductions → net payable, as a statement */
 const Statement = ({ d }) => {
+  const basis = whtBasis({ gross: d.gross, retention: d.retention, advance: d.advanceRecovery, wht: d.wht, percent: d.whtPercentage });
   const rows = [
     { label: 'Gross amount', value: d.gross, strong: true },
     d.retention ? { label: `Less retention${d.retentionPercentage ? ` (${d.retentionPercentage}%)` : ''}`, value: -d.retention } : null,
     d.advanceRecovery ? { label: 'Less advance recovery', value: -d.advanceRecovery } : null,
-    d.wht ? { label: `Less WHT${d.whtPercentage ? ` (${d.whtPercentage}%)` : ''}`, value: -d.wht } : null,
+    basis.after !== null ? { label: AFTER_DEDUCTIONS_LABEL, value: basis.after, strong: true, line: true } : null,
+    d.wht ? { label: `Less WHT${d.whtPercentage ? ` (${d.whtPercentage}%${basis.note})` : ''}`, value: -d.wht } : null,
     { label: 'Net payable', value: d.net, strong: true, line: true },
     { label: 'Paid', value: d.paid, tone: '#15803d' },
     { label: 'Balance to pay', value: d.balance, strong: true, tone: d.balance > 0 ? '#b45309' : '#15803d', line: true }
