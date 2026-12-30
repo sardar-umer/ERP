@@ -1,0 +1,228 @@
+COLLEGE ERP API: WHAT IS MISSING AND WHAT TO CORRECT
+====================================================
+Date: 30 December 2026, data read at 11:11 AM Pakistan time
+For: developer of the College system
+API tested: GET https://collegesgc.ddns.net/api/v1/erp/campus-fee-recovery
+Read together with: College_Receivables_API_Requirements.txt (Version 1, 28 Dec),
+called "the requirements" below. It has the exact field names and examples.
+
+Thank you, the API key works and the figures can be read. We received 527 vouchers
+for 4 campuses: receivable 89,914,320, received 76,872,260, balance 13,564,780.
+Tovus already shows them on a view-only page.
+
+Finance cannot BOOK them yet. This list has three parts:
+  PART 1  What the API must send before Finance can book anything
+  PART 2  Wrong or missing records to correct in the College system
+  PART 3  Questions we need answered
+
+Please keep the present endpoint working as it is. Add the new ones beside it.
+
+
+PART 1: WHAT THE API MUST SEND
+==============================
+
+1. FEE VOUCHERS (requirements, section 5)
+-----------------------------------------
+We receive: voucher number, student id and name, admission and roll number,
+due date, status, voucher amount, arrears, receivable, paid, balance.
+
+Missing:
+  voucherId              own id, never changed or used again
+  issueDate              the day the voucher was made. We book the fee on it
+  feeMonth, periodLabel  the month or semester the fee is for
+  feeHeads               tuition, admission, exam ... with the amount of each.
+                         Each head goes to its own income account
+  discount, discountReason
+  cancelledAt, cancelReason
+  createdAt, updatedAt
+
+Also:
+  - paid_amount now covers the arrears too. Please send what was paid against the
+    voucher's own amount separately.
+  - A cancelled or deleted voucher must still come, with status "cancelled".
+    Today no voucher has this status. Are they left out?
+
+2. RECEIPTS (requirements, section 6)
+-------------------------------------
+We receive: receipt number, amount, method, transaction id, payment date.
+
+Missing:
+  bankAccountNumber      our account that received the money. Without it Finance
+                         cannot book any receipt (needed for all except cash)
+  bankName
+  voucherNumbers         how much of the receipt went to which voucher, also when
+                         it paid arrears of an older voucher
+  unallocatedAmount      advance money not used on a voucher yet
+  lateFine               late fine inside the amount, if any
+  status, reversedAt, reversedReason
+                         a wrong receipt must still come, as "reversed"
+  createdAt, updatedAt
+
+3. LISTS AND RECORDS WE DO NOT RECEIVE AT ALL
+---------------------------------------------
+  /campuses              code and name (your campus_id can be the code)
+  /fee-heads             code, name, and if it is refundable (security deposit)
+  /banks                 every account that receives fees, with full number
+  /students              with program, class, session and status
+  /suspense-receipts     money in the bank, student not known yet
+  /fee-adjustments       refunds, waivers and write-offs
+  /opening-balances      what each student owed on the start date
+  /receivable-report     monthly totals per campus, for checking
+See sections 1 to 4 and 7 to 10 of the requirements.
+
+4. FILTERS AND PAGES
+--------------------
+Only campus_id works today. month, from_date, to_date, page and limit are
+ignored: the answer is always the whole report. Please add updatedSince, page and
+limit to the new lists, so that Tovus reads only what is new or changed.
+
+
+PART 2: RECORDS TO CORRECT
+==========================
+
+5. 222 PAID VOUCHERS HAVE NO RECEIPT: PKR 56,820,000   (MOST IMPORTANT)
+-------------------------------------------------------------------
+They are marked paid, or part paid, but "payments" is empty: no date, bank or
+reference. This is 74% of all money shown as received. Please add the receipts.
+If the money came before the system started, tell us (question A).
+
+  Campus 3, Country International College of Nursing:
+  181 vouchers, PKR 53,412,500
+     1003, 1006, 1010, 1011, 1013, 1015, 1017, 1019, 1025, 1032, 1034,
+     1035, 1036, 1037, 1041, 1043, 1045, 1047, 1048, 1052, 1053, 1054,
+     1057, 1059, 1063, 1065, 1072, 1073, 1077, 1080, 1086, 1087, 1091,
+     1095, 1098, 1109, 1114, 1117, 1122, 1128, 1129, 1131, 1132, 1137,
+     1139, 1146, 1149, 1155, 1156, 1161, 1164, 1167, 1173, 1174, 1183,
+     1189, 1195, 1201, 1205, 1209, 1212, 1216, 1217, 1221, 1222, 1224,
+     1226, 1228, 1230, 1232, 1236, 1239, 1248, 1253, 1254, 1262, 1267,
+     1271, 1280, 1285, 1290, 1293, 1297, 1306, 1310, 1318, 1323, 1326,
+     1330, 1334, 1337, 1338, 1340, 1346, 1347, 1351, 1353, 1359, 1360,
+     1366, 1368, 1375, 1376, 1378, 1382, 1385, 1389, 1391, 1394, 1395,
+     1397, 1400, 1405, 1410, 1412, 1415, 1416, 1418, 1420, 1421, 1423,
+     1425, 1429, 1431, 1433, 1436, 1438, 1440, 1441, 1443, 1446, 1448,
+     1450, 1451, 1453, 1454, 1455, 1457, 1459, 1461, 1463, 1464, 1465,
+     1468, 1469, 1470, 1473, 1474, 1476, 1478, 1480, 1483, 1484, 1487,
+     1488, 1489, 1491, 1493, 1495, 1498, 1500, 1501, 1502, 1503, 1504,
+     1506, 1509, 1511, 1512, 1513, 1515, 1517, 1518, 1519, 1521, 1522,
+     1526, 1582, 1600, 1616, 1617
+
+  Campus 6, The Tenacious Law College Taj Campus:
+  41 vouchers, PKR 3,407,500
+     1780, 1791, 1793, 1795, 1797, 1798, 1799, 1801, 1802, 1806, 1807,
+     1809, 1810, 1813, 1817, 1819, 1821, 1822, 1823, 1824, 1826, 1829,
+     1831, 1832, 1833, 1834, 1851, 1852, 1856, 1857, 1860, 1867, 1869,
+     1871, 1873, 1886, 1889, 1890, 1893, 1895, 1897
+
+6. RECEIPTS THAT DO NOT MATCH THE PAID AMOUNT: 12 VOUCHERS
+----------------------------------------------------------
+a) The same payment looks entered twice or more. Please check with the bank
+   statement and reverse the extra one:
+
+   Voucher   Receipts                               Each       Reference
+   1673      REC-6AD5E72D-510, REC-6AE81226-454     247,000    481484
+   1675      REC-6AD83B04-825, REC-6AED6040-671     247,000    FT262680H0P67534
+   1676      REC-6AD83BF4-149, REC-6AE81152-122     237,000    1073614487
+   1678      REC-6ADAE66E-125, REC-6AE81283-288     247,000    635718 & 633785
+   1655      REC-6AC33CC6-624, REC-6AC33E63-530,     60,000    210726109137
+             REC-6AE81461-424 (three times)
+   1659      REC-6AC47524-696, REC-6AE814EA-608      90,000    raast
+   1670      REC-6AD5E37A-169, REC-6AE96262-189      70,000    raast, on 16 Oct
+                                                               and 3 Nov: could be
+                                                               two real payments
+
+b) The receipts and the paid amount are different:
+
+   Voucher   Receivable   Paid      Receipts   What we see
+   1038          45,000         0     45,000   receipt exists, voucher still unpaid
+   1914          13,640         0     13,640   receipt exists, paid shows 0
+   1610         460,000   450,000    460,000   fully received, but 10,000 still open
+   1672          50,000    40,000     70,000   receipts of 50,000 and 20,000
+   1615         280,000   280,000    315,000   35,000 more than the voucher
+
+7. BALANCE DOES NOT ADD UP: 7 VOUCHERS
+--------------------------------------
+Balance should be receivable - paid. These are too high, by PKR 522,720 together:
+
+   Voucher   Campus   Receivable   Paid   Balance sent   Should be
+   1671         3         20,000      0         30,000      20,000
+   1875         6         13,640      0        115,000      13,640
+   1880         6        230,000      0        275,000     230,000
+   1883         6        200,000      0        350,000     200,000
+   1913         6        150,000      0        230,000     150,000
+   1914         6         13,640      0         80,000      13,640
+   1918         6         26,640      0         96,640      26,640
+
+If the balance is right, then the voucher amount or the arrears are wrong.
+Also 1880, 1883 and 1914 have status "partial" while paid is 0.
+
+8. RECEIPTS OF CAMPUS 6 (LAW COLLEGE): DATES AND REFERENCES
+-----------------------------------------------------------
+The 36 receipts (PKR 2,435,400) look copied from an Excel sheet.
+
+a) Day and month are exchanged in some dates. The bank reference proves these six:
+
+   Voucher   Date sent      Date in the bank reference
+   1816      10 May 2026    5 Oct 2026   (051026...)
+   1818      10 May 2026    5 Oct 2026   (051026...)
+   1855      10 Jun 2026    6 Oct 2026   (TT26279 = day 279 of 2026)
+   1905      10 Jun 2026    6 Oct 2026   (TT26279)
+   1908      10 Jul 2026    7 Oct 2026   (071026...)
+   1919      10 Jul 2026    7 Oct 2026   (TT26280)
+
+   These are also dated the 10th of a month and may have the same mistake:
+     1812, 1854, 1862, 1864, 1866, 1885, 1894, 1896, 1898, 1899, 1901,
+     1902, 1903, 1904, 1906
+
+   Please check the date of all 36 receipts. Their vouchers' due dates look worked
+   out from the payment date (mostly 2 days later), so please check those too.
+
+b) Several payments are saved as ONE receipt, with all details in transaction_id.
+   Example, voucher 1892: 13,640 + 50,000 + 21,360, saved as one receipt of
+   85,000 dated 16 Nov 2026. Each payment must be its own receipt with its own
+   amount, date, bank and reference, or it cannot be matched to the bank.
+
+c) Excel damaged some reference numbers, for example 7.26257E+11 (voucher 1902),
+   7.258E+11 (1904) and 2.74629E+11 (1896). Please type the full number again.
+
+d) Voucher 1907 says "CASH" in the reference, but its method is not cash.
+
+9. OTHER RECORDS TO CHECK
+-------------------------
+a) "Unknown Campus" (campus_id 7) has 4 unpaid vouchers, PKR 455,000:
+   1001, 1002, 1665, 1667. Please give them the right campus.
+b) Voucher 1001 has the due date 10 Jan 1998.
+c) Voucher 1654 is due on 12 Jun 2027 but was paid on 12 Jun 2026.
+   Should the year be 2026?
+d) Vouchers 1909 and 1910 (two students) have the same reference, 13,640 and
+   07/02/2026, with no bank number. Please confirm they are two payments.
+e) 32 receipts have only the word "RAAST" as reference. Finance cannot find them
+   on the bank statement. Please add the bank's transaction number. Vouchers:
+     1012, 1140, 1298, 1392, 1535, 1537, 1539, 1541, 1543, 1546, 1553,
+     1573, 1595, 1597, 1601, 1602, 1610, 1615, 1620, 1622, 1625, 1626,
+     1648, 1659, 1670, 1677, 1683, 1696, 1715, 1727
+f) Some references start with ' or end with a comma (1605, 1627, 1632, 1633, 1635,
+   1660, 1686). Please send the number only, as on the bank statement.
+
+
+PART 3: QUESTIONS
+=================
+A. From which date is the data complete? When did staff start entering receipts?
+B. Arrears are PKR 40,389,000 on 155 vouchers. For 82 of them this is the
+   student's only voucher, so the older vouchers are not in the API. Are the
+   arrears old dues from before the system started? For which period?
+C. PKR 39,132,000 of these arrears are on vouchers marked paid. Was this money
+   really received, or was the old balance only closed?
+D. Which bank account does each campus use? Does any campus take cash?
+E. Are fees charged monthly, per semester or yearly? Are instalments used?
+F. Is there test data in the live system? If yes, please remove it.
+
+
+ORDER OF WORK
+=============
+  1. Items 5 to 9: correct the records.
+  2. Items 1 and 2: vouchers and receipts, with /campuses, /fee-heads and /banks.
+  3. /students and /opening-balances.
+  4. /suspense-receipts, /fee-adjustments and /receivable-report.
+
+Please tell us after each step and we will test it and reply. The test list at the
+end of the requirements shows what we will check.

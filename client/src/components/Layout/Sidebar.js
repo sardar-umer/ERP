@@ -352,6 +352,7 @@ const Sidebar = () => {
       '/finance/tax-registers': 'tax_management',
       '/finance/petty-cash': 'banking',
       '/finance/school-receivables': 'accounts_receivable',
+      '/finance/college-receivables': 'accounts_receivable',
       '/finance/vendor-statement': 'vendor_statement',
       '/finance/budget-vs-actual': 'budget_vs_actual',
       '/finance/aged-payables': 'aged_payables',

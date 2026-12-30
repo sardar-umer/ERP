@@ -625,6 +625,7 @@ app.use('/api/finance/cheques', authMiddleware, activityLogger, require('./route
 app.use('/api/finance/tax-registers', authMiddleware, activityLogger, require('./routes/taxRegisters'));
 app.use('/api/finance/petty-cash', authMiddleware, activityLogger, require('./routes/pettyCash'));
 app.use('/api/finance/school-receivables', authMiddleware, activityLogger, require('./routes/schoolReceivables'));
+app.use('/api/finance/college-receivables', authMiddleware, activityLogger, require('./routes/collegeReceivables'));
 app.use('/api/finance', authMiddleware, activityLogger, financeAdvancedRoutes);
 app.use('/api/finance/cost-centers', authMiddleware, activityLogger, financeCostCentersRoutes);
 app.use('/api/finance/journals', authMiddleware, activityLogger, financeJournalsRoutes);

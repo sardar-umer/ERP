@@ -277,12 +277,28 @@ const NeedsAction = ({ actions, ar, ap, onGo }) => {
   );
 };
 
+/** Fees owed in the school or college system that are not in the books yet. */
+const OutsideFees = ({ label, fees, onOpen }) => (fees?.total > 0 ? (
+  <Box
+    onClick={onOpen}
+    sx={{ cursor: 'pointer', border: `1px solid ${LINE}`, borderRadius: 2, px: 1.25, py: 1, mb: 1.5, '&:hover': { bgcolor: 'grey.100' } }}
+  >
+    <Stack direction="row" justifyContent="space-between" gap={1}>
+      <Typography sx={{ fontSize: 13, fontWeight: 700, color: INK }}>{label}</Typography>
+      <Typography sx={{ fontSize: 13, fontWeight: 800, color: INK, whiteSpace: 'nowrap' }}>{full(fees.total)}</Typography>
+    </Stack>
+    <Typography sx={{ fontSize: 11, color: MUTED }}>
+      {fees.students} student{fees.students === 1 ? '' : 's'} · not in the books yet, so not in the figures below
+    </Typography>
+  </Box>
+) : null);
+
 /**
  * Collections & payments (ageing, top customers / vendors, due this week) and the Needs action
  * list. ar / ap are the ageing reports the dashboard already loads; onActions gets the actions (books balance,
  * bank reconciliation, …) for the dashboard header.
  */
-export default function FinanceWorkQueue({ ar, ap, schoolFees, reloadKey, onActions }) {
+export default function FinanceWorkQueue({ ar, ap, schoolFees, collegeFees, reloadKey, onActions }) {
   const navigate = useNavigate();
   const [actions, setActions] = useState(null);
 
@@ -306,19 +322,11 @@ export default function FinanceWorkQueue({ ar, ap, schoolFees, reloadKey, onActi
         <PartyPanel
           title="Receivables" subtitle="customers owing" aging={ar} color="#15803d" emptyText="No customer owes anything."
           onOpen={() => navigate('/finance/aged-receivables')} onAll={() => navigate('/finance/aged-receivables')}
-          extra={schoolFees?.total > 0 && (
-            <Box
-              onClick={() => navigate('/finance/school-receivables')}
-              sx={{ cursor: 'pointer', border: `1px solid ${LINE}`, borderRadius: 2, px: 1.25, py: 1, mb: 1.5, '&:hover': { bgcolor: 'grey.100' } }}
-            >
-              <Stack direction="row" justifyContent="space-between" gap={1}>
-                <Typography sx={{ fontSize: 13, fontWeight: 700, color: INK }}>School fees</Typography>
-                <Typography sx={{ fontSize: 13, fontWeight: 800, color: INK, whiteSpace: 'nowrap' }}>{full(schoolFees.total)}</Typography>
-              </Stack>
-              <Typography sx={{ fontSize: 11, color: MUTED }}>
-                {schoolFees.students} student{schoolFees.students === 1 ? '' : 's'} · not in the books yet, so not in the figures below
-              </Typography>
-            </Box>
+          extra={(
+            <>
+              <OutsideFees label="School fees" fees={schoolFees} onOpen={() => navigate('/finance/school-receivables')} />
+              <OutsideFees label="College fees" fees={collegeFees} onOpen={() => navigate('/finance/college-receivables')} />
+            </>
           )}
         />
         <PartyPanel

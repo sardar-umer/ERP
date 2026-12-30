@@ -286,7 +286,7 @@ const BudgetPanel = ({ data, loading, onOpen }) => {
 };
 
 /** Spreadsheet (CSV) of everything on the overview, for meetings and email */
-const exportOverview = ({ data, budget, ar, ap, schoolFees, companyName, periodLabel }) => {
+const exportOverview = ({ data, budget, ar, ap, schoolFees, collegeFees, companyName, periodLabel }) => {
   const rows = [];
   const add = (...cells) => rows.push(cells);
   const p = data?.pl?.current || {};
@@ -303,6 +303,7 @@ const exportOverview = ({ data, budget, ar, ap, schoolFees, companyName, periodL
   add('Receivables outstanding', ar?.total ?? '');
   add('Receivables past due', ar?.overdue ?? '');
   if (schoolFees?.total > 0) add('School fees owed, not in the books yet', schoolFees.total);
+  if (collegeFees?.total > 0) add('College fees owed, not in the books yet', collegeFees.total);
   add('Payables outstanding', ap?.total ?? '');
   add('Payables past due', ap?.overdue ?? '');
   add('Vendor advances (paid before bill)', data?.vendorAdvances?.total ?? '');
@@ -341,8 +342,10 @@ const exportOverview = ({ data, budget, ar, ap, schoolFees, companyName, periodL
  * trend and cash by bank — all for the finance company selected in the app.
  * ar / ap: { total, overdue } from the ageing reports the dashboard already loads.
  * schoolFees: { total, students } owed in the school system but not posted yet, added to Receivables and named there.
+ * collegeFees: the same for the colleges' system.
  */
-export default function FinanceOverview({ ar, ap, schoolFees, companyName, reloadKey }) {
+export default function FinanceOverview({ ar, ap, schoolFees, collegeFees, companyName, reloadKey }) {
+  const outsideFees = (schoolFees?.total || 0) + (collegeFees?.total || 0); // owed, but not in the books yet
   const C = useFinanceColors();
   const navigate = useNavigate();
   const [preset, setPreset] = useState(() => {
@@ -411,7 +414,7 @@ export default function FinanceOverview({ ar, ap, schoolFees, companyName, reloa
           </ToggleButtonGroup>
           <Button
             size="small" variant="outlined" startIcon={<DownloadIcon />} disabled={!data}
-            onClick={() => exportOverview({ data, budget, ar, ap, schoolFees, companyName, periodLabel })}
+            onClick={() => exportOverview({ data, budget, ar, ap, schoolFees, collegeFees, companyName, periodLabel })}
             sx={{ textTransform: 'none', fontWeight: 700, bgcolor: 'background.paper', whiteSpace: 'nowrap' }}
           >
             Export
@@ -451,12 +454,17 @@ export default function FinanceOverview({ ar, ap, schoolFees, companyName, reloa
           onClick={() => navigate('/finance/profit-loss')}
         />
         <Kpi
-          title="Receivables" value={(ar?.total || 0) + (schoolFees?.total || 0)} color={C.ar} loading={!ar}
+          title="Receivables" value={(ar?.total || 0) + outsideFees} color={C.ar} loading={!ar}
           note={[
-            schoolFees?.total > 0 ? `Includes ${compact(schoolFees.total)} school fees not in the books yet` : '',
-            ar?.overdue > 0 ? `${compact(ar.overdue)} past due date` : (schoolFees?.total > 0 ? '' : 'Nothing overdue')
+            outsideFees > 0 ? `Includes ${[
+              schoolFees?.total > 0 && `${compact(schoolFees.total)} school fees`,
+              collegeFees?.total > 0 && `${compact(collegeFees.total)} college fees`
+            ].filter(Boolean).join(' and ')} not in the books yet` : '',
+            ar?.overdue > 0 ? `${compact(ar.overdue)} past due date` : (outsideFees > 0 ? '' : 'Nothing overdue')
           ].filter(Boolean).join(' · ')}
-          onClick={() => navigate(schoolFees?.total > 0 && !ar?.total ? '/finance/school-receivables' : '/finance/aged-receivables')}
+          onClick={() => navigate(outsideFees > 0 && !ar?.total
+            ? (schoolFees?.total > 0 ? '/finance/school-receivables' : '/finance/college-receivables')
+            : '/finance/aged-receivables')}
         />
         <Kpi
           title="Payables" value={ap?.total} color={C.ap} loading={!ap}
