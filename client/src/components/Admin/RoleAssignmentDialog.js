@@ -19,6 +19,13 @@ import {
 } from '@mui/material';
 import api from '../../services/api';
 
+const roleLabel = (role) => String(role?.displayName || role?.name || '').trim();
+
+/** Roles A to Z by the name shown on screen */
+const sortRolesByName = (list) => [...list].sort((a, b) => (
+  roleLabel(a).localeCompare(roleLabel(b), undefined, { sensitivity: 'base', numeric: true })
+));
+
 const RoleAssignmentDialog = ({ open, onClose, user, onSave }) => {
   const [roles, setRoles] = useState([]);
   const [selectedRole, setSelectedRole] = useState('');
@@ -67,7 +74,7 @@ const RoleAssignmentDialog = ({ open, onClose, user, onSave }) => {
           limit: 1000
         }
       });
-      setRoles(response.data.data?.roles || []);
+      setRoles(sortRolesByName(response.data.data?.roles || []));
     } catch (error) {
       console.error('Failed to fetch roles:', error);
     }

@@ -1165,8 +1165,28 @@ router.put('/users/:id', [
   body('lastName')
     .optional()
     .trim()
-    .isLength({ min: 2, max: 50 })
-    .withMessage('Last name must be between 2 and 50 characters'),
+    .isLength({ max: 50 }) // some users have no last name
+    .withMessage('Last name cannot exceed 50 characters'),
+  body('email')
+    .optional()
+    .isEmail()
+    .withMessage('Please enter a valid email')
+    .normalizeEmail(),
+  body('employeeId')
+    .optional()
+    .trim()
+    .notEmpty()
+    .withMessage('Employee ID is required'),
+  body('position')
+    .optional()
+    .trim()
+    .notEmpty()
+    .withMessage('Position is required'),
+  body('phone')
+    .optional()
+    .customSanitizer((value) => String(value ?? '').replace(/[\s\-().]/g, ''))
+    .matches(/^(\+?[0-9]{1,16})?$/)
+    .withMessage('Please enter a valid phone number'),
   body('role')
     .optional()
     .custom((value) => {
@@ -1200,7 +1220,7 @@ router.put('/users/:id', [
   if (!errors.isEmpty()) {
     return res.status(400).json({
       success: false,
-      message: 'Validation failed',
+      message: errors.array()[0]?.msg || 'Validation failed',
       errors: errors.array()
     });
   }
@@ -1208,6 +1228,8 @@ router.put('/users/:id', [
   const allowedFields = [
     'firstName',
     'lastName',
+    'email',
+    'employeeId',
     'phone',
     'department',
     'position',
@@ -1220,6 +1242,33 @@ router.put('/users/:id', [
     if (req.body[key] !== undefined) update[key] = req.body[key];
   });
 
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    return res.status(400).json({ success: false, message: 'Invalid user id' });
+  }
+  const current = await User.findById(req.params.id).select('email employeeId');
+  if (!current) {
+    return res.status(404).json({ success: false, message: 'User not found' });
+  }
+
+  // The email is the login, so it is guarded like a password reset
+  const emailChanged = update.email !== undefined && update.email !== current.email;
+  if (emailChanged && !['developer', 'super_admin'].includes(req.user?.role)) {
+    return res.status(403).json({
+      success: false,
+      message: 'Only a developer or super admin can change a user\'s login email.'
+    });
+  }
+  if (emailChanged && await User.exists({ email: update.email, _id: { $ne: current._id } })) {
+    return res.status(400).json({ success: false, message: 'This email is already used by another user' });
+  }
+  if (
+    update.employeeId !== undefined
+    && update.employeeId !== current.employeeId
+    && await User.exists({ employeeId: update.employeeId, _id: { $ne: current._id } })
+  ) {
+    return res.status(400).json({ success: false, message: 'This Employee ID is already used by another user' });
+  }
+
   const user = await User.findByIdAndUpdate(req.params.id, update, {
     new: true,
     runValidators: true
@@ -1230,6 +1279,10 @@ router.put('/users/:id', [
       success: false,
       message: 'User not found'
     });
+  }
+
+  if (emailChanged) {
+    console.log(`✉️ Login email changed from ${current.email} to ${user.email} by ${req.user.role} ${req.user.email} (${req.user.id})`);
   }
 
   const userProfile = await buildAuthProfilePayload(user._id, { forSelf: false });

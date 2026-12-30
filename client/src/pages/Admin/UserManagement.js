@@ -25,7 +25,8 @@ import {
   Alert,
   Switch,
   FormControlLabel,
-  Autocomplete
+  Autocomplete,
+  Avatar
 } from '@mui/material';
 import {
   Edit as EditIcon,
@@ -42,6 +43,7 @@ import {
 import { authService } from '../../services/authService';
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../services/api';
+import { getImageUrl } from '../../utils/imageService';
 import RoleAssignmentDialog from '../../components/Admin/RoleAssignmentDialog';
 
 const UserManagement = () => {
@@ -114,16 +116,14 @@ const UserManagement = () => {
 
 
   const handleEditUser = async (userData) => {
-    try {
-      const userId = selectedUser._id || selectedUser.id;
-      await authService.updateUser(userId, userData);
-      console.log('User updated successfully');
-      setEditDialogOpen(false);
-      setSelectedUser(null);
-      loadUsers();
-    } catch (error) {
-      console.error('Failed to update user:', error);
-    }
+    // A failure is shown inside the edit form
+    const userId = selectedUser._id || selectedUser.id;
+    await authService.updateUser(userId, userData);
+    setEditDialogOpen(false);
+    setSelectedUser(null);
+    setSuccess('User updated successfully!');
+    loadUsers();
+    if (userId === user?._id || userId === user?.id) await refreshAuthUser();
   };
 
   const handleUpdateStatus = async (userId, isActive) => {
@@ -133,6 +133,7 @@ const UserManagement = () => {
       loadUsers();
     } catch (error) {
       console.error('Failed to update user status:', error);
+      setError(error.response?.data?.message || 'Failed to update user status');
     }
   };
 
@@ -464,7 +465,7 @@ const UserManagement = () => {
                                     <IconButton
                                       size="small"
                                       color="error"
-                                      onClick={() => handleUpdateStatus(user._id, false)}
+                                      onClick={() => handleUpdateStatus(user._id || user.id, false)}
                                     >
                                       <BlockIcon />
                                     </IconButton>
@@ -472,7 +473,7 @@ const UserManagement = () => {
                                     <IconButton
                                       size="small"
                                       color="success"
-                                      onClick={() => handleUpdateStatus(user._id, true)}
+                                      onClick={() => handleUpdateStatus(user._id || user.id, true)}
                                     >
                                       <ActivateIcon />
                                     </IconButton>
@@ -514,6 +515,7 @@ const UserManagement = () => {
               onSave={handleEditUser}
               onCancel={() => setEditDialogOpen(false)}
               departments={departments}
+              canEditEmail={canResetPasswords}
             />
           )}
         </DialogContent>
@@ -637,64 +639,141 @@ const UserManagement = () => {
 };
 
 // Edit User Form Component
-const EditUserForm = ({ user, onSave, onCancel, departments }) => {
-  const [formData, setFormData] = useState({
-    firstName: user.firstName,
-    lastName: user.lastName,
-    department: user.department,
-    isActive: user.isActive
-  });
+const EditUserForm = ({ user, onSave, onCancel, departments, canEditEmail }) => {
+  const [initial] = useState(() => ({
+    firstName: user.firstName || '',
+    lastName: user.lastName || '',
+    email: user.email || '',
+    phone: user.phone || '',
+    employeeId: user.employeeId || '',
+    department: user.department || '',
+    position: user.position || '',
+    profileImage: user.profileImage || '',
+    isActive: Boolean(user.isActive)
+  }));
+  const [formData, setFormData] = useState(initial);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleSubmit = (e) => {
+  const setField = (field) => (e) => setFormData((prev) => ({ ...prev, [field]: e.target.value }));
+
+  // Keep the user's present department in the list even if it is no longer an active one
+  const departmentNames = [...new Set([...departments.map((d) => d.name || d), initial.department].filter(Boolean))]
+    .sort((a, b) => String(a).localeCompare(String(b), undefined, { sensitivity: 'base' }));
+
+  const handlePhoto = async (file) => {
+    if (!file) return;
+    setError('');
+    setUploading(true);
+    try {
+      const body = new FormData();
+      body.append('profileImage', file);
+      const response = await api.post('/hr/upload-image', body, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      const profileImage = response.data?.data?.imagePath;
+      if (profileImage) setFormData((prev) => ({ ...prev, profileImage }));
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to upload the photo');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    onSave(formData);
+    // Send only what was changed, so old gaps in other fields never block the save
+    const changes = {};
+    Object.keys(initial).forEach((key) => {
+      const value = typeof formData[key] === 'string' ? formData[key].trim() : formData[key];
+      if (value !== initial[key]) changes[key] = value;
+    });
+    if (Object.keys(changes).length === 0) {
+      onCancel();
+      return;
+    }
+    setSaving(true);
+    setError('');
+    try {
+      await onSave(changes);
+    } catch (err) {
+      const data = err.response?.data;
+      setError(data?.errors?.map((x) => x.msg).join(', ') || data?.message || 'Failed to update user');
+      setSaving(false);
+    }
   };
 
   return (
     <Box component="form" onSubmit={handleSubmit} sx={{ mt: 1 }}>
-      <TextField
-        fullWidth
-        label="First Name"
-        value={formData.firstName}
-        onChange={(e) => setFormData({ ...formData, firstName: e.target.value })}
-        margin="normal"
-        required
-      />
-      <TextField
-        fullWidth
-        label="Last Name"
-        value={formData.lastName}
-        onChange={(e) => setFormData({ ...formData, lastName: e.target.value })}
-        margin="normal"
-        required
-      />
-      <FormControl fullWidth margin="normal">
-        <InputLabel>Department</InputLabel>
-        <Select
-          value={formData.department}
-          onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-          label="Department"
-        >
-          {departments.map((dept) => (
-            <MenuItem key={dept.name || dept} value={dept.name || dept}>
-              {dept.name || dept}
-            </MenuItem>
-          ))}
-        </Select>
-      </FormControl>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2 }}>
+        <Avatar src={getImageUrl(formData.profileImage) || undefined} sx={{ width: 72, height: 72 }} />
+        <Button component="label" variant="outlined" size="small" startIcon={<UploadIcon />} disabled={uploading}>
+          {uploading ? 'Uploading...' : formData.profileImage ? 'Change Photo' : 'Upload Photo'}
+          <input
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => {
+              handlePhoto(e.target.files?.[0]);
+              e.target.value = '';
+            }}
+          />
+        </Button>
+        {formData.profileImage && (
+          <Button size="small" color="error" onClick={() => setFormData((prev) => ({ ...prev, profileImage: '' }))}>
+            Remove
+          </Button>
+        )}
+      </Box>
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
+        <TextField label="First Name" value={formData.firstName} onChange={setField('firstName')} required />
+        <TextField label="Last Name" value={formData.lastName} onChange={setField('lastName')} />
+        <TextField
+          label="Email (login)"
+          type="email"
+          value={formData.email}
+          onChange={setField('email')}
+          required
+          disabled={!canEditEmail}
+          helperText={canEditEmail
+            ? 'The user signs in with this email'
+            : 'Only a developer or super admin can change it'}
+        />
+        <TextField
+          label="Phone (WhatsApp Number)"
+          value={formData.phone}
+          onChange={setField('phone')}
+          placeholder="e.g. 03001234567"
+          helperText="Used for WhatsApp approval notifications"
+        />
+        <TextField label="Employee ID" value={formData.employeeId} onChange={setField('employeeId')} required />
+        <TextField label="Position" value={formData.position} onChange={setField('position')} required />
+        <FormControl sx={{ gridColumn: { sm: '1 / -1' } }}>
+          <InputLabel>Department</InputLabel>
+          <Select value={formData.department} onChange={setField('department')} label="Department">
+            {departmentNames.map((name) => (
+              <MenuItem key={name} value={name}>{name}</MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+      </Box>
       <FormControlLabel
         control={
           <Switch
             checked={formData.isActive}
-            onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })}
+            onChange={(e) => setFormData((prev) => ({ ...prev, isActive: e.target.checked }))}
           />
         }
         label="Active"
         sx={{ mt: 2 }}
       />
+      {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
       <DialogActions>
-        <Button onClick={onCancel}>Cancel</Button>
-        <Button type="submit" variant="contained">Save Changes</Button>
+        <Button onClick={onCancel} disabled={saving}>Cancel</Button>
+        <Button type="submit" variant="contained" disabled={saving || uploading}>
+          {saving ? 'Saving...' : 'Save Changes'}
+        </Button>
       </DialogActions>
     </Box>
   );
@@ -709,6 +788,9 @@ const ViewUserDetails = ({ user, onClose }) => {
       </Typography>
       <Typography variant="body2" color="text.secondary" gutterBottom>
         Email: {user.email}
+      </Typography>
+      <Typography variant="body2" color="text.secondary" gutterBottom>
+        Phone: {user.phone || '—'}
       </Typography>
       <Typography variant="body2" color="text.secondary" gutterBottom>
         Employee ID: {user.employeeId}
