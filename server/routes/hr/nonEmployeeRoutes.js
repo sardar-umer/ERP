@@ -20,17 +20,37 @@ const storage = multer.diskStorage({
   }
 });
 
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
 const upload = multer({
   storage,
-  limits: { files: 40, fileSize: 15 * 1024 * 1024 }
+  limits: { files: 40, fileSize: 15 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if (/^employeePhoto_/.test(file.fieldname) && !PHOTO_TYPES.includes(file.mimetype)) {
+      return cb(new Error('NOT_A_PHOTO'));
+    }
+    return cb(null, true);
+  }
+});
+
+/** Attachments + candidate photos, with a plain message when a file is refused */
+const uploadFiles = (req, res, next) => upload.any()(req, res, (err) => {
+  if (!err) return next();
+  if (err.message === 'NOT_A_PHOTO') {
+    return res.status(400).json({ success: false, error: 'Candidate photo must be a JPG, PNG or WEBP image.' });
+  }
+  if (err.code === 'LIMIT_FILE_SIZE') {
+    return res.status(400).json({ success: false, error: 'Each file must be 15 MB or smaller.' });
+  }
+  return next(err);
 });
 
 // Ensure user is authenticated
 router.use(authMiddleware);
 
-// Routes — supports record-level `attachments` and per-row `employeeAttachments_0`, …
+// Routes — supports record-level `attachments`, per-row `employeeAttachments_0`, … and `employeePhoto_0`, …
 router.route('/')
-  .post(upload.any(), nonEmployeeController.createRecord)
+  .post(uploadFiles, nonEmployeeController.createRecord)
   .get(nonEmployeeController.getRecords);
 
 // Initiator submits a Draft to HOD HR
@@ -60,7 +80,7 @@ router.put('/:id/reject-chairman', nonEmployeeController.rejectByChairman);
 
 router.route('/:id')
   .get(nonEmployeeController.getRecordById)
-  .put(upload.any(), nonEmployeeController.updateRecord)
+  .put(uploadFiles, nonEmployeeController.updateRecord)
   .delete(nonEmployeeController.deleteRecord);
 
 module.exports = router;

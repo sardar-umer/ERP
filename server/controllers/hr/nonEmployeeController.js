@@ -1,4 +1,5 @@
 const NonEmployeeRecord = require('../../models/hr/NonEmployeeRecord');
+const Employee = require('../../models/hr/Employee');
 const { validationResult } = require('express-validator');
 const mongoose = require('mongoose');
 const {
@@ -116,10 +117,12 @@ const mapMulterFile = (f) => ({
  * Split uploaded files into:
  * - record-level: fieldname `attachments`
  * - per employee row: `employeeAttachments_0`, `employeeAttachments_1`, …
+ * - candidate photo per row: `employeePhoto_0`, `employeePhoto_1`, …
  */
 const splitUploadedFiles = (files = []) => {
   const recordAttachments = [];
   const byEmployeeIndex = {};
+  const photoByEmployeeIndex = {};
   (Array.isArray(files) ? files : []).forEach((f) => {
     if (!f) return;
     const field = String(f.fieldname || '');
@@ -130,12 +133,22 @@ const splitUploadedFiles = (files = []) => {
       byEmployeeIndex[idx].push(mapMulterFile(f));
       return;
     }
+    const photoMatch = /^employeePhoto_(\d+)$/.exec(field);
+    if (photoMatch) {
+      photoByEmployeeIndex[Number(photoMatch[1])] = toPublicUploadUrl(f);
+      return;
+    }
     if (field === 'attachments' || field === 'attachment') {
       recordAttachments.push(mapMulterFile(f));
     }
   });
-  return { recordAttachments, byEmployeeIndex };
+  return { recordAttachments, byEmployeeIndex, photoByEmployeeIndex };
 };
+
+const applyEmployeePhotos = (employees, photoByEmployeeIndex) =>
+  employees.map((emp, idx) => (
+    photoByEmployeeIndex[idx] ? { ...emp, photo: photoByEmployeeIndex[idx] } : emp
+  ));
 
 const applyEmployeeRowAttachments = (employees, byEmployeeIndex) =>
   (Array.isArray(employees) ? employees : []).map((emp, idx) => {
@@ -420,6 +433,42 @@ const withEmployeesShape = (record) => {
   return obj;
 };
 
+/** The ways the same 13-digit CNIC is written on employee profiles; passports only as typed. */
+const idCardVariants = (cnic) => {
+  const raw = String(cnic || '').trim();
+  const digits = raw.replace(/[\s-]/g, '');
+  if (!/^\d{13}$/.test(digits)) return raw.length >= 6 ? [raw] : [];
+  return [...new Set([raw, digits, `${digits.slice(0, 5)}-${digits.slice(5, 12)}-${digits.slice(12)}`])];
+};
+
+/**
+ * Candidates who already have an employee profile with a photo get it as `profilePhoto`
+ * (matched by CNIC, for display only: it is not saved on the record).
+ */
+const withProfilePhotos = async (records) => {
+  const list = records.map(withEmployeesShape);
+  const rows = list.flatMap((r) => (Array.isArray(r?.employees) ? r.employees : []));
+  const variants = [...new Set(rows.filter((e) => !e.photo).flatMap((e) => idCardVariants(e.cnic)))];
+  if (!variants.length) return list;
+  try {
+    const profiles = await Employee.find({ idCard: { $in: variants }, profileImage: { $nin: [null, ''] } })
+      .setOptions({ includeUnapproved: true })
+      .select('idCard profileImage')
+      .sort({ createdAt: 1 }) // the newest profile wins
+      .lean();
+    const photoByIdCard = new Map(profiles.map((p) => [String(p.idCard).trim(), p.profileImage]));
+    rows.forEach((e) => {
+      if (e.photo) return;
+      const hit = idCardVariants(e.cnic).find((v) => photoByIdCard.has(v));
+      if (hit) e.profilePhoto = photoByIdCard.get(hit);
+    });
+  } catch (error) {
+    // A missing photo must never stop the record from opening
+    console.error('Error loading candidate profile photos:', error);
+  }
+  return list;
+};
+
 exports.createRecord = async (req, res) => {
   try {
     const { employees, assignedHod, assignedSrDirector, assignedAvp, assignedChairman } = req.body;
@@ -436,10 +485,13 @@ exports.createRecord = async (req, res) => {
 
     const autoSignature = req.body.requesterSignature || (req.user.firstName ? `${req.user.firstName} ${req.user.lastName || ''}`.trim() : req.user.email);
 
-    const { recordAttachments, byEmployeeIndex } = splitUploadedFiles(req.files);
+    const { recordAttachments, byEmployeeIndex, photoByEmployeeIndex } = splitUploadedFiles(req.files);
     let normalizedEmployees = (Array.isArray(parsedEmployees) ? parsedEmployees : [])
       .map((e) => NonEmployeeRecord.normalizeEmployeeLine(e));
-    normalizedEmployees = applyEmployeeRowAttachments(normalizedEmployees, byEmployeeIndex);
+    normalizedEmployees = applyEmployeePhotos(
+      applyEmployeeRowAttachments(normalizedEmployees, byEmployeeIndex),
+      photoByEmployeeIndex
+    );
 
     if (normalizedEmployees.length === 0) {
       return res.status(400).json({
@@ -519,7 +571,7 @@ exports.updateRecord = async (req, res) => {
       }
     }
 
-    const { recordAttachments, byEmployeeIndex } = splitUploadedFiles(req.files);
+    const { recordAttachments, byEmployeeIndex, photoByEmployeeIndex } = splitUploadedFiles(req.files);
 
     if (parsedEmployees) {
       let normalizedEmployees = (Array.isArray(parsedEmployees) ? parsedEmployees : [])
@@ -530,14 +582,20 @@ exports.updateRecord = async (req, res) => {
           error: 'Add at least one candidate row.'
         });
       }
-      normalizedEmployees = applyEmployeeRowAttachments(normalizedEmployees, byEmployeeIndex);
+      normalizedEmployees = applyEmployeePhotos(
+      applyEmployeeRowAttachments(normalizedEmployees, byEmployeeIndex),
+      photoByEmployeeIndex
+    );
       record.employees = normalizedEmployees;
-    } else if (Object.keys(byEmployeeIndex).length) {
+    } else if (Object.keys(byEmployeeIndex).length || Object.keys(photoByEmployeeIndex).length) {
       // Files only (no employee JSON rewrite) — append onto existing rows by index
       const current = (record.employees || []).map((e) =>
         NonEmployeeRecord.normalizeEmployeeLine(typeof e.toObject === 'function' ? e.toObject() : e)
       );
-      record.employees = applyEmployeeRowAttachments(current, byEmployeeIndex);
+      record.employees = applyEmployeePhotos(
+        applyEmployeeRowAttachments(current, byEmployeeIndex),
+        photoByEmployeeIndex
+      );
     }
 
     if (recordAttachments.length) {
@@ -657,7 +715,7 @@ exports.getRecords = async (req, res) => {
     res.status(200).json({
       success: true,
       count: records.length,
-      data: records.map(withEmployeesShape)
+      data: await withProfilePhotos(records)
     });
   } catch (error) {
     console.error('Error fetching NonEmployeeRecords:', error);
@@ -672,7 +730,8 @@ exports.getRecordById = async (req, res) => {
     if (!record || !canSeeRecord(record, req.user)) {
       return res.status(404).json({ success: false, error: 'Record not found' });
     }
-    res.status(200).json({ success: true, data: withEmployeesShape(record) });
+    const [data] = await withProfilePhotos([record]);
+    res.status(200).json({ success: true, data });
   } catch (error) {
     console.error('Error fetching NonEmployeeRecord:', error);
     res.status(500).json({ success: false, error: 'Server Error' });
@@ -948,7 +1007,7 @@ exports.getForCEO = async (req, res) => {
     res.status(200).json({
       success: true,
       count: records.length,
-      data: records.map(withEmployeesShape)
+      data: await withProfilePhotos(records)
     });
   } catch (error) {
     console.error('Error fetching CEO NonEmployeeRecords:', error);

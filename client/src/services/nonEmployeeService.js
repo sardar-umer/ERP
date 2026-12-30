@@ -3,7 +3,7 @@ import api from './api';
 /**
  * Build multipart payload so per-row files travel with the batch.
  * Employees JSON keeps existing attachment metadata; new File objects go as
- * employeeAttachments_{rowIndex}.
+ * employeeAttachments_{rowIndex}, and a new candidate photo as employeePhoto_{rowIndex}.
  */
 const buildRecordFormData = (payload = {}) => {
   const formData = new FormData();
@@ -11,7 +11,7 @@ const buildRecordFormData = (payload = {}) => {
 
   const employeePayload = Array.isArray(employees)
     ? employees.map((emp) => {
-        const { newFiles, file, files, ...fields } = emp || {};
+        const { newFiles, file, files, newPhoto, ...fields } = emp || {};
         return {
           ...fields,
           attachments: Array.isArray(fields.attachments) ? fields.attachments : []
@@ -46,6 +46,12 @@ const buildRecordFormData = (payload = {}) => {
       appendRowFiles(idx, emp?.newFiles || emp?.files || (emp?.file ? [emp.file] : []));
     });
   }
+
+  (Array.isArray(employees) ? employees : []).forEach((emp, idx) => {
+    if (emp?.newPhoto instanceof Blob) {
+      formData.append(`employeePhoto_${idx}`, emp.newPhoto, emp.newPhoto.name || 'photo.jpg');
+    }
+  });
 
   return formData;
 };

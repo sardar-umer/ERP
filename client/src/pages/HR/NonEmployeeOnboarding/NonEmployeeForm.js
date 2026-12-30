@@ -26,7 +26,8 @@ import {
   Add as AddIcon,
   Delete as DeleteIcon,
   AttachFile as AttachFileIcon,
-  Close as CloseIcon
+  Close as CloseIcon,
+  PhotoCamera as PhotoCameraIcon
 } from '@mui/icons-material';
 import nonEmployeeService from '../../../services/nonEmployeeService';
 import api from '../../../services/api';
@@ -34,7 +35,11 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { getImageUrl } from '../../../utils/imageService';
 import toast from 'react-hot-toast';
 import ResubmissionHistory from './ResubmissionHistory';
+import CandidatePhoto from './CandidatePhoto';
 import { formatNewHiringPackageTotal } from '../../../utils/newHiringEmployees';
+
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
 
 const emptyCandidate = () => ({
   name: '',
@@ -47,6 +52,10 @@ const emptyCandidate = () => ({
   tentativeDoj: '',
   remark: '',
   jobDescription: '',
+  photo: '',
+  profilePhoto: '',
+  newPhoto: null,
+  newPhotoUrl: '',
   attachments: [],
   newFiles: []
 });
@@ -78,6 +87,10 @@ const normalizeFromEdit = (emp = {}) => ({
   tentativeDoj: toDojInput(emp.tentativeDoj),
   remark: emp.remark || emp.justification || '',
   jobDescription: emp.jobDescription || '',
+  photo: emp.photo || '',
+  profilePhoto: emp.profilePhoto || '',
+  newPhoto: null,
+  newPhotoUrl: '',
   attachments: Array.isArray(emp.attachments) ? emp.attachments : [],
   newFiles: []
 });
@@ -203,6 +216,7 @@ const NonEmployeeForm = ({
   }, [open, editData]);
 
   const fileInputRefs = useRef({});
+  const photoInputRefs = useRef({});
 
   const handleRecordChange = (index, field, value) => {
     const next = [...records];
@@ -227,6 +241,33 @@ const NonEmployeeForm = ({
       next[index] = { ...next[index], newFiles: [...existing, ...picked] };
       return next;
     });
+  };
+
+  const handlePhotoSelected = (index, file) => {
+    if (!file) return;
+    if (!PHOTO_TYPES.includes(file.type)) {
+      toast.error('Photo must be a JPG, PNG or WEBP image');
+      return;
+    }
+    if (file.size > MAX_PHOTO_BYTES) {
+      toast.error('Photo must be 15 MB or smaller');
+      return;
+    }
+    const newPhotoUrl = URL.createObjectURL(file);
+    setRecords((prev) => prev.map((r, i) => {
+      if (i !== index) return r;
+      if (r.newPhotoUrl) URL.revokeObjectURL(r.newPhotoUrl);
+      return { ...r, newPhoto: file, newPhotoUrl };
+    }));
+  };
+
+  // Removes the photo added on this form; an employee profile photo (if any) shows again
+  const removePhoto = (index) => {
+    setRecords((prev) => prev.map((r, i) => {
+      if (i !== index) return r;
+      if (r.newPhotoUrl) URL.revokeObjectURL(r.newPhotoUrl);
+      return { ...r, photo: '', newPhoto: null, newPhotoUrl: '' };
+    }));
   };
 
   const removeNewFile = (rowIndex, fileIndex) => {
@@ -274,6 +315,8 @@ const NonEmployeeForm = ({
         tentativeDoj: String(r.tentativeDoj ?? '').trim(),
         remark: String(r.remark || '').trim(),
         jobDescription: String(r.jobDescription || '').trim(),
+        photo: r.photo || '',
+        newPhoto: r.newPhoto || null,
         attachments: Array.isArray(r.attachments) ? r.attachments : [],
         newFiles: Array.isArray(r.newFiles) ? r.newFiles : []
       }));
@@ -421,7 +464,7 @@ const NonEmployeeForm = ({
             <Table size="small" sx={{ minWidth: 1280 }}>
               <TableHead>
                 <TableRow sx={{ bgcolor: 'grey.100' }}>
-                  <TableCell sx={{ ...cellSx, width: 56 }} align="center"><b>Sr No</b></TableCell>
+                  <TableCell sx={{ ...cellSx, width: 96 }} align="center"><b>Sr No / Photo</b></TableCell>
                   <TableCell sx={cellSx}><b>Name</b></TableCell>
                   <TableCell sx={cellSx}><b>CNIC/Passport No.</b></TableCell>
                   <TableCell sx={cellSx}><b>Designation</b></TableCell>
@@ -440,7 +483,39 @@ const NonEmployeeForm = ({
                   <React.Fragment key={index}>
                   <TableRow>
                     <TableCell sx={cellSx} align="center">
-                      {index + 1}
+                      <Stack spacing={0.5} alignItems="center">
+                        <span>{index + 1}</span>
+                        <CandidatePhoto employee={record} src={record.newPhotoUrl} />
+                        <input
+                          ref={(el) => { photoInputRefs.current[index] = el; }}
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          aria-label={`Photo of candidate ${index + 1}`}
+                          hidden
+                          onChange={(e) => {
+                            handlePhotoSelected(index, e.target.files?.[0]);
+                            e.target.value = '';
+                          }}
+                        />
+                        <Button
+                          size="small"
+                          startIcon={<PhotoCameraIcon />}
+                          onClick={() => photoInputRefs.current[index]?.click()}
+                          sx={{ textTransform: 'none', whiteSpace: 'nowrap', px: 0.5 }}
+                        >
+                          {record.newPhotoUrl || record.photo || record.profilePhoto ? 'Change' : 'Photo'}
+                        </Button>
+                        {(record.newPhotoUrl || record.photo) && (
+                          <Button
+                            size="small"
+                            color="error"
+                            onClick={() => removePhoto(index)}
+                            sx={{ textTransform: 'none', px: 0.5, py: 0 }}
+                          >
+                            Remove
+                          </Button>
+                        )}
+                      </Stack>
                     </TableCell>
                     <TableCell sx={cellSx}>
                       <TextField

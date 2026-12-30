@@ -31,6 +31,7 @@ import nonEmployeeService from '../../../services/nonEmployeeService';
 import NonEmployeeForm from './NonEmployeeForm';
 import ResubmissionHistory from './ResubmissionHistory';
 import JobDescriptions from './JobDescriptions';
+import CandidatePhoto from './CandidatePhoto';
 import { useAuth } from '../../../contexts/AuthContext';
 import toast from 'react-hot-toast';
 import { getImageUrl } from '../../../utils/imageService';
@@ -40,7 +41,8 @@ import {
   formatNewHiringPackage,
   formatNewHiringPackageTotal,
   getNewHiringAuthorityCards,
-  getNewHiringEmployees
+  getNewHiringEmployees,
+  getNewHiringPhoto
 } from '../../../utils/newHiringEmployees';
 
 const hiringAttachmentHref = (att) => getImageUrl(att?.url || att?.filename || '') || '#';
@@ -102,7 +104,9 @@ const NonEmployeeOnboarding = () => {
       currentPackageMonthly: String(e.currentPackageMonthly ?? e.expectedWages ?? '').trim(),
       tentativeDoj: String(e.tentativeDoj ?? '').trim(),
       remark: String(e.remark || e.justification || '').trim(),
-      jobDescription: String(e.jobDescription || '').trim()
+      jobDescription: String(e.jobDescription || '').trim(),
+      photo: e.photo || '',
+      attachments: Array.isArray(e.attachments) ? e.attachments : []
     }));
     const inferredResubmitStatus =
       (record.returnedFromStatus === 'Pending AVP' ? 'Pending Chairman' : record.returnedFromStatus)
@@ -421,7 +425,16 @@ const NonEmployeeOnboarding = () => {
 
               return (
                 <TableRow key={record._id}>
-                  <TableCell>{record.recordNumber}</TableCell>
+                  <TableCell>
+                    {record.recordNumber}
+                    {employees.some(getNewHiringPhoto) && (
+                      <Box display="flex" flexWrap="wrap" gap={0.5} mt={0.5}>
+                        {employees.filter(getNewHiringPhoto).slice(0, 4).map((e, i) => (
+                          <CandidatePhoto key={i} employee={e} size={32} />
+                        ))}
+                      </Box>
+                    )}
+                  </TableCell>
                   <TableCell>{displayName}</TableCell>
                   <TableCell>{displayCnic}</TableCell>
                   <TableCell>{displayDesignation}</TableCell>
@@ -803,7 +816,7 @@ const NonEmployeeOnboarding = () => {
               <Table size="small" sx={{ minWidth: 1000 }}>
                 <TableHead>
                   <TableRow sx={{ bgcolor: 'grey.100' }}>
-                    <TableCell align="center" sx={{ width: 56 }}><b>Sr No</b></TableCell>
+                    <TableCell align="center" sx={{ width: 72 }}><b>Sr No</b></TableCell>
                     <TableCell><b>Name</b></TableCell>
                     <TableCell><b>CNIC/Passport No.</b></TableCell>
                     <TableCell><b>Designation</b></TableCell>
@@ -826,7 +839,10 @@ const NonEmployeeOnboarding = () => {
                     const attachments = Array.isArray(emp.attachments) ? emp.attachments : [];
                     return (
                       <TableRow key={index}>
-                        <TableCell align="center">{index + 1}</TableCell>
+                        <TableCell align="center">
+                          <Box mb={0.5}>{index + 1}</Box>
+                          <CandidatePhoto employee={emp} />
+                        </TableCell>
                         <TableCell>{name}</TableCell>
                         <TableCell>{emp.cnic || '—'}</TableCell>
                         <TableCell>{designation}</TableCell>

@@ -43,6 +43,11 @@ export function getNewHiringEmployees(record) {
   }];
 }
 
+/** Photo uploaded on the form, else the one on the matching employee profile. */
+export function getNewHiringPhoto(employee) {
+  return employee?.photo || employee?.profilePhoto || '';
+}
+
 export function formatNewHiringPackage(value) {
   if (value == null || String(value).trim() === '' || String(value) === '0') return '—';
   const n = Number(value);

@@ -17,6 +17,8 @@ const employeeLineSchema = new mongoose.Schema({
   remark: { type: String, trim: true, default: '' },
   /** Job description for the position — long free text, shown in full on the approval and print */
   jobDescription: { type: String, trim: true, default: '' },
+  /** Candidate's photo uploaded on this form (/uploads/...) */
+  photo: { type: String, trim: true, default: '' },
   /** Per-candidate files (CNIC, CV, photo, etc.) — travel with the approval batch */
   attachments: [{
     filename: String,
@@ -195,6 +197,8 @@ nonEmployeeRecordSchema.statics.normalizeEmployeeLine = (raw = {}) => {
       .filter(Boolean)
     : [];
 
+  const photo = String(raw.photo || '').trim();
+
   return {
     name,
     cnic: String(raw.cnic || raw.cnicPassport || '').trim(),
@@ -206,6 +210,8 @@ nonEmployeeRecordSchema.statics.normalizeEmployeeLine = (raw = {}) => {
     tentativeDoj,
     remark: String(raw.remark || raw.justification || '').trim(),
     jobDescription: String(raw.jobDescription || '').trim(),
+    // Only our own uploaded files, never an outside link
+    photo: photo.startsWith('/uploads/') ? photo : '',
     attachments
   };
 };

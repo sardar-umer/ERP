@@ -5,7 +5,8 @@ import {
   formatNewHiringDoj,
   formatNewHiringPackageTotal,
   getNewHiringAuthorityCards,
-  getNewHiringEmployees
+  getNewHiringEmployees,
+  getNewHiringPhoto
 } from './newHiringEmployees';
 
 const escapeHtml = (value) => {
@@ -165,6 +166,7 @@ export const buildNewHiringApprovalPrintHtml = async (record) => {
   if (!record) return '';
 
   const employees = getNewHiringEmployees(record);
+  const hasPhotos = employees.some((e) => getNewHiringPhoto(e));
   const rows = employees
     .map((emp, index) => {
       const name = emp.name || [emp.firstName, emp.lastName].filter(Boolean).join(' ').trim() || '—';
@@ -174,8 +176,9 @@ export const buildNewHiringApprovalPrintHtml = async (record) => {
         .map((a) => a?.originalName || a?.filename)
         .filter(Boolean)
         .join(', ');
+      const photo = getImageUrl(getNewHiringPhoto(emp));
       return `<tr>
-        <td class="center">${index + 1}</td>
+        <td class="center">${index + 1}${photo ? `<img class="cand-photo" src="${escapeHtml(photo)}" alt="" onerror="this.remove()" />` : ''}</td>
         <td>${display(name)}</td>
         <td>${display(emp.cnic)}</td>
         <td>${display(designation)}</td>
@@ -238,6 +241,8 @@ export const buildNewHiringApprovalPrintHtml = async (record) => {
     td.right { text-align: right; }
     tr.total-row td { background: #f0f0f0; font-weight: 700; }
     td.center { text-align: center; }
+    table.cand tr { page-break-inside: avoid; }
+    .cand-photo { display: block; width: 100%; max-width: 46px; aspect-ratio: 5 / 6; object-fit: cover; margin: 3px auto 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .jd-card { border: 1px solid #ccc; border-radius: 4px; padding: 8px 10px; margin-bottom: 8px; }
     .jd-title { font-weight: 700; margin-bottom: 4px; }
     .jd-text { white-space: pre-wrap; word-break: break-word; line-height: 1.6; }
@@ -277,8 +282,8 @@ export const buildNewHiringApprovalPrintHtml = async (record) => {
   <h2>Candidates recommended for hiring (${employees.length})</h2>
   <table class="cand">
     <colgroup>
-      <col style="width:4%" /><col style="width:9%" /><col style="width:9%" /><col style="width:10%" />
-      <col style="width:10%" /><col style="width:9%" /><col style="width:11%" /><col style="width:8%" />
+      <col style="width:${hasPhotos ? 6 : 4}%" /><col style="width:9%" /><col style="width:9%" /><col style="width:10%" />
+      <col style="width:10%" /><col style="width:9%" /><col style="width:${hasPhotos ? 9 : 11}%" /><col style="width:8%" />
       <col style="width:8%" /><col style="width:12%" /><col style="width:10%" />
     </colgroup>
     <thead>

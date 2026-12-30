@@ -60,6 +60,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import paymentSettlementService from '../../services/paymentSettlementService';
 import api from '../../services/api';
 import nonEmployeeService from '../../services/nonEmployeeService';
+import CandidatePhoto from '../../pages/HR/NonEmployeeOnboarding/CandidatePhoto';
 import ResubmissionHistory from '../../pages/HR/NonEmployeeOnboarding/ResubmissionHistory';
 import manualSalaryService from '../../services/manualSalaryService';
 import finalSettlementService from '../../services/finalSettlementService';
@@ -2902,7 +2903,10 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
                               : (/^-?\d+(\.\d+)?$/.test(String(pkg || '').trim()) ? `${formatted} PKR` : formatted);
                             return (
                               <TableRow key={emp._id || index}>
-                                <TableCell align="center">{index + 1}</TableCell>
+                                <TableCell align="center">
+                                  <Box mb={0.5}>{index + 1}</Box>
+                                  <CandidatePhoto employee={emp} />
+                                </TableCell>
                                 <TableCell>{name}</TableCell>
                                 <TableCell>{emp.cnic || '—'}</TableCell>
                                 <TableCell>{designation}</TableCell>
