@@ -105,6 +105,7 @@ import {
 } from '../../services/financeApprovalAuthorityService';
 import { useFinanceCompany } from '../../context/FinanceCompanyContext';
 import FinanceCompanySelector from '../../components/Finance/FinanceCompanySelector';
+import { auditSignatureEntries } from '../../utils/auditSignatureEntries';
 import WorkflowHistoryDialog from '../../components/WorkflowHistoryDialog';
 import QuickbooksPayBillsModal from '../../components/Finance/QuickbooksPayBillsModal';
 import { AuditActionAttachmentsPanel } from '../../components/Audit/AuditActionAttachments';
@@ -3047,14 +3048,16 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
                           ? [...srcBill.workflowHistory]
                           : (Array.isArray(selectedBill?.workflowHistory) ? [...selectedBill.workflowHistory] : []);
 
-                        const preAuditEntry = [...auditHistory].reverse().find((e) =>
+                        // Store bills: only real audit / CEO actions sign these rows
+                        const storeSigns = isCentralizedStore ? auditSignatureEntries(auditHistory) : null;
+                        const preAuditEntry = storeSigns ? storeSigns.preAuditEntry : [...auditHistory].reverse().find((e) =>
                           e.toStatus === 'Forwarded to Audit Director' ||
                           e.toStatus === 'initial audit approval' ||
                           e.toStatus === 'Initial Pre-Audit Approved' ||
                           e.toStatus?.includes('Pre-Audit') ||
                           e.toStatus === 'Send to Audit'
                         );
-                        const directorEntry = [...auditHistory].reverse().find((e) =>
+                        const directorEntry = storeSigns ? storeSigns.directorEntry : [...auditHistory].reverse().find((e) =>
                           e.toStatus === 'approved' ||
                           e.toStatus === 'Approved' ||
                           e.toStatus?.includes('Audit Director') ||
@@ -3076,6 +3079,16 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
                           signaturePath: directorEntry?.stampUsed && directorEntry?.stampImage ? directorEntry.stampImage : (directorEntry?.changedBy?.digitalSignature || ''),
                           dateTime: directorEntry?.changedAt ? formatDateTime(directorEntry.changedAt) : '-'
                         });
+
+                        if (storeSigns?.showCeo && srcBill?.useCentralizedStore) {
+                          rows.push({
+                            authority: 'CEO',
+                            name: userDisplayName(storeSigns.ceoEntry?.changedBy),
+                            signatureUser: storeSigns.ceoEntry?.changedBy || null,
+                            signaturePath: storeSigns.ceoEntry?.changedBy?.digitalSignature || '',
+                            dateTime: storeSigns.ceoEntry?.changedAt ? formatDateTime(storeSigns.ceoEntry.changedAt) : '-'
+                          });
+                        }
 
                         // ─── 5. Finance Authority ───
                         if (Array.isArray(selectedBill?.financeApprovalAuthorities) && selectedBill.financeApprovalAuthorities.length > 0) {

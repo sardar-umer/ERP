@@ -251,6 +251,10 @@ const utilityBillSchema = new mongoose.Schema({
       'Forwarded to Audit Director',
       'Approved (from Send to Audit)',
       'Approved (from Forwarded to Audit Director)',
+      // Centralized Store bills: the CEO approves after the Audit Director, before Finance
+      'Forwarded to CEO',
+      'Approved (from Forwarded to CEO)',
+      'Returned from CEO',
       'Partially Paid (from Finance)',
       'Paid (from Finance)',
       'Returned from Audit',
@@ -292,7 +296,7 @@ const utilityBillSchema = new mongoose.Schema({
     resubmittedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     resubmittedAt: { type: Date, default: null }
   },
-  /** Linked Finance AP bill (created after Audit Director final approval) */
+  /** Linked Finance AP bill (created after the final approval: CEO for store bills) */
   financeApBillId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'AccountsPayable',
@@ -528,7 +532,7 @@ utilityBillSchema.pre('save', function(next) {
   next();
 });
 
-// Auto-post to Finance when Audit Director final approval is saved on auditStatus
+// Auto-post to Finance when the final approval (CEO for store bills, else Audit Director) is saved on auditStatus
 utilityBillSchema.post('save', async function postSaveUtilityBillFinance(doc) {
   if (!doc.$locals?.postToFinanceAfterSave) return;
 

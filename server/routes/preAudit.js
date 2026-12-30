@@ -26,6 +26,7 @@ const {
   isUtilityBillAuditFinalApproved,
   normalizeActorId
 } = require('../utils/utilityBillFinance');
+const { AT_CEO, CEO_APPROVED, needsCeoStep, forwardToCeo, notifyCeo } = require('../utils/storeBillCeoStep');
 const { isAuditDirectorUser, canActAsAuditDirector } = require('../utils/auditDirectorRole');
 const { hasAuditAccess, canPerformInitialPreAuditActions } = require('../utils/auditAccess');
 const { resolveAuditStampMeta } = require('../utils/auditStampMeta');
@@ -267,6 +268,11 @@ router.get('/',
           { [config.workflowStatusField]: { $regex: /^Rejected \(from (Send to Audit|Forwarded to Audit Director)\)/ } }
         ];
         
+        // Store bills the Audit Director approved stay in the Approved tab while at / after the CEO
+        if (submodule === 'utility_bills_management') {
+          statusConditions.push({ [config.workflowStatusField]: { $in: [AT_CEO, CEO_APPROVED] } });
+        }
+
         const workflowQuery = {
           $or: statusConditions
         };
@@ -1341,7 +1347,8 @@ router.get('/:id',
             'Approved (from Send to Audit)',
             'Approved (from Forwarded to Audit Director)',
             'Rejected (from Send to Audit)',
-            'Rejected (from Forwarded to Audit Director)'
+            'Rejected (from Forwarded to Audit Director)',
+            ...(submodule === 'utility_bills_management' ? [AT_CEO, CEO_APPROVED] : [])
           ];
           if (workflowDoc && auditVisibleStatuses.includes(workflowStatus)) {
             const preAuditStatus = mapWorkflowDocumentToPreAuditStatus(workflowDoc, config.workflowStatusField);
@@ -1989,6 +1996,33 @@ router.put('/:id/approve',
       if (workflowDocument.constructor.modelName === 'UtilityBill') {
         const headProblem = await utilityBillHeadProblem(workflowDocument);
         if (headProblem) return res.status(400).json({ success: false, message: headProblem });
+
+        // Centralized Store bills go to the CEO next; Finance receives them after the CEO approves
+        if (needsCeoStep(workflowDocument)) {
+          forwardToCeo(workflowDocument, { actorId: req.user.id, comments: approvalComments, stampMeta });
+          workflowDocument.updatedBy = req.user.id;
+          await workflowDocument.save();
+          await notifyCeo(workflowDocument, req.user.id);
+          await notifyPreAuditStakeholders({
+            actorId: req.user.id,
+            title: 'Audit Director approval completed',
+            message: `Bill ${workflowDocument.billId || ''} was approved by the Audit Director and sent to the CEO.`,
+            entityId: workflowDocument._id,
+            recipientIds: [workflowDocument.createdBy],
+            metadata: { queueStage: 'forwarded_to_ceo', targetTab: 'approved' }
+          });
+          return res.json({
+            success: true,
+            message: 'Bill approved and sent to the CEO Dashboard. It goes to Finance after the CEO approves.',
+            data: {
+              _id: workflowDocument._id,
+              isWorkflowDocument: true,
+              workflowSubmodule: workflowConfig.submodule,
+              status: 'approved',
+              workflowStatus: workflowDocument.auditStatus
+            }
+          });
+        }
       }
 
       // Store the source status for display

@@ -30,6 +30,7 @@ import {
   CheckCircle as CheckCircleIcon,
   Close as CloseIcon,
   Edit as EditIcon,
+  History as HistoryIcon,
   Print as PrintIcon,
   Send as SendIcon,
   RestartAlt as RestartAltIcon
@@ -60,13 +61,15 @@ import {
   AuditReturnFeedbackSection,
   ResendToPreAuditDialog,
   useAdminWorkflowAuditReturn,
-  isWorkflowAuditBlockingEditStatus
+  isStoreBillBlockingEditStatus,
+  isStoreBillReturnedStatus
 } from '../../../components/Admin/workflowAuditReturn';
 import { getCentralizedStoreDocumentTypeLabel } from '../../../utils/centralizedStoreBillKind';
 import { getBillPaymentDeductions, getStoreBillTaxTotal, getStoreLineDescription, getStoreLineFigures, getStoreLineTaxPercentLabel } from '../../../utils/centralizedStoreBillDisplay';
 import { brandPrintHtml } from '../../../utils/tovusPrintBrand';
+import WorkflowHistoryDialog from '../../../components/WorkflowHistoryDialog';
 import LightDocument from '../../../theme/LightDocument';
-import { auditSignatureEntries, isPreAuditAction, isAuditDirectorApproval } from '../../../utils/auditSignatureEntries';
+import { auditSignatureEntries, currentApprovalRound, isPreAuditAction, isAuditDirectorApproval } from '../../../utils/auditSignatureEntries';
 
 const formatMemoDate = (date) => {
   if (!date) return '';
@@ -181,6 +184,7 @@ const UtilityBillDetails = ({
   const billImageZoomPan = useZoomPanImage(imageModalOpen ? bill?.billImage : null);
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
   const [postingFinance, setPostingFinance] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   useEffect(() => {
     fetchBill();
   }, [id]);
@@ -212,7 +216,8 @@ const UtilityBillDetails = ({
     const workflowHistory = bill?.workflowHistory || [];
     // Only real audit actions sign these rows: the initiator's resubmit after a Finance return carries
     // "Approved (from Forwarded to Audit Director)" along but is not the Audit Director's approval
-    const { preAuditEntry: preAuditActorEntry, directorEntry: directorApproval } = auditSignatureEntries(workflowHistory);
+    const { preAuditEntry: preAuditActorEntry, directorEntry: directorApproval, ceoEntry, showCeo: ceoInFlow } = auditSignatureEntries(workflowHistory);
+    const showCeo = Boolean(bill?.useCentralizedStore) && ceoInFlow;
 
     const rows = [
       {
@@ -256,14 +261,21 @@ const UtilityBillDetails = ({
           ? directorApproval.stampImage
           : directorApproval?.changedBy?.digitalSignature || '',
         dateTime: formatDateTime(directorApproval?.changedAt)
-      }
+      },
+      ...(showCeo ? [{
+        authority: 'CEO',
+        name: userDisplayName(ceoEntry?.changedBy),
+        signature: ceoEntry?.changedBy ? userDisplayName(ceoEntry.changedBy) : '',
+        signatureUser: ceoEntry?.changedBy || null,
+        dateTime: formatDateTime(ceoEntry?.changedAt)
+      }] : [])
     );
 
     return rows;
   };
   const getStampRows = () => {
     const workflowHistory = bill?.workflowHistory || [];
-    const history = Array.isArray(workflowHistory) ? [...workflowHistory].reverse() : [];
+    const history = [...currentApprovalRound(workflowHistory)].reverse();
     const preAuditStamp = history.find((entry) => entry?.stampUsed && entry?.stampImage && isPreAuditAction(entry));
     const directorStamp = history.find((entry) => entry?.stampUsed && entry?.stampImage && isAuditDirectorApproval(entry));
     return [
@@ -371,10 +383,10 @@ const UtilityBillDetails = ({
     // Returned by Finance for correction: the initiator may edit, then resubmit to Finance
     auditBlocksEdit:
       b?.approvalStatus === 'Approved' &&
-      isWorkflowAuditBlockingEditStatus(b?.auditStatus) &&
+      isStoreBillBlockingEditStatus(b?.auditStatus) &&
       !b?.financeReturn?.active,
     canResendToPreAudit:
-      b?.auditStatus === 'Returned from Audit' &&
+      isStoreBillReturnedStatus(b?.auditStatus) &&
       b?.approvalStatus === 'Approved'
   }), []);
 
@@ -407,7 +419,7 @@ const UtilityBillDetails = ({
 
   const getAuditStatusColor = (auditLabel) => {
     const s = String(auditLabel || '');
-    if (s === 'Returned from Audit' || s.includes('Rejected')) return 'error';
+    if (isStoreBillReturnedStatus(s) || s.includes('Rejected')) return 'error';
     if (s.includes('Paid (from Finance)')) return 'success';
     if (s.includes('Partially Paid (from Finance)')) return 'info';
     if (s.startsWith('Approved')) return 'success';
@@ -547,6 +559,8 @@ const UtilityBillDetails = ({
       Number(bill?.duePaymentAmount) > 0
         ? Number(bill.duePaymentAmount)
         : lines.reduce((s, l) => s + (Number(l.duePaymentAmount) || 0), 0);
+    // Amounts of a crore or more: slightly smaller figures, so every column still fits on the page
+    const longAmounts = Math.max(grossVal, totalVal, duePayTotal) >= 10000000;
     const bd = bill?.billDate ? new Date(bill.billDate) : null;
     const created = bill?.createdAt ? new Date(bill.createdAt) : bd;
     const rowHtml = lines.map((line, i) => {
@@ -649,7 +663,8 @@ const UtilityBillDetails = ({
       table.inv {
         width: 100%;
         border-collapse: collapse;
-        table-layout: fixed;
+        /* The widths below are only a guide: a column always grows to fit its longest amount */
+        table-layout: auto;
         margin: 0;
       }
       table.inv th {
@@ -674,9 +689,10 @@ const UtilityBillDetails = ({
         font-variant-numeric: normal;
         white-space: nowrap;
       }
+      ${longAmounts ? 'table.inv .c-num { font-size: 9px; padding-left: 3px; padding-right: 3px; }' : ''}
       table.inv .c-center { text-align: center; }
       table.inv .c-code { font-size: 10px; word-break: break-word; }
-      table.inv .c-desc { text-align: left; line-height: 1.3; word-break: break-word; }
+      table.inv .c-desc { min-width: 90px; text-align: left; line-height: 1.3; word-break: break-word; }
       table.inv tr.subtotal td { font-weight: 800; border-top: 2px solid #333; background: #fafafa; }
       .footer-sum { display: flex; justify-content: flex-end; width: 100%; margin-top: 10px; }
       .sum-box { width: 280px; max-width: 45%; font-size: 11px; }
@@ -755,10 +771,10 @@ const UtilityBillDetails = ({
           <col style="width:7%" />
           <col style="width:9%" />
           <col style="width:10%" />
-          <col style="width:${hasTax ? 7 : 5}%" />
+          <col style="width:${hasTax ? 7 : 8}%" />
           ${hasTax ? '<col style="width:8%" />' : ''}
           <col style="width:11%" />
-          <col style="width:${hasTax ? 10 : 14}%" />
+          <col style="width:${hasTax ? 10 : 11}%" />
         </colgroup>
         <thead>
           <tr>
@@ -1028,6 +1044,9 @@ const UtilityBillDetails = ({
               </Button>
             </>
           )}
+          <Button variant="outlined" startIcon={<HistoryIcon />} onClick={() => setHistoryOpen(true)}>
+            History
+          </Button>
           <Button variant="outlined" startIcon={<PrintIcon />} onClick={handlePrint}>
             Print
           </Button>
@@ -1040,7 +1059,7 @@ const UtilityBillDetails = ({
           <Tooltip
             title={
               workflowAudit.auditBlocksEdit
-                ? 'This bill is with audit and cannot be edited until it is returned for correction.'
+                ? 'This bill is with Audit / the CEO and cannot be edited until it is returned for correction.'
                 : 'Edit bill fields'
             }
           >
@@ -1066,6 +1085,7 @@ const UtilityBillDetails = ({
       )}
 
       <DuplicateConfirmationNote bill={bill} />
+      <WorkflowHistoryDialog open={historyOpen} onClose={() => setHistoryOpen(false)} document={bill} documentType="storeBill" />
 
       {financeReturned && (
         <Alert severity="error" sx={{ mb: 2 }}>
@@ -1198,7 +1218,7 @@ const UtilityBillDetails = ({
           documentId={bill._id}
           visualVariant="settlement"
           auditStatus={bill.auditStatus}
-          returnedAuditStatus="Returned from Audit"
+          returnedAuditStatus={bill.auditStatus === 'Returned from CEO' ? 'Returned from CEO' : 'Returned from Audit'}
           latestReturnHistory={workflowAudit.latestReturnHistory}
           observations={workflowAudit.observations}
           getObservationKey={utilityBillObservationKey}

@@ -5,6 +5,8 @@ export {
   getObservationsForSettlementView,
   getWorkflowAuditStatusLabel,
   getWorkflowFeedbackObservations,
+  isStoreBillBlockingEditStatus,
+  isStoreBillReturnedStatus,
   isWorkflowAuditBlockingEditStatus
 } from './workflowAuditReturnUtils';
 export { WorkflowAuditFeedbackPanel } from './WorkflowAuditFeedbackPanel';

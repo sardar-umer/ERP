@@ -61,7 +61,7 @@ router.get('/tasks',
               ];
             } else {
               // Show documents returned from audit that the user created
-              query[config.workflowStatusField] = 'Returned from Audit';
+              query[config.workflowStatusField] = { $in: ['Returned from Audit', 'Returned from CEO'] };
               query.createdBy = userId;
             }
           }

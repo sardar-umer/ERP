@@ -954,6 +954,12 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
         const r = await paymentSettlementService.getPaymentSettlement(item._id);
         fullDoc = { ...item, ...(r.data?.data || r.data?.settlement || {}) };
       } catch (_) {}
+    } else if (item.isUtilityBill) {
+      // The inbox row has no names in its history
+      try {
+        const r = await utilityBillService.getUtilityBill(item._id);
+        fullDoc = { ...item, ...(r?.data || {}) };
+      } catch (_) {}
     }
     setWorkflowHistoryDialog({ open: true, settlement: fullDoc });
   };
@@ -1073,6 +1079,9 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
       } else if (item.isIndent) {
         await indentService.approveIndent(item._id);
         toast.success(`Indent ${item.displayRef || item.indentNumber} approved`);
+      } else if (item.isUtilityBill && ceoStep) {
+        const res = await api.put(`/utility-bills/${item._id}/ceo-approve`, { comments: approvalComments });
+        toast.success(res.data?.message || `Bill ${item.displayRef} approved`);
       } else if (item.isUtilityBill) {
         await utilityBillService.approveUtilityBill(item._id, {
           comments: approvalComments,
@@ -1178,6 +1187,8 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
         });
       } else if (item.isIndent) {
         await indentService.rejectIndent(item._id, rejectionComments);
+      } else if (item.isUtilityBill && ceoStep) {
+        await api.put(`/utility-bills/${item._id}/ceo-reject`, { comments: rejectionComments, observations: validObs });
       } else if (item.isUtilityBill) {
         await utilityBillService.rejectUtilityBill(item._id, rejectionComments);
       } else if (item.isVendorBill) {

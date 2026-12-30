@@ -181,7 +181,7 @@ export const HELP_GUIDES = [
     title: 'Store / Utility Bill',
     module: 'General',
     summary:
-      'Submit a bill for payment — a vendor bill for store items, or a utility bill (electricity, gas, water, internet, etc.). After approval it goes to Audit and then Finance for payment.',
+      'Submit a bill for payment — a vendor bill for store items, or a utility bill (electricity, gas, water, internet, etc.). After approval it goes to Audit, then the CEO, and then Finance for payment.',
     menuPath: ['General Module', 'Centralized Store', 'Create Bill'],
     formPath: '/general/centralized-store/bill/new',
     keywords: ['bill', 'utility', 'electricity', 'gas', 'water', 'internet', 'store', 'vendor', 'payment'],
@@ -237,9 +237,9 @@ export const HELP_GUIDES = [
     ],
     afterSubmit: [
       'Your selected approvers approve it in order (Manager, then Head of Department, then Sr Manager / AVP if you ticked them).',
-      'It then goes to Audit for review.',
-      'Where required it goes through the CEO office, then Finance pays it.',
-      'If Audit returns it for correction, edit it and submit again. You cannot edit it while it is with Audit.'
+      'It then goes to Audit for review (Pre-Audit, then the Audit Director).',
+      'After the Audit Director it goes to the CEO Dashboard. When the CEO approves, it goes to Finance for payment.',
+      'If Audit or the CEO returns it for correction, edit it and use Resend to Pre-Audit. You cannot edit it while it is with Audit or the CEO.'
     ],
     commonErrors: [
       { message: 'Select the company first — every item on the bill is for that company.', fix: 'Choose the Company before adding items.' },

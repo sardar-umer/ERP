@@ -57,7 +57,8 @@ import {
 } from '../../../utils/dualApproverAutocomplete';
 import { buildApprovalSlotsPayload } from '../../../utils/utilityBillApprovalSlots';
 import {
-  isWorkflowAuditBlockingEditStatus,
+  isStoreBillBlockingEditStatus,
+  isStoreBillReturnedStatus,
   WorkflowAuditFeedbackPanel
 } from '../../../components/Admin/workflowAuditReturn';
 import { formatDateTime } from '../../../utils/dateUtils';
@@ -966,12 +967,12 @@ const UtilityBillForm = () => {
       setAvpTajApprover(avp);
 
       setWorkflowLocksEdit(
-        bill.approvalStatus === 'Approved' && isWorkflowAuditBlockingEditStatus(bill.auditStatus)
+        bill.approvalStatus === 'Approved' && isStoreBillBlockingEditStatus(bill.auditStatus)
           // Returned by Finance for correction: editable until it is resubmitted
           && !bill.financeReturn?.active
       );
       setFinanceReturnedNotice(Boolean(bill.financeReturn?.active));
-      setAuditReturnedNotice(bill.auditStatus === 'Returned from Audit');
+      setAuditReturnedNotice(isStoreBillReturnedStatus(bill.auditStatus));
       setLoadedBillForAudit(bill);
     } catch (err) {
       setError('Failed to fetch utility bill details');

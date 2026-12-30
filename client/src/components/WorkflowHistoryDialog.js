@@ -181,8 +181,11 @@ const WorkflowHistoryDialog = ({ open, onClose, document, documentType = 'docume
     document?.orderNumber ||
     document?.indentNumber ||
     document?.recordNumber ||
+    document?.billId ||
     'N/A';
-  const title = documentType === 'settlement' ? 'Payment Settlement' : 
+  const isStoreBill = documentType === 'storeBill' || Boolean(document?.isUtilityBill);
+  const title = isStoreBill ? 'Store Bill' :
+               documentType === 'settlement' ? 'Payment Settlement' : 
                documentType === 'preAudit' ? 'Pre Audit Document' : 
                documentType === 'indent' ? 'Indent' :
                documentType === 'onboarding' ? 'Onboarding Record' :
@@ -190,6 +193,7 @@ const WorkflowHistoryDialog = ({ open, onClose, document, documentType = 'docume
                documentType === 'vendorBill' || document?.billNumber ? 'Vendor Bill' :
                 document?.orderNumber ? 'Purchase Order' : 'Document';
   const currentStatus = String(
+    (documentType === 'storeBill' && document?.auditStatus !== 'Not Sent' && document?.auditStatus) ||
     document?.workflowStatus ||
     document?.status ||
     ''
@@ -258,6 +262,8 @@ const WorkflowHistoryDialog = ({ open, onClose, document, documentType = 'docume
         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
           {document?.caNumber && documentType !== 'indent'
             ? 'Every step of this cash approval: who handled it, when, and what they wrote.'
+            : isStoreBill
+            ? 'Full flow: Approvers → Pre-Audit → Audit Director → CEO → Finance'
             : documentType === 'indent'
             ? 'Track all status transitions and who handled each step.'
             : documentType === 'vendorBill' || (document?.billNumber && document?.fullWorkflowHistory?.length)

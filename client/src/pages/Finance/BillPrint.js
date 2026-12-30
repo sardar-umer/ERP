@@ -207,7 +207,7 @@ export default function BillPrint() {
       : (Array.isArray(bill?.workflowHistory) ? [...bill.workflowHistory] : []);
 
     // Only real audit actions sign these rows (a resubmit after a Finance return keeps the audit status but is not an approval)
-    const { preAuditEntry, directorEntry } = auditSignatureEntries(auditHistory);
+    const { preAuditEntry, directorEntry, ceoEntry, showCeo } = auditSignatureEntries(auditHistory);
 
     rows.push({
       authority: 'Pre-Audit Authority',
@@ -226,6 +226,18 @@ export default function BillPrint() {
       signaturePath: directorEntry?.stampUsed && directorEntry?.stampImage ? directorEntry.stampImage : (directorEntry?.changedBy?.digitalSignature || ''),
       dateTime: directorEntry?.changedAt ? formatDateTime(directorEntry.changedAt) : '-'
     });
+
+    // Store bills: the CEO approves after the Audit Director
+    if (isCentralizedStore && srcBill?.useCentralizedStore && showCeo) {
+      rows.push({
+        authority: 'CEO',
+        name: userDisplayName(ceoEntry?.changedBy),
+        status: ceoEntry ? 'Approved' : 'Pending',
+        signatureUser: ceoEntry?.changedBy || null,
+        signaturePath: ceoEntry?.changedBy?.digitalSignature || '',
+        dateTime: ceoEntry?.changedAt ? formatDateTime(ceoEntry.changedAt) : '-'
+      });
+    }
 
     // 5. Finance
     if (Array.isArray(bill?.financeApprovalAuthorities) && bill.financeApprovalAuthorities.length > 0) {

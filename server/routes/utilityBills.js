@@ -29,6 +29,8 @@ const {
   getFinanceApBillRefId
 } = require('../utils/utilityBillFinance');
 const AccountsPayable = require('../models/finance/AccountsPayable');
+const { AT_CEO, CEO_APPROVED, CEO_RETURNED, notifyInitiator } = require('../utils/storeBillCeoStep');
+const { isDesignatedCeoApprover } = require('../utils/executiveAccess');
 const { findPossibleDuplicateBills, readDuplicateConfirmation } = require('../utils/utilityBillDuplicates');
 const { applyBillLinesToPayload, billDeductionsProblem } = require('../utils/utilityBillLines');
 const {
@@ -459,6 +461,8 @@ const auditStatusesBlockingEdit = [
   'Forwarded to Audit Director',
   'Approved (from Send to Audit)',
   'Approved (from Forwarded to Audit Director)',
+  AT_CEO,
+  CEO_APPROVED,
   'Partially Paid (from Finance)',
   'Paid (from Finance)'
 ];
@@ -1280,7 +1284,7 @@ router.put('/:id', upload.any(), requireBillPermission('update'), async (req, re
     ) {
       return res.status(400).json({
         success: false,
-        message: 'This bill is with audit and cannot be edited until it is returned for correction.'
+        message: 'This bill is with Audit / the CEO and cannot be edited until it is returned for correction.'
       });
     }
 
@@ -1559,6 +1563,84 @@ router.post('/:id/reject', requireBillPermission('update'), async (req, res) => 
   }
 });
 
+/** Store bill waiting for the CEO, or null after an error response was sent. */
+const loadBillAtCeo = async (req, res) => {
+  if (!isDesignatedCeoApprover(req.user)) {
+    res.status(403).json({ success: false, message: 'Only the CEO can approve or reject this bill' });
+    return null;
+  }
+  const bill = mongoose.Types.ObjectId.isValid(req.params.id) ? await UtilityBill.findById(req.params.id) : null;
+  if (!bill) {
+    res.status(404).json({ success: false, message: 'Bill not found' });
+    return null;
+  }
+  if (bill.auditStatus !== AT_CEO) {
+    res.status(400).json({ success: false, message: 'This bill is not waiting for the CEO' });
+    return null;
+  }
+  return bill;
+};
+
+// CEO approves a store bill (after the Audit Director) → posted to Finance
+router.put('/:id/ceo-approve', async (req, res) => {
+  try {
+    const bill = await loadBillAtCeo(req, res);
+    if (!bill) return;
+    const actorId = getActorId(req);
+    bill.auditStatus = CEO_APPROVED;
+    addWorkflowHistory(bill, AT_CEO, CEO_APPROVED, actorId, String(req.body?.comments || '').trim() || 'CEO approved');
+    bill.workflowHistory[bill.workflowHistory.length - 1].module = 'CEO';
+    bill.updatedBy = actorId;
+    await bill.save(); // the model posts it to Finance after this save
+
+    // Confirms the posting, or gives the reason when Finance could not receive it
+    const fresh = await UtilityBill.findById(bill._id);
+    const posting = await postUtilityBillToFinance(fresh, actorId);
+    const inFinance = Boolean(posting.apId) && !posting.error;
+    const message = inFinance
+      ? 'CEO approved — posted to Finance (Accounts Payable)'
+      : `CEO approved, but Finance posting needs attention: ${posting.error || posting.reason || 'not posted'}`;
+    await notifyInitiator(fresh, actorId, { title: `Bill ${fresh.billId || ''} approved by CEO`, message, type: inFinance ? 'success' : 'warning' });
+    await populateUtilityBillDocument(fresh);
+    res.json({ success: true, message, data: fresh });
+  } catch (error) {
+    console.error('Error in CEO approval of store bill:', error);
+    res.status(500).json({ success: false, message: error.message || 'Failed to approve the bill' });
+  }
+});
+
+// CEO rejects a store bill → back to its initiator, who corrects it and resends it to Pre-Audit
+router.put('/:id/ceo-reject', async (req, res) => {
+  try {
+    const bill = await loadBillAtCeo(req, res);
+    if (!bill) return;
+    const reason = String(req.body?.comments || req.body?.rejectionReason || '').trim();
+    if (!reason) return res.status(400).json({ success: false, message: 'Please write the reason' });
+    const actorId = getActorId(req);
+    const points = (Array.isArray(req.body?.observations) ? req.body.observations : [])
+      .map((o) => ({ text: String(o?.observation || '').trim(), severity: o?.severity }))
+      .filter((o) => o.text);
+    (points.length ? points : [{ text: reason }]).forEach((o) => bill.observations.push({
+      observation: o.text,
+      severity: ['low', 'medium', 'high', 'critical'].includes(o.severity) ? o.severity : 'medium',
+      addedBy: actorId, addedAt: new Date(), resolved: false
+    }));
+    bill.auditStatus = CEO_RETURNED;
+    addWorkflowHistory(bill, AT_CEO, CEO_RETURNED, actorId, reason);
+    bill.workflowHistory[bill.workflowHistory.length - 1].module = 'CEO';
+    bill.updatedBy = actorId;
+    await bill.save();
+    await notifyInitiator(bill, actorId, {
+      title: `Bill ${bill.billId || ''} returned by CEO`, message: `Returned for correction: ${reason}`, type: 'warning'
+    });
+    await populateUtilityBillDocument(bill);
+    res.json({ success: true, message: 'Bill sent back to its initiator for correction', data: bill });
+  } catch (error) {
+    console.error('Error in CEO rejection of store bill:', error);
+    res.status(500).json({ success: false, message: error.message || 'Failed to reject the bill' });
+  }
+});
+
 // After audit return: save optional observation replies and send bill back to Pre-Audit queue
 router.post('/:id/resend-to-audit', requireBillPermission('update'), async (req, res) => {
   try {
@@ -1572,10 +1654,10 @@ router.post('/:id/resend-to-audit', requireBillPermission('update'), async (req,
         message: 'Bundled bills cannot be resent to audit from this screen.'
       });
     }
-    if (bill.auditStatus !== 'Returned from Audit') {
+    if (!['Returned from Audit', CEO_RETURNED].includes(bill.auditStatus)) {
       return res.status(400).json({
         success: false,
-        message: 'Only bills returned from audit can be sent back to Pre-Audit.'
+        message: 'Only bills returned by Audit or the CEO can be sent back to Pre-Audit.'
       });
     }
     if (bill.approvalStatus !== 'Approved') {
@@ -1797,7 +1879,7 @@ router.post('/:id/post-to-finance', permissions.checkSubRolePermission('admin', 
     if (!isUtilityBillAuditFinalApproved(bill.auditStatus)) {
       return res.status(400).json({
         success: false,
-        message: 'Bill must be finally approved by Audit Director before posting to Finance.'
+        message: 'Bill must be finally approved (Audit Director, then CEO for store bills) before posting to Finance.'
       });
     }
     const actorId = req.user?.id || req.user?._id;

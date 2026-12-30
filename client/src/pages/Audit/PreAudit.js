@@ -83,6 +83,7 @@ import paymentSettlementService from '../../services/paymentSettlementService';
 import { formatDate, formatDateTime } from '../../utils/dateUtils';
 import { formatPKR } from '../../utils/currency';
 import { getImageUrl } from '../../utils/imageService';
+import { auditSignatureEntries, currentApprovalRound } from '../../utils/auditSignatureEntries';
 import toast from 'react-hot-toast';
 import WorkflowHistoryDialog from '../../components/WorkflowHistoryDialog';
 import ComparativeStatementView from '../../components/Procurement/ComparativeStatementView';
@@ -895,7 +896,8 @@ const PreAudit = () => {
   };
   const getUtilityApprovalRows = (bill) => {
     const chain = bill?.approvalChain || [];
-    const workflowHistory = bill?.workflowHistory || [];
+    const workflowHistory = currentApprovalRound(bill?.workflowHistory);
+    const { ceoEntry, showCeo } = auditSignatureEntries(workflowHistory);
     const normalize = (value) => String(value || '').trim().toLowerCase();
     const history = Array.isArray(workflowHistory) ? [...workflowHistory].reverse() : [];
     const findLatestAuditEntry = (keywords = []) => history.find((entry) => {
@@ -959,13 +961,19 @@ const PreAudit = () => {
           ? directorApproval.stampImage
           : directorApproval?.changedBy?.digitalSignature || '',
         dateTime: directorApproval?.changedAt ? formatDateTime(directorApproval.changedAt) : ''
-      }
+      },
+      ...(bill?.useCentralizedStore && showCeo ? [{
+        authority: 'CEO',
+        name: userDisplayName(ceoEntry?.changedBy),
+        signatureUser: ceoEntry?.changedBy || null,
+        dateTime: ceoEntry?.changedAt ? formatDateTime(ceoEntry.changedAt) : ''
+      }] : [])
     );
 
     return rows;
   };
   const getUtilityStampRows = (bill) => {
-    const workflowHistory = bill?.workflowHistory || [];
+    const workflowHistory = currentApprovalRound(bill?.workflowHistory);
     const normalize = (value) => String(value || '').trim().toLowerCase();
     const history = Array.isArray(workflowHistory) ? [...workflowHistory].reverse() : [];
     const findStampedEntry = (accepted = []) => history.find((entry) => {

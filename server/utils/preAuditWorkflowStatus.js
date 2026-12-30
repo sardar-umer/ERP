@@ -40,6 +40,11 @@ function mapWorkflowDocumentToPreAuditStatus(doc, workflowStatusField = 'auditSt
     return 'approved';
   }
 
+  // Store bills the Audit Director approved, now with the CEO or approved by the CEO
+  if (workflowStatusField === 'auditStatus' && ['Forwarded to CEO', 'Approved (from Forwarded to CEO)'].includes(workflowStatus)) {
+    return 'approved';
+  }
+
   if (workflowStatus === 'Forwarded to Audit Director') {
     return 'forwarded_to_director';
   }
@@ -59,6 +64,7 @@ function mapWorkflowDocumentToPreAuditStatus(doc, workflowStatusField = 'auditSt
       lastStatusChange &&
       lastStatusChange.toStatus === 'Send to Audit' &&
       (lastStatusChange.fromStatus === 'Returned from Audit' ||
+        lastStatusChange.fromStatus === 'Returned from CEO' ||
         lastStatusChange.fromStatus === 'Draft' ||
         lastStatusChange.fromStatus === 'Rejected (from Send to Audit)');
 

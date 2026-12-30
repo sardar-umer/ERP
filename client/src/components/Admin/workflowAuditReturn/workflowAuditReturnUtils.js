@@ -311,6 +311,17 @@ export function isWorkflowAuditBlockingEditStatus(status) {
   return false;
 }
 
+/** Store / utility bills: also locked while with the CEO and after the CEO approved. */
+export function isStoreBillBlockingEditStatus(status) {
+  return isWorkflowAuditBlockingEditStatus(status)
+    || ['Forwarded to CEO', 'Approved (from Forwarded to CEO)'].includes(String(status || ''));
+}
+
+/** Store / utility bills sent back to the initiator by Audit or the CEO. */
+export function isStoreBillReturnedStatus(status) {
+  return ['Returned from Audit', 'Returned from CEO'].includes(String(status || ''));
+}
+
 /** Workflow status used for audit feedback panels (utility bills use auditStatus). */
 export function getWorkflowAuditStatusLabel(doc) {
   if (!doc) return '';

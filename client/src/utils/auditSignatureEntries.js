@@ -29,20 +29,35 @@ export const isAuditDirectorApproval = (e) => {
   return false;
 };
 
+/** The CEO's own approval of a Centralized Store bill (not a later step that only carries the status along). */
+export const isCeoApproval = (e) => norm(e?.fromStatus) === 'forwarded to ceo' && norm(e?.toStatus) === 'approved (from forwarded to ceo)';
+
+/** History since the CEO last returned the bill: signatures given before that must be given again. */
+export const currentApprovalRound = (workflowHistory) => {
+  const list = Array.isArray(workflowHistory) ? workflowHistory : [];
+  const lastReturn = list.map((e) => norm(e?.toStatus)).lastIndexOf('returned from ceo');
+  return lastReturn >= 0 ? list.slice(lastReturn + 1) : list;
+};
+
 /** Among matches prefer the one with a stamp, then one with a signature, else the latest. */
 const pick = (entries) => entries.find((e) => e?.stampUsed && e?.stampImage)
   || entries.find((e) => e?.changedBy?.digitalSignature)
   || entries[0]
   || null;
 
-/** { preAuditEntry, directorEntry } — either may be null (row stays Pending). */
+/**
+ * { preAuditEntry, directorEntry, ceoEntry } — each may be null (row stays Pending).
+ * showCeo: false only for older bills, which went from the Audit Director straight to Finance without the CEO.
+ */
 export const auditSignatureEntries = (workflowHistory) => {
-  const latestFirst = Array.isArray(workflowHistory) ? [...workflowHistory].reverse() : [];
+  const latestFirst = [...currentApprovalRound(workflowHistory)].reverse();
   const directorEntry = latestFirst.find(isAuditDirectorApproval) || null;
   // Pre-Audit: the forward that led to that approval (or the latest one while the Director has not acted)
   const before = directorEntry ? latestFirst.slice(latestFirst.indexOf(directorEntry) + 1) : latestFirst;
   const preAuditEntry = pick(before.filter(isPreAuditAction)) || pick(latestFirst.filter(isPreAuditAction));
-  return { preAuditEntry, directorEntry };
+  const ceoEntry = latestFirst.find(isCeoApproval) || null;
+  const showCeo = !directorEntry || latestFirst.some((e) => norm(e?.toStatus) === 'forwarded to ceo');
+  return { preAuditEntry, directorEntry, ceoEntry, showCeo };
 };
 
 export default auditSignatureEntries;

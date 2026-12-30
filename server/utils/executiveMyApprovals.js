@@ -939,13 +939,14 @@ async function fetchUtilityBillsForUser(user, ceoIds = []) {
     });
   }
 
-  const docs = await UtilityBill.find({
-    $or: or,
-    approvalStatus: 'Submitted'
-  })
+  // Department step waiting on this user, or (CEO; PS views) store bills the Audit Director sent to the CEO
+  const queues = [{ $or: or, approvalStatus: 'Submitted' }];
+  if (canViewCeoQueue) queues.push({ auditStatus: 'Forwarded to CEO' });
+
+  const docs = await UtilityBill.find({ $or: queues })
     .populate('createdBy', 'firstName lastName')
     .sort({ updatedAt: -1 })
-    .limit(100)
+    .limit(300)
     .lean();
 
   const seen = new Set();
@@ -955,19 +956,22 @@ async function fetchUtilityBillsForUser(user, ceoIds = []) {
     seen.add(id);
     return true;
   }).map((b) => {
-    const { include, canAct, ceoViewOnly } = resolveSequentialChainAction(b.approvalChain, user, ceoIds);
+    const atCeo = b.auditStatus === 'Forwarded to CEO';
+    const { include, canAct, ceoViewOnly } = atCeo
+      ? { include: true, canAct: isCeo, ceoViewOnly: !isCeo }
+      : resolveSequentialChainAction(b.approvalChain, user, ceoIds);
     if (!include || (!canAct && !ceoViewOnly)) return null;
     return card({
       id: b._id,
       type: 'utility_bill',
       itemType: 'Store / Utility Bill',
       number: b.billId || b.billNumber || String(b._id),
-      status: b.approvalStatus || b.status,
+      status: atCeo ? 'Forwarded to CEO' : (b.approvalStatus || b.status),
       date: b.billDate || b.updatedAt,
-      amount: b.totalAmount,
+      amount: b.totalAmount ?? (b.grandTotal || b.amount),
       party: b.provider || b.vendorName,
       company: resolveCompanyLabel(b) || b.accountHead || b.site || null,
-      subtitle: b.forWhat || b.notes || 'Bill pending approval',
+      subtitle: b.forWhat || b.notes || (atCeo ? 'Approved by Audit Director — waiting for CEO' : 'Bill pending approval'),
       department: 'Centralized Store',
       path: `/general/centralized-store/bills`,
       ceoViewOnly,
