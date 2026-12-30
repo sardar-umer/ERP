@@ -679,7 +679,8 @@ router.get('/',
           }
         ]
       };
-      const vbQuery = { ...vbVisible, referenceType: { $ne: 'utility_bill' } };
+      // Bills Finance raises itself are approved by the CEO, not Audit
+      const vbQuery = { ...vbVisible, referenceType: { $ne: 'utility_bill' }, 'workflowHistory.toStatus': { $ne: 'Forwarded to CEO' } };
       const vbDocs = await AccountsPayableModel.find(vbQuery)
         .populate('vendor.vendorId', 'name email phone')
         .populate('createdBy', 'firstName lastName email')

@@ -1,7 +1,7 @@
 /**
  * Can this vendor bill be paid now? One rule for every screen that offers "Pay" (Payables hub, bill page,
- * vendor list), matching the Vendor Bills page: the bill has reached Finance (not draft / in department or audit
- * approval / returned), and something is left after cash paid, advances applied and payments or advance
+ * vendor list), matching the Vendor Bills page: the bill has reached Finance (not draft / in department, audit
+ * or CEO approval / returned), and something is left after cash paid, advances applied and payments or advance
  * adjustments already created and waiting for finance authorities.
  */
 const FinanceHelper = require('./financeHelper');
@@ -9,7 +9,7 @@ const { isFullAdvancePaymentTerm, vendorAdvanceCommittedToPo } = require('./full
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
-const NOT_AT_FINANCE = ['draft', 'Pending Audit', 'Forwarded to Audit Director', 'Returned from Audit', 'Returned from Finance'];
+const NOT_AT_FINANCE = ['draft', 'Pending Audit', 'Forwarded to Audit Director', 'Returned from Audit', 'Forwarded to CEO', 'Returned from CEO', 'Returned from Finance'];
 
 const getBillPayState = (bill) => {
   const payable = round2(FinanceHelper.getAPPayableBase(bill));
@@ -25,6 +25,8 @@ const getBillPayState = (bill) => {
   else if (bill.approvalStatus === 'Rejected') reason = 'Rejected in department approval';
   else if (bill.status === 'draft') reason = 'Not yet sent to Finance';
   else if (bill.status === 'Returned from Finance') reason = 'Returned from Finance to the initiator';
+  else if (bill.status === 'Forwarded to CEO') reason = 'Waiting for CEO approval';
+  else if (bill.status === 'Returned from CEO') reason = 'Returned by the CEO for correction';
   else if (NOT_AT_FINANCE.includes(bill.status)) reason = 'In audit — not yet at Finance';
   else if (payableNow <= 0.01) reason = 'Payment already created — waiting for finance authorities';
 

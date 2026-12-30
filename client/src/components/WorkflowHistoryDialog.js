@@ -17,6 +17,7 @@ import {
   WarningAmber as WarningAmberIcon
 } from '@mui/icons-material';
 import { AUDIT_RED, AUDIT_RED_TEXT_SX } from './Audit/auditRedBoxStyles';
+import { isFinanceCeoBill } from '../utils/auditSignatureEntries';
 
 const formatDateForDocument = (dateString) => {
   if (!dateString) return 'N/A';
@@ -185,6 +186,7 @@ const WorkflowHistoryDialog = ({ open, onClose, document, documentType = 'docume
     'N/A';
   const isStoreBill = documentType === 'storeBill' || Boolean(document?.isUtilityBill);
   const title = isStoreBill ? 'Store Bill' :
+               document?.isVendorBill ? 'Vendor Bill' :
                documentType === 'settlement' ? 'Payment Settlement' : 
                documentType === 'preAudit' ? 'Pre Audit Document' : 
                documentType === 'indent' ? 'Indent' :
@@ -266,6 +268,8 @@ const WorkflowHistoryDialog = ({ open, onClose, document, documentType = 'docume
             ? 'Full flow: Approvers → Pre-Audit → Audit Director → CEO → Finance'
             : documentType === 'indent'
             ? 'Track all status transitions and who handled each step.'
+            : isFinanceCeoBill(document)
+            ? 'Full flow: Sr Manager Finance → GM Finance → CEO → Finance'
             : documentType === 'vendorBill' || (document?.billNumber && document?.fullWorkflowHistory?.length)
               ? 'Full flow: Indent → Requisition → PO → Pre-Audit / CEO → Cash Approval / Store → Finance'
             : document?.orderNumber && document?.fullWorkflowHistory?.length

@@ -35,7 +35,7 @@ const AP_SOURCE = {
   service: { key: 'vendor_bill', label: 'Vendor bill' },
   product: { key: 'vendor_bill', label: 'Vendor bill' }
 };
-const AP_AWAITING_APPROVAL = ['draft', 'Pending Audit', 'Forwarded to Audit Director', 'Returned from Audit', 'Returned from Finance'];
+const AP_AWAITING_APPROVAL = ['draft', 'Pending Audit', 'Forwarded to Audit Director', 'Returned from Audit', 'Forwarded to CEO', 'Returned from CEO', 'Returned from Finance'];
 const CA_FINANCE_STATUSES = ['Pending Finance', 'Finance Authority Approved', 'Advance Issued', 'Evidence Submitted', 'Payment Settled'];
 
 const lastHistoryAt = (history, matches) => {
@@ -47,15 +47,15 @@ const lastHistoryAt = (history, matches) => {
 };
 
 /**
- * When a bill landed at Finance: the last audit approval after it was last sent to Pre-Audit.
+ * When a bill landed at Finance: the last approval after it was last sent to Pre-Audit (or to the CEO).
  * Bills that are raised already approved (subcontractor IPC after the CEO, utility / store bills,
  * settlements) land the moment they are created.
  */
 const billArrivedAtFinance = (b) => {
   const history = Array.isArray(b.workflowHistory) ? b.workflowHistory : [];
-  let sentToAudit = -1;
-  history.forEach((h, i) => { if (h && h.toStatus === 'Pending Audit') sentToAudit = i; });
-  return lastHistoryAt(history, (to, i) => i > sentToAudit && /^approved/i.test(to)) || b.createdAt || b.billDate || null;
+  let sentForReview = -1;
+  history.forEach((h, i) => { if (h && ['Pending Audit', 'Forwarded to CEO'].includes(h.toStatus)) sentForReview = i; });
+  return lastHistoryAt(history, (to, i) => i > sentForReview && /^approved/i.test(to)) || b.createdAt || b.billDate || null;
 };
 
 /** Cash approvals and POs land at Finance when the previous desk moves them to 'Pending Finance'. */

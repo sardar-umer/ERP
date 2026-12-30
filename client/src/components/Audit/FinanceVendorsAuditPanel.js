@@ -9,7 +9,7 @@ import api from '../../services/api';
 import toast from 'react-hot-toast';
 import CentralizedStoreBillInvoiceBody from '../UtilityBill/CentralizedStoreBillInvoiceBody';
 import { DigitalSignatureImage } from '../common/DigitalSignatureImage';
-import { auditSignatureEntries } from '../../utils/auditSignatureEntries';
+import { auditSignatureEntries, isFinanceCeoBill } from '../../utils/auditSignatureEntries';
 
 const fmt = (n) => Number(n || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -469,7 +469,22 @@ export default function FinanceVendorsAuditPanel({ open = true, embedded = false
                     }
                   ];
 
-                  const { preAuditEntry, directorEntry } = auditSignatureEntries(selectedBill?.workflowHistory);
+                  const { preAuditEntry, directorEntry, ceoEntry } = auditSignatureEntries(selectedBill?.workflowHistory);
+
+                  // Bills raised by Finance: Sr Manager Finance → GM Finance → CEO, no audit step
+                  if (isFinanceCeoBill(selectedBill)) {
+                    const row = (authority, user, at) => ({
+                      authority,
+                      name: [user?.firstName, user?.lastName].filter(Boolean).join(' ') || '-',
+                      signatureUser: user || null,
+                      dateTime: at ? formatDateTime(at) : '-'
+                    });
+                    selectedBill.approvalChain.forEach((step, idx) => rows.push(step.status === 'approved'
+                      ? row(step.roleLabel || (idx === 0 ? 'Sr Manager Finance' : 'GM Finance'), step.approver, step.actedAt)
+                      : row(step.roleLabel || (idx === 0 ? 'Sr Manager Finance' : 'GM Finance'))));
+                    rows.push(row('CEO', ceoEntry?.changedBy, ceoEntry?.changedAt));
+                    return rows;
+                  }
 
                   rows.push({
                     authority: 'Pre-Audit Authority',

@@ -3235,12 +3235,13 @@ router.put('/accounts-payable/:id',
     const isFinanceRole = ['super_admin', 'admin', 'finance_manager', 'general_manager'].includes(role);
     const isInitiator = String(bill.createdBy || '') === String(userId);
 
-    // Returned from Finance: initiator (or finance) may edit; approval chain untouched
-    if (bill.status === 'Returned from Finance') {
+    // Returned from Finance / the CEO: initiator (or finance) may edit; approval chain untouched
+    const isReturnedForCorrection = ['Returned from Finance', CEO_RETURNED].includes(bill.status);
+    if (isReturnedForCorrection) {
       if (!isInitiator && !isFinanceRole) {
         return res.status(403).json({
           success: false,
-          message: 'Only the bill initiator can edit a bill returned from Finance'
+          message: 'Only the bill initiator can edit a returned bill'
         });
       }
     } else if (!isFinanceRole) {
@@ -3255,6 +3256,9 @@ router.put('/accounts-payable/:id',
     const settlementPending = Number(
       bill.settlementPending ?? ((bill.advancePending || 0) + (bill.paymentPending || 0))
     ) || 0;
+    if (bill.status === AT_CEO) {
+      return res.status(400).json({ success: false, message: 'This bill is with the CEO. It can be edited only if the CEO sends it back.' });
+    }
     const nonEditableStatus = ['paid', 'partial', 'cancelled', 'Pending Audit', 'Forwarded to Audit Director'].includes(bill.status);
     const hasSettlement = paid + advanceApplied > 0 || settlementPending > 0;
     if (nonEditableStatus || hasSettlement) {
@@ -3265,7 +3269,7 @@ router.put('/accounts-payable/:id',
     }
 
     // Never allow client to wipe department approval when correcting a returned bill
-    if (bill.status === 'Returned from Finance' && req.body) {
+    if (isReturnedForCorrection && req.body) {
       delete req.body.approvalStatus;
       delete req.body.approvalChain;
       delete req.body.status;
@@ -4232,8 +4236,28 @@ router.get('/accounts-payable/:id/comparison',
   })
 );
 
+/**
+ * Finance opens any bill of its selected company. The CEO (and the CEO office, view only) also open the bills
+ * Finance sent to the CEO, whatever company they belong to: the CEO Dashboard has no company selector.
+ */
+const authorizeBillView = async (req, res, next) => {
+  try {
+    if (require('../utils/executiveAccess').canViewCeoForwardedQueue(req.user) && mongoose.Types.ObjectId.isValid(req.params.id)) {
+      const bill = await AccountsPayable.findOne({ _id: req.params.id, 'workflowHistory.toStatus': 'Forwarded to CEO' })
+        .select('companyId').lean();
+      if (bill) {
+        if (bill.companyId) req.headers['x-finance-company-id'] = String(bill.companyId);
+        return next();
+      }
+    }
+  } catch (err) {
+    return next(err);
+  }
+  return authorize('super_admin', 'admin', 'finance_manager')(req, res, next);
+};
+
 router.get('/accounts-payable/:id',
-  authorize('super_admin', 'admin', 'finance_manager'),
+  authorizeBillView,
   asyncHandler(async (req, res) => {
     const { q, companyId, company } = await financeScope(req);
     let bill = await AccountsPayable.findOne(q({ _id: req.params.id }))
@@ -5331,6 +5355,8 @@ router.get('/accounts-payable',
   })
 );
 
+const { AT_CEO, CEO_RETURNED, goesToCeo, addHistory: addBillHistory, notifyCeo: notifyCeoOfBill, notifyInitiator: notifyBillInitiator } = require('../utils/financeBillCeoStep');
+
 const COA_DEPT_APPROVAL_ROLE_LABELS = ['Sr Manager Finance', 'GM Finance'];
 
 const normalizeCoaDepartmentApproverIds = (body = {}) => {
@@ -5436,7 +5462,7 @@ const sanitizeVendorBillAttachments = (list, userId) => {
 };
 
 // @route   POST /api/finance/accounts-payable
-// @desc    Create Chart of Accounts vendor bill (department approval → audit → finance)
+// @desc    Create Chart of Accounts vendor bill (department approval → CEO → finance)
 // @access  Private (Finance and Admin)
 router.post('/accounts-payable',
   authorize('super_admin', 'admin', 'finance_manager'),
@@ -5571,7 +5597,7 @@ router.post('/accounts-payable',
 
     res.status(201).json({
       success: true,
-      message: 'Bill created and sent for department approval (Sr Manager Finance → GM Finance). After approval it goes to Audit, then Finance.',
+      message: 'Bill created and sent for department approval (Sr Manager Finance → GM Finance). After approval it goes to the CEO, then Finance.',
       data: apEntry
     });
   })
@@ -5668,7 +5694,9 @@ router.post('/accounts-payable/:id/department-approve',
     const roleLabel = bill.approvalChain[pendingIndex].roleLabel || COA_DEPT_APPROVAL_ROLE_LABELS[pendingIndex] || 'Department Approver';
     const previousStatus = bill.approvalStatus;
     const allApproved = (bill.approvalChain || []).every((step) => step.status === 'approved' || step.status === 'skipped');
-    // GRN bills (Procurement) share this chain: one Procurement approval authority, then Pre-Audit
+    // GRN bills (Procurement) share this chain: one Procurement approval authority, then Pre-Audit.
+    // Bills Finance raises itself go to the CEO instead.
+    const toCeo = goesToCeo(bill);
     const historyModule = (bill.linkedGRNs || []).length ? 'Procurement' : 'Finance';
     const chainLabels = (bill.approvalChain || []).map((step) => step.roleLabel).filter(Boolean).join(' / ')
       || COA_DEPT_APPROVAL_ROLE_LABELS.join(' / ');
@@ -5678,7 +5706,7 @@ router.post('/accounts-payable/:id/department-approve',
       bill.approvalStatus = 'Approved';
       bill.approvedBy = userId;
       bill.approvedAt = new Date();
-      bill.status = 'Pending Audit';
+      bill.status = toCeo ? AT_CEO : 'Pending Audit';
       bill.workflowHistory.push({
         fromStatus: previousStatus,
         toStatus: 'Approved',
@@ -5689,10 +5717,10 @@ router.post('/accounts-payable/:id/department-approve',
       });
       bill.workflowHistory.push({
         fromStatus: 'Approved',
-        toStatus: 'Pending Audit',
+        toStatus: bill.status,
         changedBy: userId,
-        changedAt: new Date(),
-        comments: `Sent to Pre-Audit after department approval (${chainLabels})`,
+        changedAt: new Date(Date.now() + 1), // keeps the two steps in order when sorted by time
+        comments: `Sent to ${toCeo ? 'CEO' : 'Pre-Audit'} after department approval (${chainLabels})`,
         module: historyModule
       });
     } else {
@@ -5709,7 +5737,8 @@ router.post('/accounts-payable/:id/department-approve',
     await bill.save();
 
     if (allApproved) {
-      await notifyCoaBillAuditQueue({ actorId: userId, bill });
+      if (toCeo) await notifyCeoOfBill(bill, userId);
+      else await notifyCoaBillAuditQueue({ actorId: userId, bill });
     } else if (historyModule === 'Procurement') {
       // GRN bill: tell the next approval authority (e.g. Sr Manager Procurement) it is their turn
       const next = (bill.approvalChain || []).find((step) => step.status === 'pending');
@@ -5748,7 +5777,7 @@ router.post('/accounts-payable/:id/department-approve',
     res.json({
       success: true,
       message: allApproved
-        ? 'Department approval complete. Bill sent to Pre-Audit.'
+        ? `Department approval complete. Bill sent to ${toCeo ? 'the CEO' : 'Pre-Audit'}.`
         : 'Department approval recorded.',
       data: populated
     });
@@ -5838,6 +5867,113 @@ router.post('/accounts-payable/:id/department-reject',
       .populate('createdBy', 'firstName lastName email');
 
     res.json({ success: true, message: 'Bill rejected at department approval', data: populated });
+  })
+);
+
+/** Finance bill waiting for the CEO, or null after an error response was sent. */
+const loadFinanceBillAtCeo = async (req, res) => {
+  if (!require('../utils/executiveAccess').isDesignatedCeoApprover(req.user)) {
+    res.status(403).json({ success: false, message: 'Only the CEO can approve or reject this bill' });
+    return null;
+  }
+  const bill = mongoose.Types.ObjectId.isValid(req.params.id) ? await AccountsPayable.findById(req.params.id) : null;
+  if (!bill) {
+    res.status(404).json({ success: false, message: 'Bill not found' });
+    return null;
+  }
+  if (bill.status !== AT_CEO) {
+    res.status(400).json({ success: false, message: 'This bill is not waiting for the CEO' });
+    return null;
+  }
+  return bill;
+};
+
+// @route   PUT /api/finance/accounts-payable/:id/ceo-approve
+// @desc    CEO approves a bill raised by Finance → journal posted, bill is with Finance for payment
+// @access  Private (CEO)
+router.put('/accounts-payable/:id/ceo-approve',
+  asyncHandler(async (req, res) => {
+    const bill = await loadFinanceBillAtCeo(req, res);
+    if (!bill) return;
+    const actorId = req.user._id || req.user.id;
+    addBillHistory(bill, { from: AT_CEO, to: 'approved', actorId, comments: String(req.body?.comments || '').trim() || 'CEO approved', module: 'CEO' });
+    bill.status = 'approved';
+    bill.lastModifiedBy = actorId;
+    await bill.save();
+
+    // The journal waits for this approval (bill is created with skipJournal)
+    let post;
+    try {
+      post = await FinanceHelper.postAPBillJournalIfMissing(bill, actorId);
+      if (post?.posted) {
+        addBillHistory(bill, { from: 'approved', to: 'Posted to Finance GL', actorId, comments: 'AP journal posted after CEO approval', module: 'Finance' });
+        await bill.save();
+      }
+    } catch (postErr) {
+      console.error('Failed to post finance bill journal after CEO approval:', postErr);
+      post = { posted: false, error: postErr.message };
+    }
+    const message = post?.error
+      ? `CEO approved, but Finance posting needs attention: ${post.error}`
+      : 'CEO approved — bill is with Finance for payment';
+    await notifyBillInitiator(bill, actorId, { title: `Bill ${bill.billNumber || ''} approved by CEO`, message, type: post?.error ? 'warning' : 'success' });
+    res.json({ success: true, message, data: { _id: bill._id, status: bill.status, financePost: post } });
+  })
+);
+
+// @route   PUT /api/finance/accounts-payable/:id/ceo-reject
+// @desc    CEO sends a bill raised by Finance back to its initiator for correction
+// @access  Private (CEO)
+router.put('/accounts-payable/:id/ceo-reject',
+  asyncHandler(async (req, res) => {
+    const bill = await loadFinanceBillAtCeo(req, res);
+    if (!bill) return;
+    const reason = String(req.body?.comments || req.body?.rejectionReason || '').trim();
+    if (!reason) return res.status(400).json({ success: false, message: 'Please write the reason' });
+    const actorId = req.user._id || req.user.id;
+    const points = (Array.isArray(req.body?.observations) ? req.body.observations : [])
+      .map((o) => ({ text: String(o?.observation || '').trim(), severity: o?.severity }))
+      .filter((o) => o.text);
+    if (!Array.isArray(bill.observations)) bill.observations = [];
+    (points.length ? points : [{ text: reason }]).forEach((o) => bill.observations.push({
+      observation: o.text,
+      severity: ['low', 'medium', 'high', 'critical'].includes(o.severity) ? o.severity : 'medium',
+      addedBy: actorId, addedAt: new Date(), resolved: false
+    }));
+    addBillHistory(bill, { from: AT_CEO, to: CEO_RETURNED, actorId, comments: reason, module: 'CEO' });
+    bill.status = CEO_RETURNED;
+    bill.lastModifiedBy = actorId;
+    await bill.save();
+    await notifyBillInitiator(bill, actorId, {
+      title: `Bill ${bill.billNumber || ''} returned by CEO`, message: `Returned for correction: ${reason}`, type: 'warning'
+    });
+    res.json({ success: true, message: 'Bill sent back to its initiator for correction', data: { _id: bill._id, status: bill.status } });
+  })
+);
+
+// @route   POST /api/finance/accounts-payable/:id/resubmit-to-ceo
+// @desc    Send a corrected bill back to the CEO (department approvals stay as signed)
+// @access  Private (Finance and Admin)
+router.post('/accounts-payable/:id/resubmit-to-ceo',
+  authorize('super_admin', 'admin', 'finance_manager', 'general_manager'),
+  asyncHandler(async (req, res) => {
+    const bill = await AccountsPayable.findById(req.params.id);
+    if (!bill) return res.status(404).json({ success: false, message: 'Bill not found' });
+    if (bill.status !== CEO_RETURNED) {
+      return res.status(400).json({ success: false, message: 'Only bills returned by the CEO can be sent back to the CEO' });
+    }
+    const actorId = req.user._id || req.user.id;
+    addBillHistory(bill, { from: CEO_RETURNED, to: AT_CEO, actorId, comments: String(req.body?.comments || '').trim() || 'Corrected and sent back to the CEO', module: 'Finance' });
+    (bill.observations || []).forEach((obs) => { if (!obs.resolved) obs.resolved = true; });
+    bill.status = AT_CEO;
+    bill.lastModifiedBy = actorId;
+    await bill.save();
+    await notifyCeoOfBill(bill, actorId);
+    const populated = await AccountsPayable.findById(bill._id)
+      .populate('createdBy', 'firstName lastName email')
+      .populate('approvalChain.approver', 'firstName lastName email employeeId digitalSignature')
+      .populate('observations.addedBy', 'firstName lastName email');
+    res.json({ success: true, message: 'Bill sent back to the CEO', data: populated });
   })
 );
 

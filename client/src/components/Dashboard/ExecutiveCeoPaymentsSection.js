@@ -960,6 +960,11 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
         const r = await utilityBillService.getUtilityBill(item._id);
         fullDoc = { ...item, ...(r?.data || {}) };
       } catch (_) {}
+    } else if (item.isVendorBill) {
+      try {
+        const r = await api.get(`/finance/accounts-payable/${item._id}`);
+        fullDoc = { ...item, ...(r.data?.data || {}) };
+      } catch (_) {}
     }
     setWorkflowHistoryDialog({ open: true, settlement: fullDoc });
   };
@@ -1088,6 +1093,9 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
           digitalSignature: effectiveSig
         });
         toast.success(`Utility bill ${item.displayRef} approved`);
+      } else if (item.isVendorBill && ceoStep) {
+        const res = await api.put(`/finance/accounts-payable/${item._id}/ceo-approve`, { comments: approvalComments });
+        toast.success(res.data?.message || `Bill ${item.displayRef} approved`);
       } else if (item.isVendorBill) {
         await api.post(`/finance/accounts-payable/${item._id}/department-approve`, {
           comments: approvalComments || 'Approved'
@@ -1191,6 +1199,8 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
         await api.put(`/utility-bills/${item._id}/ceo-reject`, { comments: rejectionComments, observations: validObs });
       } else if (item.isUtilityBill) {
         await utilityBillService.rejectUtilityBill(item._id, rejectionComments);
+      } else if (item.isVendorBill && ceoStep) {
+        await api.put(`/finance/accounts-payable/${item._id}/ceo-reject`, { comments: rejectionComments, observations: validObs });
       } else if (item.isVendorBill) {
         await api.post(`/finance/accounts-payable/${item._id}/department-reject`, {
           rejectionReason: rejectionComments,

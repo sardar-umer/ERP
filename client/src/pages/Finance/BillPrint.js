@@ -23,7 +23,7 @@ import { formatDate } from '../../utils/dateUtils';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { printTovusElement } from '../../utils/tovusPrintBrand';
-import { auditSignatureEntries } from '../../utils/auditSignatureEntries';
+import { auditSignatureEntries, isFinanceCeoBill } from '../../utils/auditSignatureEntries';
 
 import LightDocument from '../../theme/LightDocument';
 const STATUS_COLOR = {
@@ -201,6 +201,21 @@ export default function BillPrint() {
       }
     }
 
+    // Bills raised by Finance: Sr Manager Finance → GM Finance
+    if (isFinanceCeoBill(bill)) {
+      bill.approvalChain.forEach((step, idx) => {
+        const signed = step.status === 'approved';
+        rows.push({
+          authority: step.roleLabel || (idx === 0 ? 'Sr Manager Finance' : 'GM Finance'),
+          name: userDisplayName(step.approver),
+          status: signed ? 'Approved' : 'Pending',
+          signatureUser: signed ? step.approver : null,
+          signaturePath: signed ? (step.approver?.digitalSignature || '') : '',
+          dateTime: signed && step.actedAt ? formatDateTime(step.actedAt) : '-'
+        });
+      });
+    }
+
     // 3. Pre-Audit & 4. Audit Director
     const auditHistory = (isCentralizedStore && srcBill && Array.isArray(srcBill.workflowHistory) && srcBill.workflowHistory.length > 0)
       ? [...srcBill.workflowHistory]
@@ -208,8 +223,9 @@ export default function BillPrint() {
 
     // Only real audit actions sign these rows (a resubmit after a Finance return keeps the audit status but is not an approval)
     const { preAuditEntry, directorEntry, ceoEntry, showCeo } = auditSignatureEntries(auditHistory);
+    const ceoOnly = isFinanceCeoBill(bill); // raised by Finance: CEO signs, no audit step
 
-    rows.push({
+    if (!ceoOnly) rows.push({
       authority: 'Pre-Audit Authority',
       name: userDisplayName(preAuditEntry?.changedBy),
       status: preAuditEntry ? 'Approved' : 'Pending',
@@ -218,7 +234,7 @@ export default function BillPrint() {
       dateTime: preAuditEntry?.changedAt ? formatDateTime(preAuditEntry.changedAt) : '-'
     });
 
-    rows.push({
+    if (!ceoOnly) rows.push({
       authority: 'Audit Director',
       name: userDisplayName(directorEntry?.changedBy),
       status: directorEntry ? 'Approved' : 'Pending',
@@ -227,8 +243,8 @@ export default function BillPrint() {
       dateTime: directorEntry?.changedAt ? formatDateTime(directorEntry.changedAt) : '-'
     });
 
-    // Store bills: the CEO approves after the Audit Director
-    if (isCentralizedStore && srcBill?.useCentralizedStore && showCeo) {
+    // Store bills: the CEO approves after the Audit Director; Finance's own bills: after GM Finance
+    if (ceoOnly || (isCentralizedStore && srcBill?.useCentralizedStore && showCeo)) {
       rows.push({
         authority: 'CEO',
         name: userDisplayName(ceoEntry?.changedBy),

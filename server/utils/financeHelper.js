@@ -1740,6 +1740,7 @@ const FinanceHelper = {
       const ApPayment = require('./apPaymentApplication');
       const bill = await AccountsPayable.findById(billId);
       if (!bill) throw new Error('Bill not found');
+      require('./financeBillCeoStep').assertCeoDone(bill);
 
       const {
         amount,
@@ -1961,6 +1962,7 @@ const FinanceHelper = {
       for (const item of bills) {
         const bill = await AccountsPayable.findById(item.billId).populate('vendor');
         if (!bill) throw new Error(`Bill not found: ${item.billId}`);
+        require('./financeBillCeoStep').assertCeoDone(bill);
 
         const amount_ = Math.round((Number(item.amount) || 0) * 100) / 100;
         const balance = FinanceHelper.getAPOutstanding(bill);
@@ -2947,6 +2949,7 @@ const FinanceHelper = {
     const ApPayment = require('./apPaymentApplication');
     const bill = await AccountsPayable.findById(billId);
     if (!bill) throw new Error('Bill not found');
+    require('./financeBillCeoStep').assertCeoDone(bill);
     if (bill.isAdvanceBill) throw new Error(`${bill.billNumber} is an advance bill — pay it from the bank; advances are applied to the vendor's real bill`);
 
     let remainingBill = FinanceHelper.getAPOutstanding(bill);

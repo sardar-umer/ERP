@@ -230,6 +230,9 @@ const accountsPayableSchema = new mongoose.Schema({
       'Pending Audit',
       'Forwarded to Audit Director',
       'Returned from Audit',
+      // Bills raised by Finance: CEO instead of Audit (utils/financeBillCeoStep)
+      'Forwarded to CEO',
+      'Returned from CEO',
       // Finance returned to initiator for correction — dept approvalChain stays intact
       'Returned from Finance'
     ],
@@ -690,9 +693,9 @@ accountsPayableSchema.pre('save', function(next) {
 
   // Update status based on balance and approval (a cancelled / voided bill stays cancelled)
   const settled = (this.amountPaid || 0) + (this.advanceApplied || 0);
-  // A bill still with Audit, or sent back for correction, keeps that status until the review moves it on —
+  // A bill still with Audit or the CEO, or sent back for correction, keeps that status until the review moves it on —
   // a passed due date must not pull it out of the review queue.
-  const inReview = ['Pending Audit', 'Forwarded to Audit Director', 'Returned from Audit', 'Returned from Finance'].includes(this.status);
+  const inReview = ['Pending Audit', 'Forwarded to Audit Director', 'Returned from Audit', 'Forwarded to CEO', 'Returned from CEO', 'Returned from Finance'].includes(this.status);
   if (this.status === 'cancelled' || (inReview && settled <= 0)) {
     // no status recalculation
   } else if (this.balanceDue <= 0 && settled > 0) {

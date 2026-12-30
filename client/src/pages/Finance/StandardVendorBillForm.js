@@ -1219,7 +1219,7 @@ const StandardVendorBillForm = ({ onSwitchToStoreBill }) => {
             Department Approval Authorities
           </Typography>
           <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 2 }}>
-            Like Centralized Store bills: first department approval (Sr Manager Finance → GM Finance), then Audit, then Finance creates the voucher.
+            First department approval (Sr Manager Finance → GM Finance), then the CEO, then Finance creates the voucher.
             This is not Finance voucher approval authorities.
           </Typography>
           <Grid container spacing={2}>

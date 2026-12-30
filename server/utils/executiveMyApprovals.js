@@ -997,15 +997,19 @@ async function fetchVendorBillsForUser(user, ceoIds = []) {
     });
   }
 
-  const docs = await AccountsPayable.find({
-    approvalStatus: 'Submitted',
-    $or: or,
-    status: { $nin: ['paid', 'cancelled', 'void', 'approved', 'partial'] }
-  })
+  // Department step waiting on this user, or (CEO; PS views) bills raised by Finance that now wait for the CEO
+  const queues = [{ approvalStatus: 'Submitted', $or: or, status: { $nin: ['paid', 'cancelled', 'void', 'approved', 'partial'] } }];
+  if (canViewCeoQueue) queues.push({ status: 'Forwarded to CEO' });
+  const isCeo = isDesignatedCeoApprover(user);
+  const chainAction = (b) => (b.status === 'Forwarded to CEO'
+    ? { include: true, canAct: isCeo, ceoViewOnly: !isCeo }
+    : resolveSequentialChainAction(Array.isArray(b.approvalChain) ? b.approvalChain : [], user, ceoIds));
+
+  const docs = await AccountsPayable.find({ $or: queues })
     .select('billNumber billDate totalAmount status approvalStatus vendor vendorName company companyId notes approvalChain module referenceType linkedGRNs updatedAt')
     .populate('companyId', 'name companyCode')
     .sort({ updatedAt: -1 })
-    .limit(50)
+    .limit(300)
     .lean()
     .catch(() => []);
 
@@ -1015,13 +1019,11 @@ async function fetchVendorBillsForUser(user, ceoIds = []) {
       const id = String(b._id);
       if (seen.has(id)) return false;
       seen.add(id);
-      const chain = Array.isArray(b.approvalChain) ? b.approvalChain : [];
-      const { include } = resolveSequentialChainAction(chain, user, ceoIds);
-      return include;
+      return chainAction(b).include;
     })
     .map((b) => {
-      const chain = Array.isArray(b.approvalChain) ? b.approvalChain : [];
-      const { include, canAct, ceoViewOnly } = resolveSequentialChainAction(chain, user, ceoIds);
+      const atCeo = b.status === 'Forwarded to CEO';
+      const { include, canAct, ceoViewOnly } = chainAction(b);
       if (!include || (!canAct && !ceoViewOnly)) return null;
       // GRN bills raised in Procurement wait on one Procurement approval authority
       const isGrnBill = Array.isArray(b.linkedGRNs) && b.linkedGRNs.length > 0;
@@ -1030,12 +1032,13 @@ async function fetchVendorBillsForUser(user, ceoIds = []) {
         type: 'vendor_bill',
         itemType: isGrnBill ? 'GRN Vendor Bill' : 'Chart of Accounts Bill',
         number: b.billNumber,
-        status: b.approvalStatus || b.status,
+        status: atCeo ? b.status : (b.approvalStatus || b.status),
         date: b.billDate || b.updatedAt,
         amount: b.totalAmount,
         party: b.vendorName || b.vendor?.name,
         company: resolveCompanyLabel(b),
-        subtitle: b.notes || (isGrnBill ? 'Pending approval authority (Procurement)' : 'Pending department approval (Finance)'),
+        subtitle: b.notes || (isGrnBill ? 'Pending approval authority (Procurement)'
+          : atCeo ? 'Approved by Finance management — waiting for CEO' : 'Pending department approval (Finance)'),
         department: isGrnBill ? 'Procurement' : 'Finance',
         path: isGrnBill ? `/procurement/vendor-bills?bill=${b._id}` : `/finance/accounts-payable`,
         ceoViewOnly,

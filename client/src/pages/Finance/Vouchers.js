@@ -64,7 +64,7 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import { scopeComparativeToDocumentLot } from '../../utils/comparativeQuoteItemMatch';
 import { printTovusDocumentsIn } from '../../utils/tovusPrintBrand';
 import { usePrintGate, BlockBrowserPrint } from '../../components/Finance/PrintGate';
-import { auditSignatureEntries } from '../../utils/auditSignatureEntries';
+import { auditSignatureEntries, isFinanceCeoBill } from '../../utils/auditSignatureEntries';
 
 import LightDocument from '../../theme/LightDocument';
 import PurchaseRequestDocument from '../../components/Procurement/PurchaseRequestDocument';
@@ -1722,14 +1722,30 @@ const Vouchers = () => {
                             }
                           }
 
+                          // Bills raised by Finance: Sr Manager Finance → GM Finance
+                          if (isFinanceCeoBill(b)) {
+                            b.approvalChain.forEach((step, idx) => {
+                              const signed = step.status === 'approved';
+                              rows.push({
+                                authority: step.roleLabel || (idx === 0 ? 'Sr Manager Finance' : 'GM Finance'),
+                                name: userDisplayName(step.approver),
+                                status: signed ? 'Approved' : 'Pending',
+                                signatureUser: signed ? step.approver : null,
+                                signaturePath: signed ? (step.approver?.digitalSignature || '') : '',
+                                dateTime: signed && step.actedAt ? formatDateTime(step.actedAt) : '-'
+                              });
+                            });
+                          }
+
                           // 3. Pre-Audit & 4. Audit Director
                           const auditHistory = (isCentralizedStore && srcBill && Array.isArray(srcBill.workflowHistory) && srcBill.workflowHistory.length > 0)
                             ? [...srcBill.workflowHistory]
                             : (Array.isArray(b?.workflowHistory) ? [...b.workflowHistory] : []);
 
                           const { preAuditEntry, directorEntry, ceoEntry, showCeo } = auditSignatureEntries(auditHistory);
+                          const ceoOnly = isFinanceCeoBill(b); // raised by Finance: CEO signs, no audit step
 
-                          rows.push({
+                          if (!ceoOnly) rows.push({
                             authority: 'Pre-Audit Authority',
                             name: userDisplayName(preAuditEntry?.changedBy),
                             status: preAuditEntry ? 'Approved' : 'Pending',
@@ -1738,7 +1754,7 @@ const Vouchers = () => {
                             dateTime: preAuditEntry?.changedAt ? formatDateTime(preAuditEntry.changedAt) : '-'
                           });
 
-                          rows.push({
+                          if (!ceoOnly) rows.push({
                             authority: 'Audit Director',
                             name: userDisplayName(directorEntry?.changedBy),
                             status: directorEntry ? 'Approved' : 'Pending',
@@ -1747,8 +1763,8 @@ const Vouchers = () => {
                             dateTime: directorEntry?.changedAt ? formatDateTime(directorEntry.changedAt) : '-'
                           });
 
-                          // Store bills: the CEO approves after the Audit Director
-                          if (isCentralizedStore && srcBill?.useCentralizedStore && showCeo) {
+                          // Store bills: the CEO approves after the Audit Director; Finance's own bills: after GM Finance
+                          if (ceoOnly || (isCentralizedStore && srcBill?.useCentralizedStore && showCeo)) {
                             rows.push({
                               authority: 'CEO',
                               name: userDisplayName(ceoEntry?.changedBy),

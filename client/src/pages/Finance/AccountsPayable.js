@@ -105,7 +105,7 @@ import {
 } from '../../services/financeApprovalAuthorityService';
 import { useFinanceCompany } from '../../context/FinanceCompanyContext';
 import FinanceCompanySelector from '../../components/Finance/FinanceCompanySelector';
-import { auditSignatureEntries } from '../../utils/auditSignatureEntries';
+import { auditSignatureEntries, isFinanceCeoBill } from '../../utils/auditSignatureEntries';
 import WorkflowHistoryDialog from '../../components/WorkflowHistoryDialog';
 import QuickbooksPayBillsModal from '../../components/Finance/QuickbooksPayBillsModal';
 import { AuditActionAttachmentsPanel } from '../../components/Audit/AuditActionAttachments';
@@ -222,7 +222,7 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
 
   const canEditVendorBill = (bill) => {
     if (!bill) return false;
-    if (['paid', 'partial', 'cancelled', 'Pending Audit', 'Forwarded to Audit Director'].includes(bill.status)) return false;
+    if (['paid', 'partial', 'cancelled', 'Pending Audit', 'Forwarded to Audit Director', 'Forwarded to CEO'].includes(bill.status)) return false;
     if (getSettledAmount(bill) > 0) return false;
     if (getSettlementPending(bill) > 0) return false;
     return true;
@@ -233,7 +233,7 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
     && bill.status !== 'paid'
     && getOutstanding(bill) > 0
     && bill.status !== 'draft'
-    && !['Pending Audit', 'Forwarded to Audit Director', 'Returned from Audit', 'Returned from Finance', 'cancelled'].includes(bill.status)
+    && !['Pending Audit', 'Forwarded to Audit Director', 'Returned from Audit', 'Forwarded to CEO', 'Returned from CEO', 'Returned from Finance', 'cancelled'].includes(bill.status)
     && bill.approvalStatus !== 'Submitted'
     && bill.approvalStatus !== 'Rejected';
 
@@ -301,6 +301,18 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
       fetchAccountsPayable();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to resubmit to Pre-Audit');
+    }
+  };
+
+  const handleResubmitToCeo = async (bill) => {
+    if (!bill?._id) return;
+    try {
+      const res = await api.post(`/finance/accounts-payable/${bill._id}/resubmit-to-ceo`);
+      toast.success(res.data?.message || 'Bill sent back to the CEO');
+      if (selectedBill?._id === bill._id && res.data?.data) setSelectedBill(res.data.data);
+      fetchAccountsPayable();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to send the bill to the CEO');
     }
   };
 
@@ -1866,7 +1878,9 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
       'PENDING AUDIT': 'info',
       'RETURNED FROM AUDIT': 'error',
       'RETURNED FROM FINANCE': 'warning',
-      'FORWARDED TO AUDIT DIRECTOR': 'primary'
+      'FORWARDED TO AUDIT DIRECTOR': 'primary',
+      'FORWARDED TO CEO': 'info',
+      'RETURNED FROM CEO': 'error'
     };
     return colorMap[status] || 'default';
   };
@@ -2073,6 +2087,8 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
                 <MenuItem value="unpaid">Unpaid / Unsettled</MenuItem>
                 <MenuItem value="in_payment_approval">In Payment Approval</MenuItem>
                 <MenuItem value="pending_dept_approval">Pending Dept Approval</MenuItem>
+                <MenuItem value="Forwarded to CEO">With CEO</MenuItem>
+                <MenuItem value="Returned from CEO">Returned from CEO</MenuItem>
                 <MenuItem value="draft">Draft</MenuItem>
                 <MenuItem value="received">Received</MenuItem>
                 <MenuItem value="approved">Approved</MenuItem>
@@ -2564,7 +2580,7 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
                             {bill.status !== 'paid'
                               && outstanding > 0
                               && bill.status !== 'draft'
-                              && !['Pending Audit', 'Forwarded to Audit Director', 'Returned from Audit', 'Returned from Finance'].includes(bill.status)
+                              && !['Pending Audit', 'Forwarded to Audit Director', 'Returned from Audit', 'Forwarded to CEO', 'Returned from CEO', 'Returned from Finance'].includes(bill.status)
                               && bill.approvalStatus !== 'Submitted'
                               && bill.approvalStatus !== 'Rejected' && (
                               <Tooltip title="Make Payment">
@@ -2587,6 +2603,13 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
                                 </IconButton>
                               </Tooltip>
                             )}
+                            {bill.status === 'Returned from CEO' && (
+                              <Tooltip title="Corrected — send back to the CEO">
+                                <IconButton size="small" color="warning" onClick={() => handleResubmitToCeo(bill)}>
+                                  <SendIcon fontSize="small" />
+                                </IconButton>
+                              </Tooltip>
+                            )}
                             {canResubmitToFinance(bill) && (
                               <Tooltip title="Resubmit to Finance (no re-approval needed)">
                                 <IconButton size="small" color="primary" onClick={() => handleResubmitToFinance(bill)}>
@@ -2594,7 +2617,7 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
                                 </IconButton>
                               </Tooltip>
                             )}
-                            <Tooltip title={canEditVendorBill(bill) ? 'Edit Bill' : 'Cannot edit after payment / while in audit'}>
+                            <Tooltip title={canEditVendorBill(bill) ? 'Edit Bill' : 'Cannot edit after payment / while with Audit or the CEO'}>
                               <span>
                                 <IconButton size="small" onClick={() => handleOpenEdit(bill)} disabled={!canEditVendorBill(bill)}>
                                   <EditIcon fontSize="small" />
@@ -3064,7 +3087,11 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
                           e.toStatus?.startsWith('Approved (from')
                         );
 
-                        rows.push({
+                        // Bills raised by Finance: the CEO signs, there is no audit step
+                        const ceoOnly = isFinanceCeoBill(selectedBill);
+                        const ceoSign = ceoOnly ? auditSignatureEntries(auditHistory).ceoEntry : storeSigns?.ceoEntry;
+
+                        if (!ceoOnly) rows.push({
                           authority: 'Pre-Audit Authority',
                           name: userDisplayName(preAuditEntry?.changedBy),
                           signatureUser: preAuditEntry?.changedBy || null,
@@ -3072,7 +3099,7 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
                           dateTime: preAuditEntry?.changedAt ? formatDateTime(preAuditEntry.changedAt) : '-'
                         });
 
-                        rows.push({
+                        if (!ceoOnly) rows.push({
                           authority: 'Audit Director',
                           name: userDisplayName(directorEntry?.changedBy),
                           signatureUser: directorEntry?.changedBy || null,
@@ -3080,13 +3107,13 @@ const AccountsPayable = ({ embedPayBillId = null, embedViewBillId = null, onEmbe
                           dateTime: directorEntry?.changedAt ? formatDateTime(directorEntry.changedAt) : '-'
                         });
 
-                        if (storeSigns?.showCeo && srcBill?.useCentralizedStore) {
+                        if (ceoOnly || (storeSigns?.showCeo && srcBill?.useCentralizedStore)) {
                           rows.push({
                             authority: 'CEO',
-                            name: userDisplayName(storeSigns.ceoEntry?.changedBy),
-                            signatureUser: storeSigns.ceoEntry?.changedBy || null,
-                            signaturePath: storeSigns.ceoEntry?.changedBy?.digitalSignature || '',
-                            dateTime: storeSigns.ceoEntry?.changedAt ? formatDateTime(storeSigns.ceoEntry.changedAt) : '-'
+                            name: userDisplayName(ceoSign?.changedBy),
+                            signatureUser: ceoSign?.changedBy || null,
+                            signaturePath: ceoSign?.changedBy?.digitalSignature || '',
+                            dateTime: ceoSign?.changedAt ? formatDateTime(ceoSign.changedAt) : '-'
                           });
                         }
 

@@ -29,8 +29,18 @@ export const isAuditDirectorApproval = (e) => {
   return false;
 };
 
-/** The CEO's own approval of a Centralized Store bill (not a later step that only carries the status along). */
-export const isCeoApproval = (e) => norm(e?.fromStatus) === 'forwarded to ceo' && norm(e?.toStatus) === 'approved (from forwarded to ceo)';
+/** The CEO's own approval of a store bill or a bill raised by Finance (not a later step that only carries the status along). */
+export const isCeoApproval = (e) => norm(e?.fromStatus) === 'forwarded to ceo'
+  && ['approved', 'approved (from forwarded to ceo)'].includes(norm(e?.toStatus));
+
+/**
+ * Bill raised in Finance (New Bill): Sr Manager Finance → GM Finance → CEO → Finance, without Audit.
+ * Older ones that already went to Audit keep their audit rows.
+ */
+export const isFinanceCeoBill = (bill) => bill?.referenceType === 'manual'
+  && !(bill.linkedGRNs || []).length
+  && (bill.approvalChain || []).length > 0
+  && !(bill.workflowHistory || []).some((e) => AUDIT_QUEUE.includes(norm(e?.toStatus)));
 
 /** History since the CEO last returned the bill: signatures given before that must be given again. */
 export const currentApprovalRound = (workflowHistory) => {
