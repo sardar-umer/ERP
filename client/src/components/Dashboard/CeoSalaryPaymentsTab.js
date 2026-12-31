@@ -81,7 +81,7 @@ function PaymentCard({ p, onView }) {
           {p.payingCompanyName && p.payingCompanyName !== p.companyName ? (
             <Typography variant="caption" color="text.secondary" display="block">Paid by {p.payingCompanyName}</Typography>
           ) : null}
-          {p.isAdvance ? <Chip label="Advance salary" size="small" color="success" sx={{ mt: 0.5, height: 20, fontSize: '0.7rem' }} /> : null}
+          {p.isAdvance || p.advanceBatchNumber ? <Chip label={p.isAdvance ? 'Advance salary' : 'Left employees'} size="small" color={p.isAdvance ? 'success' : 'secondary'} sx={{ mt: 0.5, height: 20, fontSize: '0.7rem' }} /> : null}
         </Box>
         <Box sx={{ textAlign: 'right', flexShrink: 0 }}>
           <Typography variant="caption" color="text.secondary" display="block">Net Paid</Typography>
@@ -169,7 +169,7 @@ function PaymentsTable({ title, rows, onView, emptyText }) {
                 </TableCell>
                 <TableCell>
                   {p.periodLabel}
-                  {p.isAdvance ? <Chip label="Advance salary" size="small" color="success" sx={{ ml: 0.5, height: 20, fontSize: '0.7rem' }} /> : null}
+                  {p.isAdvance || p.advanceBatchNumber ? <Chip label={p.isAdvance ? 'Advance salary' : 'Left employees'} size="small" color={p.isAdvance ? 'success' : 'secondary'} sx={{ ml: 0.5, height: 20, fontSize: '0.7rem' }} /> : null}
                 </TableCell>
                 <TableCell align="right">{p.employeeCount}</TableCell>
                 <TableCell align="right">{p.grossAmount ? fmt(p.grossAmount) : '—'}</TableCell>
@@ -453,7 +453,7 @@ export default function CeoSalaryPaymentsTab() {
         PaperProps={{ sx: isMobile ? {} : { width: 'min(96vw, 1400px)', maxWidth: '96vw' } }}
       >
         <DialogTitle sx={{ pb: 1 }}>
-          {view.payment ? `${view.payment.kind === 'manual' ? 'Manual Salary' : view.payment.isAdvance ? 'Advance Salary' : 'Payroll'} — ${scopeOf(view.payment)} — ${view.payment.periodLabel}` : ''}
+          {view.payment ? `${view.payment.kind === 'manual' ? 'Manual Salary' : view.payment.isAdvance ? 'Advance Salary' : view.payment.advanceBatchNumber ? 'Left Employees Payroll' : 'Payroll'} — ${scopeOf(view.payment)} — ${view.payment.periodLabel}` : ''}
         </DialogTitle>
         <DialogContent dividers>
           {view.payment ? (

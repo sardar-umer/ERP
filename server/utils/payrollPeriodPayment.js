@@ -19,6 +19,7 @@ const {
 } = require('./financeAuthoritySlots');
 const { withVoucherNarration } = require('./documentNarration');
 const { advanceSplitOf } = require('./advanceSalarySplit');
+const { paymentBatchName, paymentBatchSuffix } = require('./payrollBatchLabel');
 const { advanceBookedPayroll, advanceBalanceBooking } = require('./advanceFuelSync');
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -72,7 +73,8 @@ const postDraftJournal = async (je, userId) => {
 };
 
 /** advance = true: only advance salary payrolls; false: only the month's regular payrolls (never mixed) */
-// advanceBatchId: an advance payment pays exactly one batch (null = advances made before batches existed)
+// advanceBatchId: the payment pays exactly that batch, advance (ADV-…) or left employees (LEFT-…, advance false).
+// null = the month's general payroll, or advances made before batches existed
 const getPendingPayrollsForPeriod = async (month, year, { advance = false, advanceBatchId = null } = {}) => {
   const { month: m, year: y } = parsePeriod(month, year);
   return Payroll.find({
@@ -80,7 +82,7 @@ const getPendingPayrollsForPeriod = async (month, year, { advance = false, advan
     year: y,
     status: { $in: PAYROLL_FINAL_APPROVED_STATUSES },
     isAdvancePayroll: advance ? true : { $ne: true },
-    ...(advance ? { advanceBatch: advanceBatchId || null } : {}),
+    advanceBatch: advanceBatchId || null,
     // A salary on hold is never picked up by a new payment; it is paid only when released
     'salaryHold.isHeld': { $ne: true }
   }).populate({
@@ -158,9 +160,9 @@ const scopeLabel = (companyName, projectName) => (projectName ? `${companyName} 
 const MAX_REFERENCE_LENGTH = 100;
 
 /** Reference used when Finance types no cheque number. Too long: the company name is cut, the project name stays */
-const automaticPaymentReference = ({ month, year, advance, companyName, projectName }) => {
+const automaticPaymentReference = ({ month, year, advance, batchNumber = '', companyName, projectName }) => {
   const slug = (text) => text.replace(/[\s—]+/g, '-').replace(/-+/g, '-').toUpperCase();
-  const prefix = `${advance ? 'ADV-' : ''}PAYROLL-${month}-${year}-`;
+  const prefix = `${advance ? 'ADV-' : batchNumber ? `${batchNumber}-` : ''}PAYROLL-${month}-${year}-`;
   const full = `${prefix}${slug(scopeLabel(companyName, projectName))}`;
   if (full.length <= MAX_REFERENCE_LENGTH) return full;
   const project = projectName ? `-${slug(projectName)}`.slice(0, 50) : '';
@@ -487,10 +489,10 @@ const assertNoConflictingPaymentApplication = async (month, year, companyName, {
     // An advance salary payment and the month's regular payment of the same company are separate payments
     isAdvance: advance ? true : { $ne: true },
     // Each advance batch has its own payment: another batch's open payment never blocks this one
-    ...(advance ? { advanceBatch: advanceBatchId || null } : {}),
+    advanceBatch: advanceBatchId || null,
     workflowStatus: { $in: ['draft', 'pending_authority'] }
   };
-  companyName = `${scopeLabel(companyName, projectName)}${advance ? ` (advance salary${advanceBatchNumber ? ` ${advanceBatchNumber}` : ''})` : ''}`;
+  companyName = `${scopeLabel(companyName, projectName)}${paymentBatchSuffix({ isAdvance: advance, advanceBatchNumber })}`;
   if (excludeId) {
     query._id = { $ne: excludeId };
   }
@@ -520,13 +522,13 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
     excludeApplicationId = null,
     advance = false
   } = options;
-  // Advance payment: the one batch it pays (null = advances made before batches existed)
-  const advanceBatchId = advance && options.advanceBatchId ? options.advanceBatchId : null;
+  // The one batch this payment pays (null = the general payroll, or advances made before batches existed)
+  const advanceBatchId = options.advanceBatchId || null;
   let advanceBatchNumber = '';
   if (advanceBatchId) {
-    const batch = await require('../models/hr/PayrollAdvanceBatch').findById(advanceBatchId).select('batchNumber month year').lean();
-    if (!batch) {
-      const err = new Error('Advance salary batch not found');
+    const batch = await require('../models/hr/PayrollAdvanceBatch').findById(advanceBatchId).select('batchNumber month year kind').lean();
+    if (!batch || (batch.kind === 'left') === Boolean(advance)) {
+      const err = new Error('Payroll batch not found');
       err.statusCode = 400;
       throw err;
     }
@@ -560,7 +562,7 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
   const label = scopeLabel(normalizedCompany, projectName);
   // Regular payment: also pays the held balance (fuel + 5%) of this month's advance salaries
   const takenByOthers = await payrollIdsInOtherOpenPayments(m, y, excludeApplicationId);
-  const advanceBalanceRows = advance
+  const advanceBalanceRows = advance || advanceBatchId
     ? []
     : Array.isArray(options.advanceBalanceIdsOverride)
     // An existing payment rebuilt (salary hold): exactly its own advance balances, minus any put on hold
@@ -586,9 +588,9 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
     if (!payrolls.length && !advanceBalanceRows.length) {
       const inOther = scoped.map((row) => taken.get(String(row._id))).find(Boolean);
       const err = new Error(inOther
-        ? `All pending payrolls of ${label} are already in another open payment (${scopeLabel(inOther.companyName, inOther.projectName)}${inOther.isAdvance ? ` advance salary${inOther.advanceBatchNumber ? ` ${inOther.advanceBatchNumber}` : ''}` : ''}). Open, submit or delete that one first.`
-        : advance
-          ? `No approved advance salary payrolls${advanceBatchNumber ? ` of ${advanceBatchNumber}` : ''} to pay for ${label}`
+        ? `All pending payrolls of ${label} are already in another open payment (${scopeLabel(inOther.companyName, inOther.projectName)}${paymentBatchSuffix(inOther)}). Open, submit or delete that one first.`
+        : advance || advanceBatchId
+          ? `No approved payrolls of ${paymentBatchName({ isAdvance: advance, advanceBatchNumber })} to pay for ${label}`
           : `No pending AVP-approved payrolls to pay for ${label}`);
       err.statusCode = 400;
       throw err;
@@ -724,10 +726,10 @@ const buildPayrollPaymentContext = async (month, year, options = {}) => {
   }
 
   // Vouchers of an advance salary payment say so in every line ("Payroll December 2026 (advance salary) …")
-  const periodLabel = `${MONTH_NAMES[m]} ${y}${advance ? ` (advance salary${advanceBatchNumber ? ` ${advanceBatchNumber}` : ''})` : ''}`;
+  const periodLabel = `${MONTH_NAMES[m]} ${y}${paymentBatchSuffix({ isAdvance: advance, advanceBatchNumber })}`;
   const isCash = paymentMethod === 'cash';
   const postingDate = paymentDate ? new Date(paymentDate) : new Date();
-  const payRef = reference || automaticPaymentReference({ month: m, year: y, advance, companyName: normalizedCompany, projectName });
+  const payRef = reference || automaticPaymentReference({ month: m, year: y, advance, batchNumber: advanceBatchNumber, companyName: normalizedCompany, projectName });
   const narrationText = String(narration || '').trim();
 
   let journalLines = payrolls.length
@@ -1341,7 +1343,7 @@ const resolvePayrollVoucherSummaryForJournalEntry = async (journalEntryId) => {
 
   return {
     companyName: scopeLabel(app.companyName, app.projectName),
-    periodLabel: `${app.periodLabel || ''}${app.isAdvance ? ` (advance salary${app.advanceBatchNumber ? ` ${app.advanceBatchNumber}` : ''})` : ''}`,
+    periodLabel: `${app.periodLabel || ''}${paymentBatchSuffix(app)}`,
     isAdvance: Boolean(app.isAdvance),
     advanceBatchNumber: app.advanceBatchNumber || '',
     employeeCount: app.employeeCount || 0,

@@ -106,7 +106,8 @@ const payrollSchema = new mongoose.Schema({
     ref: 'User'
   },
   // Advance batch (ADV-2026-12-01): its own HR approval and Finance payment, never mixed with other batches
-  // or the month's regular approval. Older advances have none (they follow the monthly approval).
+  // or the month's regular approval. A LEFT-… batch (isAdvancePayroll false) is employees left out of the month's
+  // run: full salary, no split. Older advances have none (they follow the monthly approval).
   advanceBatch: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'PayrollAdvanceBatch',

@@ -78,6 +78,8 @@ import {
 import PayrollProrationBadge from '../../components/HR/PayrollProrationBadge';
 import SalaryAdvanceManagement from '../../components/HR/SalaryAdvanceManagement';
 import AdvanceSalaryDialog from '../../components/HR/AdvanceSalaryDialog';
+import LeftEmployeesPayrollDialog from '../../components/HR/LeftEmployeesPayrollDialog';
+import { isLeftPayroll } from '../../utils/payrollBatchLabel';
 import AdvanceBatchesSection from '../../components/HR/AdvanceBatchesSection';
 import ManualSalarySheet from '../../components/HR/ManualSalarySheet';
 import {
@@ -134,6 +136,7 @@ const Payroll = () => {
   const [salaryCutDialogOpen, setSalaryCutDialogOpen] = useState(false);
   const [bulkCreateLoading, setBulkCreateLoading] = useState(false);
   const [advanceSalaryDialogOpen, setAdvanceSalaryDialogOpen] = useState(false);
+  const [leftEmployeesDialogOpen, setLeftEmployeesDialogOpen] = useState(false);
   const [bulkCreateForm, setBulkCreateForm] = useState({
     month: (new Date().getMonth() + 1).toString().padStart(2, '0'),
     year: new Date().getFullYear()
@@ -421,8 +424,9 @@ const Payroll = () => {
       // They are the batch's own payrolls, shown again: nothing here approves, deletes or counts them twice.
       monthlyArray.filter((monthly) => !monthly.advanceBatch).forEach((monthly) => {
         const batches = monthlyArray.filter((b) => b.advanceBatch && b.month === monthly.month && b.year === monthly.year);
+        // Left employees batches (LEFT-…) are not listed: they get their full salary in their own row
         monthly.advanceLeftRows = batches.flatMap((b) => b.payrolls)
-          .filter((p) => p && p.employee)
+          .filter((p) => p && p.employee && p.isAdvancePayroll)
           .map((p) => ({ ...p, showLeftToPay: true }));
         monthly.advanceLeftAmount = monthly.advanceLeftRows.reduce((sum, p) => sum + advanceSplitOf(p).heldAmount, 0);
       });
@@ -666,7 +670,7 @@ const Payroll = () => {
     : { advanceBatch: 'none', label: '', rowKey: `${monthly.month}-${monthly.year}` });
   const monthSheetScope = (monthly) => (monthly?.advanceBatch
     ? rowExportScope(monthly)
-    : { advanceBatch: '', label: '', rowKey: `${monthly.month}-${monthly.year}` });
+    : { advanceBatch: 'general', label: '', rowKey: `${monthly.month}-${monthly.year}` });
   const scopeParams = (scope) => (scope?.advanceBatch ? { advanceBatch: scope.advanceBatch } : {});
   const scopeFileLabel = (periodLabel, scope) => (scope?.label ? `${periodLabel}-${scope.label}` : periodLabel);
 
@@ -1427,7 +1431,7 @@ const Payroll = () => {
   // Advance batch still in Draft: take the employee out of it (the server refuses once anyone approved the batch)
   const handleRemoveFromBatch = async (payroll) => {
     const name = `${payroll.employee?.firstName || ''} ${payroll.employee?.lastName || ''}`.trim();
-    if (!window.confirm(`Remove ${name || 'this employee'} from ${payroll.advanceBatchNumber}? Their advance salary payroll is deleted; you can add them again while the batch is in Draft.`)) return;
+    if (!window.confirm(`Remove ${name || 'this employee'} from ${payroll.advanceBatchNumber}? Their payroll in this batch is deleted; you can add them again while the batch is in Draft.`)) return;
     try {
       const res = await api.delete(`/payroll/${payroll._id}`);
       alert(res.data?.message || 'Removed from the batch');
@@ -1438,7 +1442,7 @@ const Payroll = () => {
   };
 
   const handleDeleteMonthlySummary = async (month, year, monthName) => {
-    if (window.confirm(`Are you sure you want to delete all Draft payrolls for ${monthName} ${year}? Advance salary batches are not deleted.`)) {
+    if (window.confirm(`Are you sure you want to delete all Draft payrolls for ${monthName} ${year}? Advance salary (ADV) and left employees (LEFT) rows are not deleted.`)) {
       try {
         const res = await api.delete(`/payroll/month/${year}/${month}`);
         alert(`${monthName} ${year}: ${res.data?.message || 'payroll deleted'}`);
@@ -1824,7 +1828,7 @@ Do you want to:
         <Typography variant="h4" component="h1" gutterBottom>
           Payroll Management
         </Typography>
-        <Box sx={{ display: 'flex', gap: 2 }}>
+        <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
           <Button
             variant="outlined"
             startIcon={<FuelIcon />}
@@ -1851,6 +1855,14 @@ Do you want to:
             color="secondary"
           >
             Bulk Create Payroll
+          </Button>
+          <Button
+            variant="outlined"
+            startIcon={<GroupWorkIcon />}
+            onClick={() => setLeftEmployeesDialogOpen(true)}
+            color="secondary"
+          >
+            Left Employees Payroll
           </Button>
           <Button
             variant="outlined"
@@ -2680,6 +2692,7 @@ Do you want to:
                       const monthKey = monthly.rowKey || `${monthly.month}-${monthly.year}`;
                       const periodKey = `${monthly.month}-${monthly.year}`;
                       const isBatchRow = Boolean(monthly.advanceBatch);
+                      const isLeftRow = isBatchRow && !monthly.advanceCount;
                       const isExpanded = expandedMonths.has(monthKey);
                       const draftCount = countDraftPayrolls(monthly.payrolls);
                       const approvalDoc = monthlyApprovals[periodKey];
@@ -2703,8 +2716,9 @@ Do you want to:
                                 <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', mt: 0.25 }}>
                                   {monthly.advanceCount < monthly.totalEmployees && (
                                     <Chip
-                                      label={`Payroll · ${monthly.totalEmployees - monthly.advanceCount}`}
+                                      label={`${isLeftRow ? 'Left employees' : 'Payroll'} · ${monthly.totalEmployees - monthly.advanceCount}`}
                                       size="small"
+                                      color={isLeftRow ? 'secondary' : 'default'}
                                       variant="outlined"
                                       sx={{ height: 20, fontSize: '0.7rem' }}
                                     />
@@ -2753,7 +2767,7 @@ Do you want to:
                             <TableCell>{formatCurrency(monthly.totalGrossSalary)}</TableCell>
                             <TableCell>
                               {/* Advance batch row: Net Pay = what the advance pays now (95% of salary + arrears / festival in full) */}
-                              {monthly.advanceBatch ? (
+                              {monthly.advanceCount && isBatchRow ? (
                                 <Tooltip title={`Full net ${formatCurrency(monthly.totalNetSalary)} — held ${formatCurrency(monthly.advanceHeldAmount)} (fuel + 5%) is paid with the monthly payroll`}>
                                   <span>{formatCurrency(monthly.advancePaidAmount)}</span>
                                 </Tooltip>
@@ -3052,6 +3066,9 @@ Do you want to:
                                                   {payroll.isManual && (
                                                     <Chip label="Manual" size="small" color="secondary" variant="outlined" sx={{ height: 20, fontSize: '0.7rem' }} />
                                                   )}
+                                                  {isLeftPayroll(payroll) && (
+                                                    <Chip label={payroll.advanceBatchNumber} size="small" color="secondary" variant="outlined" sx={{ height: 20, fontSize: '0.7rem' }} />
+                                                  )}
                                                   {payroll.isAdvancePayroll && (
                                                     <Tooltip title={`Advance salary${payroll.advanceBatchNumber ? ` ${payroll.advanceBatchNumber}` : ''}${payroll.advancePayrollDate ? ` made ${new Date(payroll.advancePayrollDate).toLocaleDateString('en-GB')}` : ''}${payroll.advancePayrollReason ? ` — ${payroll.advancePayrollReason}` : ''}`}>
                                                       <Chip
@@ -3270,6 +3287,12 @@ Do you want to:
             open={advanceSalaryDialogOpen}
             onClose={() => setAdvanceSalaryDialogOpen(false)}
             employees={employees}
+            onDone={() => { fetchPayrolls(); fetchStats(); }}
+          />
+
+          <LeftEmployeesPayrollDialog
+            open={leftEmployeesDialogOpen}
+            onClose={() => setLeftEmployeesDialogOpen(false)}
             onDone={() => { fetchPayrolls(); fetchStats(); }}
           />
 

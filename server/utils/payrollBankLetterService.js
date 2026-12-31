@@ -3,6 +3,7 @@ const CompanyBank = require('../models/finance/CompanyBank');
 const PayrollBankLetter = require('../models/finance/PayrollBankLetter');
 const SystemSettings = require('../models/general/SystemSettings');
 const { populateApplication } = require('./payrollPeriodPayment');
+const { paymentBatchSuffix } = require('./payrollBatchLabel');
 const { mapBankLetterRow } = require('./financePayrollQueue');
 
 const employeeDisplayName = (emp) =>
@@ -122,7 +123,7 @@ const buildLetterPayload = async (app) => {
     paymentApplicationId: app._id,
     journalEntryId: je?._id || app.journalEntryId,
     voucherNumber: je?.entryNumber || '',
-    periodLabel: `${app.periodLabel || ''}${app.isAdvance ? ` (advance salary${app.advanceBatchNumber ? ` ${app.advanceBatchNumber}` : ''})` : ''} — ${app.companyName}${app.projectName ? ` — ${app.projectName}` : ''}`.trim(),
+    periodLabel: `${app.periodLabel || ''}${paymentBatchSuffix(app)} — ${app.companyName}${app.projectName ? ` — ${app.projectName}` : ''}`.trim(),
     companyName: app.companyName,
     chequeNumber,
     reference: chequeNumber,
@@ -156,7 +157,7 @@ const recordBankLetterGeneration = async (app, { format = 'print', generatedBy, 
     journalEntryId: letter.journalEntryId,
     month: app.month,
     year: app.year,
-    periodLabel: `${app.periodLabel || ''}${app.isAdvance ? ` (advance salary${app.advanceBatchNumber ? ` ${app.advanceBatchNumber}` : ''})` : ''}`,
+    periodLabel: `${app.periodLabel || ''}${paymentBatchSuffix(app)}`,
     companyName: app.companyName,
     companyId: app.companyId || null,
     projectId: app.projectId || null,
@@ -218,7 +219,7 @@ const generateBankLetterForCompanyPayment = async (month, year, companyName, opt
     companyName: normalized,
     projectId: options.projectId || null,
     isAdvance: options.advance ? true : { $ne: true },
-    ...(options.advance ? { advanceBatch: options.advanceBatchId || null } : {}),
+    advanceBatch: options.advanceBatchId || null,
     workflowStatus: 'fully_approved'
   }).sort({ finalizedAt: -1, updatedAt: -1 });
 

@@ -9,6 +9,7 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const { asyncHandler } = require('../middleware/errorHandler');
+const { paymentBatchTitle } = require('../utils/payrollBatchLabel');
 const { FINANCE_AUTHORITY_SLOT_CONFIG } = require('../utils/financeAuthoritySlots');
 const CashApproval = require('../models/procurement/CashApproval');
 const JournalEntry = require('../models/finance/JournalEntry');
@@ -107,10 +108,10 @@ const TYPES = [
     approve: (id) => `/finance/payroll-period-payments/${id}/finance-approve`,
     reject: (id) => `/finance/payroll-period-payments/${id}/finance-reject`,
     describe: (d) => ({
-      number: `${d.periodLabel || `${MONTHS[d.month] || d.month} ${d.year}`}${d.isAdvance ? ` — Advance salary${d.advanceBatchNumber ? ` ${d.advanceBatchNumber}` : ''}` : ''}`,
+      number: `${d.periodLabel || `${MONTHS[d.month] || d.month} ${d.year}`}${paymentBatchTitle(d) ? ` — ${paymentBatchTitle(d)}` : ''}`,
       party: d.companyName || '',
       amount: d.amount,
-      detail: [d.isAdvance ? 'Advance salary (paid early)' : '', d.employeeCount ? `${d.employeeCount} employees` : '']
+      detail: [d.isAdvance ? 'Advance salary (paid early)' : d.advanceBatchNumber ? 'Employees left out of the general payroll' : '', d.employeeCount ? `${d.employeeCount} employees` : '']
         .filter(Boolean).join(' · '),
       voucherId: idOf(d.journalEntryId),
       voucherNumber: d.journalEntryId?.entryNumber || ''

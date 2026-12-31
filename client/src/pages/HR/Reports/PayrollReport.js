@@ -410,7 +410,7 @@ const PayrollReport = () => {
                           )}
                         </Box>
                       ) : (
-                        <Chip label="Payroll" size="small" variant="outlined" />
+                        <Chip label={row.payrollType || 'Payroll'} size="small" variant="outlined" />
                       )}
                     </TableCell>
                   </TableRow>

@@ -143,8 +143,8 @@ const listCompanyPaymentStatus = async (month, year) => {
   // One entry per company + project (projectId '' = company-level payment) + advance salary or regular payment
   const byCompany = new Map();
   apps.forEach((app) => {
-    // Each advance salary batch is its own payment line (no batch = advances made before batches existed)
-    const key = `${normalizeCompanyName(app.companyName)}|${app.projectId ? String(app.projectId) : ''}|${app.isAdvance ? '1' : ''}|${app.isAdvance && app.advanceBatch ? String(app.advanceBatch) : ''}`;
+    // Each batch (advance salary, left employees) is its own payment line
+    const key = `${normalizeCompanyName(app.companyName)}|${app.projectId ? String(app.projectId) : ''}|${app.isAdvance ? '1' : ''}|${app.advanceBatch ? String(app.advanceBatch) : ''}`;
     if (!byCompany.has(key)) byCompany.set(key, []);
     byCompany.get(key).push(app);
   });

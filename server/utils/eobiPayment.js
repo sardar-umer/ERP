@@ -143,7 +143,7 @@ async function listEobiPayables({ year = null } = {}) {
     row.owed.total += eobi.employeeShare + eobi.employerShare;
     row.owed.salaryPayments.push({
       _id: app._id,
-      label: [app.projectName, app.isAdvance ? `Advance salary${app.advanceBatchNumber ? ` ${app.advanceBatchNumber}` : ''}` : 'Salary'].filter(Boolean).join(' — '),
+      label: [app.projectName, require('./payrollBatchLabel').paymentBatchTitle(app) || 'Salary'].filter(Boolean).join(' — '),
       voucherNumber: app.journalEntryId?.entryNumber || '',
       employeeShare: eobi.employeeShare,
       employerShare: eobi.employerShare

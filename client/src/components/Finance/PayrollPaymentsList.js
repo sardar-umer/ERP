@@ -1,3 +1,4 @@
+import { isLeftPayment, paymentKindLabel } from '../../utils/payrollBatchLabel';
 import React, { useMemo, useState } from 'react';
 import {
   Box, Button, Chip, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography
@@ -77,8 +78,8 @@ const PayrollPaymentsList = ({ companyPayments, markingPaidId, onMarkPaid, onSel
                     <Chip
                       size="small"
                       variant="outlined"
-                      color={line.isAdvance ? 'success' : 'default'}
-                      label={line.isAdvance ? `Advance ${line.advanceBatchNumber || ''}`.trim() : 'Regular'}
+                      color={line.isAdvance ? 'success' : isLeftPayment(line) ? 'secondary' : 'default'}
+                      label={paymentKindLabel(line)}
                     />
                   </TableCell>
                   <TableCell align="right">{employeesOf(app)}</TableCell>
@@ -104,7 +105,7 @@ const PayrollPaymentsList = ({ companyPayments, markingPaidId, onMarkPaid, onSel
                         color="success"
                         size="small"
                         disabled={Boolean(markingPaidId)}
-                        onClick={() => onMarkPaid(app, line.isAdvance ? `${label} (advance ${line.advanceBatchNumber || ''})` : label)}
+                        onClick={() => onMarkPaid(app, paymentKindLabel(line) === 'Regular' ? label : `${label} (${paymentKindLabel(line)})`)}
                         sx={{ whiteSpace: 'nowrap' }}
                       >
                         {markingPaidId === app._id ? 'Marking…' : 'Mark as Paid'}

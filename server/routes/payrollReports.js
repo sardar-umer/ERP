@@ -169,9 +169,12 @@ router.get('/monthly',
         year: yearNum 
       };
       // advanceBatch=<id>: only that advance salary batch; advanceBatch=none: the month without any batch
-      // (its own payroll row); not given: the whole month
+      // (its own payroll row); advanceBatch=general: that plus the advances, without left employees batches (LEFT-…);
+      // not given: the whole month
       if (advanceBatch === 'none') {
         payrollFilter.advanceBatch = null;
+      } else if (advanceBatch === 'general') {
+        payrollFilter.$or = [{ advanceBatch: null }, { isAdvancePayroll: true }];
       } else if (advanceBatch) {
         if (!mongoose.Types.ObjectId.isValid(String(advanceBatch))) {
           return res.status(400).json({ success: false, message: 'Invalid advance batch' });
@@ -579,7 +582,7 @@ router.get('/monthly',
           proration: employee.proration || null,
           // Advance salary = this month's payroll made early for the employee (special occasion)
           isAdvancePayroll: Boolean(employee.isAdvancePayroll),
-          payrollType: employee.isAdvancePayroll ? `Advance Salary${employee.advanceBatchNumber ? ` ${employee.advanceBatchNumber}` : ''}` : 'Payroll',
+          payrollType: employee.isAdvancePayroll ? `Advance Salary${employee.advanceBatchNumber ? ` ${employee.advanceBatchNumber}` : ''}` : employee.advanceBatchNumber ? `Left Employees ${employee.advanceBatchNumber}` : 'Payroll',
           advanceBatchNumber: employee.advanceBatchNumber || '',
           advancePayrollReason: employee.advancePayrollReason || '',
           advancePayrollDate: employee.advancePayrollDate || null,

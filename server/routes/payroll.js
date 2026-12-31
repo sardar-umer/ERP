@@ -782,6 +782,63 @@ router.patch('/monthly-approval/:month/:year/authority-approve',
   })
 );
 
+// @route   GET /api/payroll/left-employees/:month/:year
+// @desc    Employees who can get this month's payroll and have none yet, e.g. approval was given after the run
+// @access  Private (HR and Admin)
+router.get('/left-employees/:month/:year',
+  authorize('super_admin', 'admin', 'hr_manager'),
+  asyncHandler(async (req, res) => {
+    const month = parseInt(req.params.month, 10);
+    const year = parseInt(req.params.year, 10);
+    if (!month || month < 1 || month > 12 || !year) {
+      return res.status(400).json({ success: false, message: 'Invalid month or year' });
+    }
+    const [withPayroll, approval] = await Promise.all([
+      Payroll.distinct('employee', { month, year }),
+      populateMonthlyApproval(PayrollMonthlyApproval.findOne({ month, year }).select('financeApprovalAuthorities'))
+    ]);
+    // Same employees as the monthly run; "Approval not given" ones are left out by the Employee model
+    const employees = await Employee.find({
+      employmentStatus: { $in: ['Active', 'Reinstated'] },
+      'salary.gross': { $exists: true, $gt: 0 }
+    })
+      .select('employeeId firstName lastName employmentStatus hireDate appointmentDate salary.gross placementCompany placementDepartment')
+      .populate('placementCompany', 'name')
+      .populate('placementDepartment', 'name')
+      .lean();
+    const have = new Set(withPayroll.map(String));
+    const monthEnd = new Date(Date.UTC(year, month, 1) - 5 * 60 * 60 * 1000); // midnight in Pakistan
+    const joinedOn = (e) => e.hireDate || e.appointmentDate || null;
+    const left = employees.filter((e) => !have.has(String(e._id)) && !(joinedOn(e) && new Date(joinedOn(e)) >= monthEnd));
+
+    const logs = await require('../models/hr/EmployeeChangeLog')
+      .find({ employee: { $in: left.map((e) => e._id) }, changes: { $elemMatch: { field: 'approvalNotGiven', from: 'Yes' } } })
+      .sort({ changedAt: 1 })
+      .select('employee changedAt')
+      .lean();
+    const approvedOn = new Map(logs.map((l) => [String(l.employee), l.changedAt]));
+    res.json({
+      success: true,
+      data: {
+        gmHr: approval?.financeApprovalAuthorities?.financeControllerUser || null,
+        payrollCount: withPayroll.length,
+        employees: left
+          .map((e) => ({
+            _id: e._id,
+            employeeId: e.employeeId,
+            name: `${e.firstName || ''} ${e.lastName || ''}`.trim(),
+            company: e.placementCompany?.name || '',
+            department: e.placementDepartment?.name || '',
+            gross: e.salary?.gross || 0,
+            joinedOn: joinedOn(e),
+            approvalGivenOn: approvedOn.get(String(e._id)) || null
+          }))
+          .sort((a, b) => Boolean(b.approvalGivenOn) - Boolean(a.approvalGivenOn) || String(a.employeeId).localeCompare(String(b.employeeId), 'en', { numeric: true }))
+      }
+    });
+  })
+);
+
 // ---------- Advance salary batches (each advance run has its own approval; see utils/payrollAdvanceBatch) ----------
 const advanceBatchFlow = require('../utils/payrollAdvanceBatch');
 const advanceBatchHandler = (fn) => asyncHandler(async (req, res) => {
@@ -941,7 +998,7 @@ router.put('/advance-batches/:id/authorities',
       fa.financeControllerUser || fa.gmHrUser || req.body?.gmHrUserId,
       req.user
     );
-    res.json({ success: true, message: 'Advance batch approval authorities saved', data });
+    res.json({ success: true, message: 'Batch approval authorities saved', data });
   })
 );
 
@@ -1659,19 +1716,27 @@ router.post('/', [
   // no attendance / absence deduction, never overwrites an existing payroll
   const isAdvance = req.body.advance === true;
   const advanceReason = String(req.body.advanceReason || '').trim();
-  const forceRegenerate = isAdvance ? false : Boolean(req.body.forceRegenerate);
+  // Employees left out of the month's run (approval given later): the normal calculation, but their own batch
+  // (LEFT-…) with its own approval and Finance payment; the month's general payroll is not touched
+  const isLeft = !isAdvance && req.body.leftEmployees === true;
+  const isBatch = isAdvance || isLeft;
+  const batchText = isLeft ? 'left employees payroll' : 'advance batch';
+  const forceRegenerate = isBatch ? false : Boolean(req.body.forceRegenerate);
   const selectedEmployeeIds = Array.isArray(req.body.employeeIds) ? [...new Set(req.body.employeeIds.map(String))] : null;
   if (isAdvance && (!selectedEmployeeIds || selectedEmployeeIds.length === 0)) {
     return res.status(400).json({ success: false, message: 'Select at least one employee for advance salary' });
   }
+  if (isLeft && !selectedEmployeeIds?.length) {
+    return res.status(400).json({ success: false, message: 'Select at least one employee' });
+  }
   // Each advance run is its own batch with its own approval: GM HR is chosen when it is made.
   // Adding employees to a batch still in Draft: advanceBatchId names it, its own approvers stay.
-  const addToBatchId = isAdvance && mongoose.Types.ObjectId.isValid(String(req.body.advanceBatchId || ''))
+  const addToBatchId = isBatch && mongoose.Types.ObjectId.isValid(String(req.body.advanceBatchId || ''))
     ? String(req.body.advanceBatchId) : null;
   let addToBatch = null;
   if (addToBatchId) {
     try {
-      addToBatch = await advanceBatchFlow.assertAdvanceBatchEditable(addToBatchId, { month, year });
+      addToBatch = await advanceBatchFlow.assertAdvanceBatchEditable(addToBatchId, { month, year, kind: isLeft ? 'left' : 'advance' });
     } catch (err) {
       return res.status(err.statusCode || 400).json({ success: false, message: err.message });
     }
@@ -1683,11 +1748,11 @@ router.post('/', [
       .filter(([id, types]) => mongoose.Types.ObjectId.isValid(id) && Array.isArray(types))
       .map(([id, types]) => [String(id), types.map(String).filter((t) => advanceArrears.ARREARS_LABELS[t])]))
     : {};
-  const advanceGmHrUserId = isAdvance && !addToBatch ? String(req.body.gmHrUserId || '').trim() : '';
-  if (isAdvance && !addToBatch && !advanceGmHrUserId) {
-    return res.status(400).json({ success: false, message: 'Select GM HR to approve this advance batch' });
+  const batchGmHrUserId = isBatch && !addToBatch ? String(req.body.gmHrUserId || '').trim() : '';
+  if (isBatch && !addToBatch && !batchGmHrUserId) {
+    return res.status(400).json({ success: false, message: `Select GM HR to approve this ${batchText}` });
   }
-  if (isAdvance && !addToBatch && advanceGmHrUserId === String(req.user.id || req.user._id)) {
+  if (isBatch && !addToBatch && batchGmHrUserId === String(req.user.id || req.user._id)) {
     return res.status(400).json({ success: false, message: 'GM HR must be a different user from you (Deputy Manager Payroll HR)' });
   }
 
@@ -1709,8 +1774,8 @@ router.post('/', [
     // Regenerating replaces this month's Draft payrolls: the first run marked their arrears Paid, so put
     // those back first (before employees are loaded) or the new payrolls would skip them
     if (forceRegenerate) {
-      // Advance payrolls are never regenerated, so their arrears stay Paid
-      const draftsWithArrears = await Payroll.find({ month, year, status: 'Draft', arrears: { $gt: 0 }, isAdvancePayroll: { $ne: true } })
+      // Payrolls of a batch (advance, left employees) are never regenerated, so their arrears stay Paid
+      const draftsWithArrears = await Payroll.find({ month, year, status: 'Draft', arrears: { $gt: 0 }, isAdvancePayroll: { $ne: true }, advanceBatch: null })
         .select('employee month year')
         .lean();
       for (const p of draftsWithArrears) {
@@ -2173,6 +2238,15 @@ router.post('/', [
               });
               continue;
             }
+            // Already in a left employees batch: the normal run never regenerates it
+            if (existingPayroll.advanceBatch) {
+              skippedEmployees.push({
+                employeeId: employee.employeeId,
+                name: `${employee.firstName} ${employee.lastName}`,
+                reason: `Payroll already made in ${existingPayroll.advanceBatchNumber}`
+              });
+              continue;
+            }
             if (isPayrollRecordLocked(existingPayroll)) {
               skippedEmployees.push({
                 employeeId: employee.employeeId,
@@ -2233,7 +2307,7 @@ router.post('/', [
     // Advance salaries of the month: their held part (fuel + 5%) takes the current fuel, like the payrolls made
     // here. The advance itself never changes. A failure must not lose the payrolls of this run.
     let advanceFuel = { updated: [], skipped: [] };
-    if (!isAdvance) {
+    if (!isBatch) {
       try {
         advanceFuel = await require('../utils/advanceFuelSync').syncAdvanceHeldFuel({
           month, year, employeeIds: selectedEmployeeIds, userId: req.user.id
@@ -2275,21 +2349,22 @@ router.post('/', [
 
     // 🚀 BULK DATABASE INSERT (Major performance boost)
     console.log(`💾 Performing bulk insert of ${createdPayrolls.length} payroll records...`);
-    // Advance: number the batch now that there is something in it, and stamp it on every payroll
+    // Advance / left employees: number the batch now that there is something in it, and stamp it on every payroll
     let advanceBatch = null;
-    if (isAdvance && addToBatch) {
+    if (isBatch && addToBatch) {
       advanceBatch = addToBatch;
       createdPayrolls.forEach((p) => {
         p.advanceBatch = advanceBatch._id;
         p.advanceBatchNumber = advanceBatch.batchNumber;
       });
-    } else if (isAdvance) {
+    } else if (isBatch) {
       advanceBatch = await advanceBatchFlow.createAdvanceBatch({
         month,
         year,
-        reason: advanceReason,
+        reason: isAdvance ? advanceReason : '',
         user: req.user,
-        gmHrUserId: advanceGmHrUserId
+        gmHrUserId: batchGmHrUserId,
+        kind: isLeft ? 'left' : 'advance'
       });
       createdPayrolls.forEach((p) => {
         p.advanceBatch = advanceBatch._id;
@@ -2345,8 +2420,8 @@ router.post('/', [
     console.log(`   Total Net Salary: Rs. ${totalNetSalary.toLocaleString()}`);
     console.log(`   Total Tax Collected: Rs. ${totalTax.toLocaleString()}`);
 
-    // The month's comparison report and late-entry flags belong to the normal run, not an early advance
-    if (!isAdvance) {
+    // The month's comparison report and late-entry flags belong to the normal run, not a batch
+    if (!isBatch) {
       try {
         await savePayrollMonthlyComparisonReport(month, year, req.user.id);
         console.log(`📋 Monthly comparison report saved for ${month}/${year}`);
@@ -2361,7 +2436,9 @@ router.post('/', [
       success: true,
       message: isAdvance
         ? `Advance salary ${advanceBatch?.batchNumber || ''} made for ${populatedPayrolls.length} employee(s) for ${month}/${year}`.replace('  ', ' ')
-        : `Successfully generated ${populatedPayrolls.length} payrolls for ${month}/${year}`,
+        : isLeft
+          ? `${advanceBatch?.batchNumber || 'Payroll'} made for ${populatedPayrolls.length} left employee(s) for ${month}/${year}`
+          : `Successfully generated ${populatedPayrolls.length} payrolls for ${month}/${year}`,
       data: {
         advanceBatch: advanceBatch ? { _id: advanceBatch._id, batchNumber: advanceBatch.batchNumber } : null,
         advanceFuel,

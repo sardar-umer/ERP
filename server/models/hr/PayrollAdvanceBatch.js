@@ -7,6 +7,8 @@ const mongoose = require('mongoose');
  */
 const payrollAdvanceBatchSchema = new mongoose.Schema({
   batchNumber: { type: String, required: true, unique: true, trim: true },
+  // advance = salary paid early (ADV-…); left = employees left out of the month's run, full salary (LEFT-…)
+  kind: { type: String, enum: ['advance', 'left'], default: 'advance' },
   month: { type: Number, required: true, min: 1, max: 12 },
   year: { type: Number, required: true },
   sequence: { type: Number, required: true },

@@ -214,7 +214,8 @@ const buildPayrollMonthlyComparisonReport = async (month, year) => {
   const SalaryAdvance = require('../models/hr/SalaryAdvance');
 
   const [currentPayrolls, previousPayrolls, currentAdvances, previousAdvances, hirings, separationsByDate, rawSalaryIncrements] = await Promise.all([
-    Payroll.find({ month, year })
+    // Left employees batches (LEFT-…) are apart from the month's general payroll
+    Payroll.find({ month, year, $or: [{ advanceBatch: null }, { isAdvancePayroll: true }] })
       .populate({ path: 'employee', select: EMPLOYEE_REPORT_SELECT, populate: EMPLOYEE_POPULATE })
       .lean(),
     Payroll.find({ month: prev.month, year: prev.year })

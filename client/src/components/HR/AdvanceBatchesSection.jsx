@@ -4,6 +4,7 @@ import { PersonAdd as PersonAddIcon, Payments as ArrearsIcon } from '@mui/icons-
 import api from '../../services/authService';
 import MonthlyPayrollApprovalSection from './MonthlyPayrollApprovalSection';
 import AdvanceSalaryDialog from './AdvanceSalaryDialog';
+import LeftEmployeesPayrollDialog from './LeftEmployeesPayrollDialog';
 import AdvanceBatchArrearsDialog from './AdvanceBatchArrearsDialog';
 
 /** Employees can be added to / removed from a batch only while it is in Draft: no approval yet, every payroll Draft */
@@ -14,7 +15,8 @@ export const isAdvanceBatchEditable = (b) => Boolean(b) && b.authorityStatus ===
 const fmt = (n) => Math.round(Number(n) || 0).toLocaleString('en-PK');
 
 /**
- * Advance salary batches of one month (ADV-2026-12-01, -02, …). Each batch has its own approval
+ * Payroll batches of one month kept apart from the general payroll: advance salary (ADV-2026-12-01, -02, …) and
+ * employees left out of the month's run (LEFT-2026-12-01, …, full salary). Each batch has its own approval
  * (Deputy Manager Payroll HR → GM HR) that moves only its own payrolls; the month's approval above never touches them.
  */
 // batchId: show only that batch (its own row on the payroll page)
@@ -22,6 +24,7 @@ const AdvanceBatchesSection = ({ month, year, batchId = null, onChanged }) => {
   const [batches, setBatches] = useState([]);
   const [loading, setLoading] = useState(false);
   const [addTo, setAddTo] = useState(null);
+  const [addLeftTo, setAddLeftTo] = useState(null);
   const [arrearsFor, setArrearsFor] = useState(null);
 
   const load = useCallback(async () => {
@@ -48,12 +51,12 @@ const AdvanceBatchesSection = ({ month, year, batchId = null, onChanged }) => {
     <Box sx={{ mb: 2 }}>
       {!batchId && (
         <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1 }}>
-          Advance salary batches ({batches.length})
+          Separate payroll batches ({batches.length})
         </Typography>
       )}
       <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1.5 }}>
         {batchId
-          ? 'This advance batch is approved on its own and goes to Finance separately from the month payroll and other batches.'
+          ? 'This batch is approved on its own and goes to Finance separately from the month payroll and other batches.'
           : 'Each batch is approved on its own and goes to Finance separately. The month approval above does not include them.'}
       </Typography>
       {batches.map((b) => (
@@ -61,18 +64,20 @@ const AdvanceBatchesSection = ({ month, year, batchId = null, onChanged }) => {
           <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mb: 0.5 }}>
             <Chip size="small" color="secondary" label={b.batchNumber} />
             <Typography variant="body2">
-              {b.payrollCount} employee(s) · Advance Rs {fmt(b.advanceTotal)} · Held Rs {fmt(b.heldTotal)}
+              {b.payrollCount} employee(s) · {b.kind === 'left'
+                ? `Left employees, full salary · Net Rs ${fmt(b.netTotal)}`
+                : `Advance Rs ${fmt(b.advanceTotal)} · Held Rs ${fmt(b.heldTotal)}`}
               {b.reason ? ` · ${b.reason}` : ''}
             </Typography>
             {Object.entries(b.statusCounts || {}).map(([status, count]) => (
               <Chip key={status} size="small" variant="outlined" label={`${status}: ${count}`} />
             ))}
             {isAdvanceBatchEditable(b) && (
-              <Button size="small" variant="outlined" startIcon={<PersonAddIcon />} onClick={() => setAddTo(b)}>
+              <Button size="small" variant="outlined" startIcon={<PersonAddIcon />} onClick={() => (b.kind === 'left' ? setAddLeftTo(b) : setAddTo(b))}>
                 Add employees
               </Button>
             )}
-            {isAdvanceBatchEditable(b) && (
+            {b.kind !== 'left' && isAdvanceBatchEditable(b) && (
               <Button size="small" variant="outlined" color="secondary" startIcon={<ArrearsIcon />} onClick={() => setArrearsFor(b)}>
                 Apply arrears
               </Button>
@@ -81,11 +86,11 @@ const AdvanceBatchesSection = ({ month, year, batchId = null, onChanged }) => {
           <MonthlyPayrollApprovalSection
             month={month}
             year={year}
-            periodLabel={`${b.batchNumber} (advance salary)`}
+            periodLabel={`${b.batchNumber} (${b.kind === 'left' ? 'left employees' : 'advance salary'})`}
             draftCount={b.draftCount}
             approvalDoc={b}
             apiBase={`/payroll/advance-batches/${b._id}`}
-            scopeLabel={`advance batch ${b.batchNumber}`}
+            scopeLabel={`${b.kind === 'left' ? 'left employees payroll' : 'advance batch'} ${b.batchNumber}`}
             onUpdated={(doc) => {
               if (doc) setBatches((prev) => prev.map((x) => (String(x._id) === String(doc._id) ? doc : x)));
             }}
@@ -100,6 +105,15 @@ const AdvanceBatchesSection = ({ month, year, batchId = null, onChanged }) => {
         open={Boolean(arrearsFor)}
         batch={arrearsFor}
         onClose={() => setArrearsFor(null)}
+        onDone={async () => {
+          await load();
+          onChanged?.();
+        }}
+      />
+      <LeftEmployeesPayrollDialog
+        open={Boolean(addLeftTo)}
+        addToBatch={addLeftTo}
+        onClose={() => setAddLeftTo(null)}
         onDone={async () => {
           await load();
           onChanged?.();

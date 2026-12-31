@@ -433,6 +433,9 @@ const PayrollDetail = () => {
           {payroll.isCashSalary && (
             <Chip label="Cash Salary" size="small" color="warning" variant="filled" />
           )}
+          {!payroll.isAdvancePayroll && payroll.advanceBatchNumber && (
+            <Chip label={`Left employees ${payroll.advanceBatchNumber}`} size="small" color="secondary" />
+          )}
           {payroll.isAdvancePayroll && (
             <Chip
               label={`Advance salary${payroll.advancePayrollDate ? ` · made ${new Date(payroll.advancePayrollDate).toLocaleDateString('en-GB')}` : ''}${payroll.advancePayrollReason ? ` · ${payroll.advancePayrollReason}` : ''}${(payroll.advancePayment?.advancePaidAt && !payroll.advancePayment?.balancePaidAt && payroll.status !== 'Paid') ? ' · advance paid, balance pending' : ''}`}
