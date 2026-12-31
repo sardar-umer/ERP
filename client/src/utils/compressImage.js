@@ -13,6 +13,10 @@ const MAX_ATTACHMENTS = 50;
 
 export { MAX_ATTACHMENTS };
 
+const showsEverywhere = (file) => (file.type
+  ? /^(image\/(jpeg|png|webp|gif|bmp|svg\+xml)|application\/pdf)$/.test(file.type)
+  : /\.(jpe?g|jfif|png|webp|gif|bmp|pdf)$/i.test(file.name || ''));
+
 /**
  * @param {File} file - original File object (image or PDF)
  * @param {{ maxSidePx?: number, quality?: number }} [opts]
@@ -60,8 +64,8 @@ export async function compressImage(file, opts = {}) {
             file.name.replace(/\.[^.]+$/, '.jpg'),
             { type: 'image/jpeg', lastModified: Date.now() }
           );
-          // Only use compressed version if it actually saved space
-          resolve(compressed.size < file.size ? compressed : file);
+          // Only use compressed version if it actually saved space (other kinds, e.g. HEIC, must become JPEG to show everywhere)
+          resolve(compressed.size < file.size || !showsEverywhere(file) ? compressed : file);
         },
         'image/jpeg',
         quality
@@ -96,6 +100,32 @@ export async function compressImages(files, opts = {}) {
   }
 
   return results;
+}
+
+/**
+ * Files picked as attachments, ready to upload: compressed, and kept in memory, so the upload does not fail when a file
+ * is moved or changed after it was picked. `refused` = names of files that cannot be read or shown (e.g. HEIC on Windows).
+ * @returns {Promise<{ files: File[], refused: string[] }>}
+ */
+export async function prepareAttachments(picked) {
+  const compressed = await compressImages(picked);
+  const files = [];
+  const refused = [];
+  for (let i = 0; i < picked.length; i += 1) {
+    const file = compressed[i];
+    if (!showsEverywhere(file)) {
+      refused.push(picked[i].name);
+    } else if (file !== picked[i]) {
+      files.push(file);
+    } else {
+      try {
+        files.push(new File([await file.arrayBuffer()], file.name, { type: file.type, lastModified: file.lastModified }));
+      } catch (e) {
+        refused.push(file.name);
+      }
+    }
+  }
+  return { files, refused };
 }
 
 // Upload-time shrinking of photos (applied to every upload by the API client).

@@ -102,6 +102,9 @@ function mergeLineUploadsIntoBillLines(files, billData) {
   }
   if (!Array.isArray(lines) || !lines.length) return;
 
+  // Rows without an amount are left out of the bill, so a row's place on the form can differ from its place here
+  const rowAt = (formIdx) => (lines.formRows ? lines[lines.formRows.indexOf(formIdx)] : lines[formIdx]);
+
   const newByGroup = new Map();
   for (const f of files || []) {
     const parsed = parseLineAttachmentField(f.fieldname);
@@ -122,7 +125,7 @@ function mergeLineUploadsIntoBillLines(files, billData) {
   const mergedKeys = new Set();
 
   for (const [groupKey, group] of newByGroup) {
-    const row = group.isRowIdx ? lines[group.identifier] : findBillLineByStoreItemId(lines, group.identifier);
+    const row = group.isRowIdx ? rowAt(group.identifier) : findBillLineByStoreItemId(lines, group.identifier);
     if (!row) continue;
     mergedKeys.add(groupKey);
     group.entries.sort((a, b) => a.idx - b.idx);
@@ -155,7 +158,7 @@ function mergeLineUploadsIntoBillLines(files, billData) {
 
     if (rowMatch) {
       groupKey = `row_${rowMatch[1]}`;
-      row = lines[parseInt(rowMatch[1], 10)];
+      row = rowAt(parseInt(rowMatch[1], 10));
     } else if (sidMatch) {
       groupKey = sidMatch[1];
       row = findBillLineByStoreItemId(lines, groupKey);
@@ -491,18 +494,25 @@ const upload = multer({
   fileFilter: (req, file, cb) => {
     const isMain = file.fieldname === 'billImage';
     const isLine = file.fieldname && file.fieldname.startsWith('lineAttachment_');
-    if (isMain) {
-      if (file.mimetype.startsWith('image/')) return cb(null, true);
-      return cb(new Error('Bill image must be an image file'), false);
-    }
-    if (isLine) {
-      if (file.mimetype.startsWith('image/') || file.mimetype === 'application/pdf') {
-        return cb(null, true);
-      }
-      return cb(new Error('Line attachments must be an image or PDF'), false);
-    }
-    return cb(new Error(`Unexpected file field: ${file.fieldname}`), false);
+    if (!isMain && !isLine) return cb(new Error(`Unexpected file field: ${file.fieldname}`), false);
+    // Some computers send a photo without its type: then the file name tells it
+    const noType = !file.mimetype || file.mimetype === 'application/octet-stream';
+    const isImage = file.mimetype.startsWith('image/') || (noType && /\.(jpe?g|jfif|png|webp|gif|bmp)$/i.test(file.originalname));
+    const isPdf = file.mimetype === 'application/pdf' || (noType && /\.pdf$/i.test(file.originalname));
+    if (isImage || (isLine && isPdf)) return cb(null, true);
+    // Refused after the whole request was read: stopping half way drops the connection and the user never sees why
+    req.refusedFiles = [...(req.refusedFiles || []), file.originalname];
+    return cb(null, false);
   }
+});
+
+const uploadBillFiles = (req, res, next) => upload.any()(req, res, (err) => {
+  if (err || !req.refusedFiles) return next(err);
+  (req.files || []).forEach((f) => fs.unlink(f.path, () => {}));
+  return res.status(400).json({
+    success: false,
+    message: `Not saved. Only images (JPG, PNG) and PDF files can be attached. Remove or change: ${[...new Set(req.refusedFiles)].join(', ')}`
+  });
 });
 
 // Apply authentication middleware
@@ -950,7 +960,7 @@ router.get('/:id', requireBillPermission('read'), async (req, res) => {
 });
 
 // Create new utility bill
-router.post('/', upload.any(), requireBillPermission('create'), async (req, res) => {
+router.post('/', uploadBillFiles, requireBillPermission('create'), async (req, res) => {
   try {
     const billData = {
       ...req.body,
@@ -1165,7 +1175,7 @@ router.post('/', upload.any(), requireBillPermission('create'), async (req, res)
 });
 
 // Update utility bill
-router.put('/:id', upload.any(), requireBillPermission('update'), async (req, res) => {
+router.put('/:id', uploadBillFiles, requireBillPermission('update'), async (req, res) => {
   try {
     const updateData = { ...req.body };
     delete updateData.approvalChain;

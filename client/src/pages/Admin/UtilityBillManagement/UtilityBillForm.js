@@ -62,7 +62,7 @@ import {
   WorkflowAuditFeedbackPanel
 } from '../../../components/Admin/workflowAuditReturn';
 import { formatDateTime } from '../../../utils/dateUtils';
-import { compressImages } from '../../../utils/compressImage';
+import { prepareAttachments } from '../../../utils/compressImage';
 import { getStoreItemId } from '../../../utils/utilityBillAttachments';
 import {
   getLockedBillKindFromLines,
@@ -122,6 +122,15 @@ const applyCentralizedStoreBillDefaults = (payload, lines, total, department = '
   return payload;
 };
 
+/** Why the bill did not reach the server, when the server itself gave no reason */
+const sendProblem = (err) => {
+  if (err.response?.status === 413) return 'Not saved: the attachments together are too large. Save the bill with fewer files, then edit it and add the rest.';
+  if (err.response || !err.isAxiosError) return '';
+  return err.code === 'ECONNABORTED'
+    ? 'Not saved: sending the attachments took too long. Check the internet connection, or add fewer files at a time.'
+    : 'Not saved: the connection was lost while sending the bill. Check the internet connection and save again.';
+};
+
 const MAX_LINE_ATTACHMENTS = 50; // max images per line item
 const MAX_ATTACHMENT_MB = 50; // per file (server allows the same)
 
@@ -150,8 +159,11 @@ const LineAttachmentCell = ({ line, idx, updateBillLine, resolveUrl, readOnly })
     if (!allowed.length) return;
     setCellCompressing(true);
     try {
-      const compressed = await compressImages(allowed);
-      updateBillLine(idx, '_pendingFiles', [...pending, ...compressed]);
+      const { files: ready, refused } = await prepareAttachments(allowed);
+      if (ready.length) updateBillLine(idx, '_pendingFiles', [...pending, ...ready]);
+      if (refused.length) {
+        window.alert(`Not added: ${refused.join(', ')}. This computer cannot open ${refused.length === 1 ? 'this file' : 'these files'}. Save it as JPG or PDF and attach it again (iPhone photos in HEIC format need this).`);
+      }
     } finally {
       setCellCompressing(false);
     }
@@ -1323,7 +1335,7 @@ const UtilityBillForm = () => {
         setDuplicateWarning({ open: true, mode, duplicates: err.response.data.duplicates || [], reason: '' });
         return;
       }
-      setError(err.response?.data?.message || (isEdit ? 'Failed to update utility bill' : 'Failed to create utility bill'));
+      setError(err.response?.data?.message || sendProblem(err) || (isEdit ? 'Failed to update utility bill' : 'Failed to create utility bill'));
       console.error('Error saving bill:', err);
     } finally {
       setLoading(false);

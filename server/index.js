@@ -15,6 +15,8 @@ require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 const { connectDB } = require('./config/database');
 const app = express();
 const server = http.createServer(app);
+// Large attachments on a slow connection: Node stops a request after 5 minutes, nginx allows these 15
+server.requestTimeout = 15 * 60 * 1000;
 
 // Load models to ensure they are registered
 require('./models/hr/VehicleLogBook');

@@ -72,7 +72,8 @@ const applyBillLinesToPayload = async (billData) => {
   }
 
   const normalized = [];
-  for (const raw of lines) {
+  const formRows = []; // the row on the form each kept line came from
+  for (const [formRow, raw] of lines.entries()) {
     const quantity = raw.quantity !== undefined && raw.quantity !== null && raw.quantity !== ''
       ? Math.max(Number(raw.quantity), 0)
       : 1;
@@ -121,6 +122,7 @@ const applyBillLinesToPayload = async (billData) => {
       ? unitPrice
       : (quantity ? round2((amt - includedTaxAmount + discount) / quantity) : amt);
 
+    formRows.push(formRow);
     normalized.push({
       storeItem: storeItem?._id || raw.storeItem || null,
       itemCode,
@@ -158,6 +160,7 @@ const applyBillLinesToPayload = async (billData) => {
     return billData;
   }
 
+  Object.defineProperty(normalized, 'formRows', { value: formRows }); // for the attachments, never saved
   billData.billLines = normalized;
   billData.useCentralizedStore = true;
   billData.amount = round2(normalized.reduce((s, l) => s + l.amount, 0));
