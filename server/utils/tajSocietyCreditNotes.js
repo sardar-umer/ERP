@@ -9,6 +9,7 @@ const Order = require('../models/tajResidencia/TajSocietyOrder');
 const OrderDetail = require('../models/tajResidencia/TajSocietyOrderDetail');
 const change = require('./tajSocietyChange');
 const nextNumbers = require('./tajSocietyNumbers');
+const { commissionOf } = require('./tajSocietyAgents');
 const { withFile, readFile } = require('./tajSocietyApprovals');
 const { paymentsInTovus } = require('./tajSocietyMaster');
 const { NOT_IN_DUES } = require('./tajSocietyChargeTypes');
@@ -74,7 +75,7 @@ const orderInfo = async (code, { type, id } = {}) => {
     orderNumber: order.orderNumber, orderCode: order.orderCode, status: order.status, customerName: order.customerName, sector: order.block, agentName: order.agentName,
     salePrice: money(detail?.salePrice), downPayment: money(detail?.downPayment),
     paid: money((detail?.installments || []).filter((i) => !NOT_IN_DUES.includes(i.type)).reduce((s, i) => s + (i.paid || 0), 0)),
-    deduction: 0, percent: 0, amount: 0, maxPercent: (last && on(last).maxPercent) || Number(agent?.ComissionPercent) || DEFAULT_LIMIT,
+    deduction: 0, percent: 0, amount: 0, maxPercent: (last && on(last).maxPercent) || Number(agent?.ComissionPercent) || await commissionOf(detail?.tajAgentId) || DEFAULT_LIMIT,
     issuedPercent: Number(others.filter((n) => !isBuyback(n)).reduce((s, n) => s + (on(n).percent || 0), 0).toFixed(4)),
     sameNotes: others.filter((n) => n.type === type).map((n) => n.number)
   };

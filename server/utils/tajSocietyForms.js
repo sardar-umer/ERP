@@ -14,7 +14,7 @@ const { preparePrices } = require('./tajSocietyPlots');
 const { takeOver, rowsOf, timeOf, textOf } = require('./tajSocietyTakeOver');
 const { refuse, words, longText, line, escapeRegex, mustBeOn, readReason, changesOf, pageOf } = require('./tajSocietyCommon');
 
-const TYPES = ['Cash Form', 'Adjustment Form', 'Rebate Form', 'Special Form'];
+const TYPES = ['Cash Form', 'Adjustment Form', 'Rebate Form', 'Special Form', 'General Form'];
 const keyOf = (v) => String(v || '').replace(/\s+/g, '').toLowerCase();
 /** "Adjustment" and "CASH" are the full names shortened */
 const typeOf = (v) => {
