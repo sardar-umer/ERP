@@ -143,6 +143,7 @@ const findRateColumns = (grid, h) => {
   const body = grid.slice(h.first).filter((row) => isNum(val(row, h.qty)) && val(row, h.qty) > 0 && txt(row, h.unit));
   if (!body.length) return [];
   const width = Math.max(...body.map((r) => r.length));
+  const headed = (c, re) => h.rows.some((hr) => re.test(squash(val(hr, c))));
   const found = [];
   const usedAmounts = new Set();
   for (let rate = Math.min(h.qty, h.unit); rate < width; rate += 1) {
@@ -152,8 +153,10 @@ const findRateColumns = (grid, h) => {
     for (let amount = rate + 1; amount <= rate + 3 && amount < width; amount += 1) {
       if (amount === h.qty || amount === h.unit) continue;
       const ok = priced.filter((row) => isNum(val(row, amount)) && Math.abs(val(row, h.qty) * val(row, rate) - val(row, amount)) <= Math.max(1, val(row, amount) * 0.002)).length;
-      // A column of 1s beside its own amounts would also "match": quantities of 1 alone prove nothing
-      const proof = priced.some((row) => val(row, h.qty) !== 1) || priced.length === 1;
+      // A column of 1s beside its own amounts would also "match": quantities of 1 alone prove nothing,
+      // unless the headings say it (a contract of lump-sum jobs: Rate, Amount)
+      const proof = priced.some((row) => val(row, h.qty) !== 1) || priced.length === 1
+        || (headed(rate, /^(unit)?(rate|price)/) && headed(amount, /^(total)?(amount|cost|price)|^total/));
       if (ok >= priced.length * 0.8 && proof) {
         const top = clean(val(h.rows[0], rate));
         const own = h.rows.some((hr) => clean(val(hr, rate)));
