@@ -988,6 +988,31 @@ router.get('/advance-batches/:id',
   })
 );
 
+// @route   DELETE /api/payroll/advance-batches/:id — delete a whole left employees batch (LEFT-…) while it is in Draft
+router.delete('/advance-batches/:id',
+  authorize('super_admin', 'admin', 'hr_manager'),
+  advanceBatchHandler(async (req, res) => {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid batch' });
+    }
+    const batch = await advanceBatchFlow.assertAdvanceBatchEditable(req.params.id, { kind: 'left' });
+    const payrolls = await Payroll.find({ advanceBatch: batch._id, status: 'Draft' }).select('employee month year arrears appliedArrears').lean();
+    const { deletedCount } = await Payroll.deleteMany({ _id: { $in: payrolls.map((p) => p._id) }, status: 'Draft' });
+    await advanceBatchFlow.finishAdvanceBatch(batch); // nobody left in it: the batch goes too
+    // Creating the payrolls marked these arrears Paid; make them pending again
+    let arrearsRestored = 0;
+    for (const p of payrolls.filter((row) => Number(row.arrears) > 0)) {
+      if (await restorePayrollArrears(p)) arrearsRestored += 1;
+    }
+    res.json({
+      success: true,
+      message: `${batch.batchNumber} deleted (${deletedCount} payroll(s))${arrearsRestored ? `. Arrears of ${arrearsRestored} employee(s) are pending again` : ''}`,
+      deletedCount,
+      arrearsRestored
+    });
+  })
+);
+
 // @route   PUT /api/payroll/advance-batches/:id/authorities { financeApprovalAuthorities: { financeControllerUser } }
 router.put('/advance-batches/:id/authorities',
   authorize('super_admin', 'admin', 'hr_manager'),

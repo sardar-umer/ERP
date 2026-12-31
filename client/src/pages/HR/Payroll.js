@@ -1441,6 +1441,19 @@ const Payroll = () => {
     }
   };
 
+  // Left employees batch (LEFT-…) in Draft: delete all of it (the server refuses once anyone approved it)
+  const handleDeleteLeftBatch = async (monthly) => {
+    if (!window.confirm(`Delete ${monthly.advanceBatchNumber} with all its payrolls? The general payroll does not change. You can create it again later.`)) return;
+    try {
+      const res = await api.delete(`/payroll/advance-batches/${monthly.advanceBatch}`);
+      alert(res.data?.message || 'Deleted');
+      fetchMonthlyPayrolls();
+      fetchStats();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Could not delete this payroll');
+    }
+  };
+
   const handleDeleteMonthlySummary = async (month, year, monthName) => {
     if (window.confirm(`Are you sure you want to delete all Draft payrolls for ${monthName} ${year}? Advance salary (ADV) and left employees (LEFT) rows are not deleted.`)) {
       try {
@@ -2864,6 +2877,13 @@ Do you want to:
                                     {isExpanded ? <ExpandMoreIcon /> : <ViewIcon />}
                                   </IconButton>
                                 </Tooltip>
+                                {isLeftRow && monthly.payrolls.every((p) => p.status === 'Draft') && (
+                                <Tooltip title={`Delete ${monthly.advanceBatchNumber} (only while it is in Draft)`}>
+                                  <IconButton size="small" color="error" onClick={() => handleDeleteLeftBatch(monthly)}>
+                                    <DeleteIcon fontSize="small" />
+                                  </IconButton>
+                                </Tooltip>
+                                )}
                                 {!isBatchRow && (
                                 <Tooltip title="Delete Monthly Summary">
                                   <IconButton
