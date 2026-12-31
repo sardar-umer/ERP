@@ -89,6 +89,19 @@ const getPayrollColumnAmount = (row, key) => {
   return Number(row[key] ?? 0);
 };
 
+// Employee Salary Detail shows one Basic Salary, as the HR payroll pages do. Reports and vouchers keep their own columns
+const EXTRA_COLUMNS = {
+  houseAllowance: { key: 'extraHouseAllowance', badgeKey: 'houseAllowance', label: 'House Allowance', onlyWhenUsed: true },
+  medicalAllowance: { key: 'extraMedicalAllowance', badgeKey: 'medicalAllowance', label: 'Medical Allowance', onlyWhenUsed: true }
+};
+const EMPLOYEE_DETAIL_COLUMNS = [
+  { key: 'shownBasicSalary', label: 'Basic Salary' },
+  ...PROJECT_SUMMARY_AMOUNT_COLUMNS.filter((col) => !['standardGrossSalary', 'basic'].includes(col.key)).map((col) => EXTRA_COLUMNS[col.key] || col)
+];
+const withShownSalary = (totals, rows) => ['shownBasicSalary', 'extraHouseAllowance', 'extraMedicalAllowance'].reduce(
+  (acc, key) => ({ ...acc, [key]: rows.reduce((sum, row) => sum + (Number(row[key]) || 0), 0) }), totals
+);
+
 const fmtDateTime = (value) => {
   if (!value) return '—';
   const d = new Date(value);
@@ -776,9 +789,10 @@ export default function FinancePayroll() {
   );
 
   const employeeDetailTotals = useMemo(
-    () => aggregatePayrollBreakdownFromRows(filteredPayrolls),
+    () => withShownSalary(aggregatePayrollBreakdownFromRows(filteredPayrolls), filteredPayrolls),
     [filteredPayrolls]
   );
+  const detailColumns = EMPLOYEE_DETAIL_COLUMNS.filter((col) => !col.onlyWhenUsed || employeeDetailTotals[col.key]);
 
   const netPayableColumnLabel = getNetPayableColumnLabel(detail?.periodLabel || selected?.periodLabel);
 
@@ -948,7 +962,7 @@ export default function FinancePayroll() {
 
   const pg = useClientPagination(filteredPayrolls);
   // Totals of just the rows on the current page (shown above the full total when there is more than one page)
-  const pageDetailTotals = useMemo(() => aggregatePayrollBreakdownFromRows(pg.rows), [pg.rows]);
+  const pageDetailTotals = useMemo(() => withShownSalary(aggregatePayrollBreakdownFromRows(pg.rows), pg.rows), [pg.rows]);
   const showPageTotals = pg.total > pg.rowsPerPage;
   return (
     <Box sx={{ p: 3 }}>
@@ -1432,7 +1446,7 @@ export default function FinancePayroll() {
                 {companyFilter || projectFilter ? ` — ${[companyFilter, projectName].filter(Boolean).join(' / ')}` : ''}
               </Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-                Full salary breakdown per employee (same columns as Company-Wise Summary Report).
+                Full salary breakdown per employee. Basic Salary includes house rent and medical, as in HR Payroll.
                 Scroll horizontally to view all earnings and deductions.
               </Typography>
               <TableContainer sx={{ maxHeight: 560, overflow: 'auto', border: 1, borderColor: 'divider', borderRadius: 1 }}>
@@ -1446,7 +1460,7 @@ export default function FinancePayroll() {
                       <TableCell sx={{ minWidth: 130 }}>CNIC</TableCell>
                       <TableCell sx={{ minWidth: 72 }}>Branch</TableCell>
                       <TableCell sx={{ minWidth: 130 }}>Account No</TableCell>
-                      {PROJECT_SUMMARY_AMOUNT_COLUMNS.map((col) => (
+                      {detailColumns.map((col) => (
                         <TableCell key={col.key} align="right" sx={{ whiteSpace: 'nowrap', minWidth: 110 }}>
                           {col.label}
                         </TableCell>
@@ -1466,7 +1480,7 @@ export default function FinancePayroll() {
                   <TableBody>
                     {filteredPayrolls.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={PROJECT_SUMMARY_AMOUNT_COLUMNS.length + (periodHasAdvance ? 11 : 9)} align="center">
+                        <TableCell colSpan={detailColumns.length + (periodHasAdvance ? 11 : 9)} align="center">
                           No employees match the selected company filter.
                         </TableCell>
                       </TableRow>
@@ -1521,12 +1535,12 @@ export default function FinancePayroll() {
                         <TableCell>{row.employee?.idCard || '—'}</TableCell>
                         <TableCell>{row.employee?.branchCode || '—'}</TableCell>
                         <TableCell>{row.employee?.accountNumber || '—'}</TableCell>
-                        {PROJECT_SUMMARY_AMOUNT_COLUMNS.map((col) => (
+                        {detailColumns.map((col) => (
                           <TableCell key={col.key} align="right">
                             {fmt(getPayrollColumnAmount(row, col.key))}
                             {/* Regular payroll: allowances the employee's advance already covers */}
                             {!isAdvanceMode && row.isAdvancePayroll && (
-                              <GivenInAdvanceBadge payroll={row} itemKey={col.key} sx={{ display: 'flex', width: 'fit-content', ml: 'auto', mt: 0.25 }} />
+                              <GivenInAdvanceBadge payroll={row} itemKey={col.badgeKey || col.key} sx={{ display: 'flex', width: 'fit-content', ml: 'auto', mt: 0.25 }} />
                             )}
                           </TableCell>
                         ))}
@@ -1560,7 +1574,7 @@ export default function FinancePayroll() {
                           {' '}
                           (rows {pg.offset + 1}–{pg.offset + pg.rows.length} of {pg.total})
                         </TableCell>
-                        {PROJECT_SUMMARY_AMOUNT_COLUMNS.map((col) => (
+                        {detailColumns.map((col) => (
                           <TableCell key={col.key} align="right" sx={pageTotalRowSx}>
                             <strong>{fmt(pageDetailTotals[col.key])}</strong>
                           </TableCell>
@@ -1584,7 +1598,7 @@ export default function FinancePayroll() {
                         {' '}
                         ({filteredSummary.employeeCount} employees)
                       </TableCell>
-                      {PROJECT_SUMMARY_AMOUNT_COLUMNS.map((col) => (
+                      {detailColumns.map((col) => (
                         <TableCell key={col.key} align="right" sx={grandTotalRowSx}>
                           <strong>{fmt(employeeDetailTotals[col.key])}</strong>
                         </TableCell>

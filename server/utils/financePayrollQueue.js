@@ -295,6 +295,21 @@ const listFinancePayrollQueue = async () => {
   return periods.filter(Boolean);
 };
 
+/**
+ * Display only, as on the HR payroll pages: Basic + House Rent + Medical of the salary are one Basic Salary.
+ * A house or medical allowance given on top of the salary stays on its own. Vouchers use extractPayrollBreakdown.
+ */
+const shownSalaryOf = (row) => {
+  const house = Number(row.houseRentAllowance) || 0;
+  const medical = Number(row.medicalAllowance) || 0;
+  const { houseAllowance, medicalAllowance } = extractPayrollBreakdown(row);
+  return {
+    shownBasicSalary: Math.round((Number(row.basicSalary) || 0) + house + medical),
+    extraHouseAllowance: Math.round(houseAllowance - house),
+    extraMedicalAllowance: Math.round(medicalAllowance - medical)
+  };
+};
+
 const getFinancePayrollPeriodDetail = async (month, year) => {
   const { month: m, year: y } = parsePeriod(month, year);
 
@@ -447,6 +462,7 @@ const getFinancePayrollPeriodDetail = async (month, year) => {
       grossSalary: row.grossSalary,
       isCashSalary: Boolean(row.isCashSalary),
       ...extractPayrollBreakdown(row),
+      ...shownSalaryOf(row),
       employee: mapFinancePayrollEmployee(row.employee, projectByEmployeeId)
     }))
   };
@@ -535,6 +551,7 @@ const markFinancePayrollPeriodPaid = async (month, year, { paymentMethod = 'bank
 };
 
 module.exports = {
+  shownSalaryOf,
   MONTH_NAMES,
   parsePeriod,
   listFinancePayrollQueue,

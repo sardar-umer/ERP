@@ -13,6 +13,7 @@ export const PORTAL_PATH = '/agent-portal';
 const DARK = '#343a40';
 const WIDTH = 230;
 const PAGE = 50;
+const REFRESH_MS = 15000;
 const STICK = { position: 'sticky', right: 0, bgcolor: 'inherit', zIndex: 1 }; // the buttons stay in sight on a narrow screen
 const LOGO = `${process.env.PUBLIC_URL || ''}/images/taj-logo.png`;
 const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
@@ -63,7 +64,19 @@ const useMine = (path) => {
       setError(messageOf(err, 'Could not load this list'));
     }
   }, [path]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+    // What the office does (assigned, received, order created) shows without loading the page again
+    const refresh = () => { if (document.visibilityState === 'visible') load(); };
+    const t = setInterval(refresh, REFRESH_MS);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [load]);
   return { data, error, load };
 };
 
