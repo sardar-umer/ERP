@@ -17,6 +17,7 @@ import { LetterWindow, printTransferForm } from './SocietyPapers';
 import { PhotoLink, TransferCancelWindow, TransferEditWindow, TransferFinishWindow } from './SocietyTransferWindows';
 import { printChallan } from './societyStatementPrint';
 import { fmtDateTime, fmtDay, fmtMoney } from './societyFormat';
+import { pakistanDay } from '../../../utils/dateUtils';
 
 const BASE = '/taj-residencia/society-management/transfers';
 const NO_SAVING = 'Not available yet: the Taj ERP has no API for approving transfers. Approve it in the Taj ERP.';
@@ -240,7 +241,7 @@ function SocietyTransfers({ step = null, at = '', special = false, letter = fals
       const url = window.URL.createObjectURL(res.data);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `Society-${special ? 'Special-' : ''}Transfers-${new Date().toLocaleDateString('en-CA')}.xlsx`;
+      link.download = `Society-${special ? 'Special-' : ''}Transfers-${pakistanDay()}.xlsx`;
       document.body.appendChild(link);
       link.click();
       link.remove();

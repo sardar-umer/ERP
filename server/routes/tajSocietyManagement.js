@@ -1,3 +1,4 @@
+const { todayInPakistan } = require('../utils/pakistanDay');
 const express = require('express');
 const { authorize } = require('../middleware/auth');
 const { callTajProcedure } = require('../utils/tajErpApi');
@@ -743,7 +744,7 @@ const copyTransferOrders = async (orderNumbers) => {
 
 /** Plot type and installment status of the transfers' orders, from the Tovus copy (null = not copied yet) */
 const orderFacts = async (orderNumbers) => {
-  const today = new Date(`${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' })}T00:00:00.000Z`);
+  const today = todayInPakistan();
   const [orders, details] = await Promise.all([
     TajSocietyOrder.find({ orderNumber: { $in: orderNumbers } }).select('orderNumber orderType').lean(),
     TajSocietyOrderDetail.find({ orderNumber: { $in: orderNumbers }, installmentsAt: { $ne: null } })

@@ -7,6 +7,7 @@ import { alpha } from '@mui/material/styles';
 import { FileDownload as ExportIcon, Search as SearchIcon } from '@mui/icons-material';
 import api from '../../../services/api';
 import { fmtDay, fmtRupees } from './societyFormat';
+import { pakistanDay } from '../../../utils/dateUtils';
 
 const BASE = '/taj-residencia/society-management';
 const TEAL = '#36c6d3'; // the Taj ERP's own color, so staff recognise the page
@@ -71,7 +72,7 @@ export default function SocietyDuesList({ onOpen }) {
       const url = window.URL.createObjectURL(res.data);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `Society-Statement-of-Dues-${new Date().toLocaleDateString('en-CA')}.xlsx`;
+      link.download = `Society-Statement-of-Dues-${pakistanDay()}.xlsx`;
       document.body.appendChild(link);
       link.click();
       link.remove();

@@ -10,11 +10,12 @@ import { SOCIETY_BASE_PATH } from '../../../config/societyManagementMenu';
 import SocietyCustomerPicker from './SocietyCustomerPicker';
 import { printDeposit } from './societyLetterPrint';
 import { fmtDateTime, fmtDay, fmtMoney } from './societyFormat';
+import { pakistanDay } from '../../../utils/dateUtils';
 
 export const RECEIPTS_URL = '/taj-residencia/society-management/receipts';
 const messageOf = (err, fallback) => err.response?.data?.message || fallback;
 const dayValue = (d) => (d ? String(d).slice(0, 10) : '');
-const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+const today = () => pakistanDay();
 export const receiptNumber = (r) => (r.number ? `T-${r.number}` : String(r.tajId));
 
 const OrderLink = ({ order }) => (

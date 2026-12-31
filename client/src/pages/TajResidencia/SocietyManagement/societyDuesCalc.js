@@ -1,5 +1,7 @@
 /** Statement of Dues & Taxes Payable – Plot Transfer: starting values and all its sums (used by the page and the print) */
 
+import { pakistanDay } from '../../../utils/dateUtils';
+
 export const COPIES = ['Office Copy', 'Seller Copy', 'Purchaser Copy'];
 export const BASES = ['DC Rate', 'FBR Value', 'Agreed Price', 'Highest of these'];
 export const TAX_STATUSES = [
@@ -10,7 +12,7 @@ export const TAX_STATUSES = [
 export const NORMAL = 'Normal Transfer';
 export const SLAB_LIMITS = [50000000, 100000000]; // the rate changes above each of these values
 
-export const todayText = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+export const todayText = () => pakistanDay();
 
 /** "Normal Transfer" → "Normal", as the Taj ERP writes it */
 export const typeLabel = (name) => name.replace(/\s*transfer\s*/i, ' ').replace(/\s*-\s*/g, ' - ').trim() || name;

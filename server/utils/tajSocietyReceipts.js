@@ -6,6 +6,7 @@
  * A receipt and an order are two records. The receipt is written first (it holds the money), then the order; each
  * payment on an order carries the ID of its line, so a step that was cut off can be finished without doing it twice.
  */
+const { pakistanDay } = require('./pakistanDay');
 const Receipt = require('../models/tajResidencia/TajSocietyReceipt');
 const Bank = require('../models/tajResidencia/TajSocietyBank');
 const Payment = require('../models/tajResidencia/TajSocietyPayment');
@@ -658,7 +659,7 @@ const exportCsv = async (q, res) => {
   for await (const r of cursor) {
     chunk += line([
       r.number ? `T-${r.number}` : r.tajId, r.customerCode, r.customerName, r.bank, r.bankSequence, r.bankReference, r.instrument, r.type, r.draweeBank, isoDay(r.depositDate), isoDay(r.creditDate),
-      r.amount, r.applied, r.left, r.verifiedByFinance ? 'Yes' : 'No', r.notes, r.enteredByName, r.enteredAt ? r.enteredAt.toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }) : ''
+      r.amount, r.applied, r.left, r.verifiedByFinance ? 'Yes' : 'No', r.notes, r.enteredByName, pakistanDay(r.enteredAt || null)
     ]);
     if (chunk.length > 64 * 1024) {
       if (res.destroyed) return;

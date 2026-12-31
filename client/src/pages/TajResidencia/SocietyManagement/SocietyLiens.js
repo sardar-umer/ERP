@@ -12,6 +12,7 @@ import { FormWindow } from './SocietyCharges';
 import { ChangeLog, OrderField, ReasonWindow, makeField, useWorkSetup } from './SocietyWorkParts';
 import { fmtDateTime, fmtDay } from './societyFormat';
 import { WORK_URL, today } from './societyWork';
+import { pakistanDay } from '../../../utils/dateUtils';
 
 const BASE = '/taj-residencia/society-management/liens';
 const TEAL = '#36c6d3'; // the Taj ERP's own color, so staff recognise the page
@@ -106,7 +107,7 @@ export default function SocietyLiens() {
       const url = window.URL.createObjectURL(res.data);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `Society-Liens-${new Date().toLocaleDateString('en-CA')}.xlsx`;
+      link.download = `Society-Liens-${pakistanDay()}.xlsx`;
       document.body.appendChild(link);
       link.click();
       link.remove();

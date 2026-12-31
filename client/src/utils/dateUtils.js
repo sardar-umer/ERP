@@ -306,3 +306,12 @@ export const formatCurrency = (amount, currency = 'PKR', locale = 'en-PK') => {
     return `PKR ${amount}`;
   }
 };
+
+/**
+ * The calendar day in Pakistan (UTC+5 all year) as 'YYYY-MM-DD', '' for no or a wrong date.
+ * Never use toLocaleDateString('en-CA') for this: some browsers write 12/31/2026.
+ */
+export const pakistanDay = (date = new Date()) => {
+  const time = date ? new Date(date).getTime() : NaN;
+  return Number.isNaN(time) ? '' : new Date(time + 5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+};

@@ -7,6 +7,7 @@ import {
 import { Add as AddIcon, Close as CloseIcon, Edit as EditIcon, FileDownload as ExportIcon, Refresh as RefreshIcon } from '@mui/icons-material';
 import api from '../../../services/api';
 import { fmtDateTime, fmtMoney } from './societyFormat';
+import { pakistanDay } from '../../../utils/dateUtils';
 
 const BASE = '/taj-residencia/society-management/transfer-fees';
 const NO_SAVING = 'Not available yet: the Taj ERP has no API for saving transfer fees. Change it in the Taj ERP.';
@@ -178,7 +179,7 @@ export default function SocietyTransferFees() {
       const url = window.URL.createObjectURL(res.data);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `Society-Transfer-Fees-${new Date().toLocaleDateString('en-CA')}.xlsx`;
+      link.download = `Society-Transfer-Fees-${pakistanDay()}.xlsx`;
       document.body.appendChild(link);
       link.click();
       link.remove();

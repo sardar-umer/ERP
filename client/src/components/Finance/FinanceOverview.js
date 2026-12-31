@@ -13,6 +13,7 @@ import api from '../../services/api';
 
 import { readableAccent } from '../../theme/readable';
 import { useTheme } from '@mui/material/styles';
+import { pakistanDay } from '../../utils/dateUtils';
 // Theme tokens so text and lines follow light / dark mode
 const INK = 'text.primary';
 const MUTED = 'text.secondary';
@@ -292,7 +293,7 @@ const exportOverview = ({ data, budget, ar, ap, schoolFees, collegeFees, company
   const p = data?.pl?.current || {};
   const pr = data?.pl?.previous || {};
   add('Finance dashboard', companyName || '', periodLabel || '');
-  add('Period', data?.period ? `${new Date(data.period.fromDate).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' })} to ${new Date(data.period.toDate).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' })}` : '');
+  add('Period', data?.period ? `${pakistanDay(data.period.fromDate)} to ${pakistanDay(data.period.toDate)}` : '');
   add('');
   add('Figure', 'This period', 'Previous period');
   add('Revenue', p.revenue, pr.revenue);

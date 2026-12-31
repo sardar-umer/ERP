@@ -1,4 +1,5 @@
 /** Price, installments and payments of a society sales order: copied from the Taj ERP at night and when it is opened. */
+const { todayInPakistan } = require('./pakistanDay');
 const TajSocietyOrder = require('../models/tajResidencia/TajSocietyOrder');
 const TajSocietyOrderDetail = require('../models/tajResidencia/TajSocietyOrderDetail');
 const { callTajProcedure } = require('./tajErpApi');
@@ -87,7 +88,6 @@ const mapOrderDetail = (orderNumber, { details, installments, payments, statemen
 };
 
 /** Today in Pakistan as UTC midnight, the way due dates are stored */
-const todayInPakistan = () => new Date(`${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' })}T00:00:00.000Z`);
 
 /** Real status from the amounts: the Taj ERP leaves paid installments on "Pending" */
 const installmentStatus = (i, today) => {

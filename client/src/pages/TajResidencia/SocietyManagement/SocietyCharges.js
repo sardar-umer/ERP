@@ -7,11 +7,12 @@ import { Add as AddIcon, DeleteOutline as DeleteIcon, Edit as EditIcon, Print as
 import api from '../../../services/api';
 import { printChallan, printStatement } from './societyStatementPrint';
 import { fmtDateTime, fmtDay, fmtMoney } from './societyFormat';
+import { pakistanDay } from '../../../utils/dateUtils';
 
 export const CHARGES_URL = '/taj-residencia/society-management/charges';
 const NO_RIGHTS = { on: false, types: [], canAdd: false, canChange: false };
 const messageOf = (err, fallback) => err.response?.data?.message || fallback;
-const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+const today = () => pakistanDay();
 const shrink = { shrink: true };
 
 /** What this user may do with charges, and whether they are kept in Tovus yet */

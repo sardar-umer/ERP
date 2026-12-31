@@ -7,13 +7,14 @@ import useSocietyOrder from './useSocietyOrder';
 import { Lines, OrderAlerts } from './SocietyOrderParts';
 import { printUnpaid } from './societyUnpaidPrint';
 import { fmtDateTime, fmtDay, fmtRupees } from './societyFormat';
+import { pakistanDay } from '../../../utils/dateUtils';
 
 const TEAL = '#36c6d3';
 const dash = (n) => (Number(n) ? fmtRupees(n) : '—');
 
 /** Installments due up to today that still owe something, with surcharge (transfer and file opening fees are not dues) */
 export const dueRows = (detail) => {
-  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+  const today = pakistanDay();
   return detail.installments
     .filter((i) => i.inDues && i.dueDate && i.dueDate.slice(0, 10) <= today)
     .map((i) => {

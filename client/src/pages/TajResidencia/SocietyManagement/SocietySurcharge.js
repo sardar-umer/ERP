@@ -12,6 +12,7 @@ import { SOCIETY_BASE_PATH } from '../../../config/societyManagementMenu';
 import { useChargeSetup } from './SocietyCharges';
 import { ApplySurchargeWindow, SurchargeRuns } from './SocietySurchargeRuns';
 import { fmtDateTime, fmtDay, fmtMoney } from './societyFormat';
+import { pakistanDay } from '../../../utils/dateUtils';
 
 const BASE = '/taj-residencia/society-management/surcharge';
 const COLUMNS = [
@@ -28,7 +29,7 @@ const COLUMNS = [
   { key: 'difference', label: 'Difference', right: true }
 ];
 
-const todayInput = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+const todayInput = () => pakistanDay();
 const count = (n) => (Number(n) || 0).toLocaleString('en-PK');
 const signed = (n) => `${n > 0 ? '+' : ''}${fmtMoney(n)}`;
 const plural = (n, word) => `${count(n)} ${word}${n === 1 ? '' : 's'}`;

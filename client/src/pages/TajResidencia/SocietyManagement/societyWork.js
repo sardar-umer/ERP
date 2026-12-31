@@ -1,4 +1,5 @@
 import api from '../../../services/api';
+import { pakistanDay } from '../../../utils/dateUtils';
 
 /** Credit notes, restrictions, liens, forms, inventory and order changes, once Tovus keeps them */
 export const WORK_URL = '/taj-residencia/society-management/work';
@@ -44,5 +45,5 @@ export const uploadForm = (values, file) => {
   if (file) form.append('file', file);
   return form;
 };
-export const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+export const today = () => pakistanDay();
 export const percentText = (v) => `${Number((Number(v) || 0).toFixed(4))}%`;

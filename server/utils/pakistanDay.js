@@ -31,4 +31,15 @@ const pkFyStart = (date = new Date()) => {
   return pkDate(m + 1 >= FY_START_MONTH ? y : y - 1, FY_START_MONTH - 1, 1);
 };
 
-module.exports = { PK_TZ, pkParts, pkDate, pkDayStart, pkDayEnd, pkFyStart };
+/**
+ * The Pakistan day as 'YYYY-MM-DD' ('' for no or a wrong date).
+ * Never use toLocaleDateString('en-CA') for this: some Node versions (live runs one) write 12/31/2026.
+ */
+const pakistanDay = (date = new Date()) => {
+  const time = date ? new Date(date).getTime() : NaN;
+  return Number.isNaN(time) ? '' : new Date(time + PK_OFFSET_MS).toISOString().slice(0, 10);
+};
+/** Today in Pakistan, kept as UTC midnight like the calendar days of Society Management */
+const todayInPakistan = () => new Date(`${pakistanDay()}T00:00:00.000Z`);
+
+module.exports = { PK_TZ, pkParts, pkDate, pkDayStart, pkDayEnd, pkFyStart, pakistanDay, todayInPakistan };

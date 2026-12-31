@@ -2,6 +2,7 @@
  * Society Management → Taj Records: what the Taj ERP's databases held on the day of the backup (view only).
  * Two parts: the records staff look for, readable (TajSocietyHistory), and every table as it was (TajSocietyArchive).
  */
+const { pakistanDay } = require('./pakistanDay');
 const TajSocietyHistory = require('../models/tajResidencia/TajSocietyHistory');
 const { TajSocietyArchiveTable, TajSocietyArchiveRow } = require('../models/tajResidencia/TajSocietyArchive');
 const { csvCell } = require('./tajSocietySurcharge');
@@ -87,7 +88,6 @@ const listRecords = async (q, { page, limit }) => {
   return { rows, total, page, limit, statuses: names(statuses), types: types.length <= 40 ? names(types) : [] };
 };
 
-const pakistanDay = (d) => (d ? new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }) : '');
 
 /** The same search as CSV, written row by row: the receipts alone are over 160,000 */
 const writeRecordsCsv = async (q, res) => {
@@ -104,9 +104,9 @@ const writeRecordsCsv = async (q, res) => {
     if (res.destroyed) return;
     const pairs = (o) => Object.entries(o || {}).map(([k, v]) => `${k}: ${v}`).join('; ');
     await write(line([
-      names.get(r.kind), r.tajId, r.number, pakistanDay(r.date), r.status, r.type, r.amount ?? '', (r.orders || []).join(' '),
+      names.get(r.kind), r.tajId, r.number, pakistanDay(r.date || null), r.status, r.type, r.amount ?? '', (r.orders || []).join(' '),
       (r.people || []).map((p) => [p.role, p.name, p.code, p.cnic, p.mobile].filter(Boolean).join(' / ')).join('; '), r.text,
-      (r.steps || []).map((s) => [s.name, s.by, pakistanDay(s.at), s.note].filter(Boolean).join(' / ')).join('; '),
+      (r.steps || []).map((s) => [s.name, s.by, pakistanDay(s.at || null), s.note].filter(Boolean).join(' / ')).join('; '),
       (r.lines || []).map(pairs).join(' | '), pairs(r.more), r.recordedBy, r.deletedInTaj ? 'Yes' : ''
     ]));
   }

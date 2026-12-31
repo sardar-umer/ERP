@@ -263,9 +263,11 @@ export const formatDateForInput = (date) => {
     }
     
     // Get date in local timezone
-    return dateObj.toLocaleDateString('en-CA', {
-      timeZone: getLocalTimezone()
-    });
+    // Put together from its parts: 'en-CA' gives 12/31/2026 in some browsers
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+      timeZone: getLocalTimezone(), year: 'numeric', month: '2-digit', day: '2-digit'
+    }).formatToParts(dateObj).map((p) => [p.type, p.value]));
+    return `${parts.year}-${parts.month}-${parts.day}`;
   } catch (error) {
     console.error('Error formatting date for input:', error);
     return '';

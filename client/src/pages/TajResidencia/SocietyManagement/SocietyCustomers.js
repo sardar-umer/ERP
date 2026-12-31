@@ -12,6 +12,7 @@ import SocietyCustomerForm, { CustomerPeople, useCustomerSetup } from './Society
 import { fmtDateTime } from './societyFormat';
 import { FileButton } from './SocietyWorkParts';
 import { WORK_URL, messageOf, uploadForm } from './societyWork';
+import { pakistanDay } from '../../../utils/dateUtils';
 
 const BASE = '/taj-residencia/society-management/customers';
 const EMPTY_FILTERS = { code: '', name: '', cnic: '', mobile: '', userName: '', login: '' };
@@ -238,7 +239,7 @@ export default function SocietyCustomers() {
       const url = window.URL.createObjectURL(res.data);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `Society-Customers-${new Date().toLocaleDateString('en-CA')}.xlsx`;
+      link.download = `Society-Customers-${pakistanDay()}.xlsx`;
       document.body.appendChild(link);
       link.click();
       link.remove();

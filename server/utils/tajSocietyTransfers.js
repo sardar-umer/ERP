@@ -3,6 +3,7 @@
  * The Taj ERP needs up to 20 seconds for the list, so pages show the Tovus copy at once and it is read again
  * in the background when it is older than 5 minutes.
  */
+const { todayInPakistan } = require('./pakistanDay');
 const TajSocietyTransfer = require('../models/tajResidencia/TajSocietyTransfer');
 const TajSocietyOrder = require('../models/tajResidencia/TajSocietyOrder');
 const TajSocietyOrderDetail = require('../models/tajResidencia/TajSocietyOrderDetail');
@@ -95,7 +96,6 @@ const copy = backgroundCopy({ list: LIST, freshMs: 5 * 60 * 1000, read: saveTran
 const refreshIfOld = async (options) => (paymentsInTovus() ? { refreshing: false, lastSuccessAt: null, lastError: null } : copy.refreshIfOld(options));
 
 /** Today in Pakistan as UTC midnight, the way due dates are stored */
-const todayInPakistan = () => new Date(`${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' })}T00:00:00.000Z`);
 
 /** An order somebody wants to transfer: who owns it, and what stands in the way */
 async function checkOrderForTransfer(orderCode) {

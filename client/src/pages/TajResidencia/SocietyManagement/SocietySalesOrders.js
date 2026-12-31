@@ -12,6 +12,7 @@ import SocietyNewBooking from './SocietyNewBooking';
 import SocietyPriceList from './SocietyPriceList';
 import { useChargeSetup } from './SocietyCharges';
 import { fmtDateTime, fmtDay, orderStatusColor } from './societyFormat';
+import { pakistanDay } from '../../../utils/dateUtils';
 
 const BASE = '/taj-residencia/society-management/sales-orders';
 const EMPTY_FILTERS = { order: '', customer: '', cnic: '', plot: '', block: '', status: '', agent: '' };
@@ -120,7 +121,7 @@ export default function SocietySalesOrders() {
       const url = window.URL.createObjectURL(res.data);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `Society-Sales-Orders-${new Date().toLocaleDateString('en-CA')}.xlsx`;
+      link.download = `Society-Sales-Orders-${pakistanDay()}.xlsx`;
       document.body.appendChild(link);
       link.click();
       link.remove();

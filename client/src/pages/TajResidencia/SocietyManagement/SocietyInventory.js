@@ -12,6 +12,7 @@ import { OrderPlotWindow } from './SocietyOrderEditWindows';
 import SocietyPriceList from './SocietyPriceList';
 import { useWorkSetup } from './SocietyWorkParts';
 import { fmtDay, fmtMoney, orderStatusColor } from './societyFormat';
+import { pakistanDay } from '../../../utils/dateUtils';
 
 const BASE = '/taj-residencia/society-management/inventory';
 const PAGE_SIZES = [25, 50, 100, 200];
@@ -120,7 +121,7 @@ export default function SocietyInventory({ name }) {
       const url = window.URL.createObjectURL(res.data);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `Society-${data.title.replace(/\s+/g, '-')}-${new Date().toLocaleDateString('en-CA')}.xlsx`;
+      link.download = `Society-${data.title.replace(/\s+/g, '-')}-${pakistanDay()}.xlsx`;
       document.body.appendChild(link);
       link.click();
       link.remove();
