@@ -80,6 +80,13 @@ export const deleteJobPosting = async (id) => {
   }
 };
 
+// LinkedIn: the profile published jobs are posted on
+export const getLinkedInStatus = async () => (await api.get('/job-postings/linkedin/status')).data;
+export const getLinkedInLoginUrl = async () => (await api.get('/job-postings/linkedin/login-url')).data;
+export const connectLinkedIn = async (payload) => (await api.post('/job-postings/linkedin/connect', payload)).data;
+export const disconnectLinkedIn = async () => (await api.post('/job-postings/linkedin/disconnect')).data;
+export const postJobToLinkedIn = async (id) => (await api.post(`/job-postings/${id}/linkedin`)).data;
+
 // Get job posting statistics
 export const getJobPostingStats = async () => {
   try {
@@ -220,6 +227,11 @@ export default {
   cancelJobPosting,
   deleteJobPosting,
   getJobPostingStats,
+  getLinkedInStatus,
+  getLinkedInLoginUrl,
+  connectLinkedIn,
+  disconnectLinkedIn,
+  postJobToLinkedIn,
   formatJobPostingData,
   getJobPostingStatusColor,
   getJobPostingStatusLabel,

@@ -57,6 +57,7 @@ import {
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import jobPostingService from '../../services/jobPostingService';
+import LinkedInConnectionCard from './LinkedInConnectionCard';
 
 const JobPostings = () => {
   const theme = useTheme();
@@ -77,6 +78,7 @@ const JobPostings = () => {
   });
   const hasInitializedSearch = useRef(false);
   const [deleteDialog, setDeleteDialog] = useState({ open: false, jobPosting: null });
+  const [postingId, setPostingId] = useState(null); // job being published or posted on LinkedIn
   const [linkDialog, setLinkDialog] = useState({ open: false, jobPosting: null });
 
   // Load job postings
@@ -129,6 +131,8 @@ const JobPostings = () => {
 
   // Handle status change
   const handleStatusChange = async (jobPosting, newStatus) => {
+    if (postingId) return;
+    setPostingId(jobPosting._id);
     try {
       let response;
       switch (newStatus) {
@@ -148,7 +152,7 @@ const JobPostings = () => {
       setSnackbar({
         open: true,
         message: response.message,
-        severity: 'success'
+        severity: response.linkedIn && !response.linkedIn.success && !response.linkedIn.notConnected ? 'warning' : 'success'
       });
       loadJobPostings();
     } catch (error) {
@@ -157,6 +161,23 @@ const JobPostings = () => {
         message: error.response?.data?.message || 'Error updating status',
         severity: 'error'
       });
+    } finally {
+      setPostingId(null);
+    }
+  };
+
+  // Post a published job that is not on LinkedIn yet
+  const handlePostToLinkedIn = async (jobPosting) => {
+    if (postingId) return;
+    setPostingId(jobPosting._id);
+    try {
+      const response = await jobPostingService.postJobToLinkedIn(jobPosting._id);
+      setSnackbar({ open: true, message: response.message, severity: 'success' });
+    } catch (error) {
+      setSnackbar({ open: true, message: error.response?.data?.message || 'Not posted to LinkedIn', severity: 'error' });
+    } finally {
+      setPostingId(null);
+      loadJobPostings();
     }
   };
 
@@ -231,6 +252,8 @@ const JobPostings = () => {
           Manage job openings and track application progress
         </Typography>
       </Box>
+
+      <LinkedInConnectionCard onMessage={(message, severity) => setSnackbar({ open: true, message, severity })} />
 
       {/* Actions and Filters */}
       <Card sx={{ mb: 3, bgcolor: alpha(theme.palette.primary.main, 0.05) }}>
@@ -414,15 +437,32 @@ const JobPostings = () => {
                         {jobPosting.linkedInPostId ? (
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                             <LinkedIn color="primary" fontSize="small" />
-                            <Tooltip title="View LinkedIn Post">
-                              <IconButton
-                                size="small"
-                                onClick={() => window.open(jobPosting.linkedInPostUrl, '_blank')}
-                              >
-                                <Visibility fontSize="small" />
-                              </IconButton>
-                            </Tooltip>
+                            {jobPosting.linkedInPostUrl && (
+                              <Tooltip title="View LinkedIn Post">
+                                <IconButton
+                                  size="small"
+                                  onClick={() => window.open(jobPosting.linkedInPostUrl, '_blank', 'noopener')}
+                                >
+                                  <Visibility fontSize="small" />
+                                </IconButton>
+                              </Tooltip>
+                            )}
                           </Box>
+                        ) : jobPosting.status === 'published' ? (
+                          <Tooltip title={jobPosting.linkedInError ? `Not posted: ${jobPosting.linkedInError}` : 'Not posted yet'}>
+                            <span>
+                              <Button
+                                size="small"
+                                startIcon={<LinkedIn />}
+                                color={jobPosting.linkedInError ? 'warning' : 'primary'}
+                                disabled={Boolean(postingId)}
+                                onClick={() => handlePostToLinkedIn(jobPosting)}
+                                sx={{ whiteSpace: 'nowrap' }}
+                              >
+                                {postingId === jobPosting._id ? 'Posting…' : jobPosting.linkedInError ? 'Post again' : 'Post'}
+                              </Button>
+                            </span>
+                          </Tooltip>
                         ) : (
                           <Typography variant="body2" color="text.secondary">
                             Not posted

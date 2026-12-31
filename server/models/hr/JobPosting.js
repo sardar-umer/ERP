@@ -144,6 +144,8 @@ const jobPostingSchema = new mongoose.Schema({
     type: String,
     trim: true
   },
+  linkedInError: String, // why the last try failed
+  linkedInPostingAt: Date, // set while a post is being sent, so two clicks never post twice
   
   // Affiliate Link System
   affiliateCode: {

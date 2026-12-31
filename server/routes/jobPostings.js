@@ -10,6 +10,55 @@ const LinkedInService = require('../services/linkedInService');
 
 const router = express.Router();
 
+/** Post a published job that is not on LinkedIn yet, and keep the result on the job */
+const postOnLinkedIn = async (id) => {
+  const load = () => JobPosting.findById(id)
+    .populate('department', 'name')
+    .populate('position', 'title')
+    .populate('location', 'name');
+  const claimed = await JobPosting.updateOne(
+    {
+      _id: id,
+      status: 'published',
+      linkedInPostId: { $in: [null, ''] },
+      $or: [{ linkedInPostingAt: null }, { linkedInPostingAt: { $lt: new Date(Date.now() - 2 * 60 * 1000) } }]
+    },
+    { $set: { linkedInPostingAt: new Date() } }
+  );
+  if (!claimed.modifiedCount) {
+    return { jobPosting: await load(), linkedIn: { success: false, message: 'the job is not published, is already on LinkedIn, or is being posted right now' } };
+  }
+  const linkedIn = await LinkedInService.postJob(await load());
+  await JobPosting.updateOne({ _id: id }, linkedIn.success
+    ? {
+      $set: { linkedInPostId: linkedIn.postId, linkedInPostUrl: linkedIn.postUrl, linkedInPostedAt: new Date() },
+      $unset: { linkedInError: 1, linkedInPostingAt: 1 }
+    }
+    : { ...(linkedIn.notConnected ? {} : { $set: { linkedInError: linkedIn.message } }), $unset: { linkedInPostingAt: 1 } });
+  return { jobPosting: await load(), linkedIn };
+};
+
+// @route   /api/job-postings/linkedin/*
+// @desc    The LinkedIn profile published jobs are posted on: status, connect, disconnect
+// @access  Private (HR and Admin)
+router.get('/linkedin/status', authorize('admin', 'hr_manager'), asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await LinkedInService.getStatus(req.user) });
+}));
+
+router.get('/linkedin/login-url', authorize('admin', 'hr_manager'), asyncHandler(async (req, res) => {
+  res.json({ success: true, data: { url: await LinkedInService.getAuthorizationUrl(req.user) } });
+}));
+
+router.post('/linkedin/connect', authorize('admin', 'hr_manager'), asyncHandler(async (req, res) => {
+  await LinkedInService.connect({ code: req.body.code, state: req.body.state, user: req.user });
+  res.json({ success: true, message: 'LinkedIn connected', data: await LinkedInService.getStatus(req.user) });
+}));
+
+router.post('/linkedin/disconnect', authorize('admin', 'hr_manager'), asyncHandler(async (req, res) => {
+  await LinkedInService.disconnect(req.user);
+  res.json({ success: true, message: 'LinkedIn disconnected', data: await LinkedInService.getStatus(req.user) });
+}));
+
 // @route   GET /api/job-postings
 // @desc    Get all job postings with pagination and filters
 // @access  Private (HR and Admin)
@@ -222,62 +271,40 @@ router.put('/:id',
 router.put('/:id/publish', 
   authorize('admin', 'hr_manager'), 
   asyncHandler(async (req, res) => {
-    const jobPosting = await JobPosting.findById(req.params.id)
-      .populate('department', 'name')
-      .populate('position', 'title')
-      .populate('location', 'name');
-
-    if (!jobPosting) {
-      return res.status(404).json({
+    // Draft → published in one step, so two clicks never publish (and post) twice
+    const now = new Date();
+    const published = await JobPosting.findOneAndUpdate(
+      { _id: req.params.id, status: 'draft' },
+      { $set: { status: 'published', publishedAt: now, approvedBy: req.user._id, approvedAt: now } }
+    );
+    if (!published) {
+      const exists = await JobPosting.exists({ _id: req.params.id });
+      return res.status(exists ? 400 : 404).json({
         success: false,
-        message: 'Job posting not found'
+        message: exists ? 'Only draft job postings can be published' : 'Job posting not found'
       });
     }
 
-    if (jobPosting.status !== 'draft') {
-      return res.status(400).json({
-        success: false,
-        message: 'Only draft job postings can be published'
-      });
-    }
-
-    // Update job posting status
-    jobPosting.status = 'published';
-    jobPosting.publishedAt = new Date();
-    jobPosting.approvedBy = req.user._id;
-    jobPosting.approvedAt = new Date();
-
-    // Post to LinkedIn
-    let linkedInResult = null;
-    try {
-      linkedInResult = await LinkedInService.postJobUpdate(jobPosting);
-      
-      if (linkedInResult.success) {
-        jobPosting.linkedInPostId = linkedInResult.postId;
-        jobPosting.linkedInPostedAt = new Date();
-        jobPosting.linkedInPostUrl = linkedInResult.postUrl;
-      }
-    } catch (error) {
-      console.error('LinkedIn posting failed:', error);
-      linkedInResult = { success: false, message: 'LinkedIn posting failed' };
-    }
-
-    await jobPosting.save();
-
-    // Prepare response message
+    const { jobPosting, linkedIn } = await postOnLinkedIn(req.params.id);
     let message = 'Job posting published successfully';
-    if (linkedInResult.success) {
-      message += ' and posted to LinkedIn';
-    } else {
-      message += ` (LinkedIn posting failed: ${linkedInResult.message})`;
-    }
+    if (linkedIn.success) message += ' and posted to LinkedIn';
+    else if (!linkedIn.notConnected) message += `, but not posted to LinkedIn: ${linkedIn.message}`;
 
-    res.json({
-      success: true,
-      message: message,
-      data: jobPosting,
-      linkedIn: linkedInResult
-    });
+    res.json({ success: true, message, data: jobPosting, linkedIn });
+  })
+);
+
+// @route   POST /api/job-postings/:id/linkedin
+// @desc    Post again: a published job that is not on LinkedIn yet
+// @access  Private (HR and Admin)
+router.post('/:id/linkedin',
+  authorize('admin', 'hr_manager'),
+  asyncHandler(async (req, res) => {
+    const { jobPosting, linkedIn } = await postOnLinkedIn(req.params.id);
+    if (!linkedIn.success) {
+      return res.status(400).json({ success: false, message: `Not posted to LinkedIn: ${linkedIn.message}` });
+    }
+    res.json({ success: true, message: 'Posted to LinkedIn', data: jobPosting, linkedIn });
   })
 );
 
