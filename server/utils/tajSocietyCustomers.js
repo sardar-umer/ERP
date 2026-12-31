@@ -143,7 +143,8 @@ const refuseSameCnic = async (cnicDigits, notId) => {
 
 const highestOf = (field) => async () => (await Customer.findOne().sort({ [field]: -1 }).select(field).lean())?.[field];
 
-const add = async (body, user) => {
+/** more: fields that do not come from the form, such as the agent who added the customer in the Agent Portal */
+const add = async (body, user, more = {}) => {
   mustBeOn();
   const values = readCustomer(body);
   const addresses = readAddresses(body.addresses || []);
@@ -152,7 +153,7 @@ const add = async (body, user) => {
   const [tajId] = await nextNumbers('customer', { highest: highestOf('tajId'), taken: (n) => Customer.exists({ tajId: { $in: n } }) });
   const [codeNumber] = await nextNumbers('customer-code', { highest: highestOf('codeNumber'), taken: (n) => Customer.exists({ codeNumber: { $in: n } }) });
   const made = await Customer.create({
-    ...values, tajId, codeNumber, code: String(codeNumber), addresses, contacts, peopleAt: new Date(), enteredByName: nameOf(user),
+    ...values, ...more, tajId, codeNumber, code: String(codeNumber), addresses, contacts, peopleAt: new Date(), enteredByName: nameOf(user),
     changeLog: [{ at: new Date(), by: user._id, byName: nameOf(user), note: 'Customer added' }]
   });
   try {
@@ -207,7 +208,8 @@ const edit = async (id, body, user) => {
   return { tajId, code: saved.code, name: saved.name };
 };
 
-const setup = () => ({ on: paymentsInTovus(), relations: RELATIONS, addressTypes: ADDRESS_TYPES, genders: GENDERS });
+const choices = { relations: RELATIONS, addressTypes: ADDRESS_TYPES, genders: GENDERS };
+const setup = () => ({ on: paymentsInTovus(), ...choices });
 
 // The approvals need this file for transfers: loaded only when a picture is there
 const files = () => require('./tajSocietyApprovals');
@@ -227,4 +229,4 @@ const photoOf = async (id) => {
   return files().readFile(String(c.photo.id));
 };
 
-module.exports = { savePhoto, photoOf, setup, add, edit, peopleOf, addressOf };
+module.exports = { savePhoto, photoOf, choices, setup, add, edit, peopleOf, addressOf };

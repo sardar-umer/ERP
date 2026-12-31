@@ -33,6 +33,7 @@ const tajSocietyCustomerSchema = new mongoose.Schema(
     contacts: [{ _id: false, id: String, relation: String, name: String, cnic: String, mobile: String, email: String, gender: String }], // next of kin
     photo: { type: { _id: false, id: mongoose.Schema.Types.ObjectId, name: String }, default: undefined },
     enteredByName: { type: String, default: '' }, // added in Tovus by
+    addedByAgentId: { type: Number }, // added by this agent in the Agent Portal
     changeLog: [{ _id: false, at: Date, by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, byName: String, note: String }],
     rev: { type: Number },
 

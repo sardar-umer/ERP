@@ -4,6 +4,7 @@ const notes = require('../utils/tajSocietyCreditNotes');
 const restrictions = require('../utils/tajSocietyRestrictions');
 const liens = require('../utils/tajSocietyLiens');
 const forms = require('../utils/tajSocietyForms');
+const portal = require('../utils/tajSocietyAgentPortal');
 const stock = require('../utils/tajSocietyInventoryEdit');
 const orders = require('../utils/tajSocietyOrderEdit');
 const customers = require('../utils/tajSocietyCustomers');
@@ -93,6 +94,13 @@ router.post('/forms', save, answer((req) => forms.add(req.body, req.user)));
 router.post('/forms/many', save, answer((req) => forms.many(req.body, req.user)));
 router.put('/forms/:id', save, answer((req) => forms.edit(req.params.id, req.body, req.user)));
 router.post('/forms/:id/delete', requireApprove, answer((req) => forms.remove(req.params.id, req.body, req.user)));
+
+router.get('/forms/:id/files/:fileId', file((req) => forms.fileOf(req.params.id, req.params.fileId)));
+
+// ─── Agent Portal: who may sign in (the portal itself: routes/societyAgentPortal.js) ───
+router.get('/agent-logins', show(() => portal.logins()));
+router.post('/agent-logins', requireApprove, answer((req) => portal.addLogin(req.body, req.user)));
+router.put('/agent-logins/:id', requireApprove, answer((req) => portal.editLogin(req.params.id, req.body, req.user)));
 
 // ─── Inventory ───
 router.get('/inventory/setup', show(() => stock.setup()));

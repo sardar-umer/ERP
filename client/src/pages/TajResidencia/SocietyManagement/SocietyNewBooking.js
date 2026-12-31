@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert, Autocomplete, Box, Button, Checkbox, CircularProgress, Divider, FormControlLabel, Grid, IconButton, MenuItem, Paper, Stack, Table, TableBody,
+  Alert, Autocomplete, Box, Button, Checkbox, CircularProgress, Divider, FormControlLabel, Grid, IconButton, Link, MenuItem, Paper, Stack, Table, TableBody,
   TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip, Typography
 } from '@mui/material';
 import { Add as AddIcon, ArrowBack as BackIcon, DeleteOutline as DeleteIcon, PersonAdd as NewCustomerIcon, Search as SearchIcon } from '@mui/icons-material';
@@ -10,6 +10,7 @@ import SocietyCustomerForm, { CUSTOMERS_URL, useCustomerSetup } from './SocietyC
 import SocietyCustomerPicker from './SocietyCustomerPicker';
 import { BOOKINGS_URL } from './SocietyPriceList';
 import { fmtMoney } from './societyFormat';
+import { openFile } from './societyWork';
 
 const messageOf = (err, fallback) => err.response?.data?.message || fallback;
 const shrink = { shrink: true };
@@ -42,12 +43,13 @@ const Section = ({ title, action, children }) => (
   </Paper>
 );
 
-/** Society Management → Sales Order → New booking: customer, plot, price and the installments it gives */
-export default function SocietyNewBooking({ onBack, onBooked }) {
+/** Society Management → Sales Order → New booking: customer, plot, price and the installments it gives. formId: a received form of Form Series, whose details are filled in; it is then shown in a window there (SocietyFormWindows.js) */
+export default function SocietyNewBooking({ formId, onBack, onBooked, onSaving }) {
   const [setup, setSetup] = useState(null);
   const customerSetup = useCustomerSetup();
   const [f, setF] = useState(START);
   const [customer, setCustomer] = useState(null);
+  const [form, setForm] = useState(null);
   const [choosing, setChoosing] = useState(''); // 'find' | 'new'
   const [plots, setPlots] = useState([]);
   const [price, setPrice] = useState(null);
@@ -58,17 +60,35 @@ export default function SocietyNewBooking({ onBack, onBooked }) {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const latest = useRef(0);
+  useEffect(() => { onSaving?.(saving); }, [saving, onSaving]);
   const set = (values) => setF((v) => ({ ...v, ...values }));
 
   useEffect(() => {
     let here = true;
-    api.get(`${BOOKINGS_URL}/setup`).then((res) => {
+    const open = async () => {
+      const { data: { data: s } } = await api.get(`${BOOKINGS_URL}/setup`);
+      const from = formId && s.on && s.canBook ? (await api.get(`${BOOKINGS_URL}/form/${formId}`)).data.data : null;
       if (!here) return;
-      setSetup(res.data.data);
-      setF((v) => ({ ...v, orderDate: res.data.data.today || '' }));
-    }).catch((err) => { if (here) setError(messageOf(err, 'Could not open the booking form')); });
+      const orderDate = s.today || '';
+      setF((v) => ({ ...v, orderDate }));
+      if (from) {
+        const size = s.sizes.find((x) => x.code === from.sizeCode);
+        const sector = size?.sector || (s.sizes.some((x) => x.sector === from.sector) ? from.sector : '');
+        const plansHere = s.plans.filter((p) => p.catalogue === sector);
+        const only = plansHere.length === 1 ? plansHere[0] : null;
+        setF((v) => ({
+          ...v, formNumber: from.formNumber, referenceNumber: from.referenceNumber, agentId: from.agentId, comments: from.comments,
+          sector, type: size?.type || '', sizeCode: size?.code || '', planCode: only?.code || '', startDate: startOf(only, orderDate)
+        }));
+        setForm({ ...from, noSize: !size });
+        if (size) loadPlots(size.code);
+        if (from.customerTajId) pickCustomer({ tajId: from.customerTajId });
+      }
+      setSetup(s);
+    };
+    open().catch((err) => { if (here) setError(messageOf(err, 'Could not open the booking form')); });
     return () => { here = false; };
-  }, []);
+  }, [formId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadPlots = async (code) => {
     setPlots([]);
@@ -189,8 +209,20 @@ export default function SocietyNewBooking({ onBack, onBooked }) {
   return (
     <>
     <Box component="form" onSubmit={save}>
-      <Button startIcon={<BackIcon />} onClick={onBack} sx={{ mb: 2 }}>Back to sales orders</Button>
-      <Typography variant="h6" fontWeight={700} sx={{ mb: 2 }}>New booking</Typography>
+      {formId ? null : (
+        <>
+          <Button startIcon={<BackIcon />} onClick={onBack} sx={{ mb: 2 }}>Back to sales orders</Button>
+          <Typography variant="h6" fontWeight={700} sx={{ mb: 2 }}>New booking</Typography>
+        </>
+      )}
+      {form ? (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          Filled in from the form. Choose the plot{f.planCode ? '' : ' and the payment plan'}, check the rest and save.
+          {form.customerTajId ? '' : ' No customer is tagged on this form: choose one below.'}
+          {form.noSize ? ` ${form.size ? `The form's size (${[form.sector, form.size].filter(Boolean).join(', ')}) is not on the price list` : 'The form has no size'}: choose it below.` : ''}
+          {form.files.length ? <Box>Files from the agent: {form.files.map((x) => <Link key={x.id} component="button" type="button" variant="body2" sx={{ mr: 1.5 }} onClick={() => openFile(`/forms/${form.id}/files/${x.id}`, x.name).catch(() => setError('Could not open the file'))}>{x.name}</Link>)}</Box> : null}
+        </Alert>
+      ) : null}
 
       <Section title="Customer" action={(
         <Stack direction="row" spacing={1}>
@@ -221,10 +253,10 @@ export default function SocietyNewBooking({ onBack, onBooked }) {
             type: 'date', required: true, InputLabelProps: shrink, inputProps: { max: setup.today },
             onChange: (e) => set({ orderDate: e.target.value, startDate: startOf(plan, e.target.value) || f.startDate })
           })}
-          {text('formNumber', 'Form number', { required: true, inputProps: { maxLength: 50 } })}
-          {text('referenceNumber', 'Note number', { inputProps: { maxLength: 50 } })}
+          {text('formNumber', 'Form number', { required: true, inputProps: { maxLength: 50, readOnly: Boolean(form) } })}
+          {text('referenceNumber', 'Note number', { inputProps: { maxLength: 50, readOnly: Boolean(form?.referenceNumber) } })}
           <Grid item xs={12} sm={4}>
-            <SocietyAgentField value={f.agentId} onChange={(agentId) => set({ agentId })} />
+            <SocietyAgentField value={f.agentId} current={form?.agentName} onChange={(agentId) => set({ agentId })} />
           </Grid>
           {text('employeeCode', 'Employee code', { inputProps: { maxLength: 50 } })}
           {text('comments', 'Comments', { required: true, inputProps: { maxLength: 1000 } })}
@@ -323,9 +355,9 @@ export default function SocietyNewBooking({ onBack, onBooked }) {
           <Button color="inherit" size="small" onClick={() => { setError(''); set({ plot: null }); loadPlots(f.sizeCode); setRefreshes((n) => n + 1); }}>Load again</Button>
         ) : null}>{error}</Alert>
       ) : null}
-      <Stack direction="row" spacing={1} justifyContent="flex-end">
+      <Stack direction="row" spacing={1} justifyContent="flex-end" sx={formId ? { position: 'sticky', bottom: -16, zIndex: 3, mx: -3, px: 3, py: 1.5, bgcolor: 'background.paper', borderTop: 1, borderColor: 'divider' } : undefined}>
         <Button onClick={onBack} disabled={saving}>Cancel</Button>
-        <Button type="submit" variant="contained" disabled={saving || working || !price || Boolean(difference)}>{saving ? <CircularProgress size={20} /> : 'Save booking'}</Button>
+        <Button type="submit" variant="contained" disabled={saving || working || !price || Boolean(difference)}>{saving ? <CircularProgress size={20} /> : formId ? 'Create Sales Order' : 'Save booking'}</Button>
       </Stack>
 
     </Box>

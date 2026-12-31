@@ -753,6 +753,7 @@ app.use('/api/taj-residencia/land-acquisition', authMiddleware, landAcquisitionM
 app.use('/api/taj-residencia/land-acquisition', authMiddleware, landAcquisitionPartiesRoutes);
 app.use('/api/taj-residencia/land-acquisition', authMiddleware, landAcquisitionPurchaseRoutes);
 app.use('/api/taj-residencia/society-management', authMiddleware, tajSocietyManagementRoutes);
+app.use('/api/agent-portal', require('./routes/societyAgentPortal')); // sales agents, with a sign-in of their own
 app.use('/api/taj-residencia/land-acquisition', authMiddleware, landAcquisitionTransferRoutes);
 app.use('/api/taj-residencia/land-acquisition', authMiddleware, require('./routes/landAcquisitionPurchaseDetailReport'));
 app.use('/api/taj-residencia/land-acquisition', authMiddleware, landAcquisitionExchangeRoutes);

@@ -19,6 +19,7 @@ import SocietyLiens from './SocietyLiens';
 import SocietyRestrictions from './SocietyRestrictions';
 import SocietyCreditNotes from './SocietyCreditNotes';
 import SocietyForms from './SocietyForms';
+import SocietyAgentPortal from './SocietyAgentPortal';
 import SocietySurcharge from './SocietySurcharge';
 import SocietyTransferFees from './SocietyTransferFees';
 import SocietyCheckList from './SocietyCheckList';
@@ -56,6 +57,7 @@ const BUILT_PAGES = {
   [`${SOCIETY_BASE_PATH}/plot-restriction`]: SocietyRestrictions,
   [`${SOCIETY_BASE_PATH}/credit-notes`]: SocietyCreditNotes,
   [`${SOCIETY_BASE_PATH}/form-series`]: SocietyForms,
+  [`${SOCIETY_BASE_PATH}/agent-portal`]: SocietyAgentPortal,
   [`${SOCIETY_BASE_PATH}/surcharge`]: SocietySurcharge,
   [`${SOCIETY_BASE_PATH}/statement-of-dues`]: SocietyDues,
   [`${SOCIETY_BASE_PATH}/payment-plans`]: SocietyPaymentPlans,

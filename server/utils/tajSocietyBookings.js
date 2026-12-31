@@ -244,6 +244,14 @@ const refuseUsedNumbers = async ({ formNumber, referenceNumber }, notOrder = 0) 
   if (note) throw refuse(409, `Note number ${referenceNumber} is already used on order ${note.orderNumber}`);
 };
 
+/** The booking page opened from a received form of the series */
+const fromForm = async (tajId) => {
+  mustBeOn();
+  const form = await forms.forOrder(tajId);
+  await refuseUsedNumbers(form);
+  return form;
+};
+
 const create = async (body, user) => {
   mustBeOn();
   const c = await readChoice(body);
@@ -372,4 +380,4 @@ const removeOwner = async (orderNumber, body, user) => {
   });
 };
 
-module.exports = { takenIn, numberKey, refuseUsedNumbers, planName, freeCutOff, setup, plots, prices, editPrice, preview, create, owners, addOwner, removeOwner, makeSchedule, percentOf, PRICE_TYPES };
+module.exports = { takenIn, numberKey, refuseUsedNumbers, planName, freeCutOff, setup, plots, prices, editPrice, preview, fromForm, create, owners, addOwner, removeOwner, makeSchedule, percentOf, PRICE_TYPES };

@@ -3,6 +3,9 @@ export const fmtDay = (d) => (d
   ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })
   : '—');
 
+/** "Dec 15, 2026" in Pakistan, as on the Taj ERP's Form Series page; '' without a date */
+export const formDay = (d) => (d ? new Date(d).toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Karachi' }) : '');
+
 export const fmtDateTime = (d) => (d
   ? new Date(d).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
   : '—');

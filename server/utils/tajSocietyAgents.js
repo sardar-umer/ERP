@@ -63,7 +63,18 @@ const add = async (body, user) => {
   return { id: agentId, name, shortName };
 };
 
+/** Mobile and employee number of these agents: Map(id → { mobile, employee }) */
+const contactsOf = async (ids) => {
+  const [own, records] = await Promise.all([
+    Agent.find({ agentId: { $in: ids } }).select('agentId mobile').lean(), History.find({ kind: 'agent', tajId: { $in: ids } }).select('tajId people more').lean()
+  ]);
+  return new Map([
+    ...records.map((a) => [a.tajId, { mobile: a.people[0]?.mobile || '', employee: Number(a.more?.['Employee code']) ? String(a.more['Employee code']) : '' }]),
+    ...own.map((a) => [a.agentId, { mobile: a.mobile || '', employee: '' }])
+  ]);
+};
+
 /** Commission (%) of an agent added in Tovus */
 const commissionOf = async (agentId) => (await Agent.findOne({ agentId }).select('commissionPercent').lean())?.commissionPercent || 0;
 
-module.exports = { agents, add, commissionOf };
+module.exports = { agents, add, contactsOf, commissionOf };

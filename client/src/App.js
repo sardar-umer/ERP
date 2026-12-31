@@ -394,6 +394,8 @@ const TajResidentDetail = lazyWithReload(() => import('./pages/Finance/TajUtilit
 const TajUtilitiesReports = lazyWithReload(() => import('./pages/Finance/TajUtilities/Reports'));
 const TajUtilitiesReconciliation = lazyWithReload(() => import('./pages/Finance/TajUtilities/Reconciliation'));
 
+const AgentPortal = lazyWithReload(() => import('./pages/AgentPortal/AgentPortal'));
+
 // Printing / PDF & Excel Export Heavy Pages
 const InvoicePrint = lazyWithReload(() => import('./pages/Finance/InvoicePrint'));
 const BillPrint = lazyWithReload(() => import('./pages/Finance/BillPrint'));
@@ -596,6 +598,11 @@ function App() {
         </Suspense>
       </NoChromeLayout>
     );
+  }
+
+  // The sales agents' own page, with a sign-in of its own
+  if (/^\/agent-portal(\/|$)/.test(location.pathname)) {
+    return <NoChromeLayout><Suspense fallback={lazyPageFallback}><AgentPortal /></Suspense></NoChromeLayout>;
   }
 
   if (loading) return <LoadingScreen />;

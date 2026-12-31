@@ -5,9 +5,9 @@ const schema = new mongoose.Schema(
   {
     tajId: { type: Number, required: true, unique: true }, // goes on after the Taj ERP's numbers
     formNumber: { type: String, required: true },
-    reference: { type: String, required: true },
+    reference: { type: String, default: '' }, // the note number; may be left empty
     formKey: { type: String, required: true }, // lower case: "tlp-1" and "TLP-1" are the same form
-    referenceKey: { type: String, required: true },
+    referenceKey: { type: String, required: true }, // unique too: without a note number it is made from the form number
     type: { type: String, default: '' }, // Cash Form, Adjustment Form...
     sizeCode: { type: String, default: '' }, // of TajSocietyPlotPrice
     sector: { type: String, default: '' },
@@ -24,6 +24,8 @@ const schema = new mongoose.Schema(
     isOrderCreated: { type: Boolean, default: false },
     orderNumber: { type: Number, default: null },
     customerCode: { type: String, default: '' },
+    addedAt: { type: Date, default: null }, // the day the form was entered, also in the Taj ERP
+    files: { type: [{ _id: false, id: mongoose.Schema.Types.ObjectId, name: String, at: Date, byName: String }], default: undefined }, // added by the agent in the Agent Portal
     isActive: { type: Boolean, default: true },
     log: { type: [{ _id: false, at: Date, byName: String, note: String }], default: undefined },
     rev: { type: Number }
@@ -33,5 +35,6 @@ const schema = new mongoose.Schema(
 const live = { unique: true, partialFilterExpression: { isActive: true } };
 schema.index({ formKey: 1 }, live);
 schema.index({ referenceKey: 1 }, live);
+schema.index({ agentId: 1 });
 
 module.exports = mongoose.model('TajSocietyForm', schema);

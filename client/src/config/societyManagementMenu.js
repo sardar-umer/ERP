@@ -147,6 +147,7 @@ export const SOCIETY_MENU = [
   { key: 'plot-restriction', name: 'Plot Restriction' },
   { key: 'credit-notes', name: 'Credit Notes' },
   { key: 'form-series', name: 'Form Series' },
+  { key: 'agent-portal', name: 'Agent Portal' },
   {
     key: 'transfer',
     name: 'Transfer',

@@ -30,8 +30,8 @@ const newId = () => { made += 1; return `new-${Date.now()}-${made}`; };
 
 const FIELDS = ['firstName', 'lastName', 'relationName', 'cnic', 'mobile', 'landline', 'email', 'referralName', 'referralCnic', 'notes'];
 
-/** Add a customer, or change one (customer = the record from the server, with its addresses and next of kin) */
-export default function SocietyCustomerForm({ customer, setup, onSaved, onClose }) {
+/** Add a customer, or change one (customer = the record from the server, with its addresses and next of kin). post: how a new one is saved, for the Agent Portal */
+export default function SocietyCustomerForm({ customer, setup, onSaved, onClose, post = (body) => api.post(CUSTOMERS_URL, body) }) {
   const [f, setF] = useState(() => ({
     ...Object.fromEntries(FIELDS.map((k) => [k, customer?.[k] || ''])), isFiler: Boolean(customer?.isFiler),
     addresses: customer?.addresses || [], contacts: customer?.contacts || []
@@ -64,7 +64,7 @@ export default function SocietyCustomerForm({ customer, setup, onSaved, onClose 
   const save = async () => {
     const res = customer
       ? await api.put(`${CUSTOMERS_URL}/${customer.tajId}`, { ...f, rev: customer.rev })
-      : await api.post(CUSTOMERS_URL, f);
+      : await post(f);
     onSaved(res.data.data);
   };
 

@@ -26,6 +26,7 @@ router.get('/prices', answer(() => bookings.prices()));
 router.put('/prices/:code', requireApprove, answer((req) => bookings.editPrice(req.params.code, req.body, req.user)));
 router.get('/agents', answer(async (req) => ({ agents: await agents.agents(), canAdd: paymentsInTovus() && canUseSociety(req.user, 'update') })));
 router.post('/agents', requireSocietyUpdate, answer((req) => agents.add(req.body, req.user)));
+router.get('/form/:tajId', requireSocietyUpdate, answer((req) => bookings.fromForm(req.params.tajId)));
 router.post('/preview', requireSocietyUpdate, answer((req) => bookings.preview(req.body)));
 router.post('/', requireSocietyUpdate, answer((req) => bookings.create(req.body, req.user)));
 
