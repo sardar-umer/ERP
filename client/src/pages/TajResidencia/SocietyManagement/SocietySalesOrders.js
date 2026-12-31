@@ -7,6 +7,7 @@ import {
 import { Add as AddIcon, FileDownload as ExportIcon, SellOutlined as PriceIcon, Sync as SyncIcon, Visibility as ViewIcon } from '@mui/icons-material';
 import api from '../../../services/api';
 import { SOCIETY_BASE_PATH } from '../../../config/societyManagementMenu';
+import SocietyAgentField from './SocietyAgentField';
 import SocietySalesOrderDetail from './SocietySalesOrderDetail';
 import SocietyNewBooking from './SocietyNewBooking';
 import SocietyPriceList from './SocietyPriceList';
@@ -24,8 +25,7 @@ const TEXT_FILTERS = [
 ];
 const CHOICE_FILTERS = [
   { key: 'block', label: 'Block', options: 'blocks' },
-  { key: 'status', label: 'Status', options: 'statuses' },
-  { key: 'agent', label: 'Agent', options: 'agents' }
+  { key: 'status', label: 'Status', options: 'statuses' }
 ];
 const COLUMNS = [
   { key: 'order', label: 'Order' },
@@ -208,6 +208,9 @@ export default function SocietySalesOrders() {
               />
             </Grid>
           ))}
+          <Grid item xs={12} sm={4}>
+            <SocietyAgentField byName stay placeholder="All" names={choices.agents} value={filters.agent} onChange={(v) => setFilter('agent', v)} />
+          </Grid>
         </Grid>
       </Paper>
 

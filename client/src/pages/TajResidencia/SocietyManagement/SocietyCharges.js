@@ -32,6 +32,7 @@ export function FormWindow({ title, button, color, maxWidth = 'sm', onSave, onCl
   const [error, setError] = useState('');
   const submit = async (e) => {
     e.preventDefault();
+    e.stopPropagation(); // a window opened from another form must not send that form too
     setSaving(true);
     setError('');
     try {

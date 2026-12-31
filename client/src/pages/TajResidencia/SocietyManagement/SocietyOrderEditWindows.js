@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Autocomplete, Box, Button, CircularProgress, Grid, Stack, TextField, Typography } from '@mui/material';
 import api from '../../../services/api';
+import SocietyAgentField from './SocietyAgentField';
 import { FormWindow, Reason } from './SocietyCharges';
 import { ReasonWindow, makeField } from './SocietyWorkParts';
 import SocietyCustomerPicker from './SocietyCustomerPicker';
@@ -8,7 +9,6 @@ import { fmtDay, fmtMoney } from './societyFormat';
 import { WORK_URL, messageOf } from './societyWork';
 
 const urlOf = (orderNumber, what) => `${WORK_URL}/orders/${orderNumber}/${what}`;
-const NONE = { value: '', label: 'None' };
 
 /** A window that sends one change of the order with its reason */
 function Change({ title, button, order, what, body, done, children, start, optional }) {
@@ -33,13 +33,14 @@ export function InfoWindow({ order, detail, setup, ...start }) {
     formNumber: detail?.formNumber || '', referenceNumber: detail?.referenceNumber || '', agentId: setup.agentId ?? '', referralEmployeeCode: detail?.referralEmployeeCode || '', comments: detail?.comments || order.comments || ''
   });
   const field = makeField(f, setF);
-  const agents = setup.agents.map((a) => ({ value: a.id, label: a.name }));
-  if (setup.agentId && !agents.some((a) => a.value === setup.agentId)) agents.unshift({ value: setup.agentId, label: order.agentName });
   return (
     <Change title={`Sales information of order ${order.orderCode}`} button="Save changes" order={order} what="info" body={{ ...f, agentId: f.agentId || null }} done="The sales information was changed" start={start} optional>
       {field('formNumber', 'Form number')}
       {field('referenceNumber', 'Note number')}
-      {field('agentId', 'Agent', { choices: [NONE, ...agents], helperText: setup.agentId === null && order.agentName ? `Now ${order.agentName}, who is not on the list` : undefined })}
+      <Grid item xs={12} sm={6}>
+        <SocietyAgentField value={f.agentId} current={order.agentName} onChange={(agentId) => setF((v) => ({ ...v, agentId }))}
+          helperText={setup.agentId === null && order.agentName ? `Now ${order.agentName}, who is not on the list` : undefined} />
+      </Grid>
       {field('referralEmployeeCode', 'Referral employee code')}
       {field('comments', 'Comments', { sm: 12, multiline: true, minRows: 3 })}
     </Change>

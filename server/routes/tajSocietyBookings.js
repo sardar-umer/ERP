@@ -1,6 +1,7 @@
 const express = require('express');
 const bookings = require('../utils/tajSocietyBookings');
 const agents = require('../utils/tajSocietyAgents');
+const { paymentsInTovus } = require('../utils/tajSocietyMaster');
 const { requireSocietyAccess, requireSocietyUpdate, canUseSociety } = require('../middleware/societyAccess');
 
 /** New bookings, the plot price list and joint owners: /api/taj-residencia/society-management/bookings */
@@ -23,6 +24,7 @@ router.get('/setup', answer(async (req) => ({ ...await bookings.setup(), canBook
 router.get('/plots', answer((req) => bookings.plots(req.query.size)));
 router.get('/prices', answer(() => bookings.prices()));
 router.put('/prices/:code', requireApprove, answer((req) => bookings.editPrice(req.params.code, req.body, req.user)));
+router.get('/agents', answer(async (req) => ({ agents: await agents.agents(), canAdd: paymentsInTovus() && canUseSociety(req.user, 'update') })));
 router.post('/agents', requireSocietyUpdate, answer((req) => agents.add(req.body, req.user)));
 router.post('/preview', requireSocietyUpdate, answer((req) => bookings.preview(req.body)));
 router.post('/', requireSocietyUpdate, answer((req) => bookings.create(req.body, req.user)));

@@ -83,11 +83,11 @@ const freeCutOff = async () => {
 const setup = async () => {
   if (!paymentsInTovus()) return { on: false };
   await prepare();
-  const [prices, plans, people] = await Promise.all([
-    Price.find({ isActive: true, price: { $gt: 0 } }).select('-_id code sector type size price processingFee').sort({ sector: 1, type: 1, size: 1 }).lean(), listPlans(), agents({ all: true })
+  const [prices, plans] = await Promise.all([
+    Price.find({ isActive: true, price: { $gt: 0 } }).select('-_id code sector type size price processingFee').sort({ sector: 1, type: 1, size: 1 }).lean(), listPlans()
   ]);
   return {
-    on: true, sizes: prices, agents: people, today: isoDay(todayInPakistan()),
+    on: true, sizes: prices, today: isoDay(todayInPakistan()),
     plans: plans.filter((p) => p.isActive).map(({ code, catalogue, years, advancePercent, installments, gapMonths, downPaymentSplit, daysToStart }) => ({
       code, catalogue, years, advancePercent, installments, gapMonths, downPaymentSplit, daysToStart
     })),
@@ -257,7 +257,7 @@ const create = async (body, user) => {
   const comments = words(body.comments, 1000);
   if (!formNumber) throw refuse(400, 'Write the form number');
   if (comments.length < 3) throw refuse(400, 'Write the comments');
-  const agent = body.agentId === null || body.agentId === undefined || body.agentId === '' ? null : (await agents({ all: true })).find((a) => a.id === Number(body.agentId));
+  const agent = body.agentId === null || body.agentId === undefined || body.agentId === '' ? null : (await agents()).find((a) => a.id === Number(body.agentId));
   if (agent === undefined) throw refuse(400, 'Choose the agent from the list');
   const kin = body.nextOfKinId ? (await peopleOf(customer)).contacts.find((k) => k.id === body.nextOfKinId) : null;
   if (kin === undefined) throw refuse(400, 'Choose the next of kin from the customer\'s list');

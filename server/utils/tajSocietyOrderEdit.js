@@ -57,14 +57,14 @@ const priceOf = (rows) => money(rows.filter((r) => bookings.PRICE_TYPES.includes
 const setup = async (orderNumber) => {
   if (!paymentsInTovus()) return { on: false };
   const order = await findOrder(orderNumber);
-  const [detail, people, plans, busy, tajLog] = await Promise.all([
-    OrderDetail.findOne({ orderNumber: order.orderNumber }).lean(), agents(), listPlans(), busyWith(order.orderNumber),
+  const [detail, plans, busy, tajLog] = await Promise.all([
+    OrderDetail.findOne({ orderNumber: order.orderNumber }).lean(), listPlans(), busyWith(order.orderNumber),
     History.find({ kind: 'order_change', orders: order.orderCode }).sort({ date: -1 }).limit(50).select('-_id date text type recordedBy').lean()
   ]);
   const own = (list) => (list || []).map((l) => ({ at: l.at, byName: l.byName, note: l.note, reason: l.reason || '' }));
   return {
     on: true, busy, isClosed: CLOSED.includes(order.status), isHidden: Boolean(order.hiddenAt), status: await statusChoices(order, busy), today: isoDay(todayInPakistan()),
-    agents: people.map(({ id, name }) => ({ id, name })), agentId: detail?.tajAgentId ?? null,
+    agentId: detail?.tajAgentId ?? null,
     plans: plans.filter((p) => p.isActive && (!order.block || p.catalogue === order.block)).map((p) => ({ code: p.code, name: bookings.planName(p), years: p.years, installments: p.installments, advancePercent: p.advancePercent })),
     price: {
       listPrice: money(detail?.listPrice), categoryCharges: money(detail?.categoryCharges), discount: money(detail?.discount), salePrice: money(detail?.salePrice),

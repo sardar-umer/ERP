@@ -4,6 +4,7 @@ import { Alert, Box, Button, Checkbox, Chip, CircularProgress, Dialog, DialogAct
 import { Add as AddIcon, DeleteOutline as DeleteIcon, Edit as EditIcon, FileDownload as ExportIcon, VerifiedUser as VerifyIcon } from '@mui/icons-material';
 import api from '../../../services/api';
 import { SOCIETY_BASE_PATH } from '../../../config/societyManagementMenu';
+import SocietyAgentField from './SocietyAgentField';
 import { FormWindow } from './SocietyCharges';
 import { ChangeLog, Filters, ReasonWindow, WorkTable, makeField, useWorkList, useWorkSetup } from './SocietyWorkParts';
 import { fmtDay } from './societyFormat';
@@ -12,7 +13,7 @@ import { WORK_URL, downloadExcel, messageOf, today } from './societyWork';
 const PATH = '/forms';
 const EMPTY = { formNumber: '', reference: '', agent: '', sector: '', type: '', received: '', confirmed: '', replaced: '', ordered: '' };
 const YES_NO = [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }];
-const NONE = { value: '', label: 'None' };
+const NO_AGENT = { id: 'none', name: 'Without an agent' };
 const unique = (list) => [...new Set(list.filter(Boolean))];
 
 function EditWindow({ form, setup, onSaved, onClose }) {
@@ -23,8 +24,6 @@ function EditWindow({ form, setup, onSaved, onClose }) {
   });
   const field = makeField(f, setF);
   const inSector = setup.sizes.filter((s) => s.sector === f.sector);
-  const agents = setup.agents.map((a) => ({ value: a.id, label: a.name }));
-  if (form?.agentId && !agents.some((a) => a.value === form.agentId)) agents.unshift({ value: form.agentId, label: form.agentName });
   const save = async () => {
     const body = { ...f, agentId: f.agentId || null };
     if (form) await api.put(`${WORK_URL}${PATH}/${form.tajId}`, { ...body, sizeCode: body.sizeCode || form.sizeCode, rev: form.rev ?? 0 });
@@ -37,7 +36,7 @@ function EditWindow({ form, setup, onSaved, onClose }) {
         {field('formNumber', 'Form number', { required: true })}
         {field('reference', 'Note reference number', { required: true })}
         {field('type', 'Form type', { choices: unique([...setup.types, form?.type]), required: true })}
-        {field('agentId', 'Agent', { choices: [NONE, ...agents] })}
+        <Grid item xs={12} sm={6}><SocietyAgentField value={f.agentId} current={form?.agentName} onChange={(agentId) => setF((v) => ({ ...v, agentId }))} /></Grid>
         {field('sector', 'Sector', { sm: 4, choices: unique([...setup.sizes.map((s) => s.sector), form?.sector]), required: !form, onChange: (e) => setF((v) => ({ ...v, sector: e.target.value, plotType: '', sizeCode: '' })) })}
         {field('plotType', 'Plot type', { sm: 4, choices: unique(inSector.map((s) => s.type)), required: !form, onChange: (e) => setF((v) => ({ ...v, plotType: e.target.value, sizeCode: '' })) })}
         {field('sizeCode', 'Size', { sm: 4, choices: inSector.filter((s) => s.type === f.plotType).map((s) => ({ value: s.code, label: s.size })), required: !form })}
@@ -50,11 +49,11 @@ function EditWindow({ form, setup, onSaved, onClose }) {
   );
 }
 
-function AssignWindow({ count, agents, onSave, onClose }) {
-  const [f, setF] = useState({ agentId: '' });
+function AssignWindow({ count, onSave, onClose }) {
+  const [agentId, setAgentId] = useState('');
   return (
-    <FormWindow title={`Give ${count} form${count === 1 ? '' : 's'} to an agent`} button="Give to agent" onSave={() => onSave(f.agentId)} onClose={onClose}>
-      <Grid container sx={{ pt: 1 }}>{makeField(f, setF)('agentId', 'Agent', { sm: 12, required: true, choices: agents.map((a) => ({ value: a.id, label: a.name })) })}</Grid>
+    <FormWindow title={`Give ${count} form${count === 1 ? '' : 's'} to an agent`} button="Give to agent" onSave={() => onSave(agentId)} onClose={onClose}>
+      <Box sx={{ pt: 1 }}><SocietyAgentField required value={agentId} onChange={setAgentId} /></Box>
     </FormWindow>
   );
 }
@@ -130,7 +129,7 @@ export default function SocietyForms() {
   };
   const fields = useMemo(() => [
     { key: 'formNumber', label: 'Form number' }, { key: 'reference', label: 'Reference' },
-    { key: 'agent', label: 'Agent', size: 3, choices: [{ value: 'none', label: 'Without an agent' }, ...(setup.agents || []).map((a) => ({ value: a.id, label: a.name }))] },
+    { key: 'agent', label: 'Agent', size: 3, agent: { first: NO_AGENT } },
     { key: 'sector', label: 'Sector', choices: setup.sectors || [] }, { key: 'type', label: 'Form type', size: 3, choices: setup.usedTypes || [] },
     { key: 'received', label: 'Received', choices: YES_NO }, { key: 'confirmed', label: 'Confirmed', choices: YES_NO }, { key: 'replaced', label: 'Replaced', choices: YES_NO }, { key: 'ordered', label: 'Used on an order', choices: YES_NO }
   ], [setup]);
@@ -183,7 +182,7 @@ export default function SocietyForms() {
       <WorkTable list={list} columns={columns} rowKey={(r) => r.tajId} empty="No form matches this search." />
       {open?.what === 'verify' ? <VerifyWindow onClose={() => setOpen(null)} /> : null}
       {open?.what === 'add' || open?.what === 'edit' ? <EditWindow form={open.form} setup={setup} onSaved={saved} onClose={() => setOpen(null)} /> : null}
-      {open?.what === 'assign' ? <AssignWindow count={chosen.length} agents={setup.agents} onSave={(agentId) => many('assign', agentId)} onClose={() => setOpen(null)} /> : null}
+      {open?.what === 'assign' ? <AssignWindow count={chosen.length} onSave={(agentId) => many('assign', agentId)} onClose={() => setOpen(null)} /> : null}
       {open?.what === 'delete' ? (
         <ReasonWindow title={`Delete form ${open.form.formNumber}?`} button="Delete" color="error" onClose={() => setOpen(null)}
           onSave={async (reason) => { await api.post(`${WORK_URL}${PATH}/${open.form.tajId}/delete`, { reason }); saved(`Form ${open.form.formNumber} was deleted`); }} />

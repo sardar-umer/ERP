@@ -268,7 +268,7 @@ export default function SocietyCreditNotes() {
   const fields = useMemo(() => [
     { key: 'search', label: 'Number, order, person, remarks', size: 4 }, { key: 'from', label: 'From', type: 'date' }, { key: 'to', label: 'To', type: 'date' }, { key: 'type', label: 'Type', choices: TYPES }, { key: 'status', label: 'Status', choices: ['Open', 'Closed'] },
     { key: 'commissionType', label: 'Commission', choices: COMMISSIONS }, { key: 'split', label: 'Two teams', choices: [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }] },
-    { key: 'sector', label: 'Sector', choices: data?.sectors || [] }, { key: 'agent', label: 'Agent', choices: data?.agents || [], size: 3 },
+    { key: 'sector', label: 'Sector', choices: data?.sectors || [] }, { key: 'agent', label: 'Agent', agent: { byName: true, names: data?.agents }, size: 3 },
     { key: 'sort', label: 'Sort', noAll: true, size: 3, choices: [{ value: 'newest', label: 'Newest first' }, { value: 'oldest', label: 'Oldest first' }, { value: 'highest', label: 'Highest value first' }, { value: 'lowest', label: 'Lowest value first' }] }
   ], [data?.sectors, data?.agents]);
   const columns = [

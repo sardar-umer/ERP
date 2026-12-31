@@ -19,8 +19,8 @@ const onOrders = async (known) => {
   return found.map((f) => ({ id: f._id, name: names.get(f.orderNumber) || f.shortName || '', shortName: f.shortName || names.get(f.orderNumber) || '' }));
 };
 
-/** Every agent by name; with `all` also the ones that are inactive in the Taj ERP, marked and at the end */
-const agents = async ({ all = false } = {}) => {
+/** Every agent by name; the ones that are inactive in the Taj ERP are marked and at the end */
+const agents = async () => {
   const [own, records] = await Promise.all([Agent.find().lean(), History.find({ kind: 'agent' }).select('tajId people more status deletedInTaj').lean()]);
   const others = await onOrders([...own.map((a) => a.agentId), ...records.map((r) => r.tajId)]);
   const list = [
@@ -29,7 +29,7 @@ const agents = async ({ all = false } = {}) => {
       id: r.tajId, name: [r.people[0]?.name, r.more?.Under].filter(Boolean).join(' - '), shortName: r.people[0]?.name || '', ...(r.status === 'Active' ? {} : { inactive: true })
     })),
     ...others
-  ].filter((a) => a.name && (all || !a.inactive))
+  ].filter((a) => a.name)
     .sort((a, b) => Boolean(a.inactive) - Boolean(b.inactive) || a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
   const seen = new Set();
   return list.filter((a) => !seen.has(keyOf(a.name)) && seen.add(keyOf(a.name)));
@@ -42,7 +42,7 @@ const add = async (body, user) => {
   const mobile = words(body.mobile, 20);
   if (mobile && !/^\+?[\d\s-]{7,20}$/.test(mobile)) throw refuse(400, 'Enter a correct mobile number');
   const commissionPercent = readNumber(body.commissionPercent, 'commission', { max: 100 });
-  const people = await agents({ all: true });
+  const people = await agents();
   const boss = body.underId === null || body.underId === undefined || body.underId === '' ? null : people.find((a) => a.id === Number(body.underId));
   if (boss === undefined) throw refuse(400, 'Choose who the agent works under from the list');
   const name = [shortName, boss?.shortName].filter(Boolean).join(' - ');

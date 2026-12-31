@@ -4,6 +4,7 @@ import {
 } from '@mui/material';
 import { AttachFile as FileIcon } from '@mui/icons-material';
 import api from '../../../services/api';
+import SocietyAgentField from './SocietyAgentField';
 import { FormWindow, Reason } from './SocietyCharges';
 import { fmtDateTime } from './societyFormat';
 import { WORK_URL, messageOf } from './societyWork';
@@ -80,17 +81,17 @@ export function WorkTable({ list, columns, rowKey, empty, footer }) {
   );
 }
 
-/** Filter boxes over a list. fields: [{ key, label, choices, type }]; a field without choices is typed */
+/** Filter boxes over a list. fields: [{ key, label, choices, type }]; a field without choices is typed; agent = props of the agent dropdown */
 export function Filters({ fields, value, onChange, size = 2 }) {
   return (
     <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
       <Grid container spacing={1.5}>
         {fields.map((f) => (
           <Grid item xs={12} sm={6} md={f.size || size} key={f.key}>
-            <TextField fullWidth size="small" label={f.label} type={f.type} value={value[f.key] ?? ''} onChange={(e) => onChange({ ...value, [f.key]: e.target.value })}
+            {f.agent ? <SocietyAgentField stay placeholder="All" label={f.label} value={value[f.key]} onChange={(v) => onChange({ ...value, [f.key]: v })} {...f.agent} /> : <TextField fullWidth size="small" label={f.label} type={f.type} value={value[f.key] ?? ''} onChange={(e) => onChange({ ...value, [f.key]: e.target.value })}
               {...(f.choices ? { select: true, InputLabelProps: { shrink: true }, SelectProps: { displayEmpty: true } } : f.type === 'date' ? { InputLabelProps: { shrink: true } } : {})}>
               {f.choices ? (f.noAll ? [] : [<MenuItem key="" value="">All</MenuItem>]).concat(f.choices.map((c) => <MenuItem key={c.value ?? c} value={c.value ?? c}>{c.label ?? c}</MenuItem>)) : undefined}
-            </TextField>
+            </TextField>}
           </Grid>
         ))}
       </Grid>

@@ -6,6 +6,7 @@ import {
 import { useTheme } from '@mui/material/styles';
 import { Block as BlockedIcon, CheckCircle as OkIcon, Close as CloseIcon, Help as UnknownIcon, Search as SearchIcon, Warning as WarningIcon } from '@mui/icons-material';
 import api from '../../../services/api';
+import SocietyAgentField from './SocietyAgentField';
 import SocietyCustomerPicker from './SocietyCustomerPicker';
 import { fmtMoney } from './societyFormat';
 
@@ -214,8 +215,7 @@ export default function SocietyTransferCreate({ open, onClose, onCreated, specia
                   <Button size="small" onClick={() => setAddingJoint(true)}>Add joint purchaser</Button>
                 </Stack>
               ) : null}
-              <Autocomplete size="small" options={agents} value={form.through} onChange={(_, v) => set('through', v)}
-                renderInput={(params) => <TextField {...params} label="Transferred through" />} />
+              <SocietyAgentField byName names={agents} label="Transferred through" value={form.through} onChange={(v) => set('through', v || null)} />
             </Section>
             <Section title="Transfer">
               <Stack spacing={2}>

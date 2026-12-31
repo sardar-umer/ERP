@@ -48,6 +48,7 @@ function Report({ report, onBack }) {
   const [shown, setShown] = useState(ready(report.defaults) ? report.defaults : null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const fields = useMemo(() => report.filters.map((f) => (f.key === 'agent' ? { ...f, agent: { byName: true, names: f.choices } } : f)), [report]);
   const show = (e) => { e.preventDefault(); setError(''); setShown({ ...filters }); };
   const excel = async () => {
     setSaving(true);
@@ -68,7 +69,7 @@ function Report({ report, onBack }) {
         <Typography variant="h6">{report.name}</Typography>
       </Stack>
       <Box component="form" onSubmit={show}>
-        <Filters value={filters} onChange={setFilters} fields={report.filters} />
+        <Filters value={filters} onChange={setFilters} fields={fields} />
         <Stack direction="row" spacing={1} sx={{ mb: 2 }}>
           <Button type="submit" variant="contained" size="small" disabled={!ready(filters)}>Show</Button>
           <Button size="small" variant="outlined" startIcon={saving ? <CircularProgress size={14} /> : <ExportIcon />} disabled={!shown || saving} onClick={excel}>Excel</Button>

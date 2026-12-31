@@ -5,7 +5,7 @@ import {
 } from '@mui/material';
 import { Add as AddIcon, ArrowBack as BackIcon, DeleteOutline as DeleteIcon, PersonAdd as NewCustomerIcon, Search as SearchIcon } from '@mui/icons-material';
 import api from '../../../services/api';
-import SocietyAgentForm from './SocietyAgentForm';
+import SocietyAgentField from './SocietyAgentField';
 import SocietyCustomerForm, { CUSTOMERS_URL, useCustomerSetup } from './SocietyCustomerForm';
 import SocietyCustomerPicker from './SocietyCustomerPicker';
 import { BOOKINGS_URL } from './SocietyPriceList';
@@ -29,7 +29,7 @@ const keyed = (rows) => rows.map((r) => { made += 1; return { ...r, key: made };
 
 const START = {
   sector: '', type: '', sizeCode: '', plot: null, planCode: '', orderDate: '', startDate: '', discount: '', downPayment: '', processingFee: '', possession: '',
-  categoryAtEnd: true, formNumber: '', referenceNumber: '', agent: null, employeeCode: '', nextOfKinId: '', comments: ''
+  categoryAtEnd: true, formNumber: '', referenceNumber: '', agentId: '', employeeCode: '', nextOfKinId: '', comments: ''
 };
 
 const Section = ({ title, action, children }) => (
@@ -48,7 +48,7 @@ export default function SocietyNewBooking({ onBack, onBooked }) {
   const customerSetup = useCustomerSetup();
   const [f, setF] = useState(START);
   const [customer, setCustomer] = useState(null);
-  const [choosing, setChoosing] = useState(''); // 'find' | 'new' | 'agent'
+  const [choosing, setChoosing] = useState(''); // 'find' | 'new'
   const [plots, setPlots] = useState([]);
   const [price, setPrice] = useState(null);
   const [rows, setRows] = useState([]);
@@ -142,12 +142,6 @@ export default function SocietyNewBooking({ onBack, onBooked }) {
     }
   };
 
-  const addAgent = (agent) => {
-    setSetup((s) => ({ ...s, agents: [...s.agents, agent].sort((a, b) => Boolean(a.inactive) - Boolean(b.inactive) || a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })) }));
-    set({ agent });
-    setChoosing('');
-  };
-
   const save = async (e) => {
     e.preventDefault();
     setError('');
@@ -156,7 +150,7 @@ export default function SocietyNewBooking({ onBack, onBooked }) {
     try {
       const res = await api.post(BOOKINGS_URL, {
         ...choice, customerTajId: customer.tajId, salePrice: price.salePrice, formNumber: f.formNumber, referenceNumber: f.referenceNumber, comments: f.comments,
-        agentId: f.agent?.id ?? null, employeeCode: f.employeeCode, nextOfKinId: f.nextOfKinId,
+        agentId: f.agentId, employeeCode: f.employeeCode, nextOfKinId: f.nextOfKinId,
         rows: rows.map(({ type, dueDate, amount }) => ({ type, dueDate, amount: Number(amount) }))
       });
       onBooked(res.data.data.orderNumber);
@@ -221,7 +215,7 @@ export default function SocietyNewBooking({ onBack, onBooked }) {
         ) : <Typography variant="body2" color="text.secondary">Nobody chosen yet.</Typography>}
       </Section>
 
-      <Section title="Booking" action={<Button size="small" startIcon={<NewCustomerIcon />} onClick={() => setChoosing('agent')}>New agent</Button>}>
+      <Section title="Booking">
         <Grid container spacing={2}>
           {text('orderDate', 'Booking date', {
             type: 'date', required: true, InputLabelProps: shrink, inputProps: { max: setup.today },
@@ -230,9 +224,7 @@ export default function SocietyNewBooking({ onBack, onBooked }) {
           {text('formNumber', 'Form number', { required: true, inputProps: { maxLength: 50 } })}
           {text('referenceNumber', 'Note number', { inputProps: { maxLength: 50 } })}
           <Grid item xs={12} sm={4}>
-            <Autocomplete size="small" options={setup.agents} value={f.agent} onChange={(_, agent) => set({ agent })} getOptionLabel={(a) => `${a.name}${a.inactive ? ' (inactive)' : ''}`}
-              isOptionEqualToValue={(a, b) => a.id === b.id} renderOption={(props, a) => <li {...props} key={a.id}>{a.name}{a.inactive ? ' (inactive)' : ''}</li>}
-              noOptionsText="No such agent: add one with New agent" renderInput={(params) => <TextField {...params} label="Agent" />} />
+            <SocietyAgentField value={f.agentId} onChange={(agentId) => set({ agentId })} />
           </Grid>
           {text('employeeCode', 'Employee code', { inputProps: { maxLength: 50 } })}
           {text('comments', 'Comments', { required: true, inputProps: { maxLength: 1000 } })}
@@ -340,7 +332,6 @@ export default function SocietyNewBooking({ onBack, onBooked }) {
     {/* Outside the booking form: these windows are forms themselves */}
     {choosing === 'find' ? <SocietyCustomerPicker title="Find customer" onPick={pickCustomer} onClose={() => setChoosing('')} /> : null}
     {choosing === 'new' ? <SocietyCustomerForm setup={customerSetup} onSaved={pickCustomer} onClose={() => setChoosing('')} /> : null}
-    {choosing === 'agent' ? <SocietyAgentForm agents={setup.agents} onSaved={addAgent} onClose={() => setChoosing('')} /> : null}
     </>
   );
 }

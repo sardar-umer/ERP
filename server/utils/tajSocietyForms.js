@@ -70,10 +70,10 @@ const list = async (q) => {
 };
 const setup = async () => {
   await prepare();
-  const [sizes, people, sectors, types] = await Promise.all([
-    Price.find({ isActive: true }).select('-_id code sector type size').sort({ sector: 1, type: 1, size: 1 }).lean(), agents(), Form.distinct('sector', { isActive: true }), Form.distinct('type', { isActive: true })
+  const [sizes, sectors, types] = await Promise.all([
+    Price.find({ isActive: true }).select('-_id code sector type size').sort({ sector: 1, type: 1, size: 1 }).lean(), Form.distinct('sector', { isActive: true }), Form.distinct('type', { isActive: true })
   ]);
-  return { on: paymentsInTovus(), types: TYPES, usedTypes: types.filter(Boolean).sort(), sizes, agents: people.map(({ id, name }) => ({ id, name })), sectors: sectors.filter(Boolean).sort() };
+  return { on: paymentsInTovus(), types: TYPES, usedTypes: types.filter(Boolean).sort(), sizes, sectors: sectors.filter(Boolean).sort() };
 };
 const exportExcel = async (q) => {
   await prepare();

@@ -1,17 +1,17 @@
 import React, { useState } from 'react';
-import { Autocomplete, Grid, TextField } from '@mui/material';
+import { Grid } from '@mui/material';
 import api from '../../../services/api';
+import SocietyAgentField from './SocietyAgentField';
 import { FormWindow } from './SocietyCharges';
 import { BOOKINGS_URL } from './SocietyPriceList';
 import { makeField } from './SocietyWorkParts';
 
 /** New sales agent. onSaved gets { id, name, shortName } */
-export default function SocietyAgentForm({ agents, onSaved, onClose }) {
-  const [f, setF] = useState({ name: '', mobile: '', commissionPercent: '' });
-  const [under, setUnder] = useState(null);
+export default function SocietyAgentForm({ name = '', onSaved, onClose }) {
+  const [f, setF] = useState({ name, mobile: '', commissionPercent: '', underId: '' });
   const field = makeField(f, setF);
   const save = async () => {
-    const res = await api.post(`${BOOKINGS_URL}/agents`, { ...f, underId: under?.id ?? null });
+    const res = await api.post(`${BOOKINGS_URL}/agents`, f);
     onSaved(res.data.data);
   };
   return (
@@ -21,9 +21,7 @@ export default function SocietyAgentForm({ agents, onSaved, onClose }) {
         {field('mobile', 'Mobile', { inputProps: { maxLength: 20 } })}
         {field('commissionPercent', 'Commission (%)', { type: 'number', inputProps: { min: 0, max: 100, step: 'any' } })}
         <Grid item xs={12}>
-          <Autocomplete size="small" options={agents.filter((a) => !a.inactive)} value={under} onChange={(_, a) => setUnder(a)} getOptionLabel={(a) => a.name}
-            isOptionEqualToValue={(a, b) => a.id === b.id} renderOption={(props, a) => <li {...props} key={a.id}>{a.name}</li>}
-            renderInput={(params) => <TextField {...params} label="Works under" helperText="Only if this agent works for another agent or team" />} />
+          <SocietyAgentField noNew label="Works under" value={f.underId} onChange={(underId) => setF((v) => ({ ...v, underId }))} helperText="Only if this agent works for another agent or team" />
         </Grid>
       </Grid>
     </FormWindow>
