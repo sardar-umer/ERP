@@ -318,7 +318,7 @@ export const HELP_GUIDES = [
     afterSubmit: [
       'Audit reviews it (Pending Audit), then the Audit Director.',
       'It goes to the CEO Secretariat (Send to CEO Office), who forward it to the CEO.',
-      'After the CEO approves: for Full Advance or Partial Advance terms, Finance enters the vendor advance, three finance authorities sign it and the voucher is marked signed; the PO then becomes Approved by itself. For Partial Advance this is the agreed advance written on the PO. With no advance, the PO is Approved straight away.',
+      'After the CEO approves: for Full Advance or Partial Advance terms, Finance enters the vendor advance, three finance authorities sign it and the voucher is marked signed (Vendor Advance, Advance history tab, "Mark as signed"); the PO then becomes Approved by itself. For Partial Advance this is the agreed advance written on the PO. With no advance, the PO is Approved straight away.',
       'You send it to Store; Store receives the goods and makes the GRN.',
       'If it is returned (from Audit, CEO Secretariat or Finance), correct it and click Send to Audit again. If it is rejected, use Release for re-sourcing to reopen the comparative statement and quotation, or create a new PO that replaces it.'
     ],

@@ -284,7 +284,7 @@ export const HELP_GUIDES_UR = {
     afterSubmit: [
       'آڈٹ جانچ کرتا ہے (Pending Audit)، پھر آڈٹ ڈائریکٹر۔',
       'پھر یہ سی ای او سیکریٹریٹ (Send to CEO Office) کو جاتا ہے، جو اسے سی ای او کو بھیجتے ہیں۔',
-      'سی ای او کی منظوری کے بعد: اگر ادائیگی کی شرط Full Advance یا Partial Advance ہو تو فنانس وینڈر ایڈوانس درج کرتا ہے، تین دستخط ہوتے ہیں اور واؤچر پر signed کا نشان لگتا ہے، پھر PO خود Approved ہو جاتا ہے۔ Partial Advance میں یہ وہ ایڈوانس ہے جو PO پر لکھا ہو۔ ایڈوانس نہ ہو تو PO فوراً Approved ہو جاتا ہے۔',
+      'سی ای او کی منظوری کے بعد: اگر ادائیگی کی شرط Full Advance یا Partial Advance ہو تو فنانس وینڈر ایڈوانس درج کرتا ہے، تین دستخط ہوتے ہیں اور واؤچر پر signed کا نشان لگتا ہے (Vendor Advance کے Advance history ٹیب میں "Mark as signed")، پھر PO خود Approved ہو جاتا ہے۔ Partial Advance میں یہ وہ ایڈوانس ہے جو PO پر لکھا ہو۔ ایڈوانس نہ ہو تو PO فوراً Approved ہو جاتا ہے۔',
       'آپ اسے اسٹور کو بھیجتے ہیں؛ اسٹور سامان وصول کر کے GRN بناتا ہے۔',
       'اگر واپس آ جائے (آڈٹ، سی ای او سیکریٹریٹ یا فنانس سے) تو درست کر کے دوبارہ "Send to Audit" دبائیں۔ اگر مسترد ہو جائے تو "Release for re-sourcing" سے Comparative Statement اور کوٹیشن دوبارہ کھولیں، یا اس کی جگہ نیا PO بنائیں۔'
     ],

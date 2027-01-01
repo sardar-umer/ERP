@@ -3513,7 +3513,7 @@ router.get('/accounts-payable/vendor-advances',
     const jeSignedById = {};
     if (jeIds.length > 0) {
       const jes = await JournalEntry.find({ _id: { $in: jeIds } })
-        .select('signedDocumentStatus signedDocumentAt companyId entryNumber voucherSeries')
+        .select('status signedDocumentStatus signedDocumentAt companyId entryNumber voucherSeries')
         .populate('companyId', 'name companyCode')
         .lean();
       jes.forEach((je) => {
@@ -3605,6 +3605,11 @@ router.get('/accounts-payable/vendor-advances',
         voucherWorkflowStatus: a.voucherWorkflowStatus || 'immediate',
         voucherSignedDocumentStatus: (payingJe || je)?.signedDocumentStatus || null,
         voucherSignedDocumentAt: (payingJe || je)?.signedDocumentAt || null,
+        // Still to be marked signed. An intercompany advance has two vouchers and its PO waits for the advance one, so it goes last.
+        unsignedVouchers: [payingJe, je]
+          .filter((v) => v && !['reversed', 'cancelled'].includes(v.status)
+            && !(v.signedDocumentStatus === 'signed' && v.signedDocumentAt))
+          .map((v) => ({ _id: v._id, entryNumber: v.entryNumber })),
         allocations
       };
     });

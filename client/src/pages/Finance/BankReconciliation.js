@@ -36,14 +36,9 @@ import { formatDate } from '../../utils/dateUtils';
 import { exportBankReconciliationPDF, exportBankStatementPeriodExcel } from '../../utils/reportExport';
 import BankStatementMatching from './BankStatementMatching';
 import BankRecStatements from './BankRecStatements';
+import { SIGNATORY_OPTIONS } from '../../utils/voucherSignatories';
 
 const fmt = (n) => Number(Math.abs(n || 0)).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-const SIGNATORY_OPTIONS = [
-  { value: 'Sardar Tanveer Ilyas', label: 'Sardar Tanveer Ilyas' },
-  { value: 'Sardar Umer Tanveer', label: 'Sardar Umer Tanveer' },
-  { value: 'Hamza Tanveer', label: 'Hamza Tanveer' }
-];
 
 const baseUploadsUrl = (api.defaults.baseURL || '').replace(/\/api\/?$/, '');
 
