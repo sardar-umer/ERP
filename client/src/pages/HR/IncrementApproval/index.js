@@ -370,7 +370,7 @@ const IncrementApproval = () => {
             <TrendingUpIcon color="primary" /> Increment Approval
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            HOD HR → Chairman Steering Committee → Sr Director → CEO. Salaries change only after the CEO approves.
+            HOD HR → Chairman Steering Committee → CEO. Salaries change only after the CEO approves.
           </Typography>
         </Box>
         <Button variant="contained" startIcon={<AddIcon />} onClick={() => setForm({ open: true, record: null })}>New increment request</Button>

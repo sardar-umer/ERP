@@ -51,7 +51,7 @@ const IncrementApprovalForm = ({ open, onClose, record, onSaved }) => {
   const [loadingLists, setLoadingLists] = useState(false);
   const [effectiveDate, setEffectiveDate] = useState(firstOfNextMonth());
   const [description, setDescription] = useState('');
-  const [approvers, setApprovers] = useState({ assignedHod: '', assignedChairman: '', assignedSrDirector: '' });
+  const [approvers, setApprovers] = useState({ assignedHod: '', assignedChairman: '' });
   const [rows, setRows] = useState([emptyRow()]);
   const [resubmitComment, setResubmitComment] = useState('');
   const [obsResponses, setObsResponses] = useState({});
@@ -69,8 +69,7 @@ const IncrementApprovalForm = ({ open, onClose, record, onSaved }) => {
       setDescription(record.description || '');
       setApprovers({
         assignedHod: idOf(record.assignedHod),
-        assignedChairman: idOf(record.assignedChairman),
-        assignedSrDirector: idOf(record.assignedSrDirector)
+        assignedChairman: idOf(record.assignedChairman)
       });
       setRows((record.employees || []).map((e) => ({
         key: String(e._id || Math.random()),
@@ -85,7 +84,7 @@ const IncrementApprovalForm = ({ open, onClose, record, onSaved }) => {
     } else {
       setEffectiveDate(firstOfNextMonth());
       setDescription('');
-      setApprovers({ assignedHod: '', assignedChairman: '', assignedSrDirector: '' });
+      setApprovers({ assignedHod: '', assignedChairman: '' });
       setRows([emptyRow()]);
     }
   }, [open, record]);
@@ -110,14 +109,9 @@ const IncrementApprovalForm = ({ open, onClose, record, onSaved }) => {
           const lc = (s) => String(s || '').toLowerCase();
           const hod = list.find((u) => lc(u.department) === 'human resource' && lc(u.position) === 'general manager');
           const chairman = list.find((u) => lc(u.position) === 'chairman steering committee');
-          const sr = list.find((u) => {
-            const full = lc(`${u.firstName || ''} ${u.lastName || ''}`.trim());
-            return full === 'hamza tanveer' || (full.includes('hamza') && full.includes('tanveer'));
-          });
           setApprovers((prev) => ({
             assignedHod: prev.assignedHod || idOf(hod?.id || hod?._id),
-            assignedChairman: prev.assignedChairman || idOf(chairman?.id || chairman?._id),
-            assignedSrDirector: prev.assignedSrDirector || idOf(sr?.id || sr?._id)
+            assignedChairman: prev.assignedChairman || idOf(chairman?.id || chairman?._id)
           }));
         }
       } catch (e) {
@@ -287,10 +281,9 @@ const IncrementApprovalForm = ({ open, onClose, record, onSaved }) => {
           </Grid>
           {[
             ['assignedHod', 'HOD HR *'],
-            ['assignedChairman', 'Chairman Steering Committee'],
-            ['assignedSrDirector', 'Sr Director']
+            ['assignedChairman', 'Chairman Steering Committee']
           ].map(([field, label]) => (
-            <Grid item xs={12} sm={4} key={field}>
+            <Grid item xs={12} sm={6} key={field}>
               <TextField
                 select fullWidth size="small" label={label} value={approvers[field] || ''}
                 onChange={(e) => setApprovers((p) => ({ ...p, [field]: e.target.value }))}

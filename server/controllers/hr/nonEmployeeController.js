@@ -386,20 +386,19 @@ const markReturnedToInitiator = (record, comments, fromStatus, { observations, u
  * (covers older returns that never persisted returnedFromStatus).
  */
 const resolveResubmitTarget = (record, currentStatus, bodyHint) => {
-  // AVP stage no longer exists — anything returned from it resumes at Chairman
-  const skipAvp = (st) => (st === 'Pending AVP' ? 'Pending Chairman' : st);
+  // The AVP and Sr Director stages no longer exist — anything returned from them resumes at the next one
+  const skipRemoved = (st) => ({ 'Pending AVP': 'Pending Chairman', 'Pending Sr Director': 'Forwarded to CEO' }[st] || st);
   if (RESUBMIT_TARGET_STATUSES.has(record.returnedFromStatus)) {
-    return skipAvp(record.returnedFromStatus);
+    return skipRemoved(record.returnedFromStatus);
   }
   if (RESUBMIT_TARGET_STATUSES.has(bodyHint)) {
-    return skipAvp(bodyHint);
+    return skipRemoved(bodyHint);
   }
   if (currentStatus === 'Rejected by CEO') {
     return 'Forwarded to CEO';
   }
   // Infer from furthest intact approval (CEO/Sr return leaves prior stage approvals)
-  if (record.srDirectorApprovedBy) return 'Forwarded to CEO';
-  if (record.chairmanApprovedBy) return 'Pending Sr Director';
+  if (record.srDirectorApprovedBy || record.chairmanApprovedBy) return 'Forwarded to CEO';
   if (record.avpApprovedBy) return 'Pending Chairman';
   if (record.hodApprovedBy) return 'Pending Chairman';
   return 'Pending HOD HR';
@@ -473,7 +472,7 @@ const withProfilePhotos = async (records) => {
 
 exports.createRecord = async (req, res) => {
   try {
-    const { employees, assignedHod, assignedSrDirector, assignedAvp, assignedChairman } = req.body;
+    const { employees, assignedHod, assignedAvp, assignedChairman } = req.body;
     
     // Support legacy client sending a stringified employees array in FormData
     let parsedEmployees = employees;
@@ -506,7 +505,6 @@ exports.createRecord = async (req, res) => {
       employees: normalizedEmployees,
       requesterSignature: autoSignature,
       assignedHod: optionalUserId(assignedHod),
-      assignedSrDirector: optionalUserId(assignedSrDirector),
       assignedAvp: optionalUserId(assignedAvp),
       assignedChairman: optionalUserId(assignedChairman),
       // New records start as Draft; the initiator submits them to HOD HR when ready
@@ -562,7 +560,7 @@ exports.updateRecord = async (req, res) => {
       return res.status(403).json({ success: false, error: 'Only the initiator can edit this record' });
     }
 
-    const { employees, assignedHod, assignedSrDirector, assignedAvp, assignedChairman } = req.body;
+    const { employees, assignedHod, assignedAvp, assignedChairman } = req.body;
     
     let parsedEmployees = employees;
     if (typeof employees === 'string') {
@@ -604,7 +602,6 @@ exports.updateRecord = async (req, res) => {
       record.attachments = [...(record.attachments || []), ...recordAttachments];
     }
     if (assignedHod !== undefined) record.assignedHod = optionalUserId(assignedHod) || null;
-    if (assignedSrDirector !== undefined) record.assignedSrDirector = optionalUserId(assignedSrDirector) || null;
     if (assignedAvp !== undefined) record.assignedAvp = optionalUserId(assignedAvp) || null;
     if (assignedChairman !== undefined) record.assignedChairman = optionalUserId(assignedChairman) || null;
 
@@ -847,6 +844,7 @@ exports.rejectByHOD = async (req, res) => {
   }
 };
 
+// Only for records that were already waiting at this stage when it was removed (Jan 2027)
 exports.approveBySrDirector = async (req, res) => {
   try {
     const record = await NonEmployeeRecord.findById(req.params.id);
@@ -992,7 +990,8 @@ exports.approveByChairman = async (req, res) => {
       }
     }
 
-    record.workflowStatus = 'Pending Sr Director';
+    // Sr Director was removed from the chain (Jan 2027): the Chairman's approval goes straight to the CEO
+    record.workflowStatus = 'Forwarded to CEO';
     record.chairmanApprovedBy = req.user.id;
     record.chairmanApprovedAt = Date.now();
     record.chairmanComments = req.body.comments || '';

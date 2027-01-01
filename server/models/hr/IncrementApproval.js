@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 
 /**
  * Increment Approval — one request covering one or more employees, approved like
- * New-Hiring Approval (NonEmployeeRecord): HOD HR → Chairman → Sr Director → CEO.
+ * New-Hiring Approval (NonEmployeeRecord): HOD HR → Chairman → CEO (Sr Director removed Jan 2027).
  *
  * Employee columns are a snapshot taken from the employee record (and increment history)
  * while the request is still editable, so the approvers see what HR saw. HR only types

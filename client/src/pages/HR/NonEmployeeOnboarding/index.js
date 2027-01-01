@@ -111,10 +111,9 @@ const NonEmployeeOnboarding = () => {
       attachments: Array.isArray(e.attachments) ? e.attachments : []
     }));
     const inferredResubmitStatus =
-      (record.returnedFromStatus === 'Pending AVP' ? 'Pending Chairman' : record.returnedFromStatus)
+      ({ 'Pending AVP': 'Pending Chairman', 'Pending Sr Director': 'Forwarded to CEO' }[record.returnedFromStatus] || record.returnedFromStatus)
       || (record.workflowStatus === 'Rejected by CEO' ? 'Forwarded to CEO' : '')
-      || (record.srDirectorApprovedBy ? 'Forwarded to CEO' : '')
-      || (record.chairmanApprovedBy ? 'Pending Sr Director' : '')
+      || (record.srDirectorApprovedBy || record.chairmanApprovedBy ? 'Forwarded to CEO' : '')
       || (record.avpApprovedBy ? 'Pending Chairman' : '')
       || (record.hodApprovedBy ? 'Pending Chairman' : '')
       || '';
@@ -124,7 +123,6 @@ const NonEmployeeOnboarding = () => {
       await nonEmployeeService.updateRecord(record._id, {
         employees,
         assignedHod: record.assignedHod?._id || record.assignedHod || '',
-        assignedSrDirector: record.assignedSrDirector?._id || record.assignedSrDirector || '',
         assignedAvp: record.assignedAvp?._id || record.assignedAvp || '',
         assignedChairman: record.assignedChairman?._id || record.assignedChairman || '',
         requesterSignature:
@@ -518,7 +516,7 @@ const NonEmployeeOnboarding = () => {
                                       'Pending HOD HR': 'HOD HR',
                                       'Pending AVP': 'AVP',
                                       'Pending Chairman': 'Chairman',
-                                      'Pending Sr Director': 'Sr Director',
+                                      'Pending Sr Director': 'CEO',
                                       'Forwarded to CEO': 'CEO'
                                     }[record.returnedFromStatus] || 'the rejector'
                                   }`

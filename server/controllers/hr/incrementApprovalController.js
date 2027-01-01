@@ -1,6 +1,7 @@
 /**
  * Increment Approval — batch of employee increments approved like New-Hiring Approval:
- *   Draft → Pending HOD HR → Pending Chairman → Pending Sr Director → Forwarded to CEO → Approved by CEO
+ *   Draft → Pending HOD HR → Pending Chairman → Forwarded to CEO → Approved by CEO
+ * (The Sr Director step was removed in Jan 2027; older records keep that signature.)
  * Any stage can return it to the initiator (with observations); the CEO can also reject.
  * The initiator answers the observations and resubmits; it goes back to the stage that returned it.
  *
@@ -28,12 +29,13 @@ const {
 
 const PAGE_URL = '/hr/increment-approvals';
 const DOC_TYPE = 'Increment Approval';
-const STAGES = IncrementApproval.STAGES; // HOD HR → Chairman → Sr Director → CEO
+const STAGES = IncrementApproval.STAGES; // HOD HR → Chairman → (Sr Director, older records only) → CEO
 
 /** Each pending stage: who may act, what fields it signs, where approval sends it. */
 const STAGE_CONFIG = {
   'Pending HOD HR': { label: 'HOD HR', assigned: 'assignedHod', prefix: 'hod', next: 'Pending Chairman' },
-  'Pending Chairman': { label: 'Chairman Steering Committee', assigned: 'assignedChairman', prefix: 'chairman', next: 'Pending Sr Director' },
+  'Pending Chairman': { label: 'Chairman Steering Committee', assigned: 'assignedChairman', prefix: 'chairman', next: 'Forwarded to CEO' },
+  // Only for requests that were already waiting here when the step was removed
   'Pending Sr Director': { label: 'Sr Director', assigned: 'assignedSrDirector', prefix: 'srDirector', next: 'Forwarded to CEO' },
   'Forwarded to CEO': { label: 'CEO Secretariat', assigned: null, prefix: 'ceo', next: 'Approved by CEO' }
 };
@@ -424,7 +426,6 @@ exports.createRecord = async (req, res) => {
       requesterSignature: req.body.requesterSignature || userSignature(req.user),
       assignedHod: optionalUserId(req.body.assignedHod),
       assignedChairman: optionalUserId(req.body.assignedChairman),
-      assignedSrDirector: optionalUserId(req.body.assignedSrDirector),
       workflowStatus: 'Draft',
       initiator: actorUserId(req.user)
     });
@@ -471,15 +472,17 @@ exports.updateRecord = async (req, res) => {
       record.effectiveDate = d;
     }
     if (req.body.description !== undefined) record.description = String(req.body.description || '').trim();
-    ['assignedHod', 'assignedChairman', 'assignedSrDirector'].forEach((f) => {
+    ['assignedHod', 'assignedChairman'].forEach((f) => {
       if (req.body[f] !== undefined) record[f] = optionalUserId(req.body[f]) || null;
     });
 
     const wantsSubmit = req.body.submit === true || req.body.submit === 'true';
     if (status === 'Returned' || status === 'Rejected by CEO') {
       // Resubmit goes back to the stage that returned it
-      const target = STAGES.includes(record.returnedFromStatus)
-        ? record.returnedFromStatus
+      // Returned by the removed Sr Director step: goes on to the CEO
+      const from = record.returnedFromStatus === 'Pending Sr Director' ? 'Forwarded to CEO' : record.returnedFromStatus;
+      const target = STAGES.includes(from)
+        ? from
         : (status === 'Rejected by CEO' ? 'Forwarded to CEO' : 'Pending HOD HR');
       if (wantsSubmit) {
         const initiatorComment = String(req.body.resubmitComment || '').trim();

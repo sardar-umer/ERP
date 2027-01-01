@@ -89,7 +89,7 @@ export const isSignatureImage = (sig) => {
   return s.startsWith('data:image') || /^https?:\/\//i.test(s) || s.includes('/') || /\.(png|jpe?g|gif|webp|svg)$/i.test(s);
 };
 
-/** Authority cards for the view and print: HOD HR, Chairman, Sr Director, CEO */
+/** Authority cards for the view and print: HOD HR, Chairman, CEO (Sr Director only on older records he signed or still holds) */
 export const getIncrementAuthorityCards = (record) => {
   if (!record) return [];
   const stages = [
@@ -97,7 +97,8 @@ export const getIncrementAuthorityCards = (record) => {
     { key: 'chairman', label: 'Chairman Steering Committee', stage: 'Pending Chairman', assigned: record.assignedChairman },
     { key: 'srDirector', label: 'Sr Director', stage: 'Pending Sr Director', assigned: record.assignedSrDirector },
     { key: 'ceo', label: 'CEO Secretariat', stage: 'Forwarded to CEO', assigned: null }
-  ];
+  ].filter((s) => s.key !== 'srDirector' || record.srDirectorApprovedBy || record.srDirectorApprovedAt
+    || record.workflowStatus === s.stage);
   return stages.map((s) => {
     const by = record[`${s.key}ApprovedBy`];
     const approved = Boolean(by || record[`${s.key}ApprovedAt`]);

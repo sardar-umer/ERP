@@ -172,9 +172,11 @@ export function getNewHiringAuthorityCards(record) {
     }
   ];
 
-  // AVP was removed from the chain (Nov 2026) — only show it on records the AVP actually signed
+  // AVP (Nov 2026) and Sr Director (Jan 2027) were removed from the chain — shown only on records they signed,
+  // or while an older record still waits at the Sr Director
   const cards = stages
-    .filter((st) => st.key !== 'avp' || st.user || st.at)
+    .filter((st) => !['avp', 'srDirector'].includes(st.key) || st.user || st.at
+      || (st.key === 'srDirector' && record.workflowStatus === 'Pending Sr Director'))
     .map((stage) => {
       if (stage.user) {
         return {
@@ -184,7 +186,7 @@ export function getNewHiringAuthorityCards(record) {
         };
       }
       // Skipped later-added stages on completed legacy workflow
-      if (fullyApproved && !stage.assigned && (stage.key === 'chairman' || stage.key === 'srDirector')) {
+      if (fullyApproved && !stage.assigned && stage.key === 'chairman') {
         return null;
       }
       if (fullyApproved) {

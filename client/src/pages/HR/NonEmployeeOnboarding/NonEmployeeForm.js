@@ -111,7 +111,6 @@ const NonEmployeeForm = ({
   const [records, setRecords] = useState([emptyCandidate()]);
   const [approvers, setApprovers] = useState({
     assignedHod: '',
-    assignedSrDirector: '',
     assignedAvp: '',
     assignedChairman: ''
   });
@@ -136,10 +135,9 @@ const NonEmployeeForm = ({
     ? editData.returnObservations.filter((o) => String(o?.observation || '').trim())
     : [];
   const inferredResubmitStatus =
-    (editData?.returnedFromStatus === 'Pending AVP' ? 'Pending Chairman' : editData?.returnedFromStatus)
+    ({ 'Pending AVP': 'Pending Chairman', 'Pending Sr Director': 'Forwarded to CEO' }[editData?.returnedFromStatus] || editData?.returnedFromStatus)
     || (editData?.workflowStatus === 'Rejected by CEO' ? 'Forwarded to CEO' : '')
-    || (editData?.srDirectorApprovedBy ? 'Forwarded to CEO' : '')
-    || (editData?.chairmanApprovedBy ? 'Pending Sr Director' : '')
+    || (editData?.srDirectorApprovedBy || editData?.chairmanApprovedBy ? 'Forwarded to CEO' : '')
     || (editData?.avpApprovedBy ? 'Pending Chairman' : '')
     || (editData?.hodApprovedBy ? 'Pending Chairman' : '')
     || '';
@@ -147,7 +145,6 @@ const NonEmployeeForm = ({
     'Pending HOD HR': 'HOD HR',
     'Pending AVP': 'AVP',
     'Pending Chairman': 'Chairman Steering Committee',
-    'Pending Sr Director': 'Sr Director',
     'Forwarded to CEO': 'CEO Secretariat'
   }[inferredResubmitStatus] || 'the authority who returned/rejected it';
 
@@ -171,7 +168,6 @@ const NonEmployeeForm = ({
       setRecords(lines);
       setApprovers({
         assignedHod: editData.assignedHod?._id || editData.assignedHod || '',
-        assignedSrDirector: editData.assignedSrDirector?._id || editData.assignedSrDirector || '',
         assignedAvp: editData.assignedAvp?._id || editData.assignedAvp || '',
         assignedChairman: editData.assignedChairman?._id || editData.assignedChairman || ''
       });
@@ -192,11 +188,6 @@ const NonEmployeeForm = ({
             u.department?.toLowerCase() === 'human resource' &&
             u.position?.toLowerCase() === 'general manager'
           );
-          const srDirector = fetchedUsers.find(u => {
-            const full = `${u.firstName || ''} ${u.lastName || ''}`.trim().toLowerCase();
-            return full === 'hamza tanveer'
-              || (full.includes('hamza') && full.includes('tanveer'));
-          });
           const chairman = fetchedUsers.find(u =>
             u.position?.toLowerCase() === 'chairman steering committee'
           );
@@ -204,7 +195,6 @@ const NonEmployeeForm = ({
           setApprovers(prev => ({
             ...prev,
             assignedHod: prev.assignedHod || (hod ? hod.id || hod._id : ''),
-            assignedSrDirector: prev.assignedSrDirector || (srDirector ? srDirector.id || srDirector._id : ''),
             assignedAvp: '', // AVP removed from New-Hiring approval chain
             assignedChairman: prev.assignedChairman || (chairman ? chairman.id || chairman._id : '')
           }));
@@ -715,24 +705,6 @@ const NonEmployeeForm = ({
                   select
                   value={approvers.assignedChairman}
                   onChange={(e) => setApprovers({ ...approvers, assignedChairman: e.target.value })}
-                >
-                  <MenuItem value="">
-                    <em>None</em>
-                  </MenuItem>
-                  {users.map(u => (
-                    <MenuItem key={u.id || u._id} value={u.id || u._id}>
-                      {u.firstName} {u.lastName} ({u.email})
-                    </MenuItem>
-                  ))}
-                </TextField>
-              </Grid>
-              <Grid item xs={12} sm={6} md={4}>
-                <TextField
-                  label="Sr Director Hamza Tanveer"
-                  fullWidth
-                  select
-                  value={approvers.assignedSrDirector}
-                  onChange={(e) => setApprovers({ ...approvers, assignedSrDirector: e.target.value })}
                 >
                   <MenuItem value="">
                     <em>None</em>
