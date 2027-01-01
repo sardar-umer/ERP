@@ -79,7 +79,8 @@ export const PanelError = ({ panel }) => (panel?.error ? <Alert severity="warnin
 /** Up / down badge comparing with last month; `goodWhenUp` false for costs */
 export const Delta = ({ value, goodWhenUp = true, suffix = 'vs last month' }) => {
   if (value === null || value === undefined || !Number.isFinite(value)) return null;
-  const up = value >= 0;
+  if (value === 0) return <Typography sx={{ fontSize: 11, color: MUTED }} noWrap>No change {suffix}</Typography>;
+  const up = value > 0;
   const good = up === goodWhenUp;
   return (
     <Stack direction="row" alignItems="center" gap={0.25} sx={{ color: good ? 'accent.15803d' : 'accent.b91c1c' }}>

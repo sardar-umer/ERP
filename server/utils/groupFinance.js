@@ -140,7 +140,12 @@ const groupFinance = async () => {
 
   // Totals = the payable and receivable accounts of all companies, as in their Trial Balances; the bills and invoices
   // give what is overdue, as in the Aged reports
-  const apUnpaid = payable.openBills.filter((b) => openAmount(b) > 0);
+  // Payables: a bill not posted yet is not in the account, so it is not in "overdue" either but given on its own, and
+  // advances booked on the account lower both. Overdue can then never be more than the total beside it.
+  const notPosted = new Set(payable.notPostedBills.map((b) => String(b._id)));
+  const apPosted = payable.openBills.filter((b) => !notPosted.has(String(b._id)));
+  const apUnpaid = apPosted.filter((b) => openAmount(b) > 0);
+  const apOverdue = overdueAmount(apPosted.map((b) => ({ dueDate: b.dueDate, balance: openAmount(b) })), now);
   const apOverdueCount = apUnpaid.filter((b) => overdueAmount([{ dueDate: b.dueDate, balance: openAmount(b) }], now) > 0).length;
   return {
     cash: {
@@ -158,7 +163,14 @@ const groupFinance = async () => {
       netProfit: sumOf(ytd, 'netProfit')
     },
     trend,
-    payables: { total: payable.ledger, count: apUnpaid.length, overdue: payable.overdue, overdueCount: apOverdueCount },
+    payables: {
+      total: payable.ledger,
+      count: apUnpaid.length,
+      overdue: Math.min(apOverdue, Math.max(0, payable.ledger)),
+      overdueCount: apOverdueCount,
+      notPosted: payable.notPosted,
+      notPostedCount: payable.notPostedCount
+    },
     receivables: { total: receivable.ledger, count: receivable.count, overdue: receivable.overdue, overdueCount: receivable.overdueCount },
     monthStart: thisMonthStart,
     lastMonthStart

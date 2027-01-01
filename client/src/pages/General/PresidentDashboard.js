@@ -127,7 +127,7 @@ const Hero = ({ data, user, loading, onRefresh }) => {
               <HeroKpi
                 label="Payables" value={f?.payables.total} tone="#f59e0b" icon={<PayableIcon />} delay={0.2}
                 note={f && (f.payables.overdue ? `${fmtCompact(f.payables.overdue)} overdue` : `${plural(f.payables.count, 'open bill')}`)}
-                hint="What all companies owe vendors: the Accounts Payable accounts, as in the Trial Balance"
+                hint={`What all companies owe vendors: the Accounts Payable accounts, as in the Trial Balance${f?.payables.notPostedCount ? `. ${plural(f.payables.notPostedCount, 'more bill')} of ${fmtCompact(f.payables.notPosted)} not posted to the books yet` : ''}`}
                 onClick={() => navigate('/finance/aged-payables')}
               />
               <HeroKpi
@@ -649,7 +649,7 @@ const TajCard = ({ taj: t }) => {
             <Box onClick={() => navigate('/finance/taj-utilities-charges/dashboard')} sx={{ p: 1.5, borderRadius: 3, cursor: 'pointer', ...washed('#f97316', 'linear-gradient(160deg, #fff7ed, #fff)') }}>
               <Typography sx={{ fontSize: 11, color: 'accent.c2410c', fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.6 }}>Unpaid resident bills</Typography>
               <Typography sx={{ fontSize: 20, fontWeight: 900, color: INK }}>{fmtCompact(t.outstanding.amount)}</Typography>
-              <Typography sx={{ fontSize: 12, color: MUTED }}>{plural(t.outstanding.count, 'invoice')} with a balance</Typography>
+              <Typography sx={{ fontSize: 12, color: MUTED }}>Owed in total by {t.outstanding.count} {t.outstanding.count === 1 ? 'property' : 'properties'}</Typography>
             </Box>
             <Box onClick={() => navigate('/taj-residencia/complains-tickets')} sx={{ p: 1.5, borderRadius: 3, cursor: 'pointer', ...washed('#0ea5e9', 'linear-gradient(160deg, #f0f9ff, #fff)') }}>
               <Typography sx={{ fontSize: 11, color: 'accent.0369a1', fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.6 }}>Open complaints</Typography>
@@ -675,11 +675,11 @@ const buildAlerts = (d) => {
   if (f && f.thisMonth.netProfit < 0) out.push({ tone: 'error', text: `The group is running at a loss this month (${fmtCompact(f.thisMonth.netProfit)})` });
   if (f && f.payables.overdueCount) out.push({ tone: 'warning', text: `${plural(f.payables.overdueCount, 'vendor bill')} past due — ${fmtCompact(f.payables.overdue)}` });
   if (f && f.receivables.overdueCount) out.push({ tone: 'warning', text: `${fmtCompact(f.receivables.overdue)} owed by customers is overdue` });
-  const stale = a ? DECISION_KINDS.flatMap((k) => a[k.key]?.items || []).filter((x) => (x.days || 0) >= 7).length : 0;
+  const stale = a ? DECISION_KINDS.reduce((t, k) => t + (a[k.key]?.weekOld || 0), 0) : 0;
   if (stale) out.push({ tone: 'error', text: `${plural(stale, 'document')} waiting a week or more for approval` });
-  const overBudget = pr ? pr.atRisk.filter((p) => p.health === 'Over Budget').length : 0;
+  const overBudget = pr?.overBudgetCount || 0;
   if (overBudget) out.push({ tone: 'error', text: `${plural(overBudget, 'project')} over the approved budget` });
-  const late = pr ? pr.atRisk.filter((p) => p.health === 'Behind Schedule').length : 0;
+  const late = pr?.behindCount || 0;
   if (late) out.push({ tone: 'warning', text: `${plural(late, 'project')} behind schedule` });
   return out;
 };
