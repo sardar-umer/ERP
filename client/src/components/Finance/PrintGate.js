@@ -17,7 +17,7 @@ import api from '../../services/api';
  * Print gate for Finance documents: a voucher prints only after its digital signatures
  * (Sr Manager Accounts → GM Finance). Vendor bills are not gated. Otherwise a popup shows where the
  * document is, what to do next, and lets the officer remind the person who has to sign.
- * A payroll payment that is still a draft prints with a DRAFT watermark.
+ * Payroll and manual salary vouchers print at any stage.
  * Developer / super admin may print before the signatures with a reason (logged) and an UNSIGNED watermark.
  *
  *   const { guardPrint, printGateDialog } = usePrintGate();
@@ -125,9 +125,8 @@ export function usePrintGate() {
     setChecking(true);
     try {
       const info = await fetchReadiness(target);
-      // draftWatermark: a payroll draft, which may be printed before it is submitted
-      if (info?.ready || info?.draftWatermark) {
-        doPrint({ watermark: info.ready ? '' : info.draftWatermark });
+      if (info?.ready) {
+        doPrint({ watermark: '' });
         return;
       }
       setNotice(null);

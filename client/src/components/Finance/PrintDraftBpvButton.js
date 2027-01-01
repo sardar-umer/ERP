@@ -6,8 +6,8 @@ import { Print as PrintIcon } from '@mui/icons-material';
 const idOf = (v) => String(v?._id || v || '');
 
 /**
- * Prints the saved draft BPV of a payroll / manual salary payment: opens the voucher in a new tab, which prints itself
- * with a DRAFT watermark. When another company pays, the BPV is the paying company's voucher (the other one is a JV).
+ * Prints the saved draft BPV of a payroll / manual salary payment: opens the voucher in a new tab, which prints itself.
+ * When another company pays, the BPV is the paying company's voucher (the other one is a JV).
  */
 export default function PrintDraftBpvButton({ payment, children = 'Print BPV', ...props }) {
   const voucherId = idOf(payment?.payingJournalEntryId) || idOf(payment?.journalEntryId);
