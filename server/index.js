@@ -641,6 +641,7 @@ app.use('/api/procurement/purchase-returns', authMiddleware, activityLogger, pur
 app.use('/api/procurement/reports', authMiddleware, activityLogger, procurementReportsRoutes);
 app.use('/api/cash-approvals', cashApprovalsRoutes.lineFileRouter);
 app.use('/api/cash-approvals', authMiddleware, activityLogger, cashApprovalsRoutes);
+app.use('/api/procurement/store/daily-report', authMiddleware, activityLogger, require('./routes/storeDailyReport'));
 app.use('/api/procurement', authMiddleware, activityLogger, procurementRoutes);
 app.use('/api/sales', authMiddleware, activityLogger, salesRoutes);
 app.use('/api/crm/surveys', authMiddleware, activityLogger, crmSurveyRoutes);

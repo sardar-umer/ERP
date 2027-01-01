@@ -19,12 +19,20 @@ import api from '../../services/api';
 import { approveBudgetRequest, getBudgetApprovals, returnBudgetRequest } from '../../services/projectManagementService';
 import ExecutiveCeoPaymentsSection from '../../components/Dashboard/ExecutiveCeoPaymentsSection';
 import {
-  INK, MUTED, MUTED_HEX, LINE, rise, grow, GLASS, fmtCompact, pct, change, Card, OpenLink, PanelError, Delta, HeroKpi, MoneyTooltip, FinanceCard, COMPANY_TONES, CashCard
+  INK, MUTED, GRID, CHART_TOOLTIP, LINE, rise, grow, GLASS, fmtCompact, pct, change, Card, OpenLink, PanelError, Delta, HeroKpi, MoneyTooltip, FinanceCard, COMPANY_TONES, CashCard
 } from '../../components/Dashboard/groupFinanceCards';
 import { useAuth } from '../../contexts/AuthContext';
 import { isPresidentUser } from '../../utils/presidentAccess';
 import { PASTEL_BG, PASTEL_SHADOW, fmt, fmtShort, plural } from '../../components/ProjectManagement/mainProjectUi';
 import { useHealthStyle, ProgressRing } from '../../components/ProjectManagement/portfolioUi';
+import { readableAccent, softAccent } from '../../theme/readable';
+
+const isDark = (t) => t.palette.mode === 'dark';
+/** Card in a soft wash of its colour, fading into the card behind it (white in light mode) */
+const washed = (tone, light) => ({
+  background: (t) => (isDark(t) ? `linear-gradient(160deg, ${alpha(tone, 0.2)}, ${alpha(tone, 0.06)} 70%)` : light),
+  border: (t) => `1px solid ${alpha(tone, isDark(t) ? 0.35 : 0.2)}`
+});
 
 const drift = keyframes`0% { transform: translate(0,0) scale(1); } 50% { transform: translate(40px,-20px) scale(1.15); } 100% { transform: translate(0,0) scale(1); }`;
 const livePulse = keyframes`0% { box-shadow: 0 0 0 0 rgba(45,212,191,0.6); } 70% { box-shadow: 0 0 0 8px rgba(45,212,191,0); } 100% { box-shadow: 0 0 0 0 rgba(45,212,191,0); }`;
@@ -49,18 +57,19 @@ const Hero = ({ data, user, loading, onRefresh }) => {
     <Box
       sx={{
         position: 'relative', overflow: 'hidden', borderRadius: 4, mb: 2.5, px: { xs: 2, md: 3 }, py: { xs: 2, md: 2.5 },
-        background: PASTEL_BG, border: '1px solid var(--sgc-glass-edge, rgba(255,255,255,0.85))', boxShadow: PASTEL_SHADOW
+        // Dark mode: one calm navy instead of the pastel mix
+        background: (t) => (isDark(t) ? 'linear-gradient(120deg, #13253b 0%, #1a2140 60%, #211f40 100%)' : PASTEL_BG), border: '1px solid var(--sgc-glass-edge, rgba(255,255,255,0.85))', boxShadow: PASTEL_SHADOW
       }}
     >
       {[['#5eead4', '-8%', '-60%', 0], ['#a5b4fc', '60%', '-80%', 5], ['#f9a8d4', '85%', '30%', 9]].map(([c, l, tp, d]) => (
-        <Box key={c} sx={{ position: 'absolute', left: l, top: tp, width: 380, height: 380, borderRadius: '50%', background: `radial-gradient(circle, ${c}55 0%, transparent 65%)`, animation: `${drift} 16s ${d}s ease-in-out infinite`, pointerEvents: 'none' }} />
+        <Box key={c} sx={{ position: 'absolute', left: l, top: tp, width: 380, height: 380, borderRadius: '50%', background: (t) => `radial-gradient(circle, ${alpha(c, isDark(t) ? 0.12 : 0.33)} 0%, transparent 65%)`, animation: `${drift} 16s ${d}s ease-in-out infinite`, pointerEvents: 'none' }} />
       ))}
       <Box sx={{ position: 'relative' }}>
         <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" alignItems={{ md: 'center' }} gap={1.5}>
           <Box sx={{ minWidth: 0 }}>
             <Stack direction="row" alignItems="center" gap={0.75}>
               <Box sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: '#14b8a6', animation: `${livePulse} 2s infinite` }} />
-              <Typography sx={{ fontSize: 11, fontWeight: 800, letterSpacing: 1.5, textTransform: 'uppercase', color: '#0f766e' }}>
+              <Typography sx={{ fontSize: 11, fontWeight: 800, letterSpacing: 1.5, textTransform: 'uppercase', color: 'accent.0f766e' }}>
                 President's Command Center · {dayjs().format('dddd, D MMMM YYYY')}
               </Typography>
             </Stack>
@@ -91,7 +100,7 @@ const Hero = ({ data, user, loading, onRefresh }) => {
         </Stack>
 
         <Box sx={{ mt: 2.25, display: 'grid', gap: 1.25, gridTemplateColumns: { xs: 'repeat(2, minmax(0,1fr))', sm: 'repeat(3, minmax(0,1fr))', lg: 'repeat(6, minmax(0,1fr))' } }}>
-          {!data ? Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} variant="rounded" height={96} sx={{ borderRadius: 3, bgcolor: 'rgba(255,255,255,0.5)' }} />) : (
+          {!data ? Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} variant="rounded" height={96} sx={{ borderRadius: 3, bgcolor: 'var(--sgc-glass, rgba(255,255,255,0.5))' }} />) : (
             <>
               <HeroKpi
                 label="Cash & bank" value={f?.cash.total} tone="#0f766e" icon={<CashIcon />} delay={0}
@@ -171,11 +180,11 @@ const DecisionsCard = ({ approvals: a }) => {
                 <Box
                   key={k.key} onClick={goToApprovals}
                   sx={{
-                    p: 1.5, borderRadius: 3, cursor: 'pointer', border: `1px solid ${k.tone}33`, background: `linear-gradient(160deg, ${k.tone}12, #fff 70%)`,
+                    p: 1.5, borderRadius: 3, cursor: 'pointer', ...washed(k.tone, `linear-gradient(160deg, ${k.tone}12, #fff 70%)`),
                     transition: 'transform .2s, box-shadow .2s', '&:hover': { transform: 'translateY(-2px)', boxShadow: `0 8px 18px -10px ${k.tone}` }
                   }}
                 >
-                  <Typography sx={{ fontSize: 11, fontWeight: 800, letterSpacing: 0.6, textTransform: 'uppercase', color: k.tone }} noWrap>{k.label}</Typography>
+                  <Typography sx={{ fontSize: 11, fontWeight: 800, letterSpacing: 0.6, textTransform: 'uppercase', color: (t) => readableAccent(t, k.tone) }} noWrap>{k.label}</Typography>
                   <Stack direction="row" alignItems="baseline" gap={0.75} sx={{ mt: 0.5 }}>
                     <Typography sx={{ fontSize: 28, fontWeight: 900, color: INK, lineHeight: 1 }}>{main || 0}</Typography>
                     <Typography sx={{ fontSize: 12, color: MUTED }}>{k.key === 'projectBudgets' ? 'in approval' : 'at CEO'}</Typography>
@@ -198,7 +207,7 @@ const DecisionsCard = ({ approvals: a }) => {
             Longest waiting
           </Typography>
           {oldest.length === 0 ? (
-            <Stack direction="row" alignItems="center" gap={1} sx={{ p: 1.5, borderRadius: 3, bgcolor: 'tint.green', color: '#15803d' }}>
+            <Stack direction="row" alignItems="center" gap={1} sx={{ p: 1.5, borderRadius: 3, bgcolor: 'tint.green', color: 'accent.15803d' }}>
               <OkIcon fontSize="small" />
               <Typography sx={{ fontSize: 13.5, fontWeight: 600 }}>Nothing is waiting at the CEO office — all clear.</Typography>
             </Stack>
@@ -221,7 +230,7 @@ const DecisionsCard = ({ approvals: a }) => {
                   <Chip
                     size="small" icon={<ClockIcon sx={{ fontSize: '14px !important' }} />}
                     label={x.days != null ? `${x.days}d` : '—'}
-                    sx={{ fontWeight: 800, bgcolor: `${waitTone(x.days || 0)}14`, color: waitTone(x.days || 0), '& .MuiChip-icon': { color: 'inherit' } }}
+                    sx={{ fontWeight: 800, bgcolor: softAccent(waitTone(x.days || 0)), color: (t) => readableAccent(t, waitTone(x.days || 0), 0.45), '& .MuiChip-icon': { color: 'inherit' } }}
                   />
                 </Stack>
               ))}
@@ -230,7 +239,7 @@ const DecisionsCard = ({ approvals: a }) => {
           {a.indents?.inApproval > 0 && (
             <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mt: 1.5, p: 1.25, borderRadius: 2.5, bgcolor: 'grey.100' }}>
               <Typography sx={{ fontSize: 12.5, color: MUTED }}>
-                <b style={{ color: INK }}>{a.indents.inApproval}</b> indents in review{a.indents.urgent ? <> · <b style={{ color: '#b91c1c' }}>{a.indents.urgent} urgent/high</b></> : ''}
+                <b style={{ color: INK }}>{a.indents.inApproval}</b> indents in review{a.indents.urgent ? <> · <Box component="b" sx={{ color: 'accent.b91c1c' }}>{a.indents.urgent} urgent/high</Box></> : ''}
               </Typography>
               <OpenLink to="/general/indents" label="Indents" />
             </Stack>
@@ -266,9 +275,9 @@ const AgendaCard = ({ agenda: ag }) => {
         <Box sx={{ minWidth: 0, flex: 1 }}>
           <Typography sx={{ fontSize: 13.5, fontWeight: 700, color: INK }} noWrap>{x.title}</Typography>
           <Stack direction="row" gap={0.75} alignItems="center" sx={{ color: MUTED, flexWrap: 'wrap' }}>
-            <Typography sx={{ fontSize: 11.5, fontWeight: 700, color: tone }}>{x.kind}{x.type ? ` · ${x.type}` : ''}</Typography>
+            <Typography sx={{ fontSize: 11.5, fontWeight: 700, color: (t) => readableAccent(t, tone) }}>{x.kind}{x.type ? ` · ${x.type}` : ''}</Typography>
             {x.venue && <Stack direction="row" alignItems="center" gap={0.25}><PlaceIcon sx={{ fontSize: 12 }} /><Typography sx={{ fontSize: 11.5 }} noWrap>{x.venue}</Typography></Stack>}
-            {x.status === 'Postponed' && <Chip size="small" label="Postponed" sx={{ height: 18, fontSize: 10.5, fontWeight: 700, bgcolor: 'tint.orange', color: '#c2410c' }} />}
+            {x.status === 'Postponed' && <Chip size="small" label="Postponed" sx={{ height: 18, fontSize: 10.5, fontWeight: 700, bgcolor: 'tint.orange', color: 'accent.c2410c' }} />}
           </Stack>
         </Box>
       </Stack>
@@ -285,7 +294,7 @@ const AgendaCard = ({ agenda: ag }) => {
       {ag && !ag.error && (
         <>
           {ag.today.length === 0 ? (
-            <Box sx={{ p: 2, borderRadius: 3, textAlign: 'center', background: 'linear-gradient(160deg, #fdf2f8, #fff)' }}>
+            <Box sx={{ p: 2, borderRadius: 3, textAlign: 'center', ...washed('#ec4899', 'linear-gradient(160deg, #fdf2f8, #fff)') }}>
               <EventIcon sx={{ color: '#f9a8d4', fontSize: 32 }} />
               <Typography sx={{ fontSize: 13.5, fontWeight: 700, color: INK }}>A clear day</Typography>
               <Typography sx={{ fontSize: 12, color: MUTED }}>No meetings or events scheduled for today</Typography>
@@ -360,7 +369,7 @@ const BudgetApprovalsCard = ({ onChanged }) => {
       {error && <Alert severity="error" sx={{ mb: 1.5, borderRadius: 3 }} onClose={() => setError('')}>{error}</Alert>}
       {message && <Alert severity="success" sx={{ mb: 1.5, borderRadius: 3 }} onClose={() => setMessage('')}>{message}</Alert>}
       {!rows ? <Skeleton variant="rounded" height={60} sx={{ borderRadius: 3 }} /> : rows.length === 0 ? (
-        <Stack direction="row" alignItems="center" gap={1} sx={{ p: 1.5, borderRadius: 3, bgcolor: 'tint.green', color: '#15803d' }}>
+        <Stack direction="row" alignItems="center" gap={1} sx={{ p: 1.5, borderRadius: 3, bgcolor: 'tint.green', color: 'accent.15803d' }}>
           <OkIcon fontSize="small" />
           <Typography sx={{ fontSize: 13.5, fontWeight: 600 }}>No project budget is waiting for your approval.</Typography>
         </Stack>
@@ -443,10 +452,10 @@ const ProjectsCard = ({ projects: pr }) => {
         <>
           <Stack direction={{ xs: 'column', sm: 'row' }} gap={2.5} alignItems={{ sm: 'center' }}>
             <Stack alignItems="center" gap={1} sx={{ flexShrink: 0 }}>
-              <ProgressRing value={pr.overallProgress} size={112} stroke={10} color="#f59e0b" label="complete" />
+              <ProgressRing value={pr.overallProgress} size={112} stroke={10} color="#f59e0b" track={LINE} label="complete" />
               <Stack direction="row" gap={0.5} flexWrap="wrap" justifyContent="center" sx={{ maxWidth: 180 }}>
                 {pr.byStatus.map((s) => (
-                  <Chip key={s.status} size="small" label={`${s.count} ${s.status}`} sx={{ height: 20, fontSize: 11, fontWeight: 700, bgcolor: `${STATUS_TONE[s.status]}14`, color: STATUS_TONE[s.status] }} />
+                  <Chip key={s.status} size="small" label={`${s.count} ${s.status}`} sx={{ height: 20, fontSize: 11, fontWeight: 700, bgcolor: softAccent(STATUS_TONE[s.status] || STATUS_TONE.Draft), color: (t) => readableAccent(t, STATUS_TONE[s.status] || STATUS_TONE.Draft, 0.45) }} />
                 ))}
               </Stack>
             </Stack>
@@ -534,7 +543,7 @@ const PeopleCard = ({ people: p }) => {
                     <Pie data={slices} dataKey="value" innerRadius={44} outerRadius={62} paddingAngle={2} stroke="none">
                       {slices.map((s) => <Cell key={s.name} fill={s.color} />)}
                     </Pie>
-                    <ChartTooltip formatter={(v, n) => [v, n]} />
+                    <ChartTooltip {...CHART_TOOLTIP} formatter={(v, n) => [v, n]} />
                   </PieChart>
                 </ResponsiveContainer>
               ) : <Box sx={{ width: 124, height: 124, m: '3px', borderRadius: '50%', border: (t) => `14px solid ${t.palette.divider}` }} />}
@@ -555,7 +564,7 @@ const PeopleCard = ({ people: p }) => {
                   <Typography sx={{ fontSize: 13, fontWeight: 800, color: INK }}>{p.attendanceToday[k]}</Typography>
                 </Stack>
               ))}
-              {p.attendanceToday.late > 0 && <Typography sx={{ fontSize: 11.5, color: '#c2410c' }}>{p.attendanceToday.late} came in late</Typography>}
+              {p.attendanceToday.late > 0 && <Typography sx={{ fontSize: 11.5, color: 'accent.c2410c' }}>{p.attendanceToday.late} came in late</Typography>}
               {p.lastPayroll && (
                 <Box sx={{ mt: 0.5, p: 1, borderRadius: 2, bgcolor: (t) => alpha('#ec4899', t.palette.mode === 'dark' ? 0.14 : 0.06) }}>
                   <Typography sx={{ fontSize: 11, color: MUTED, fontWeight: 700 }}>Payroll · {p.lastPayroll.label}</Typography>
@@ -584,9 +593,9 @@ const PeopleCard = ({ people: p }) => {
           <Box sx={{ height: 120 }}>
             <ResponsiveContainer>
               <BarChart data={p.trend} margin={{ top: 5, right: 0, left: -24, bottom: 0 }}>
-                <XAxis dataKey="label" tick={{ fontSize: 10.5, fill: MUTED_HEX }} axisLine={false} tickLine={false} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 10.5, fill: MUTED_HEX }} axisLine={false} tickLine={false} />
-                <ChartTooltip cursor={{ fill: 'rgba(236,72,153,0.06)' }} />
+                <XAxis dataKey="label" tick={{ fontSize: 10.5, fill: MUTED }} axisLine={false} tickLine={false} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 10.5, fill: MUTED }} axisLine={false} tickLine={false} />
+                <ChartTooltip {...CHART_TOOLTIP} cursor={{ fill: 'rgba(236,72,153,0.06)' }} />
                 <Bar dataKey="joined" name="Joined" fill="#22c55e" radius={[4, 4, 0, 0]} maxBarSize={16} />
                 <Bar dataKey="left" name="Left" fill="#f87171" radius={[4, 4, 0, 0]} maxBarSize={16} />
               </BarChart>
@@ -627,9 +636,9 @@ const TajCard = ({ taj: t }) => {
                       <stop offset="100%" stopColor="#0ea5e9" stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid stroke="#f1f5f9" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: MUTED_HEX }} axisLine={false} tickLine={false} />
-                  <YAxis tickFormatter={fmtShort} tick={{ fontSize: 11, fill: MUTED_HEX }} axisLine={false} tickLine={false} width={48} />
+                  <CartesianGrid stroke={GRID} vertical={false} />
+                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: MUTED }} axisLine={false} tickLine={false} />
+                  <YAxis tickFormatter={fmtShort} tick={{ fontSize: 11, fill: MUTED }} axisLine={false} tickLine={false} width={48} />
                   <ChartTooltip content={<MoneyTooltip />} />
                   <Area dataKey="amount" name="Received" stroke="#0284c7" strokeWidth={2.5} fill="url(#presTaj)" type="monotone" />
                 </AreaChart>
@@ -637,13 +646,13 @@ const TajCard = ({ taj: t }) => {
             </Box>
           </Box>
           <Stack gap={1.25} sx={{ flex: 1, minWidth: 0 }}>
-            <Box onClick={() => navigate('/finance/taj-utilities-charges/dashboard')} sx={{ p: 1.5, borderRadius: 3, cursor: 'pointer', background: (t) => (t.palette.mode === 'dark' ? t.palette.tint.orange : 'linear-gradient(160deg, #fff7ed, #fff)'), border: '1px solid #fed7aa' }}>
-              <Typography sx={{ fontSize: 11, color: '#c2410c', fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.6 }}>Unpaid resident bills</Typography>
+            <Box onClick={() => navigate('/finance/taj-utilities-charges/dashboard')} sx={{ p: 1.5, borderRadius: 3, cursor: 'pointer', ...washed('#f97316', 'linear-gradient(160deg, #fff7ed, #fff)') }}>
+              <Typography sx={{ fontSize: 11, color: 'accent.c2410c', fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.6 }}>Unpaid resident bills</Typography>
               <Typography sx={{ fontSize: 20, fontWeight: 900, color: INK }}>{fmtCompact(t.outstanding.amount)}</Typography>
               <Typography sx={{ fontSize: 12, color: MUTED }}>{plural(t.outstanding.count, 'invoice')} with a balance</Typography>
             </Box>
-            <Box onClick={() => navigate('/taj-residencia/complains-tickets')} sx={{ p: 1.5, borderRadius: 3, cursor: 'pointer', background: (t) => (t.palette.mode === 'dark' ? t.palette.tint.lightBlue : 'linear-gradient(160deg, #f0f9ff, #fff)'), border: '1px solid #bae6fd' }}>
-              <Typography sx={{ fontSize: 11, color: '#0369a1', fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.6 }}>Open complaints</Typography>
+            <Box onClick={() => navigate('/taj-residencia/complains-tickets')} sx={{ p: 1.5, borderRadius: 3, cursor: 'pointer', ...washed('#0ea5e9', 'linear-gradient(160deg, #f0f9ff, #fff)') }}>
+              <Typography sx={{ fontSize: 11, color: 'accent.0369a1', fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.6 }}>Open complaints</Typography>
               <Typography sx={{ fontSize: 20, fontWeight: 900, color: INK }}>{t.complaints.open}</Typography>
               <Typography sx={{ fontSize: 12, color: MUTED }}>
                 {t.complaints.new} new{t.complaints.approvalRequired ? ` · ${t.complaints.approvalRequired} need approval` : ''} · {t.complaints.completed} resolved
@@ -718,8 +727,8 @@ const PresidentDashboard = () => {
               key={x.text} icon={<AlertIcon />} label={x.text}
               sx={{
                 height: 'auto', py: 0.75, borderRadius: 2.5, fontWeight: 700, fontSize: 12.5, '& .MuiChip-label': { whiteSpace: 'normal' },
-                bgcolor: x.tone === 'error' ? 'tint.red' : 'tint.amber', color: x.tone === 'error' ? '#b91c1c' : '#a16207',
-                border: `1px solid ${x.tone === 'error' ? '#fecaca' : '#fde68a'}`, '& .MuiChip-icon': { color: 'inherit' }
+                bgcolor: x.tone === 'error' ? 'tint.red' : 'tint.amber', color: x.tone === 'error' ? 'accent.b91c1c' : 'accent.a16207',
+                border: (t) => `1px solid ${isDark(t) ? alpha(x.tone === 'error' ? '#ef4444' : '#f59e0b', 0.4) : x.tone === 'error' ? '#fecaca' : '#fde68a'}`, '& .MuiChip-icon': { color: 'inherit' }
               }}
             />
           ))}

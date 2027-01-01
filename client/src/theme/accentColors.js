@@ -3,7 +3,11 @@
  * the theme tokens accent.<hex> (e.g. 'accent.6a1b9a'): same colour in light mode, lightened in dark mode
  * so it stays readable. Add a hex here (lowercase, 6 digits, no #) before using its token.
  */
-export const ACCENT_HEXES = ['0f766e', '0369a1', '1e40af', 
+export const ACCENT_HEXES = ['0f766e', '0369a1', '1e40af',
+  '00796b',
+  '4338ca',
+  'a16207',
+  'c2410c',
   '1565c0',
   '15803d',
   '166534',

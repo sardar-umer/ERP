@@ -11,11 +11,14 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { fmt, fmtShort } from '../ProjectManagement/mainProjectUi';
 import { useCountUp } from '../ProjectManagement/portfolioUi';
+import { readableAccent, softAccent } from '../../theme/readable';
 
 export const INK = 'var(--sgc-ink, #0f172a)';
 export const MUTED = 'var(--sgc-muted, #64748b)';
-export const MUTED_HEX = '#64748b';
 export const LINE = 'var(--sgc-line, #e2e8f0)';
+/** Chart grid lines and recharts' own tooltip box */
+export const GRID = 'var(--sgc-line, #f1f5f9)';
+export const CHART_TOOLTIP = { contentStyle: { background: 'var(--sgc-tooltip, #fff)', border: `1px solid ${LINE}`, borderRadius: 8 }, labelStyle: { color: INK }, itemStyle: { color: INK } };
 
 export const rise = keyframes`from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; }`;
 export const grow = keyframes`from { transform: scaleX(0); } to { transform: scaleX(1); }`;
@@ -45,7 +48,7 @@ export const Card = ({ title, subtitle, icon, tone = '#6366f1', action, children
       <Stack direction="row" justifyContent="space-between" alignItems="flex-start" gap={1} sx={{ mb: 2 }}>
         <Stack direction="row" gap={1.25} alignItems="center" sx={{ minWidth: 0 }}>
           {icon && (
-            <Box sx={{ width: 34, height: 34, borderRadius: 2, display: 'grid', placeItems: 'center', bgcolor: `${tone}14`, color: tone, flexShrink: 0, '& svg': { fontSize: 19 } }}>
+            <Box sx={{ width: 34, height: 34, borderRadius: 2, display: 'grid', placeItems: 'center', bgcolor: softAccent(tone), color: (t) => readableAccent(t, tone), flexShrink: 0, '& svg': { fontSize: 19 } }}>
               {icon}
             </Box>
           )}
@@ -79,7 +82,7 @@ export const Delta = ({ value, goodWhenUp = true, suffix = 'vs last month' }) =>
   const up = value >= 0;
   const good = up === goodWhenUp;
   return (
-    <Stack direction="row" alignItems="center" gap={0.25} sx={{ color: good ? '#15803d' : '#b91c1c' }}>
+    <Stack direction="row" alignItems="center" gap={0.25} sx={{ color: good ? 'accent.15803d' : 'accent.b91c1c' }}>
       {up ? <UpIcon sx={{ fontSize: 13 }} /> : <DownIcon sx={{ fontSize: 13 }} />}
       <Typography sx={{ fontSize: 11.5, fontWeight: 800 }}>{Math.abs(value)}%</Typography>
       {suffix && <Typography sx={{ fontSize: 11, color: MUTED, ml: 0.25 }} noWrap>{suffix}</Typography>}
@@ -100,7 +103,7 @@ export const HeroKpi = ({ label, value, tone, icon, note, delta, money = true, d
       }}
     >
       <Stack direction="row" alignItems="center" gap={0.75}>
-        <Box sx={{ width: 24, height: 24, borderRadius: 1.5, display: 'grid', placeItems: 'center', bgcolor: `${tone}1f`, color: tone, '& svg': { fontSize: 15 } }}>{icon}</Box>
+        <Box sx={{ width: 24, height: 24, borderRadius: 1.5, display: 'grid', placeItems: 'center', bgcolor: softAccent(tone, 0.12, 0.24), color: (t) => readableAccent(t, tone), '& svg': { fontSize: 15 } }}>{icon}</Box>
         <Tooltip title={hint || ''} placement="top-start">
           <Typography sx={{ fontSize: 10.5, fontWeight: 800, letterSpacing: 0.8, textTransform: 'uppercase', color: MUTED, cursor: hint ? 'help' : 'inherit' }} noWrap>{label}</Typography>
         </Tooltip>
@@ -126,7 +129,7 @@ export const MoneyTooltip = ({ active, payload, label }) => {
       <Typography sx={{ fontSize: 12, fontWeight: 800, color: INK, mb: 0.5 }}>{label}</Typography>
       {payload.map((p) => (
         <Stack key={p.dataKey} direction="row" justifyContent="space-between" gap={2}>
-          <Typography sx={{ fontSize: 12, color: p.color }}>{p.name}</Typography>
+          <Typography sx={{ fontSize: 12, color: (t) => readableAccent(t, p.color, 0.3) }}>{p.name}</Typography>
           <Typography sx={{ fontSize: 12, fontWeight: 700, color: INK }}>{fmt(p.value)}</Typography>
         </Stack>
       ))}
@@ -162,9 +165,9 @@ export const FinanceCard = ({ finance: f }) => (
         <Box sx={{ height: 280 }}>
           <ResponsiveContainer>
             <ComposedChart data={f.trend} margin={{ top: 5, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid stroke="#f1f5f9" vertical={false} />
-              <XAxis dataKey="label" tick={{ fontSize: 11, fill: MUTED_HEX }} axisLine={false} tickLine={false} />
-              <YAxis tickFormatter={fmtShort} tick={{ fontSize: 11, fill: MUTED_HEX }} axisLine={false} tickLine={false} width={48} />
+              <CartesianGrid stroke={GRID} vertical={false} />
+              <XAxis dataKey="label" tick={{ fontSize: 11, fill: MUTED }} axisLine={false} tickLine={false} />
+              <YAxis tickFormatter={fmtShort} tick={{ fontSize: 11, fill: MUTED }} axisLine={false} tickLine={false} width={48} />
               <ChartTooltip content={<MoneyTooltip />} cursor={{ fill: 'rgba(99,102,241,0.06)' }} />
               <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
               <Bar dataKey="revenue" name="Revenue" fill="#818cf8" radius={[6, 6, 0, 0]} maxBarSize={22} />
@@ -206,7 +209,7 @@ export const CashCard = ({ finance: f }) => {
           <Stack direction="row" justifyContent="space-between" sx={{ mt: 1, mb: 1.5 }}>
             <Box>
               <Typography sx={{ fontSize: 11, color: MUTED, fontWeight: 700 }}>Cash in this month</Typography>
-              <Typography sx={{ fontSize: 14, fontWeight: 800, color: '#15803d' }}>{fmtCompact(f.thisMonth.cashIn)}</Typography>
+              <Typography sx={{ fontSize: 14, fontWeight: 800, color: 'accent.15803d' }}>{fmtCompact(f.thisMonth.cashIn)}</Typography>
             </Box>
             <Box sx={{ textAlign: 'right' }}>
               <Typography sx={{ fontSize: 11, color: MUTED, fontWeight: 700 }}>Cash out this month</Typography>

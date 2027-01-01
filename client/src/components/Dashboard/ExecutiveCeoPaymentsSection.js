@@ -107,6 +107,7 @@ import CeoSalaryPaymentsTab from './CeoSalaryPaymentsTab';
 import ApproverLeaderboard from '../ApprovalRating/ApproverLeaderboard';
 
 import LightDocument from '../../theme/LightDocument';
+import { readableAccent } from '../../theme/readable';
 import PurchaseRequestDocument from '../Procurement/PurchaseRequestDocument';
 import QuotationDetailView from '../Procurement/QuotationDetailView';
 import GrnCopyView from '../Procurement/GrnCopyView';
@@ -1735,7 +1736,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
                     fontWeight: 800,
                     letterSpacing: '-0.02em',
                     fontSize: { xs: '1.15rem', sm: '1.5rem' },
-                    background: 'linear-gradient(135deg, #0d47a1 0%, #4a148c 100%)',
+                    background: theme.palette.mode === 'dark' ? 'linear-gradient(135deg, #90caf9 0%, #ce93d8 100%)' : 'linear-gradient(135deg, #0d47a1 0%, #4a148c 100%)',
                     backgroundClip: 'text',
                     WebkitBackgroundClip: 'text',
                     WebkitTextFillColor: 'transparent'
@@ -1821,7 +1822,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
               <Avatar
                 sx={{
                   bgcolor: alpha('#1976d2', 0.15),
-                  color: '#1976d2',
+                  color: readableAccent(theme, '#1976d2'),
                   width: { xs: 32, sm: 44 },
                   height: { xs: 32, sm: 44 },
                   borderRadius: 2.5,
@@ -1843,7 +1844,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
                   variant="h6"
                   sx={{
                     fontWeight: 800,
-                    color: '#1565c0',
+                    color: 'accent.1565c0',
                     lineHeight: 1.2,
                     fontSize: { xs: '0.85rem', sm: '1.25rem' },
                     wordBreak: 'break-word'
@@ -1877,7 +1878,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
               <Avatar
                 sx={{
                   bgcolor: alpha('#9c27b0', 0.15),
-                  color: '#9c27b0',
+                  color: 'accent.9c27b0',
                   width: { xs: 32, sm: 44 },
                   height: { xs: 32, sm: 44 },
                   borderRadius: 2.5,
@@ -1933,7 +1934,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
               <Avatar
                 sx={{
                   bgcolor: alpha('#009688', 0.15),
-                  color: '#00796b',
+                  color: 'accent.00796b',
                   width: { xs: 32, sm: 44 },
                   height: { xs: 32, sm: 44 },
                   borderRadius: 2.5,
@@ -1955,7 +1956,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
                   variant="h6"
                   sx={{
                     fontWeight: 800,
-                    color: '#00796b',
+                    color: 'accent.00796b',
                     lineHeight: 1.2,
                     fontSize: { xs: '0.85rem', sm: '1.25rem' },
                     wordBreak: 'break-word'
@@ -1989,7 +1990,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
               <Avatar
                 sx={{
                   bgcolor: alpha('#ef6c00', 0.15),
-                  color: '#ef6c00',
+                  color: readableAccent(theme, '#ef6c00'),
                   width: { xs: 32, sm: 44 },
                   height: { xs: 32, sm: 44 },
                   borderRadius: 2.5,
@@ -2011,7 +2012,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
                   variant="h6"
                   sx={{
                     fontWeight: 800,
-                    color: '#e65100',
+                    color: 'accent.e65100',
                     lineHeight: 1.2,
                     fontSize: { xs: '0.85rem', sm: '1.25rem' },
                     wordBreak: 'break-word'
@@ -2099,7 +2100,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
             }}
           >
             <CheckCircleOutlineIcon sx={{ fontSize: { xs: 40, sm: 52 }, color: '#43a047', mb: 1 }} />
-            <Typography variant="h6" sx={{ fontWeight: 700, color: '#2e7d32', fontSize: { xs: '1rem', sm: '1.25rem' } }}>
+            <Typography variant="h6" sx={{ fontWeight: 700, color: 'accent.2e7d32', fontSize: { xs: '1rem', sm: '1.25rem' } }}>
               Inbox clear
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 460, mx: 'auto', mt: 0.5, fontSize: { xs: '0.8rem', sm: '0.875rem' } }}>
@@ -2153,7 +2154,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
                       </Typography>
                     </Box>
                     <Box sx={{ textAlign: 'right', flexShrink: 0 }}>
-                      <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#1565c0' }}>
+                      <Typography variant="subtitle2" sx={{ fontWeight: 800, color: 'accent.1565c0' }}>
                         {formatPKR(item.displayAmount)}
                       </Typography>
                       <Typography variant="caption" color="text.secondary">
@@ -2279,7 +2280,7 @@ const ExecutiveCeoPaymentsSection = ({ showIpcTab = false } = {}) => {
                       </TableCell>
 
                       <TableCell align="right">
-                        <Typography variant="body2" sx={{ fontWeight: 800, color: '#1565c0' }}>
+                        <Typography variant="body2" sx={{ fontWeight: 800, color: 'accent.1565c0' }}>
                           {formatPKR(item.displayAmount)}
                         </Typography>
                       </TableCell>

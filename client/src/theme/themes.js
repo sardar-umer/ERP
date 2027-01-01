@@ -248,6 +248,7 @@ export const buildAppTheme = (key, mode = 'light') => {
               '--sgc-ink': '#e2e8f0',
               '--sgc-muted': '#94a3b8',
               '--sgc-line': 'rgba(255,255,255,0.12)',
+              '--sgc-tooltip': '#232a33',
               '--sgc-soft': 'rgba(255,255,255,0.04)',
               '--sgc-glass': 'rgba(255,255,255,0.06)',
               '--sgc-glass-edge': 'rgba(255,255,255,0.12)',

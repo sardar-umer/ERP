@@ -1,4 +1,10 @@
-import { lighten, rgbToHex } from '@mui/material/styles';
+import { alpha, lighten, rgbToHex } from '@mui/material/styles';
+
+/**
+ * A soft patch of an accent colour (icon tiles, chips, tinted cards). Dark mode needs more of the colour to show:
+ * sx bgcolor: softAccent('#6366f1')
+ */
+export const softAccent = (hex, light = 0.08, dark = 0.2) => (theme) => alpha(hex, theme.palette.mode === 'dark' ? dark : light);
 
 /**
  * A fixed accent colour (e.g. '#9c27b0') made readable as text on the current background:

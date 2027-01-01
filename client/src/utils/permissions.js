@@ -890,6 +890,7 @@ export const MODULES = {
           { name: 'Store Returns', path: '/procurement/store/store-returns' },
           { name: 'Stock Transfers', path: '/procurement/store/stock-transfers' },
           { name: 'Stock Reports', path: '/procurement/store/stock-reports' },
+          { name: 'Daily Store Report', path: '/procurement/store/daily-report' },
           { name: 'Purchase Returns', path: '/procurement/purchase-returns' },
           { name: 'Cost Centers', path: '/procurement/store/cost-center' }
         ]
@@ -1822,6 +1823,7 @@ export const isRouteAccessible = (userRole, path, userSubRoles = [], userRoleRef
       '/procurement/store/store-returns': 'goods_issue',
       '/procurement/store/stock-transfers': 'inventory',
       '/procurement/store/stock-reports': 'inventory',
+      '/procurement/store/daily-report': 'inventory',
       '/procurement/store/stock-check': 'inventory',
       '/procurement/store/cost-center': 'cost_center',
       '/procurement/reports': 'procurement_reports',

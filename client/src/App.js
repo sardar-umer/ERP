@@ -148,6 +148,7 @@ const GrnVendorBillView = lazyWithReload(() => import('./pages/Procurement/GrnVe
 const StoreDashboard = lazyWithReload(() => import('./pages/Procurement/Store/StoreDashboard'));
 const StockTransfers = lazyWithReload(() => import('./pages/Procurement/Store/StockTransfers'));
 const StockReports = lazyWithReload(() => import('./pages/Procurement/Store/StockReports'));
+const DailyStoreReport = lazyWithReload(() => import('./pages/Procurement/Store/DailyStoreReport'));
 const StoreManagement = lazyWithReload(() => import('./pages/Procurement/Store/StoreManagement'));
 const LocationMaster = lazyWithReload(() => import('./pages/Procurement/Store/LocationMaster'));
 const StoreItemCatalog = lazyWithReload(() => import('./pages/Procurement/Store/StoreItemCatalog'));
@@ -1813,6 +1814,10 @@ function App() {
                     <Route
                       path="/procurement/store/stock-reports"
                       element={<ProtectedRoute><StockReports /></ProtectedRoute>}
+                    />
+                    <Route
+                      path="/procurement/store/daily-report"
+                      element={<ProtectedRoute><DailyStoreReport /></ProtectedRoute>}
                     />
                     <Route
                       path="/procurement/store/cost-center"

@@ -433,6 +433,7 @@ const Sidebar = () => {
       '/procurement/store/store-returns': 'goods_issue',
       '/procurement/store/stock-transfers': 'inventory',
       '/procurement/store/stock-reports': 'inventory',
+      '/procurement/store/daily-report': 'inventory',
       '/procurement/store/stock-check': 'inventory',
       '/procurement/store/cost-center': 'cost_center',
       '/procurement/store/manage': 'store_management',
