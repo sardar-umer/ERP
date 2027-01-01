@@ -188,4 +188,20 @@ const groupFinance = async (company = null) => {
   };
 };
 
-module.exports = { r2, sumOf, PK_TZ, pkParts, pkDate, lastMonths, CASH_ACCOUNT_FILTER, groupFinance };
+/** Companies for the dashboards' company selector: the active ones, as in Finance */
+const selectableCompanies = () => PlacementCompany.find({ isActive: true }).select('name companyCode').sort({ name: 1 }).lean();
+
+/** Finance figures for a ?companyId= value: empty = the whole group; an unknown company is a 404 */
+const financeForCompany = async (companyId) => {
+  const id = String(companyId || '');
+  if (!id) return groupFinance();
+  const company = /^[a-f\d]{24}$/i.test(id) ? await PlacementCompany.findById(id).select('name').lean() : null;
+  if (!company) {
+    const err = new Error('Company not found');
+    err.statusCode = 404;
+    throw err;
+  }
+  return groupFinance(company);
+};
+
+module.exports = { r2, sumOf, PK_TZ, pkParts, pkDate, lastMonths, CASH_ACCOUNT_FILTER, groupFinance, selectableCompanies, financeForCompany };

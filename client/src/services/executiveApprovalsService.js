@@ -7,7 +7,7 @@ const executiveApprovalsService = {
   getSalaryPayments: (params = {}) => api.get('/executive/salary-payments', { params }),
   getSalaryPaymentDetail: (kind, id) => api.get(`/executive/salary-payments/${kind}/${id}`),
   // CEO Dashboard → Group finance section (same figures as the President Dashboard)
-  getFinanceOverview: () => api.get('/executive/finance-overview')
+  getFinanceOverview: (companyId) => api.get('/executive/finance-overview', { params: companyId ? { companyId } : {} })
 };
 
 export default executiveApprovalsService;

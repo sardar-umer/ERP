@@ -1,10 +1,9 @@
 const express = require('express');
 const { asyncHandler } = require('../middleware/errorHandler');
-const { r2, sumOf, PK_TZ, pkParts, pkDate, lastMonths, groupFinance } = require('../utils/groupFinance');
+const { r2, sumOf, PK_TZ, pkParts, pkDate, lastMonths, groupFinance, selectableCompanies, financeForCompany } = require('../utils/groupFinance');
 const { pkDayEnd, pakistanDay } = require('../utils/pakistanDay');
 const { EMPLOYED_STATUSES } = require('../utils/employeeEmploymentStatus');
 const { buildReceivableRollForward } = require('../utils/tajReceivableRollForward');
-const PlacementCompany = require('../models/hr/Company');
 const Employee = require('../models/hr/Employee');
 const Payroll = require('../models/hr/Payroll');
 const Attendance = require('../models/hr/Attendance');
@@ -422,13 +421,8 @@ const agendaPanel = async () => {
 // @desc    Finance figures of one company (without companyId: the whole group), for the company selector
 // @access  President and developer only
 router.get('/finance', asyncHandler(async (req, res) => {
-  const companyId = String(req.query.companyId || '');
-  let company = null;
-  if (companyId) {
-    company = /^[a-f\d]{24}$/i.test(companyId) ? await PlacementCompany.findById(companyId).select('name').lean() : null;
-    if (!company) return res.status(404).json({ success: false, message: 'Company not found' });
-  }
-  return res.json({ success: true, data: { generatedAt: new Date(), finance: await groupFinance(company) } });
+  const finance = await financeForCompany(req.query.companyId);
+  res.json({ success: true, data: { generatedAt: new Date(), finance } });
 }));
 
 // @route   GET /api/president-dashboard/overview
@@ -436,8 +430,7 @@ router.get('/finance', asyncHandler(async (req, res) => {
 // @access  President and developer only
 router.get('/overview', asyncHandler(async (req, res) => {
   const [companies, finance, people, approvals, projects, taj, agenda] = await Promise.all([
-    // Companies for the selector: the active ones, as in Finance
-    PlacementCompany.find({ isActive: true }).select('name companyCode').sort({ name: 1 }).lean(),
+    selectableCompanies(),
     safe('finance', () => groupFinance()),
     safe('people', peoplePanel),
     safe('approvals', approvalsPanel),

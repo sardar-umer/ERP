@@ -1,9 +1,9 @@
 /** Cards and number tiles shared by the President Dashboard and the finance section of the CEO dashboard */
 import React from 'react';
-import { Alert, Box, Button, Stack, Tooltip, Typography } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, ListSubheader, MenuItem, Select, Stack, Tooltip, Typography } from '@mui/material';
 import { keyframes } from '@mui/material/styles';
 import {
-  AccountBalance as CashIcon, ArrowForward as ArrowIcon, CallMade as UpIcon, CallReceived as DownIcon, TrendingUp as ProfitIcon
+  AccountBalance as CashIcon, ArrowForward as ArrowIcon, Business as CompanyIcon, CallMade as UpIcon, CallReceived as DownIcon, TrendingUp as ProfitIcon
 } from '@mui/icons-material';
 import {
   Area, AreaChart, Bar, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis
@@ -72,6 +72,21 @@ export const OpenLink = ({ to, label = 'Open' }) => {
     </Button>
   );
 };
+
+/** Whose finance figures are shown: the whole group or one company */
+export const CompanySelect = ({ companies, value, onChange, busy }) => (
+  <Select
+    value={value} onChange={(e) => onChange(e.target.value)} displayEmpty size="small" inputProps={{ 'aria-label': 'Company for the finance figures' }}
+    startAdornment={busy ? <CircularProgress size={18} sx={{ mr: 1, flexShrink: 0 }} /> : <CompanyIcon sx={{ fontSize: 18, mr: 1, color: 'accent.0f766e' }} />}
+    renderValue={(id) => companies.find((c) => c._id === id)?.name || 'All companies'}
+    MenuProps={{ PaperProps: { sx: { maxHeight: 420, borderRadius: 3, mt: 0.5 } } }}
+    sx={{ ...GLASS, borderRadius: 3, width: { xs: '100%', sm: 280 }, minWidth: 0, fontSize: 13.5, fontWeight: 700, color: INK, '& fieldset': { border: 'none' } }}
+  >
+    <ListSubheader sx={{ lineHeight: '32px', fontSize: 11.5 }}>Show finance figures of</ListSubheader>
+    <MenuItem value="" sx={{ fontSize: 13.5, fontWeight: 800 }}>All companies</MenuItem>
+    {companies.map((c) => <MenuItem key={c._id} value={c._id} sx={{ fontSize: 13.5, whiteSpace: 'normal' }}>{c.name}</MenuItem>)}
+  </Select>
+);
 
 /** A panel the server could not load */
 export const PanelError = ({ panel }) => (panel?.error ? <Alert severity="warning" sx={{ borderRadius: 3 }}>{panel.error}</Alert> : null);

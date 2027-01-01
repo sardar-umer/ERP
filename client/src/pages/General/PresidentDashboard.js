@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, ListSubheader, MenuItem, Select, Skeleton, Stack, TextField, Tooltip, Typography
+  Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Skeleton, Stack, TextField, Tooltip, Typography
 } from '@mui/material';
 import { keyframes, alpha } from '@mui/material/styles';
 import {
-  AccountBalance as CashIcon, Business as CompanyIcon, Event as EventIcon,
+  AccountBalance as CashIcon, Event as EventIcon,
   Gavel as DecisionIcon, Groups as PeopleIcon, Groups2 as MeetingIcon, HomeWork as TajIcon, Engineering as ProjectIcon,
   Payments as PayIcon, Receipt as ReceivableIcon, Refresh as RefreshIcon, RequestQuote as PayableIcon, TaskAlt as OkIcon,
   TrendingUp as ProfitIcon, Place as PlaceIcon, ErrorOutline as AlertIcon, Schedule as ClockIcon
@@ -19,7 +19,7 @@ import api from '../../services/api';
 import { approveBudgetRequest, getBudgetApprovals, returnBudgetRequest } from '../../services/projectManagementService';
 import ExecutiveCeoPaymentsSection from '../../components/Dashboard/ExecutiveCeoPaymentsSection';
 import {
-  INK, MUTED, GRID, CHART_TOOLTIP, LINE, rise, grow, GLASS, fmtCompact, pct, change, Card, OpenLink, PanelError, Delta, HeroKpi, MoneyTooltip, FinanceCard, COMPANY_TONES, CashCard
+  INK, MUTED, GRID, CHART_TOOLTIP, LINE, rise, grow, GLASS, fmtCompact, pct, change, Card, OpenLink, PanelError, Delta, HeroKpi, MoneyTooltip, FinanceCard, COMPANY_TONES, CashCard, CompanySelect
 } from '../../components/Dashboard/groupFinanceCards';
 import { useAuth } from '../../contexts/AuthContext';
 import { useFinanceCompany } from '../../context/FinanceCompanyContext';
@@ -67,21 +67,6 @@ const PresidentPortrait = () => (
       }}
     />
   </Box>
-);
-
-/** Whose finance figures are shown: the whole group or one company */
-const CompanySelect = ({ companies, value, onChange, busy }) => (
-  <Select
-    value={value} onChange={(e) => onChange(e.target.value)} displayEmpty size="small" inputProps={{ 'aria-label': 'Company for the finance figures' }}
-    startAdornment={busy ? <CircularProgress size={18} sx={{ mr: 1, flexShrink: 0 }} /> : <CompanyIcon sx={{ fontSize: 18, mr: 1, color: 'accent.0f766e' }} />}
-    renderValue={(id) => companies.find((c) => c._id === id)?.name || 'All companies'}
-    MenuProps={{ PaperProps: { sx: { maxHeight: 420, borderRadius: 3, mt: 0.5 } } }}
-    sx={{ ...GLASS, borderRadius: 3, width: { xs: '100%', sm: 280 }, minWidth: 0, fontSize: 13.5, fontWeight: 700, color: INK, '& fieldset': { border: 'none' } }}
-  >
-    <ListSubheader sx={{ lineHeight: '32px', fontSize: 11.5 }}>Show finance figures of</ListSubheader>
-    <MenuItem value="" sx={{ fontSize: 13.5, fontWeight: 800 }}>All companies</MenuItem>
-    {companies.map((c) => <MenuItem key={c._id} value={c._id} sx={{ fontSize: 13.5, whiteSpace: 'normal' }}>{c.name}</MenuItem>)}
-  </Select>
 );
 
 const Hero = ({ data, user, loading, onRefresh, companyId, onCompany, financeBusy }) => {

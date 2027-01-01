@@ -8,7 +8,7 @@ const {
   listCeoSalaryPayments,
   getCeoSalaryPaymentDetail
 } = require('../utils/ceoSalaryPayments');
-const { groupFinance } = require('../utils/groupFinance');
+const { selectableCompanies, financeForCompany } = require('../utils/groupFinance');
 const {
   isDesignatedCeoApprover,
   isCeoSecretariatPsRole,
@@ -90,15 +90,15 @@ router.get('/salary-payments/:kind/:id', requireCeo, asyncHandler(async (req, re
 }));
 
 /**
- * GET /api/executive/finance-overview
+ * GET /api/executive/finance-overview?companyId= (without companyId: the whole group)
  * Group finance section at the end of the CEO dashboard: same figures as the President Dashboard. CEO (and admin overrides) only.
  */
 router.get('/finance-overview', asyncHandler(async (req, res) => {
   if (!isDesignatedCeoApprover(req.user)) {
     return res.status(403).json({ success: false, message: 'Only the CEO can view the group finance figures here' });
   }
-  const finance = await groupFinance();
-  return res.json({ success: true, data: { generatedAt: new Date(), finance } });
+  const [companies, finance] = await Promise.all([selectableCompanies(), financeForCompany(req.query.companyId)]);
+  return res.json({ success: true, data: { generatedAt: new Date(), companies, finance } });
 }));
 
 module.exports = router;
