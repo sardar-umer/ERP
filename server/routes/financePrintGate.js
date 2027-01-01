@@ -9,6 +9,9 @@
  * POST /api/finance/print-gate/remind        notify whoever has to sign next  { kind, id }
  * POST /api/finance/print-gate/override      developer / super admin print before signatures, logged  { kind, id, reason }
  *
+ * A payroll or manual salary payment that is still a draft prints with a DRAFT watermark (draftWatermark); once it is
+ * submitted it waits for its signatures like the others.
+ *
  * Readiness says what stage the document is at and what to do next, so the popup works as a guide.
  */
 const express = require('express');
@@ -47,6 +50,8 @@ const canOverride = (req) => OVERRIDE_ROLES.includes(String(req.user?.role || ''
 const voucherUrl = (id) => `/finance/journal-entries/${id}`;
 const billUrl = (billNumber) => `/finance/accounts-payable?search=${encodeURIComponent(billNumber || '')}`;
 const READY = { ready: true, stage: 'ready', steps: [] };
+// Payroll drafts may be printed to check them before they are submitted, always with this across the page
+const DRAFT_WATERMARK = 'DRAFT\nNOT SIGNED\nNOT VALID FOR PAYMENT';
 const SIGN_NOTE = 'Printing opens automatically once everyone has signed. No paper signature is needed.';
 
 /** Source documents a voucher is signed through, in the order they are looked for. */
@@ -67,6 +72,7 @@ const VOUCHER_SOURCES = [
   },
   {
     label: 'payroll payment',
+    printDraft: true,
     model: PayrollPeriodPaymentApplication,
     find: (je) => ({ $or: [{ journalEntryId: je._id }, { payingJournalEntryId: je._id }] }),
     status: (d) => d.workflowStatus,
@@ -74,6 +80,7 @@ const VOUCHER_SOURCES = [
   },
   {
     label: 'manual salary payment',
+    printDraft: true,
     model: ManualSalaryPaymentApplication,
     find: (je) => ({ journalEntryId: je._id }),
     status: (d) => d.workflowStatus,
@@ -264,6 +271,7 @@ const voucherReadiness = async (jeId) => {
       ...base,
       ready: false,
       stage: 'not_submitted',
+      ...(source.printDraft ? { draftWatermark: DRAFT_WATERMARK } : {}),
       title: `The ${source.label} hasn't been submitted for approval`,
       message: `Open the ${source.label} and press Submit for Approval. It will then go to Sr Manager Accounts and GM Finance to sign digitally. ${SIGN_NOTE}`,
       steps: [{ key: 'submitted', label: 'Submitted', status: 'current' }, ...signerSteps(doc).map((s) => ({ ...s, status: 'waiting' }))],

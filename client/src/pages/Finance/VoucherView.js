@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Box,
   Paper,
@@ -191,6 +191,10 @@ const VoucherView = () => {
   const [payrollPeriodPaymentApp, setPayrollPeriodPaymentApp] = useState(null);
   const [manualSalaryPaymentApp, setManualSalaryPaymentApp] = useState(null);
   const [landPaymentApp, setLandPaymentApp] = useState(null);
+  // The voucher whose payment documents (names, signers) are on the page
+  const [linkedDocsOf, setLinkedDocsOf] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const printStarted = useRef(false);
   const [approvalMsg, setApprovalMsg] = useState('');
   const [loadError, setLoadError] = useState('');
   // Intercompany: the other voucher of the pair (other company's JV / BPV / RV)
@@ -282,6 +286,7 @@ const VoucherView = () => {
       } catch (_e) {
         setVendorAdvanceDoc(null);
       }
+      setLinkedDocsOf(entry._id);
     };
     loadLinkedDocs();
   }, [entry?._id]);
@@ -558,6 +563,25 @@ const VoucherView = () => {
     ?? payrollPeriodPaymentApp?.employeeCount
     ?? manualSalaryPaymentApp?.employeeCount;
 
+  const printVoucher = () => guardPrint({ kind: 'voucher', id: entry._id }, ({ watermark }) => printTovusElement('.voucher-print-doc', {
+    title: voucherTitle,
+    docRef: entry?.entryNumber,
+    watermark,
+    // the voucher's own coloured title line (now in the Tovus header)
+    strip: [':scope > .MuiBox-root:first-of-type > .MuiBox-root:first-child > .MuiTypography-root:nth-child(2)']
+  }));
+
+  // Opened with ?print=1 ("Print BPV" on the payroll screens): prints once, when everything on the voucher is loaded
+  const printNow = searchParams.get('print') === '1' && !loading && Boolean(entry?._id) && linkedDocsOf === entry._id;
+  useEffect(() => {
+    if (!printNow || printStarted.current) return;
+    printStarted.current = true;
+    setSearchParams({}, { replace: true }); // reloading the page does not print again
+    setTimeout(printVoucher, 300);
+    // printVoucher is new on every render; only the first complete one counts
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [printNow]);
+
   if (loading) return <Box sx={{ p: 4, textAlign: 'center' }}><CircularProgress /></Box>;
   if (!entry) {
     return (
@@ -589,13 +613,7 @@ const VoucherView = () => {
             variant="contained"
             startIcon={<PrintIcon />}
             disabled={checkingPrint}
-            onClick={() => guardPrint({ kind: 'voucher', id: entry._id }, ({ watermark }) => printTovusElement('.voucher-print-doc', {
-              title: voucherTitle,
-              docRef: entry?.entryNumber,
-              watermark,
-              // the voucher's own coloured title line (now in the Tovus header)
-              strip: [':scope > .MuiBox-root:first-of-type > .MuiBox-root:first-child > .MuiTypography-root:nth-child(2)']
-            }))}
+            onClick={printVoucher}
           >
             Print
           </Button>

@@ -36,6 +36,7 @@ import {
   Visibility as VisibilityIcon
 } from '@mui/icons-material';
 import api from '../../services/api';
+import PrintDraftBpvButton from './PrintDraftBpvButton';
 import {
   fetchFinanceAuthorityCandidates,
   userOptionLabel,
@@ -596,6 +597,8 @@ export default function ManualSalaryFinanceTab({ onSnackbar }) {
                       >
                         Open Draft BPV
                       </Button>
+                      {' '}
+                      <PrintDraftBpvButton payment={draftPayment} size="small">Print draft BPV</PrintDraftBpvButton>
                     </>
                   ) : null}
                 </Alert>
@@ -904,6 +907,9 @@ export default function ManualSalaryFinanceTab({ onSnackbar }) {
               >
                 Delete Draft
               </Button>
+            ) : null}
+            {activeDraftId && String(draftPayment?._id || '') === String(activeDraftId) ? (
+              <PrintDraftBpvButton payment={draftPayment} disabled={processingPayment} />
             ) : null}
           </Box>
           <Stack direction="row" spacing={1}>

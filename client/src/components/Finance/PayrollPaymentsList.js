@@ -4,6 +4,7 @@ import {
   Box, Button, Chip, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography
 } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
+import PrintDraftBpvButton from './PrintDraftBpvButton';
 
 const fmt = (n) => `Rs. ${Math.round(Number(n) || 0).toLocaleString('en-PK')}`;
 const fmtDate = (value) => new Date(value).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -99,6 +100,7 @@ const PayrollPaymentsList = ({ companyPayments, markingPaidId, onMarkPaid, onSel
                     />
                   </TableCell>
                   <TableCell align="right">
+                    {status === 'draft' ? <PrintDraftBpvButton payment={app} size="small" sx={{ whiteSpace: 'nowrap' }} /> : null}
                     {status === 'ready' ? (
                       <Button
                         variant="contained"

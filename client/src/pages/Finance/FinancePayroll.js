@@ -59,6 +59,7 @@ import PayrollMonthlyComparisonDialog from '../../components/HR/PayrollMonthlyCo
 import SalaryHoldDialog from '../../components/Finance/SalaryHoldDialog';
 import PayrollBpvDeductionSummary from '../../components/Finance/PayrollBpvDeductionSummary';
 import PayrollPaymentsList from '../../components/Finance/PayrollPaymentsList';
+import PrintDraftBpvButton from '../../components/Finance/PrintDraftBpvButton';
 import ManualSalaryFinanceTab from '../../components/Finance/ManualSalaryFinanceTab';
 import {
   downloadPayrollBankLetterExcel,
@@ -1173,6 +1174,8 @@ export default function FinancePayroll() {
                         View draft BPV
                       </Button>
                       {' '}
+                      <PrintDraftBpvButton payment={companyDraftPayment} size="small">Print draft BPV</PrintDraftBpvButton>
+                      {' '}
                       <Button size="small" onClick={() => openPaymentDialog(companyDraftPayment)}>
                         Open draft
                       </Button>
@@ -2101,6 +2104,9 @@ export default function FinancePayroll() {
               >
                 Delete Draft
               </Button>
+            ) : null}
+            {activeDraftId && String(companyDraftPayment?._id || '') === String(activeDraftId) ? (
+              <PrintDraftBpvButton payment={companyDraftPayment} disabled={processingPayment} />
             ) : null}
             {activeDraftId ? (
               <Button

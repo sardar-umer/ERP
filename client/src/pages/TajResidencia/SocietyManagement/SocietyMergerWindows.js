@@ -26,12 +26,15 @@ export function MergerWindow({ request, on = false, taj, onClose, onSaved }) {
   const [orders, setOrders] = useState([]);
   const [chosen, setChosen] = useState(() => (request ? request.orders.map((o) => o.orderNumber) : taj?.start?.orders || []));
   const [fee, setFee] = useState(String(request?.fee || taj?.fee || 0));
-  const [targets, setTargets] = useState(() => (request?.targets || taj?.start?.targets || []).map((t) => ({ ...t, amount: String(t.amount) })));
+  // takesRest: this customer's amount is not typed, it is all that the others leave, and follows the orders and the fee
+  const [typedTargets, setTargets] = useState(() => (request?.targets || taj?.start?.targets || [])
+    .map((t) => ({ ...t, amount: String(t.amount), takesRest: request?.targets.length === 1 })));
   const [picking, setPicking] = useState(''); // 'client' or 'target'
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const latest = useRef(0);
+  const justPicked = useRef(false);
   const clientId = client?.tajId;
   const requestId = request?._id;
 
@@ -45,7 +48,11 @@ export function MergerWindow({ request, on = false, taj, onClose, onSaved }) {
       if (mine !== latest.current) return;
       const list = res.data.data.orders;
       setOrders(list);
-      setChosen((c) => c.filter((n) => list.some((o) => o.orderNumber === n && !o.blocked)));
+      const free = list.filter((o) => !o.blocked);
+      const onlyOne = justPicked.current && free.length === 1 && free[0].paid > 0;
+      justPicked.current = false;
+      // With one order there is nothing to choose: its amounts show at once
+      setChosen((c) => (onlyOne ? [free[0].orderNumber] : c.filter((n) => free.some((o) => o.orderNumber === n))));
     } catch (err) {
       if (mine === latest.current) setError(messageOf(err, "Could not load the client's orders"));
     } finally {
@@ -60,28 +67,32 @@ export function MergerWindow({ request, on = false, taj, onClose, onSaved }) {
     if (c.tajId === clientId) return;
     setOrders([]);
     setChosen([]);
+    justPicked.current = true;
     setClient(c);
   };
   const pickTarget = (c) => {
     setPicking('');
-    // The first customer gets all that is left; change it when there are more
-    setTargets((list) => (list.some((t) => t.tajId === c.tajId) ? list : [...list, { ...c, amount: remaining > 0 ? String(remaining) : '' }]));
+    setTargets((list) => (list.some((t) => t.tajId === c.tajId) ? list : [...list, { ...c, amount: '', takesRest: !list.some((t) => t.takesRest) }]));
   };
-  const setAmount = (tajId, amount) => setTargets((list) => list.map((t) => (t.tajId === tajId ? { ...t, amount } : t)));
+  const setAmount = (tajId, amount) => setTargets((list) => list.map((t) => (t.tajId === tajId ? { ...t, amount, takesRest: false } : t)));
   const toggle = (n) => setChosen((c) => (c.includes(n) ? c.filter((x) => x !== n) : [...c, n]));
 
   const selected = orders.filter((o) => chosen.includes(o.orderNumber));
   const paid = round(selected.reduce((s, o) => s + (o.paid || 0), 0));
   const feeOk = !plain(fee) || AMOUNT.test(plain(fee));
   const toAdjust = round(paid - valueOf(fee));
+  const rest = round(toAdjust - typedTargets.reduce((s, t) => s + (t.takesRest ? 0 : valueOf(t.amount)), 0));
+  const targets = typedTargets.map((t) => (t.takesRest ? { ...t, amount: rest > 0 ? String(rest) : '' } : t));
   const given = round(targets.reduce((s, t) => s + valueOf(t.amount), 0));
   const remaining = round(toAdjust - given);
   const liens = selected.filter((o) => o.lien);
   const amountsOk = targets.length > 0 && targets.every((t) => valueOf(t.amount) > 0);
   const ready = selected.length > 0 && !loading && feeOk && toAdjust > 0 && amountsOk && remaining === 0;
 
+  const allBlocked = Boolean(client) && !loading && orders.length > 0 && orders.every((o) => o.blocked);
   let hint = '';
-  if (selected.length && feeOk && toAdjust <= 0) hint = 'Nothing is left to move after the merger fee.';
+  if (client && !loading && !selected.length && orders.some((o) => !o.blocked)) hint = 'Tick the orders to merge: the amounts fill in by themselves.';
+  else if (selected.length && feeOk && toAdjust <= 0) hint = 'Nothing is left to move after the merger fee.';
   else if (selected.length && targets.length && remaining > 0) hint = `Rs ${fmtMoney(remaining)} still has to be given to a customer.`;
   else if (selected.length && targets.length && remaining < 0) hint = `The customers get Rs ${fmtMoney(-remaining)} too much.`;
 
@@ -124,6 +135,12 @@ export function MergerWindow({ request, on = false, taj, onClose, onSaved }) {
         </Grid>
         {error ? <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert> : null}
         {hint ? <Alert severity="info" sx={{ mb: 2 }}>{hint}</Alert> : null}
+        {allBlocked ? (
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            No order of {client.name} can be selected now:
+            {orders.map((o) => <Box key={o.orderNumber}>Order {o.orderCode}: {o.blocked}{/^Transfer \d+ is in progress/.test(o.blocked) ? '. Finish or cancel that transfer first.' : ''}</Box>)}
+          </Alert>
+        ) : null}
         {liens.map((o) => <Alert key={o.orderNumber} severity="warning" sx={{ mb: 2 }}>The plot of order {o.orderCode} is under lien: {o.lien}</Alert>)}
 
         <Grid container spacing={3}>
