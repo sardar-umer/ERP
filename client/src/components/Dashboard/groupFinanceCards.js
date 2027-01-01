@@ -106,30 +106,33 @@ export const Delta = ({ value, goodWhenUp = true, suffix = 'vs last month' }) =>
   );
 };
 
-/** Headline number in the header */
-export const HeroKpi = ({ label, value, tone, icon, note, delta, money = true, delay, hint, onClick }) => {
+/** Headline number in the header; `large` for easy reading, with the card's place in the grid in `sx` */
+export const HeroKpi = ({ label, value, tone, icon, note, delta, money = true, delay, hint, onClick, large = false, sx }) => {
   const n = useCountUp(Number(value) || 0);
   return (
     <Box
       onClick={onClick}
       sx={{
-        ...GLASS, p: 1.5, borderRadius: 3, minWidth: 0, cursor: onClick ? 'pointer' : 'default',
+        ...GLASS, p: large ? { xs: 1.75, md: 2.5 } : 1.5, borderRadius: 3, minWidth: 0, cursor: onClick ? 'pointer' : 'default',
         animation: `${rise} .6s ${delay}s both`, transition: 'transform .2s, box-shadow .2s',
-        '&:hover': { transform: 'translateY(-2px)', boxShadow: `0 8px 20px -8px ${tone}66` }
+        '&:hover': { transform: 'translateY(-2px)', boxShadow: `0 8px 20px -8px ${tone}66` },
+        // Large: the change or note under the number grows too
+        ...(large && { '& .kpi-foot .MuiTypography-root': { fontSize: { xs: 13, md: 15 } } }),
+        ...sx
       }}
     >
       <Stack direction="row" alignItems="center" gap={0.75}>
-        <Box sx={{ width: 24, height: 24, borderRadius: 1.5, display: 'grid', placeItems: 'center', bgcolor: softAccent(tone, 0.12, 0.24), color: (t) => readableAccent(t, tone), '& svg': { fontSize: 15 } }}>{icon}</Box>
+        <Box sx={{ width: large ? { xs: 26, md: 36 } : 24, height: large ? { xs: 26, md: 36 } : 24, flexShrink: 0, borderRadius: large ? 2 : 1.5, display: 'grid', placeItems: 'center', bgcolor: softAccent(tone, 0.12, 0.24), color: (t) => readableAccent(t, tone), '& svg': { fontSize: large ? { xs: 17, md: 22 } : 15 } }}>{icon}</Box>
         <Tooltip title={hint || ''} placement="top-start">
-          <Typography sx={{ fontSize: 10.5, fontWeight: 800, letterSpacing: 0.8, textTransform: 'uppercase', color: MUTED, cursor: hint ? 'help' : 'inherit' }} noWrap>{label}</Typography>
+          <Typography sx={{ fontSize: large ? { xs: 12, md: 14 } : 10.5, fontWeight: 800, letterSpacing: large ? { xs: 0.4, md: 0.8 } : 0.8, textTransform: 'uppercase', color: MUTED, cursor: hint ? 'help' : 'inherit' }} noWrap>{label}</Typography>
         </Tooltip>
       </Stack>
       <Tooltip title={money ? fmt(value) : ''} placement="bottom-start">
-        <Typography sx={{ mt: 0.75, fontSize: { xs: 18, md: 22 }, fontWeight: 900, color: INK, letterSpacing: -0.5, whiteSpace: 'nowrap', lineHeight: 1.15 }}>
+        <Typography sx={{ mt: large ? 1.25 : 0.75, fontSize: large ? { xs: 24, md: 34 } : { xs: 18, md: 22 }, fontWeight: 900, color: INK, letterSpacing: -0.5, whiteSpace: 'nowrap', lineHeight: 1.15 }}>
           {money ? fmtCompact(n) : Math.round(n).toLocaleString('en-PK')}
         </Typography>
       </Tooltip>
-      <Box sx={{ mt: 0.5, minHeight: 18 }}>
+      <Box className="kpi-foot" sx={{ mt: large ? 1 : 0.5, minHeight: 18 }}>
         {delta}
         {!delta && note && <Typography sx={{ fontSize: 11.5, color: MUTED }} noWrap title={note}>{note}</Typography>}
       </Box>

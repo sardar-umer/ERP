@@ -7,7 +7,7 @@ import {
   AccountBalance as CashIcon, Event as EventIcon,
   Gavel as DecisionIcon, Groups as PeopleIcon, Groups2 as MeetingIcon, HomeWork as TajIcon, Engineering as ProjectIcon,
   Payments as PayIcon, Receipt as ReceivableIcon, Refresh as RefreshIcon, RequestQuote as PayableIcon, TaskAlt as OkIcon,
-  TrendingUp as ProfitIcon, Place as PlaceIcon, ErrorOutline as AlertIcon, Schedule as ClockIcon
+  Place as PlaceIcon, ErrorOutline as AlertIcon, Schedule as ClockIcon
 } from '@mui/icons-material';
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer,
@@ -48,7 +48,7 @@ const greeting = () => {
 const PresidentPortrait = () => (
   <Box
     sx={{
-      position: 'relative', flexShrink: 0, width: { xs: 84, sm: 112, md: 136 }, height: { xs: 84, sm: 112, md: 136 }, borderRadius: '50%', overflow: 'hidden',
+      position: 'relative', flexShrink: 0, width: { xs: 112, sm: 160, md: 210 }, height: { xs: 112, sm: 160, md: 210 }, borderRadius: '50%', overflow: 'hidden',
       boxShadow: (t) => (isDark(t) ? '0 12px 30px rgba(0,0,0,0.5)' : '0 12px 30px rgba(15,118,110,0.28)'), animation: `${rise} .6s both`
     }}
   >
@@ -68,6 +68,13 @@ const PresidentPortrait = () => (
     />
   </Box>
 );
+
+// Places of the five headline cards: one row on a wide screen, two and then three on a laptop or tablet, and on a phone
+// the first across the full width
+const ONE_ROW = { '@media (min-width: 1700px)': { gridColumn: 'auto' } };
+const KPI_FULL = { gridColumn: { xs: 'span 6', sm: 'span 3' }, ...ONE_ROW };
+const KPI_TOP = { gridColumn: 'span 3', ...ONE_ROW };
+const KPI_REST = { gridColumn: { xs: 'span 3', sm: 'span 2' }, ...ONE_ROW };
 
 const Hero = ({ data, user, loading, onRefresh, companyId, onCompany, financeBusy }) => {
   const navigate = useNavigate();
@@ -102,7 +109,7 @@ const Hero = ({ data, user, loading, onRefresh, companyId, onCompany, financeBus
                   President's Command Center · {dayjs().format('dddd, D MMMM YYYY')}
                 </Typography>
               </Stack>
-              <Typography sx={{ fontSize: { xs: 24, md: 30 }, fontWeight: 900, color: INK, letterSpacing: -0.8, mt: 0.5 }}>
+              <Typography sx={{ fontSize: { xs: 23, md: 36 }, lineHeight: 1.2, fontWeight: 900, color: INK, letterSpacing: -0.8, mt: 0.5 }}>
                 {greeting()}, {name}
               </Typography>
               <Typography sx={{ color: MUTED, fontSize: 14, mt: 0.25 }}>
@@ -130,38 +137,38 @@ const Hero = ({ data, user, loading, onRefresh, companyId, onCompany, financeBus
           </Stack>
         </Stack>
 
-        <Box sx={{ mt: 2.25, opacity: financeBusy ? 0.5 : 1, transition: 'opacity .2s', display: 'grid', gap: 1.25, gridTemplateColumns: { xs: 'repeat(2, minmax(0,1fr))', sm: 'repeat(3, minmax(0,1fr))', lg: 'repeat(6, minmax(0,1fr))' } }}>
-          {!data ? Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} variant="rounded" height={96} sx={{ borderRadius: 3, bgcolor: 'var(--sgc-glass, rgba(255,255,255,0.5))' }} />) : (
+        <Box sx={{ mt: 2.25, opacity: financeBusy ? 0.5 : 1, transition: 'opacity .2s', display: 'grid', gap: { xs: 1.25, md: 2 }, gridTemplateColumns: 'repeat(6, minmax(0,1fr))', '@media (min-width: 1700px)': { gridTemplateColumns: 'repeat(5, minmax(0,1fr))' } }}>
+          {!data ? [KPI_FULL, KPI_TOP, KPI_REST, KPI_REST, KPI_REST].map((place, i) => <Skeleton key={i} variant="rounded" height={146} sx={{ borderRadius: 3, bgcolor: 'var(--sgc-glass, rgba(255,255,255,0.5))', ...place }} />) : (
             <>
               <HeroKpi
+                large sx={KPI_FULL}
                 label="Cash & bank" value={f?.cash.total} tone="#0f766e" icon={<CashIcon />} delay={0}
                 delta={f && <Delta value={change(f.cash.total, f.cash.previousMonthEnd)} suffix="vs last month end" />}
                 hint={`Balance of every bank and cash account, ${scope}, from posted journals`}
                 onClick={() => navigate('/finance')}
               />
               <HeroKpi
-                label="Revenue MTD" value={f?.thisMonth.revenue} tone="#6366f1" icon={<ProfitIcon />} delay={0.05}
-                delta={f && <Delta value={change(f.thisMonth.revenue, f.previousPeriod.revenue)} suffix="vs previous period" />}
-                hint={`Posted revenue this month, ${scope}. Compared with the same number of days just before this month`}
-              />
-              <HeroKpi
+                large sx={KPI_TOP}
                 label="Profit MTD" value={f?.thisMonth.netProfit} tone={f?.thisMonth.netProfit < 0 ? '#ef4444' : '#22c55e'} icon={<PayIcon />} delay={0.1}
                 note={f && `YTD ${fmtCompact(f.yearToDate.netProfit)}`}
                 hint="Revenue minus expenses this month; financial year to date (from 1 July) below"
               />
               <HeroKpi
+                large sx={KPI_REST}
                 label="Receivables" value={f?.receivables.total} tone="#0ea5e9" icon={<ReceivableIcon />} delay={0.15}
                 note={f && (f.receivables.overdue ? `${fmtCompact(f.receivables.overdue)} overdue` : f.receivables.total > 0 ? plural(f.receivables.count, 'open invoice') : 'Nothing owed in the books')}
                 hint={`What customers owe ${scope}: the receivable accounts, as in the Trial Balance`}
                 onClick={() => navigate('/finance/aged-receivables')}
               />
               <HeroKpi
+                large sx={KPI_REST}
                 label="Payables" value={f?.payables.total} tone="#f59e0b" icon={<PayableIcon />} delay={0.2}
                 note={f && (f.payables.overdue ? `${fmtCompact(f.payables.overdue)} overdue` : `${plural(f.payables.count, 'open bill')}`)}
                 hint={`What ${scope} ${f?.company ? 'owes' : 'owe'} vendors: the Accounts Payable accounts, as in the Trial Balance${f?.payables.notPostedCount ? `. ${plural(f.payables.notPostedCount, 'more bill')} of ${fmtCompact(f.payables.notPosted)} not posted to the books yet` : ''}`}
                 onClick={() => navigate('/finance/aged-payables')}
               />
               <HeroKpi
+                large sx={KPI_REST}
                 label={f?.company ? 'People (group)' : 'People'} value={p?.headcount} money={false} tone="#ec4899" icon={<PeopleIcon />} delay={0.25}
                 note={p && `+${p.joinedThisMonth} joined · −${p.leftThisMonth} left this month`}
                 hint="Active employees across all companies"
