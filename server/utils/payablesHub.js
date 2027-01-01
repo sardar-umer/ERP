@@ -108,7 +108,7 @@ const buildPayablesHub = async ({ companyId = null, paidDays = 60 } = {}) => {
       .limit(500)
       .lean(),
     PurchaseOrder.find(scoped({ status: 'Pending Finance' }))
-      .select('orderNumber vendor totalAmount orderDate expectedDeliveryDate companyId status paymentTerms updatedAt workflowHistory.toStatus workflowHistory.changedAt auditRateRevision.originalTotal auditRateRevision.revisedTotal auditRateRevision.rounds.revisedAt')
+      .select('orderNumber vendor totalAmount orderDate expectedDeliveryDate companyId status paymentTerms advancePercent advanceAmount updatedAt workflowHistory.toStatus workflowHistory.changedAt auditRateRevision.originalTotal auditRateRevision.revisedTotal auditRateRevision.rounds.revisedAt')
       .populate('vendor', 'name').populate('companyId', 'name')
       .limit(500)
       .lean(),
@@ -227,7 +227,7 @@ const buildPayablesHub = async ({ companyId = null, paidDays = 60 } = {}) => {
     }));
   });
 
-  // PO advances: same queue as Vendor Advance (full-advance terms, balance left after advances already recorded)
+  // PO advances: same queue as Vendor Advance (full or partial advance, balance left after advances already recorded)
   const poAdvanceRows = poAdvances.length
     ? await VendorAdvance.find({ ...vendorAdvancesLinkedToPurchaseOrderFilter(null), referenceId: { $in: poAdvances.flatMap((p) => [p._id, String(p._id)]) } })
       .select('referenceId amount voucherWorkflowStatus').lean()

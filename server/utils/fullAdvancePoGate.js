@@ -2,11 +2,7 @@ const mongoose = require('mongoose');
 const JournalEntry = require('../models/finance/JournalEntry');
 const VendorAdvance = require('../models/finance/VendorAdvance');
 
-const isFullAdvancePaymentTerm = (paymentTerms) => {
-  const terms = String(paymentTerms || '').toLowerCase().trim();
-  if (!terms) return false;
-  return terms.includes('full advance') || (terms.includes('advance') && !terms.includes('partial'));
-};
+const { isFullAdvanceTerm: isFullAdvancePaymentTerm } = require('./poAdvance');
 
 const jeSignedDocumentComplete = (je) =>
   je && je.signedDocumentStatus === 'signed' && Boolean(je.signedDocumentAt);

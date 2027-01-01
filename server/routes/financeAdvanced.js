@@ -285,6 +285,7 @@ const {
   sumPostedVendorAdvancesForPo,
   vendorAdvancesLinkedToPurchaseOrderFilter
 } = require('../utils/fullAdvancePoGate');
+const { isPartialAdvanceTerm, getRequiredAdvance, needsAgreedAdvance, agreedAdvanceProblem, toNumberOrNull } = require('../utils/poAdvance');
 const { notifyApprovers } = require('../utils/approvalWhatsAppNotifier');
 const { notifyChatApprovers } = require('../utils/approvalChatNotifier');
 
@@ -311,26 +312,42 @@ function syncVendorAdvanceAmount(advance, newAmount) {
 async function tryAutoApprovePoAfterVendorAdvance(advance, userId) {
   if (!advance.referenceId) return;
   const po = await PurchaseOrder.findById(advance.referenceId);
-  if (!po || po.status !== 'Pending Finance' || !isFullAdvancePaymentTerm(po.paymentTerms)) return;
-  const poTotal = Math.round((Number(po.totalAmount) || 0) * 100) / 100;
-  if (poTotal <= 0) return;
+  if (!po || po.status !== 'Pending Finance' ) return;
+  // Full advance: the whole PO total. Partial advance: the agreed advance. Anything else never gets here.
+  const partial = isPartialAdvanceTerm(po.paymentTerms);
+  const required = getRequiredAdvance(po);
+  if (required <= 0) return;
   const paid = await sumPostedVendorAdvancesForPo(po._id);
-  if (paid + 0.009 < poTotal) return;
+  if (paid + 0.009 < required) return;
   po.workflowHistory = po.workflowHistory || [];
   po.workflowHistory.push({
     fromStatus: 'Pending Finance',
     toStatus: 'Approved',
     changedBy: userId,
     changedAt: new Date(),
-    comments: 'Auto-approved by Finance after vendor advance voucher signed document was marked signed (full advance)',
+    comments: `Auto-approved by Finance after vendor advance voucher signed document was marked signed (${partial ? `partial advance, PKR ${required.toLocaleString('en-PK')}` : 'full advance'})`,
     department: 'Finance'
   });
   po.status = 'Approved';
   po.financeApprovedBy = userId;
   po.financeApprovedAt = new Date();
-  po.financeRemarks = 'Auto-approved after full vendor advance and voucher signed document';
+  po.financeRemarks = `Auto-approved after ${partial ? 'agreed partial' : 'full'} vendor advance and voucher signed document`;
   po.updatedBy = userId;
   await po.save();
+}
+
+/**
+ * Most that can be recorded as advances on a PO: the agreed advance of a partial-advance PO (the balance is paid
+ * through the vendor bill), otherwise the PO total. `missing`: at Finance without an agreed advance yet. An older
+ * partial-advance PO released before this rule keeps the PO total as its limit.
+ */
+function agreedAdvanceCap(po) {
+  const total = Math.round((Number(po?.totalAmount) || 0) * 100) / 100;
+  const partial = isPartialAdvanceTerm(po?.paymentTerms);
+  if (!partial) return { cap: total, partial, missing: false };
+  if (!needsAgreedAdvance(po)) return { cap: getRequiredAdvance(po), partial, missing: false };
+  const missing = po.status === 'Pending Finance';
+  return { cap: missing ? 0 : total, partial, missing };
 }
 
 async function populateVendorAdvanceDoc(query) {
@@ -3618,7 +3635,7 @@ router.get('/accounts-payable/vendor-advance-po-queue',
 
     const { q } = await financeScope(req);
 
-    // Prefetch Pending Finance POs that mention advance; exact full-advance gate applied below
+    // Prefetch Pending Finance POs that mention advance; exact full / partial advance rule applied below
     const pos = await PurchaseOrder.find(q({
       status: 'Pending Finance',
       paymentTerms: { $regex: /advance/i }
@@ -3628,7 +3645,7 @@ router.get('/accounts-payable/vendor-advance-po-queue',
       .sort({ updatedAt: -1 })
       .lean();
 
-    const advancePos = pos.filter((po) => isFullAdvancePaymentTerm(po.paymentTerms));
+    const advancePos = pos.filter((po) => isFullAdvancePaymentTerm(po.paymentTerms) || isPartialAdvanceTerm(po.paymentTerms));
     const poIds = advancePos.map((p) => p._id);
     const advances = poIds.length
       ? await VendorAdvance.find(q({
@@ -3665,8 +3682,11 @@ router.get('/accounts-payable/vendor-advance-po-queue',
         const id = String(po._id);
         const total = Math.round((Number(po.totalAmount) || 0) * 100) / 100;
         const recorded = sumByPo[id] || 0;
-        const remaining = Math.round((total - recorded) * 100) / 100;
-        const needsPayment = remaining > 0.009;
+        const isPartialAdvance = isPartialAdvanceTerm(po.paymentTerms);
+        const needsAdvanceAmount = needsAgreedAdvance(po);
+        const due = isPartialAdvance ? getRequiredAdvance(po) : total;
+        const remaining = Math.round((due - recorded) * 100) / 100;
+        const needsPayment = needsAdvanceAmount || remaining > 0.009;
         const hasPendingVoucherApproval = pendingVoucherByPo.has(id);
         const ven = po.vendor || {};
         const comp = po.companyId || {};
@@ -3679,6 +3699,10 @@ router.get('/accounts-payable/vendor-advance-po-queue',
           totalAmount: total,
           // Audit Director reduced the rates: Finance sees original vs reduced (pays the reduced total)
           auditRateRevision: po.auditRateRevision?.rounds?.length ? po.auditRateRevision : undefined,
+          isPartialAdvance,
+          needsAdvanceAmount,
+          advancePercent: po.advancePercent ?? null,
+          agreedAdvance: isPartialAdvance ? due : null,
           advanceRecordedAmount: recorded,
           remainingAdvanceDue: Math.max(0, remaining),
           needsPayment,
@@ -3710,6 +3734,49 @@ router.get('/accounts-payable/vendor-advance-po-queue',
         }
       }
     });
+  })
+);
+
+// @route   PUT /api/finance/vendor-advances/po/:purchaseOrderId/agreed-advance
+// @desc    Enter the agreed advance of a partial-advance PO that reached Finance without one (raised before the PO
+//          form asked for it). Once only: after that it can change only by returning the PO to Procurement.
+// @access  Private (Finance and Admin)
+router.put('/vendor-advances/po/:purchaseOrderId/agreed-advance',
+  authorize('super_admin', 'admin', 'finance_manager'),
+  asyncHandler(async (req, res) => {
+    if (!mongoose.Types.ObjectId.isValid(req.params.purchaseOrderId)) {
+      return res.status(400).json({ success: false, message: 'Invalid purchase order id' });
+    }
+    const po = await PurchaseOrder.findById(req.params.purchaseOrderId);
+    if (!po) return res.status(404).json({ success: false, message: 'Purchase order not found' });
+    if (po.status !== 'Pending Finance' || !isPartialAdvanceTerm(po.paymentTerms)) {
+      return res.status(400).json({ success: false, message: 'Only a partial-advance PO waiting in Finance needs an agreed advance.' });
+    }
+    if (!needsAgreedAdvance(po)) {
+      return res.status(400).json({ success: false, message: 'This PO already has its agreed advance. Return it to Procurement to change it.' });
+    }
+    const advancePercent = toNumberOrNull(req.body.advancePercent);
+    const advanceAmount = toNumberOrNull(req.body.advanceAmount);
+    const problem = agreedAdvanceProblem({ paymentTerms: po.paymentTerms, advancePercent, advanceAmount, total: po.totalAmount });
+    if (problem) return res.status(400).json({ success: false, message: problem });
+
+    po.advancePercent = advancePercent;
+    po.advanceAmount = advanceAmount;
+    po.updatedBy = req.user._id;
+    await po.save(); // works the amount out from the percentage
+    po.workflowHistory.push({
+      fromStatus: 'Pending Finance',
+      toStatus: 'Pending Finance',
+      changedBy: req.user._id,
+      changedAt: new Date(),
+      comments: `Agreed advance entered by Finance: PKR ${Number(po.advanceAmount).toLocaleString('en-PK')}${advancePercent ? ` (${advancePercent}%)` : ''}`,
+      module: 'Finance'
+    });
+    await po.save();
+    // An advance may already be paid and signed: release the PO now
+    await tryAutoApprovePoAfterVendorAdvance({ referenceId: po._id }, req.user._id);
+    const fresh = await PurchaseOrder.findById(po._id).select('orderNumber status advancePercent advanceAmount').lean();
+    res.json({ success: true, message: `Agreed advance saved on ${fresh.orderNumber}`, data: fresh });
   })
 );
 
@@ -3750,8 +3817,9 @@ router.get('/vendor-advances/po/:purchaseOrderId/pending-voucher',
     })
       .select('_id reference journalEntryId')
       .lean();
-    const po = await PurchaseOrder.findById(req.params.purchaseOrderId).select('totalAmount').lean();
+    const po = await PurchaseOrder.findById(req.params.purchaseOrderId).select('totalAmount paymentTerms advancePercent advanceAmount status').lean();
     const poTotal = Math.round((Number(po?.totalAmount) || 0) * 100) / 100;
+    const agreed = agreedAdvanceCap(po);
     const committed = po ? await sumCommittedVendorAdvancesForPo(req.params.purchaseOrderId) : 0;
     res.json({
       success: true,
@@ -3760,8 +3828,10 @@ router.get('/vendor-advances/po/:purchaseOrderId/pending-voucher',
         advanceId: pending?._id || null,
         journalEntryId: pending?.journalEntryId || null,
         poTotal,
+        needsAdvanceAmount: agreed.missing,
+        agreedAdvance: agreed.partial && !agreed.missing ? agreed.cap : null,
         alreadyRecorded: Math.round(committed * 100) / 100,
-        remaining: Math.max(0, Math.round((poTotal - committed) * 100) / 100)
+        remaining: Math.max(0, Math.round((agreed.cap - committed) * 100) / 100)
       }
     });
   })
@@ -4537,8 +4607,13 @@ router.post('/accounts-payable/advance-payment',
 
         // A PO may be paid in several advances (e.g. 90% now, 10% later) but never beyond its total.
         // Earlier advances count even while their vouchers are still awaiting signatures.
-        const po = await PurchaseOrder.findById(referenceId).select('orderNumber totalAmount').lean();
-        const poTotal = Math.round((Number(po?.totalAmount) || 0) * 100) / 100;
+        const po = await PurchaseOrder.findById(referenceId).select('orderNumber totalAmount paymentTerms advancePercent advanceAmount status').lean();
+        const agreed = agreedAdvanceCap(po);
+        if (agreed.missing) {
+          return res.status(400).json({ success: false, message: `PO ${po.orderNumber || ''} is on partial advance: enter its agreed advance first (Vendor Advance → Awaiting vendor advance payment).` });
+        }
+        const poTotal = agreed.cap;
+        const capLabel = agreed.partial ? 'agreed advance' : 'PO total';
         const committed = await sumCommittedVendorAdvancesForPo(referenceId);
         const remaining = Math.max(0, Math.round((poTotal - committed) * 100) / 100);
         const requested = Math.round((Number(req.body.amount) || 0) * 100) / 100;
@@ -4547,8 +4622,8 @@ router.post('/accounts-payable/advance-payment',
           return res.status(400).json({
             success: false,
             message: remaining <= 0.009
-              ? `PO ${po.orderNumber || ''} is already fully covered by vendor advances (${fmtPkr(committed)} of ${fmtPkr(poTotal)}).`
-              : `This advance (${fmtPkr(requested)}) is more than the remaining balance on PO ${po.orderNumber || ''}: ${fmtPkr(remaining)} (PO total ${fmtPkr(poTotal)}, already recorded ${fmtPkr(committed)}).`
+              ? `PO ${po.orderNumber || ''} is already fully covered by vendor advances (${fmtPkr(committed)} of ${fmtPkr(poTotal)} ${capLabel}).`
+              : `This advance (${fmtPkr(requested)}) is more than the remaining balance on PO ${po.orderNumber || ''}: ${fmtPkr(remaining)} (${capLabel} ${fmtPkr(poTotal)}, already recorded ${fmtPkr(committed)}).`
           });
         }
       }

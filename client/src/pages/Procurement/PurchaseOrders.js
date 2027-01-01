@@ -63,6 +63,7 @@ import { formatDate } from '../../utils/dateUtils';
 import dayjs from 'dayjs';
 import { useAuth } from '../../contexts/AuthContext';
 import { getCurrentHolder } from '../../utils/documentTracker';
+import { isFullAdvanceTerm, isPartialAdvanceTerm } from '../../utils/poAdvance';
 import {
   isSrManagerProcurementApplicable,
   sanitizeApprovalAuthorities
@@ -229,6 +230,8 @@ const PurchaseOrders = () => {
     shippingCost: 0,
     orderDiscount: 0,
     paymentTerms: '',
+    advancePercent: '',
+    advanceAmount: '',
     notes: '',
     internalNotes: '',
     costCenter: ''
@@ -304,6 +307,8 @@ const PurchaseOrders = () => {
           shippingCost: 0,
           orderDiscount: 0,
           paymentTerms: q.paymentTerms || '',
+          advancePercent: '',
+          advanceAmount: '',
           notes: q.notes ? `From quotation ${q.quotationNumber || ''}. ${q.notes}` : `Created from quotation ${q.quotationNumber || ''}`,
           internalNotes: q.indent?.indentNumber ? `Source: Quotation ${q.quotationNumber || ''}, Indent: ${q.indent.indentNumber}` : '',
           costCenter: q.indent?.costCenter?._id || q.indent?.costCenter || '',
@@ -432,6 +437,8 @@ const PurchaseOrders = () => {
       shippingCost: 0,
       orderDiscount: 0,
       paymentTerms: '',
+      advancePercent: '',
+      advanceAmount: '',
       notes: '',
       internalNotes: '',
       costCenter: ''
@@ -672,6 +679,17 @@ const PurchaseOrders = () => {
         return;
       }
       payload.items = validItems;
+
+      // Partial advance: the agreed advance releases the PO in Finance, so it is needed before approvals start
+      if (isPartialAdvanceTerm(payload.paymentTerms)) {
+        const pct = Number(payload.advancePercent) || 0;
+        const amt = Number(payload.advanceAmount) || 0;
+        if (pct ? !(pct > 0 && pct < 100) : !(amt > 0 && amt < calculateTotal())) {
+          setError('Payment terms are Partial Advance: enter the agreed advance as a percentage (below 100) or an amount below the PO total.');
+          setLoading(false);
+          return;
+        }
+      }
 
       // The form's Company field is `company`; the PO stores it as `companyId`
       payload.companyId = payload.company || null;
@@ -973,11 +991,8 @@ const PurchaseOrders = () => {
     return colors[status] || 'default';
   };
 
-  const isFullAdvanceOrder = (order) => {
-    const terms = String(order?.paymentTerms || '').toLowerCase().trim();
-    if (!terms) return false;
-    return terms.includes('full advance') || (terms.includes('advance') && !terms.includes('partial'));
-  };
+  // Full and partial advance POs are released by the signed vendor advance, not by a Finance click
+  const isAdvanceOrder = (order) => isFullAdvanceTerm(order?.paymentTerms) || isPartialAdvanceTerm(order?.paymentTerms);
 
   const isAssignedAuthorityUser = (order) => {
     const uid = String(user?.id || user?._id || '');
@@ -1375,7 +1390,7 @@ const PurchaseOrders = () => {
                           </IconButton>
                         </Tooltip>
                       )}
-                      {order.status === 'Pending Finance' && !isFullAdvanceOrder(order) && (
+                      {order.status === 'Pending Finance' && !isAdvanceOrder(order) && (
                         <Tooltip title="Finance Approve">
                           <IconButton size="small" color="primary" onClick={() => handleFinanceApprove(order._id)}>
                             <ApproveIcon fontSize="small" />
@@ -1984,6 +1999,34 @@ const PurchaseOrders = () => {
                 disabled={formDialog.mode === 'edit' && formDialog.data?.status === 'Rejected'}
               />
             </Grid>
+            {isPartialAdvanceTerm(formData.paymentTerms) && (
+              <>
+                <Grid item xs={12} sm={6} md={4}>
+                  <TextField
+                    fullWidth
+                    type="number"
+                    label="Agreed advance (%)"
+                    value={formData.advancePercent ?? ''}
+                    onChange={(e) => setFormData({ ...formData, advancePercent: e.target.value, advanceAmount: '' })}
+                    inputProps={{ min: 0, max: 99.99, step: 'any' }}
+                    helperText="Follows the PO total if the rates change"
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6} md={4}>
+                  <TextField
+                    fullWidth
+                    type="number"
+                    label="Agreed advance (amount)"
+                    value={Number(formData.advancePercent) > 0
+                      ? Math.round(calculateTotal() * Number(formData.advancePercent)) / 100
+                      : (formData.advanceAmount ?? '')}
+                    onChange={(e) => setFormData({ ...formData, advanceAmount: e.target.value, advancePercent: '' })}
+                    inputProps={{ min: 0, step: 'any' }}
+                    helperText="Finance pays this first; the balance is paid through the vendor bill"
+                  />
+                </Grid>
+              </>
+            )}
             {formDialog.mode === 'create' && formDialog.revisedFromPO && (
               <Grid item xs={12}>
                 <TextField

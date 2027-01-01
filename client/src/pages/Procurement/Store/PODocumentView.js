@@ -1,3 +1,4 @@
+import { formatPoPaymentTerms } from '../../../utils/poAdvance';
 import React from 'react';
 import { History as HistoryIcon } from '@mui/icons-material';
 import { Box, Button, Typography, Paper, Divider, Chip, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, alpha, useTheme } from '@mui/material';
@@ -525,7 +526,7 @@ const PODocumentView = ({ data, hideAuditRevision = false, extras = true, onItem
           <Typography sx={{ mb: 1, fontWeight: 600, '@media print': { mb: 0 } }}>Main Terms & Conditions</Typography>
           <Box sx={{ mb: 1, '@media print': { mb: 0 } }}>
             <Typography component="span" fontWeight={600}>Payment Terms:</Typography>
-            <Typography component="span" sx={{ ml: 1 }}>{data.paymentTerms || '100% Advance Payment'}</Typography>
+            <Typography component="span" sx={{ ml: 1 }}>{formatPoPaymentTerms(data, '100% Advance Payment')}</Typography>
           </Box>
           <Box sx={{ mb: 1, '@media print': { mb: 0 } }}>
             <Typography component="span" fontWeight={600}>Delivery Terms:</Typography>

@@ -282,6 +282,9 @@ const purchaseOrderSchema = new mongoose.Schema({
     type: String,
     trim: true
   },
+  /** Partial Advance only: agreed advance as % of the total (advanceAmount follows it) or as a fixed amount */
+  advancePercent: { type: Number, default: null },
+  advanceAmount: { type: Number, default: null },
   shippingAddress: {
     street: String,
     city: String,
@@ -485,6 +488,7 @@ purchaseOrderSchema.pre('save', async function(next) {
     
     this.totalAmount = this.subtotal + this.taxAmount + (this.shippingCost || 0) - (this.orderDiscount || 0);
   }
+  require('../../utils/poAdvance').syncAgreedAdvance(this);
   
   next();
 });

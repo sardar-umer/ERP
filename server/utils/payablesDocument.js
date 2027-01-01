@@ -329,7 +329,7 @@ const poDocument = async (id) => {
       { label: 'Vendor', value: po.vendor?.name || '—' },
       { label: 'Order date', value: po.orderDate, type: 'date' },
       { label: 'Expected delivery', value: po.expectedDeliveryDate, type: 'date' },
-      { label: 'Payment terms', value: po.paymentTerms || '—' },
+      { label: 'Payment terms', value: `${po.paymentTerms || '—'}${Number(po.advanceAmount) > 0 ? ` — advance PKR ${Number(po.advanceAmount).toLocaleString('en-PK')}` : ''}` },
       { label: 'Company', value: po.companyId?.name || '—' },
       { label: 'Created by', value: [userName(po.createdBy), po.createdAt ? { date: po.createdAt } : null].filter(Boolean), type: 'user' }
     ],
@@ -347,7 +347,8 @@ const poDocument = async (id) => {
       ...(Number(po.taxAmount) ? [{ label: 'Tax', amount: round2(po.taxAmount) }] : []),
       ...(Number(po.shippingCost) ? [{ label: 'Shipping', amount: round2(po.shippingCost) }] : []),
       ...(Number(po.orderDiscount) ? [{ label: 'Discount', amount: -round2(po.orderDiscount) }] : []),
-      { label: 'PO total', amount: total, bold: true },
+      { label: 'PO total', amount: round2(po.totalAmount), bold: true },
+      ...(Math.abs(total - round2(po.totalAmount)) > 0.009 ? [{ label: 'Agreed advance', amount: total, bold: true }] : []),
       ...(posted ? [{ label: 'Advance paid', amount: -posted }] : []),
       ...(inApproval ? [{ label: 'In payment approval', amount: inApproval, muted: true }] : [])
     ],

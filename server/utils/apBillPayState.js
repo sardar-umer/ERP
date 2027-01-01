@@ -5,7 +5,8 @@
  * adjustments already created and waiting for finance authorities.
  */
 const FinanceHelper = require('./financeHelper');
-const { isFullAdvancePaymentTerm, vendorAdvanceCommittedToPo } = require('./fullAdvancePoGate');
+const { vendorAdvanceCommittedToPo } = require('./fullAdvancePoGate');
+const { isPartialAdvanceTerm, isFullAdvanceTerm, getRequiredAdvance, needsAgreedAdvance } = require('./poAdvance');
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -34,12 +35,13 @@ const getBillPayState = (bill) => {
 };
 
 /**
- * PO advance: same rule as the Vendor Advance PO queue — the PO is at Pending Finance on full-advance terms, and
+ * PO advance: same rule as the Vendor Advance PO queue — the PO is at Pending Finance on advance terms
+ * (a partial-advance PO counts only its agreed advance), and
  * something remains after every advance already recorded against it (pending, approved or signed; not rejected).
  * `advances` are the VendorAdvance rows linked to this PO.
  */
 const getPoAdvancePayState = (po, advances = []) => {
-  const total = round2(po.totalAmount);
+  const total = round2(isPartialAdvanceTerm(po.paymentTerms) ? getRequiredAdvance(po) : po.totalAmount);
   const committed = round2(advances.filter(vendorAdvanceCommittedToPo).reduce((t, a) => t + (Number(a.amount) || 0), 0));
   const pending = round2(advances.filter((a) => a.voucherWorkflowStatus === 'pending_authority').reduce((t, a) => t + (Number(a.amount) || 0), 0));
   const paid = round2(committed - pending);
@@ -47,7 +49,8 @@ const getPoAdvancePayState = (po, advances = []) => {
 
   let reason = '';
   if (po.status !== 'Pending Finance') reason = `Not at Finance (${po.status})`;
-  else if (!isFullAdvancePaymentTerm(po.paymentTerms)) reason = 'PO is not on advance payment terms';
+  else if (!isFullAdvanceTerm(po.paymentTerms) && !isPartialAdvanceTerm(po.paymentTerms)) reason = 'PO is not on advance payment terms';
+  else if (needsAgreedAdvance(po)) reason = 'Agreed advance not entered yet (Vendor Advance page)';
   else if (remaining <= 0.009) reason = pending > 0.009 ? 'Advance already created — waiting for finance authorities' : 'Advance fully paid';
 
   return { total, committed, pending, paid, remaining, canPay: !reason, reason };

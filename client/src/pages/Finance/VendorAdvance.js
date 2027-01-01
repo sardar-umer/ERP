@@ -51,6 +51,7 @@ import FinanceCompanySelector from '../../components/Finance/FinanceCompanySelec
 import { useFinanceCompany } from '../../context/FinanceCompanyContext';
 import AddAccountDialog from '../../components/Finance/AddAccountDialog';
 import { formatPKR } from '../../utils/currency';
+import { formatPoPaymentTerms } from '../../utils/poAdvance';
 import { fetchPayFromAccounts, formatPayFromAccountLabel } from '../../utils/payFromAccounts';
 import ComparativeStatementView from '../../components/Procurement/ComparativeStatementView';
 import QuotationDetailView from '../../components/Procurement/QuotationDetailView';
@@ -184,7 +185,7 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
     financeControllerUser: matchUserByName(approverPool, GM_FINANCE_NAME)
   }), [approverPool]);
   // PO balance check: earlier advances (any voucher stage) reduce what can still be paid on this PO
-  const [poPendingVoucher, setPoPendingVoucher] = useState({ loading: false, hasPending: false, poTotal: 0, alreadyRecorded: 0, remaining: null });
+  const [poPendingVoucher, setPoPendingVoucher] = useState({ loading: false, hasPending: false, poTotal: 0, alreadyRecorded: 0, remaining: null, agreedAdvance: null, needsAdvanceAmount: false });
   const [bankAccounts, setBankAccounts] = useState([]);
   const advanceHistorySectionRef = useRef(null);
   const [highlightPoId, setHighlightPoId] = useState(null);
@@ -497,6 +498,9 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
       return 'Select the PO company in the company filter (top right), or link a PO that has a company. All Companies cannot create vouchers.';
     }
     if (selectedPo?._id && poPendingVoucher.remaining != null && poPendingVoucher.poTotal > 0) {
+      if (poPendingVoucher.needsAdvanceAmount) {
+        return 'This PO is on partial advance. Enter its agreed advance first, in Awaiting vendor advance payment.';
+      }
       if (poPendingVoucher.remaining <= 0.009) {
         return 'This PO is already fully covered by vendor advances.';
       }
@@ -523,6 +527,7 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
     selectedPo?._id,
     poPendingVoucher.remaining,
     poPendingVoucher.poTotal,
+    poPendingVoucher.needsAdvanceAmount,
     categoryTotal,
     finAuth.accountsManagerUser,
     finAuth.financeControllerUser,
@@ -708,7 +713,7 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
   useEffect(() => {
     let cancelled = false;
     const poId = selectedPo?._id;
-    const empty = { loading: false, hasPending: false, poTotal: 0, alreadyRecorded: 0, remaining: null };
+    const empty = { loading: false, hasPending: false, poTotal: 0, alreadyRecorded: 0, remaining: null, agreedAdvance: null, needsAdvanceAmount: false };
     if (!poId) {
       setPoPendingVoucher(empty);
       return undefined;
@@ -724,7 +729,9 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
             hasPending: Boolean(d.hasPending),
             poTotal: Number(d.poTotal) || 0,
             alreadyRecorded: Number(d.alreadyRecorded) || 0,
-            remaining: d.remaining == null ? null : Number(d.remaining)
+            remaining: d.remaining == null ? null : Number(d.remaining),
+            agreedAdvance: d.agreedAdvance == null ? null : Number(d.agreedAdvance),
+            needsAdvanceAmount: Boolean(d.needsAdvanceAmount)
           });
         }
       } catch {
@@ -874,6 +881,27 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
     }
   };
 
+  // Partial-advance PO that reached Finance without its agreed advance (raised before the PO form asked for it)
+  const [agreedDialog, setAgreedDialog] = useState(null);
+  const agreedTotal = Number(agreedDialog?.row?.totalAmount) || 0;
+  const agreedValue = Number(agreedDialog?.percent) > 0
+    ? Math.round(agreedTotal * Number(agreedDialog.percent)) / 100
+    : Number(agreedDialog?.amount) || 0;
+  const saveAgreedAdvance = async () => {
+    setAgreedDialog((d) => ({ ...d, saving: true, error: '' }));
+    try {
+      const res = await api.put(`/finance/vendor-advances/po/${agreedDialog.row._id}/agreed-advance`, {
+        advancePercent: agreedDialog.percent,
+        advanceAmount: agreedDialog.percent ? '' : agreedDialog.amount
+      });
+      toast.success(res.data?.message || 'Agreed advance saved');
+      setAgreedDialog(null);
+      loadPoQueue();
+    } catch (err) {
+      setAgreedDialog((d) => (d ? { ...d, saving: false, error: err.response?.data?.message || 'Could not save the agreed advance' } : d));
+    }
+  };
+
   const preparePaymentFromQueue = (row) => {
     setSelectedPo(null);
     const v = vendors.find((x) => String(x._id) === String(row.vendor?._id));
@@ -976,7 +1004,7 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
       await loadAdvancesForVendor(selectedVendor?._id || null);
       loadPoQueue();
       if (selectedPo?._id) {
-        setPoPendingVoucher({ loading: false, hasPending: false, poTotal: 0, alreadyRecorded: 0, remaining: null });
+        setPoPendingVoucher({ loading: false, hasPending: false, poTotal: 0, alreadyRecorded: 0, remaining: null, agreedAdvance: null, needsAdvanceAmount: false });
       }
     } catch (e) {
       toast.error(e.response?.data?.message || 'Failed to remove broken advance');
@@ -1205,9 +1233,12 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
                     ) : null}
                   >
                     PO total <strong>{formatPKR(poPendingVoucher.poTotal)}</strong>
+                    {poPendingVoucher.agreedAdvance != null && <>{' · '}agreed advance <strong>{formatPKR(poPendingVoucher.agreedAdvance)}</strong></>}
                     {' · '}already recorded <strong>{formatPKR(poPendingVoucher.alreadyRecorded)}</strong>
-                    {' · '}remaining <strong>{formatPKR(poPendingVoucher.remaining)}</strong>
-                    {poPendingVoucher.remaining <= 0.009 && ' — this PO is fully covered, no more advances can be recorded.'}
+                    {' · '}{poPendingVoucher.agreedAdvance != null ? 'remaining advance' : 'remaining'} <strong>{formatPKR(poPendingVoucher.remaining)}</strong>
+                    {poPendingVoucher.needsAdvanceAmount
+                      ? ' — partial advance: enter the agreed advance first, in Awaiting vendor advance payment.'
+                      : poPendingVoucher.remaining <= 0.009 && ' — this PO is fully covered, no more advances can be recorded.'}
                     {poPendingVoucher.hasPending && poPendingVoucher.remaining > 0.009 && ' (an earlier advance is still awaiting voucher signatures — it is already counted above)'}
                   </Alert>
                 </Grid>
@@ -1491,6 +1522,33 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
       </Paper>
       )}
 
+      <Dialog open={Boolean(agreedDialog)} onClose={() => !agreedDialog?.saving && setAgreedDialog(null)} fullWidth maxWidth="xs">
+        <DialogTitle>Agreed advance — {agreedDialog?.row?.orderNumber}</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            PO total {formatPKR(agreedTotal)}. Enter the advance agreed with the vendor, as a percentage or an amount. It can be entered only once.
+          </Typography>
+          {agreedDialog?.error && <Alert severity="error" sx={{ mb: 2 }}>{agreedDialog.error}</Alert>}
+          <Stack direction="row" spacing={2} sx={{ pt: 0.5 }}>
+            <TextField
+              label="Percentage (%)" type="number" fullWidth value={agreedDialog?.percent ?? ''} inputProps={{ min: 0, max: 99.99, step: 'any' }}
+              onChange={(e) => { const v = e.target.value; setAgreedDialog((d) => ({ ...d, percent: v, amount: '' })); }}
+            />
+            <TextField
+              label="Amount" type="number" fullWidth inputProps={{ min: 0, step: 'any' }}
+              value={Number(agreedDialog?.percent) > 0 ? agreedValue : (agreedDialog?.amount ?? '')}
+              onChange={(e) => { const v = e.target.value; setAgreedDialog((d) => ({ ...d, amount: v, percent: '' })); }}
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setAgreedDialog(null)} disabled={agreedDialog?.saving}>Cancel</Button>
+          <Button variant="contained" onClick={saveAgreedAdvance} disabled={agreedDialog?.saving || !(agreedValue > 0 && agreedValue < agreedTotal)}>
+            Save {agreedValue > 0 ? formatPKR(agreedValue) : ''}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
       {pageTab === 'queue' && (
       <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
         <Typography variant="h6" sx={{ mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -1498,7 +1556,7 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
           Awaiting vendor advance payment
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-          Purchase orders in <strong>Pending Finance</strong> with <strong>Full Advance</strong> (or advance) terms that still need an advance posted.
+          Purchase orders in <strong>Pending Finance</strong> with <strong>Full Advance</strong> or <strong>Partial Advance</strong> terms that still need an advance posted. For a partial advance, only the agreed advance is due here; the balance is paid through the vendor bill.
           Use <strong>Prepare payment</strong> to fill the New advance form. If an advance is already in <strong>voucher approval</strong> for that PO, action is disabled until it is completed or rejected.
         </Typography>
         {loadingQueue ? (
@@ -1542,11 +1600,17 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
                         </Typography>
                       ) : null}
                     </TableCell>
-                    <TableCell>{row.paymentTerms || '—'}</TableCell>
+                    <TableCell>
+                      {row.isPartialAdvance
+                        ? formatPoPaymentTerms({ paymentTerms: row.paymentTerms, advancePercent: row.advancePercent, advanceAmount: row.agreedAdvance })
+                        : (row.paymentTerms || '—')}
+                    </TableCell>
                     <TableCell align="right">{formatPKR(row.totalAmount || 0)}</TableCell>
                     <TableCell align="right">{formatPKR(row.advanceRecordedAmount || 0)}</TableCell>
                     <TableCell align="right">
-                      <Chip label={formatPKR(row.remainingAdvanceDue || 0)} size="small" color="warning" />
+                      {row.needsAdvanceAmount
+                        ? <Chip label="Advance not entered" size="small" color="error" variant="outlined" />
+                        : <Chip label={formatPKR(row.remainingAdvanceDue || 0)} size="small" color="warning" />}
                     </TableCell>
                     <TableCell>
                       {row.hasPendingVoucherApproval ? (
@@ -1576,6 +1640,15 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
                             <ArticleOutlinedIcon fontSize="small" />
                           </IconButton>
                         </Tooltip>
+                        {row.needsAdvanceAmount ? (
+                          <Button
+                            size="small"
+                            variant="contained"
+                            onClick={() => setAgreedDialog({ row, percent: '', amount: '', saving: false, error: '' })}
+                          >
+                            Enter agreed advance
+                          </Button>
+                        ) : (
                         <Tooltip title={`Pay the remaining ${formatPKR(row.remainingAdvanceDue || 0)}`}>
                           <span>
                             <Button
@@ -1588,6 +1661,7 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
                             </Button>
                           </span>
                         </Tooltip>
+                        )}
                       </Box>
                     </TableCell>
                   </TableRow>

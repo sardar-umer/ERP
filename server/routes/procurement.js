@@ -17,6 +17,7 @@ const Inventory = require('../models/procurement/Inventory');
 const InventoryCategory = require('../models/procurement/InventoryCategory');
 const GoodsReceive = require('../models/procurement/GoodsReceive');
 const DeliveryChallan = require('../models/procurement/DeliveryChallan');
+const { isPartialAdvanceTerm, computePoTotal, toNumberOrNull, agreedAdvanceProblem } = require('../utils/poAdvance');
 const { isFullAdvancePaymentTerm, requiresDeliveryChallanFlow, getGrnDcEligibility } = require('../utils/fullAdvancePoGate');
 const GoodsIssue = require('../models/procurement/GoodsIssue');
 const StockTransaction = require('../models/procurement/StockTransaction');
@@ -1645,6 +1646,10 @@ router.post('/purchase-orders', [
   }
 
   delete bodyData.attachments; // files go through POST /purchase-orders/:id/attachments
+  bodyData.advancePercent = toNumberOrNull(bodyData.advancePercent);
+  bodyData.advanceAmount = toNumberOrNull(bodyData.advanceAmount);
+  const advanceProblem = agreedAdvanceProblem({ ...bodyData, total: computePoTotal({ ...bodyData, items }) });
+  if (advanceProblem) return res.status(400).json({ success: false, message: advanceProblem });
   const purchaseOrder = new PurchaseOrder({
     ...bodyData,
     status: 'Pending Approval',
@@ -1803,12 +1808,13 @@ router.put('/purchase-orders/:id', [
     // Procurement may also correct the PO itself before resubmitting (vendor, items, rates, dates, terms)
     const beforeEdit = snapshotPOItemsAndTotals(purchaseOrder);
     const EDITABLE_ON_RESUBMIT = ['vendor', 'orderDate', 'expectedDeliveryDate', 'deliveryAddress', 'priority', 'items', 'orderDiscount',
-      'shippingCost', 'paymentTerms', 'shippingAddress', 'billingAddress', 'notes', 'internalNotes'];
+      'shippingCost', 'paymentTerms', 'advancePercent', 'advanceAmount', 'shippingAddress', 'billingAddress', 'notes', 'internalNotes'];
     let edited = false;
     EDITABLE_ON_RESUBMIT.forEach((k) => {
       if (req.body[k] === undefined) return;
       let val = req.body[k];
       if (k === 'vendor' && val && typeof val === 'object') val = val._id;
+      if (k === 'advancePercent' || k === 'advanceAmount') val = toNumberOrNull(val);
       if (k === 'items') {
         if (!Array.isArray(val) || !val.length) return;
         val = val.map((item) => ({
@@ -1819,6 +1825,13 @@ router.put('/purchase-orders/:id', [
       purchaseOrder[k] = val;
       edited = true;
     });
+    const advanceProblem = agreedAdvanceProblem({
+      paymentTerms: purchaseOrder.paymentTerms,
+      advancePercent: purchaseOrder.advancePercent,
+      advanceAmount: purchaseOrder.advanceAmount,
+      total: computePoTotal(purchaseOrder)
+    });
+    if (advanceProblem) return res.status(400).json({ success: false, message: advanceProblem });
     if (edited) await purchaseOrder.save(); // recalculates totals before comparing
     const editSummary = edited ? describePOCommercialChanges(purchaseOrder, beforeEdit) : '';
 
@@ -1900,6 +1913,26 @@ router.put('/purchase-orders/:id', [
     delete bodyData.ceoReturnRounds;
     delete bodyData.ceoSnapshotAtReturn;
     delete bodyData.ceoResubmittedAt;
+
+    // Partial advance: the agreed advance is checked, and cannot be changed once the PO has gone for approval
+    ['advancePercent', 'advanceAmount'].forEach((k) => {
+      if (bodyData[k] !== undefined) bodyData[k] = toNumberOrNull(bodyData[k]);
+    });
+    const nextPo = {};
+    ['paymentTerms', 'advancePercent', 'advanceAmount', 'items', 'shippingCost', 'orderDiscount'].forEach((k) => {
+      nextPo[k] = bodyData[k] !== undefined ? bodyData[k] : purchaseOrder[k];
+    });
+    if (isPartialAdvanceTerm(purchaseOrder.paymentTerms) || isPartialAdvanceTerm(nextPo.paymentTerms)) {
+      const advanceOpen = ['Draft', 'Pending Approval', 'Returned from Audit', 'Returned from CEO Secretariat', 'Returned from Finance'].includes(purchaseOrder.status);
+      const changed = String(nextPo.paymentTerms || '').trim() !== String(purchaseOrder.paymentTerms || '').trim()
+        || (Number(nextPo.advancePercent) || 0) !== (Number(purchaseOrder.advancePercent) || 0)
+        || (Number(nextPo.advanceAmount) || 0) !== (Number(purchaseOrder.advanceAmount) || 0);
+      if (!advanceOpen && changed) {
+        return res.status(400).json({ success: false, message: `The payment terms and agreed advance cannot be changed while the PO is ${purchaseOrder.status}.` });
+      }
+      const advanceProblem = advanceOpen ? agreedAdvanceProblem({ ...nextPo, total: computePoTotal(nextPo) }) : '';
+      if (advanceProblem) return res.status(400).json({ success: false, message: advanceProblem });
+    }
 
     Object.assign(purchaseOrder, bodyData);
     purchaseOrder.updatedBy = req.user.id;
@@ -2257,6 +2290,8 @@ function snapshotPOItemsAndTotals(po) {
     items: JSON.parse(JSON.stringify(po?.items || [])),
     totalAmount: po?.totalAmount,
     subtotal: po?.subtotal,
+    paymentTerms: po?.paymentTerms || '',
+    advanceAmount: Number(po?.advanceAmount) || 0,
     vendor: po?.vendor?._id ? String(po.vendor._id) : (po?.vendor ? String(po.vendor) : '')
   };
 }
@@ -2272,6 +2307,9 @@ function describePOCommercialChanges(po, snapshot) {
   if (!itemChanges && snapshot.totalAmount != null && po?.totalAmount != null &&
       Math.abs(Number(po.totalAmount) - Number(snapshot.totalAmount)) > 0.01) {
     lines.push(`• Total amount changed from ${snapshot.totalAmount} to ${po.totalAmount}`);
+  }
+  if (snapshot.advanceAmount != null && isPartialAdvanceTerm(po?.paymentTerms) && Math.abs((Number(po.advanceAmount) || 0) - Number(snapshot.advanceAmount)) > 0.01) {
+    lines.push(`• Agreed advance changed from ${snapshot.advanceAmount || 'not entered'} to ${po.advanceAmount || 'not entered'}`);
   }
   return lines.join('\n');
 }
@@ -2788,6 +2826,16 @@ router.put('/purchase-orders/:id/send-to-audit',
         success: false,
         message: 'A rejected PO goes back to the person who created it. Only they can correct and resubmit it.'
       });
+    }
+
+    const advanceProblem = agreedAdvanceProblem({
+      paymentTerms: purchaseOrder.paymentTerms,
+      advancePercent: purchaseOrder.advancePercent,
+      advanceAmount: purchaseOrder.advanceAmount,
+      total: purchaseOrder.totalAmount
+    });
+    if (advanceProblem) {
+      return res.status(400).json({ success: false, message: `${advanceProblem} Edit the PO first.` });
     }
 
     // Handle answers to observations when resubmitting from "Returned from Audit", "Returned from Finance", or "Rejected"
@@ -3362,7 +3410,7 @@ router.put('/purchase-orders/:id/ceo-approve',
     await purchaseOrder.save();
 
     if (sendToFinance) {
-      const isVendorAdvanceFlow = isFullAdvance(purchaseOrder.paymentTerms);
+      const isVendorAdvanceFlow = isAdvanceOrPartialAdvance(purchaseOrder.paymentTerms);
       const financeRecipients = await getFinanceWorkflowRecipients();
       await notifyDocumentRecipients({
         recipientIds: financeRecipients,
@@ -3611,6 +3659,12 @@ router.put('/purchase-orders/:id/finance-approve',
       return res.status(400).json({
         success: false,
         message: 'Full-advance PO is auto-approved after recording vendor advance payment'
+      });
+    }
+    if (isPartialAdvanceTerm(purchaseOrder.paymentTerms)) {
+      return res.status(400).json({
+        success: false,
+        message: 'A partial-advance PO is approved automatically once its agreed advance is entered, signed by the three finance authorities and the voucher is marked signed.'
       });
     }
     pushPOWorkflowHistory(purchaseOrder, 'Pending Finance', 'Approved', req.user.id, approvalComments || 'Approved by Finance', 'Finance');
