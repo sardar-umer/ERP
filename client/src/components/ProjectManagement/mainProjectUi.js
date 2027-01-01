@@ -18,9 +18,10 @@ export const fmt = (v) =>
   new Intl.NumberFormat('en-PK', { style: 'currency', currency: 'PKR', maximumFractionDigits: 0 })
     .format(Number(v || 0));
 
-/** Short axis labels: 1.2M, 450K */
+/** Short axis labels: 1.5B, 1.2M, 450K */
 export const fmtShort = (v) => {
   const n = Number(v) || 0;
+  if (Math.abs(n) >= 1e9) return `${Math.round(n / 1e8) / 10}B`;
   if (Math.abs(n) >= 1e6) return `${Math.round(n / 1e5) / 10}M`;
   if (Math.abs(n) >= 1e3) return `${Math.round(n / 1e2) / 10}K`;
   return String(n);

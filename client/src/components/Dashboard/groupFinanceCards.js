@@ -24,11 +24,12 @@ export const rise = keyframes`from { opacity: 0; transform: translateY(14px); } 
 export const grow = keyframes`from { transform: scaleX(0); } to { transform: scaleX(1); }`;
 export const GLASS = { bgcolor: 'var(--sgc-glass, rgba(255,255,255,0.68))', border: '1px solid var(--sgc-glass-edge, rgba(255,255,255,0.9))', backdropFilter: 'blur(10px)', boxShadow: '0 4px 14px rgba(99,102,241,0.08)' };
 
-/** Compact money for headline numbers: Rs 12.4 Cr / 45.2 Lac */
+/** Compact money for headline numbers, in the Finance dashboard's units: Rs 1.24 B / 45.20 M / 320.5 K, not Lac / Crore */
 export const fmtCompact = (v) => {
   const n = Number(v) || 0;
-  if (Math.abs(n) >= 1e7) return `Rs ${(n / 1e7).toFixed(2)} Cr`;
-  if (Math.abs(n) >= 1e5) return `Rs ${(n / 1e5).toFixed(1)} Lac`;
+  if (Math.abs(n) >= 1e9) return `Rs ${(n / 1e9).toFixed(2)} B`;
+  if (Math.abs(n) >= 1e6) return `Rs ${(n / 1e6).toFixed(2)} M`;
+  if (Math.abs(n) >= 1e5) return `Rs ${(n / 1e3).toFixed(1)} K`;
   return fmt(n);
 };
 export const pct = (part, whole) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
@@ -128,7 +129,7 @@ export const HeroKpi = ({ label, value, tone, icon, note, delta, money = true, d
         </Tooltip>
       </Stack>
       <Tooltip title={money ? fmt(value) : ''} placement="bottom-start">
-        <Typography sx={{ mt: large ? 1.25 : 0.75, fontSize: large ? { xs: 24, md: 34 } : { xs: 18, md: 22 }, fontWeight: 900, color: INK, letterSpacing: -0.5, whiteSpace: 'nowrap', lineHeight: 1.15 }}>
+        <Typography sx={{ mt: large ? 1.25 : 0.75, fontSize: large ? { xs: 20, sm: 24, md: 34 } : { xs: 18, md: 22 }, fontWeight: 900, color: INK, letterSpacing: -0.5, whiteSpace: 'nowrap', lineHeight: 1.15 }}>
           {money ? fmtCompact(n) : Math.round(n).toLocaleString('en-PK')}
         </Typography>
       </Tooltip>

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Skeleton, Stack, TextField, Tooltip, Typography
+  Alert, Backdrop, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Portal, Skeleton, Stack, TextField, Tooltip, Typography
 } from '@mui/material';
 import { keyframes, alpha } from '@mui/material/styles';
 import {
@@ -44,30 +44,69 @@ const greeting = () => {
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 };
 
-/** The President's portrait in a slowly turning teal-gold ring */
-const PresidentPortrait = () => (
-  <Box
-    sx={{
-      position: 'relative', flexShrink: 0, width: { xs: 112, sm: 160, md: 210 }, height: { xs: 112, sm: 160, md: 210 }, borderRadius: '50%', overflow: 'hidden',
-      boxShadow: (t) => (isDark(t) ? '0 12px 30px rgba(0,0,0,0.5)' : '0 12px 30px rgba(15,118,110,0.28)'), animation: `${rise} .6s both`
-    }}
-  >
-    <Box
-      sx={{
-        position: 'absolute', inset: 0, background: 'conic-gradient(#0f766e, #5eead4, #fbbf24, #b45309, #fbbf24, #5eead4, #0f766e)',
-        animation: `${spin} 14s linear infinite`, '@media (prefers-reduced-motion: reduce)': { animation: 'none' }
-      }}
-    />
-    {/* Cropped to head and shoulders */}
-    <Box
-      role="img" aria-label="President"
-      sx={{
-        position: 'absolute', inset: { xs: '3px', md: '4px' }, borderRadius: '50%', border: (t) => `3px solid ${isDark(t) ? '#13253b' : '#fff'}`,
-        background: `url(${process.env.PUBLIC_URL || ''}/images/president-image.jpg) 40% 12% / 145% no-repeat`, backgroundOrigin: 'border-box'
-      }}
-    />
-  </Box>
-);
+const PORTRAIT = `${process.env.PUBLIC_URL || ''}/images/president-image.jpg`;
+
+/** The President's portrait in a slowly turning teal-gold ring; the whole photo opens large on hover (on a touch screen: tap) */
+const PresidentPortrait = () => {
+  const [open, setOpen] = useState(''); // 'hover' | 'tap' | ''
+  const timer = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const close = () => { clearTimeout(timer.current); setOpen(''); };
+  const size = { xs: 132, sm: 200, md: 270 };
+
+  return (
+    <>
+      <Box
+        role="button" tabIndex={0} aria-label="Show the President's photo in full size"
+        onPointerEnter={(e) => {
+          if (e.pointerType !== 'mouse') return;
+          clearTimeout(timer.current);
+          timer.current = setTimeout(() => setOpen('hover'), 150); // not when the mouse only passes over
+        }}
+        onPointerLeave={(e) => { if (e.pointerType === 'mouse') close(); }}
+        onClick={() => { if (!open) { clearTimeout(timer.current); setOpen('tap'); } }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(open ? '' : 'tap'); }
+          if (e.key === 'Escape') close();
+        }}
+        sx={{
+          position: 'relative', flexShrink: 0, width: size, height: size, borderRadius: '50%', overflow: 'hidden', cursor: 'zoom-in',
+          boxShadow: (t) => (isDark(t) ? '0 16px 40px rgba(0,0,0,0.55)' : '0 16px 40px rgba(15,118,110,0.32)'), animation: `${rise} .6s both`,
+          '&:focus-visible': { outline: '3px solid #14b8a6', outlineOffset: '3px' }
+        }}
+      >
+        <Box
+          sx={{
+            position: 'absolute', inset: 0, background: 'conic-gradient(#0f766e, #5eead4, #fbbf24, #b45309, #fbbf24, #5eead4, #0f766e)',
+            animation: `${spin} 14s linear infinite`, '@media (prefers-reduced-motion: reduce)': { animation: 'none' }
+          }}
+        />
+        {/* Cropped to head and shoulders */}
+        <Box
+          sx={{
+            position: 'absolute', inset: { xs: '3px', md: '5px' }, borderRadius: '50%', border: (t) => `4px solid ${isDark(t) ? '#13253b' : '#fff'}`,
+            background: `url(${PORTRAIT}) 40% 12% / 145% no-repeat`, backgroundOrigin: 'border-box'
+          }}
+        />
+      </Box>
+      {/* Under the mouse the full photo must not catch the pointer, or the hover would end at once */}
+      <Portal>
+        <Backdrop
+          open={Boolean(open)} onClick={close} transitionDuration={250}
+          sx={{ zIndex: (t) => t.zIndex.modal, bgcolor: 'rgba(8,15,30,0.72)', backdropFilter: 'blur(6px)', pointerEvents: open === 'tap' ? 'auto' : 'none' }}
+        >
+          <Box
+            component="img" src={PORTRAIT} alt="President"
+            sx={{
+              width: 'min(92vw, 90vh, 1000px)', height: 'auto', display: 'block', borderRadius: 5, border: '5px solid #fff', boxShadow: '0 30px 90px rgba(0,0,0,0.6)',
+              transform: open ? 'scale(1)' : 'scale(0.85)', transition: 'transform .3s cubic-bezier(.2,.8,.2,1)'
+            }}
+          />
+        </Backdrop>
+      </Portal>
+    </>
+  );
+};
 
 // Places of the five headline cards: one row on a wide screen, two and then three on a laptop or tablet, and on a phone
 // the first across the full width
@@ -109,7 +148,7 @@ const Hero = ({ data, user, loading, onRefresh, companyId, onCompany, financeBus
                   President's Command Center · {dayjs().format('dddd, D MMMM YYYY')}
                 </Typography>
               </Stack>
-              <Typography sx={{ fontSize: { xs: 23, md: 36 }, lineHeight: 1.2, fontWeight: 900, color: INK, letterSpacing: -0.8, mt: 0.5 }}>
+              <Typography sx={{ fontSize: { xs: 23, md: 30 }, '@media (min-width: 1700px)': { fontSize: 38 }, lineHeight: 1.2, fontWeight: 900, color: INK, letterSpacing: -0.8, mt: 0.5 }}>
                 {greeting()}, {name}
               </Typography>
               <Typography sx={{ color: MUTED, fontSize: 14, mt: 0.25 }}>
