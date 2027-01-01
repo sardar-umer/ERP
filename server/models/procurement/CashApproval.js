@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { trackCashApprovalResubmission } = require('../../utils/cashApprovalResubmission');
 
 const cashApprovalSchema = new mongoose.Schema({
   caNumber: {
@@ -204,6 +205,32 @@ const cashApprovalSchema = new mongoose.Schema({
   auditRejectionComments: { type: String },
   auditSnapshotAtReturn: { type: mongoose.Schema.Types.Mixed },
   resubmissionChangeSummary: { type: String, trim: true },
+  /** Copy kept while the request is returned or rejected, at any stage */
+  returnSnapshot: { type: mongoose.Schema.Types.Mixed },
+  /** What the initiator changed and wrote at each resubmission (see utils/cashApprovalResubmission) */
+  resubmissions: [{
+    returnedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    returnedAt: { type: Date },
+    returnedStage: { type: String, trim: true },
+    reason: { type: String, trim: true },
+    resubmittedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    resubmittedAt: { type: Date },
+    note: { type: String, trim: true },
+    systemRemark: { type: String, trim: true },
+    compared: { type: Boolean, default: true },
+    changes: [{
+      _id: false,
+      kind: { type: String, trim: true },
+      item: { type: String, trim: true },
+      field: { type: String, trim: true },
+      from: { type: String, trim: true },
+      to: { type: String, trim: true },
+      amountFrom: { type: Number },
+      amountTo: { type: Number }
+    }],
+    totalFrom: { type: Number },
+    totalTo: { type: Number }
+  }],
 
   // ─── CEO workflow ─────────────────────────────────────────────────────────────
   ceoForwardedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
@@ -360,6 +387,11 @@ const cashApprovalSchema = new mongoose.Schema({
 });
 
 // ─── Cost center: copied from the indent when it has one; required from the go-live date ─────────────────────
+cashApprovalSchema.pre('save', function (next) {
+  trackCashApprovalResubmission(this);
+  next();
+});
+
 cashApprovalSchema.pre('save', async function (next) {
   try {
     if (!(this.isNew || this.isModified('indent') || this.isModified('costCenter') || this.isModified('companyId'))) return next();

@@ -105,6 +105,7 @@ const GeneralCashApprovalForm = () => {
 
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
+  const [resubmitNote, setResubmitNote] = useState('');
   const [uploadPercent, setUploadPercent] = useState(0);
 
   // Leaving or refreshing the page while attachments upload loses the request: the browser asks first
@@ -367,7 +368,10 @@ const GeneralCashApprovalForm = () => {
       }
     }
     if (mode === 'submit' && !isEdit) fd.append('submit', 'true');
-    if (resubmitAfterSave) fd.append('resubmit', 'true');
+    if (resubmitAfterSave) {
+      fd.append('resubmit', 'true');
+      fd.append('resubmitNote', resubmitNote.trim());
+    }
 
     fd.append('items', JSON.stringify(serializeCashApprovalItemsForSubmit(lines)));
     appendCashApprovalLineAttachmentsToFormData(fd, lines);
@@ -858,6 +862,20 @@ const GeneralCashApprovalForm = () => {
             </Grid>
             )}
           </>
+        )}
+
+        {isRejectedEdit && (
+          <TextField
+            fullWidth
+            multiline
+            minRows={2}
+            label="Reply: what did you change, and why?"
+            helperText={`${resubmitDestination} sees this in the document when you resubmit, together with the list of changes.`}
+            value={resubmitNote}
+            onChange={(e) => setResubmitNote(e.target.value)}
+            inputProps={{ maxLength: 2000 }}
+            sx={{ mt: 3 }}
+          />
         )}
 
         {/* Shown next to the buttons too: the message at the top is out of sight from here */}

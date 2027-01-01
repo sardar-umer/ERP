@@ -5,6 +5,7 @@ import CashApprovalGeneralDocument from './CashApprovalGeneralDocument';
 import LightDocument from '../../theme/LightDocument';
 import { usePrintGate, usePrintReadiness, BlockBrowserPrint } from '../Finance/PrintGate';
 import CashApprovalCompanyChip from './CashApprovalCompanyChip';
+import CashApprovalResubmissionPanel from './CashApprovalResubmissionPanel';
 import WorkflowHistoryDialog from '../WorkflowHistoryDialog';
 import { WorkflowAuditFeedbackPanel } from '../Admin/workflowAuditReturn';
 import {
@@ -95,6 +96,8 @@ const CashApprovalGeneralDetailShell = ({
           </>
         )}
       />
+
+      <CashApprovalResubmissionPanel ca={ca} />
 
       <LightDocument>
         <Box className="ca-general-print-doc" sx={{ color: 'text.primary' }}>

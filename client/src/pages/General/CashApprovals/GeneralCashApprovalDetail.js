@@ -45,6 +45,8 @@ const GeneralCashApprovalDetail = () => {
   const [actionLoading, setActionLoading] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
+  const [resubmitOpen, setResubmitOpen] = useState(false);
+  const [resubmitNote, setResubmitNote] = useState('');
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
 
   const load = useCallback(async () => {
@@ -119,8 +121,10 @@ const GeneralCashApprovalDetail = () => {
           return id ? { id, role: step?.role || (idx === 0 ? 'manager' : 'hod') } : null;
         })
         .filter(Boolean);
-      await generalCashApprovalService.submit(id, { approverIds });
+      await generalCashApprovalService.submit(id, { approverIds, resubmitNote: resubmitNote.trim() });
       toast.success(resubmitCashApprovalMessage(ca));
+      setResubmitOpen(false);
+      setResubmitNote('');
       await load();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Resubmit failed');
@@ -202,7 +206,7 @@ const GeneralCashApprovalDetail = () => {
                   color="info"
                   startIcon={<SendIcon />}
                   disabled={actionLoading}
-                  onClick={handleResubmit}
+                  onClick={() => setResubmitOpen(true)}
                 >
                   Resubmit
                 </Button>
@@ -259,6 +263,29 @@ const GeneralCashApprovalDetail = () => {
           <Button onClick={() => setRejectOpen(false)}>Cancel</Button>
           <Button color="error" variant="contained" disabled={actionLoading} onClick={handleReject}>
             Reject
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={resubmitOpen} onClose={() => setResubmitOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Resubmit to {getResubmitDestinationLabel(ca)}</DialogTitle>
+        <DialogContent>
+          <TextField
+            fullWidth
+            multiline
+            minRows={3}
+            label="Reply: what did you change, and why?"
+            helperText="The approver sees this in the document, together with the list of changes."
+            value={resubmitNote}
+            onChange={(e) => setResubmitNote(e.target.value)}
+            inputProps={{ maxLength: 2000 }}
+            sx={{ mt: 1 }}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setResubmitOpen(false)}>Cancel</Button>
+          <Button variant="contained" startIcon={<SendIcon />} disabled={actionLoading} onClick={handleResubmit}>
+            Resubmit
           </Button>
         </DialogActions>
       </Dialog>

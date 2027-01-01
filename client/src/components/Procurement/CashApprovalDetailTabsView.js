@@ -22,6 +22,7 @@ import QuotationDetailView from './QuotationDetailView';
 import { formatPKR } from '../../utils/currency';
 import { resolveUploadPublicUrl, getCashApprovalCompanyLabel } from '../CashApprovals/cashApprovalGeneralDocumentUtils';
 import CashApprovalCompanyChip from '../CashApprovals/CashApprovalCompanyChip';
+import CashApprovalResubmissionPanel from '../CashApprovals/CashApprovalResubmissionPanel';
 import LineAttachmentsView from '../UtilityBill/LineAttachmentsView';
 
 import LightDocument from '../../theme/LightDocument';
@@ -72,6 +73,9 @@ const CashApprovalDetailTabsView = ({
     <>
       <Box sx={{ px: 2, pt: 1.5, pb: 0.5, '@media print': { display: 'none' } }} className="app-print-hide">
         <CashApprovalCompanyChip ca={cashApproval} />
+      </Box>
+      <Box sx={{ px: 2, pt: 1, '@media print': { display: 'none' } }}>
+        <CashApprovalResubmissionPanel ca={cashApproval} />
       </Box>
       <Tabs
         value={safeTabValue}

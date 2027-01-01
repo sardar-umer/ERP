@@ -46,6 +46,7 @@ const {
   applyGeneralResubmit,
   resolveGeneralResubmitTarget
 } = require('../utils/generalCashApproval');
+const { cleanResubmitNote } = require('../utils/cashApprovalResubmission');
 const { queryApproverCandidateUsers } = require('../utils/utilityBillApproverEligibility');
 const Employee = require('../models/hr/Employee');
 const Department = require('../models/hr/Department');
@@ -582,6 +583,12 @@ const cashApprovalCostCenterError = async (ca) => {
     : null;
 };
 
+/** The initiator's explanation, shown to the approvers with the changes */
+const setResubmitNote = (ca, body) => {
+  const note = cleanResubmitNote(body?.resubmitNote || body?.comments);
+  if (note) ca.$locals.resubmitNote = note;
+};
+
 const pushHistory = (ca, from, to, userId, comments, module, extra = {}) => {
   ca.workflowHistory.push({
     fromStatus: from,
@@ -826,6 +833,8 @@ const fullPopulate = (q) => q
   .populate('auditRejectedBy', 'firstName lastName email digitalSignature')
   .populate('auditObservations.addedBy', 'firstName lastName email')
   .populate('auditObservations.answeredBy', 'firstName lastName email')
+  .populate('resubmissions.returnedBy', 'firstName lastName email')
+  .populate('resubmissions.resubmittedBy', 'firstName lastName email')
   .populate('ceoApprovedBy', 'firstName lastName email employeeId digitalSignature')
   .populate('ceoForwardedBy', 'firstName lastName email employeeId digitalSignature')
   .populate('ceoReturnedBy', 'firstName lastName email')
@@ -1405,6 +1414,7 @@ router.put('/:id', authMiddleware, maybeGeneralMultipart, asyncHandler(async (re
     }
     const shouldResubmit = body.resubmit === true || body.resubmit === 'true';
     if (shouldResubmit) {
+      setResubmitNote(ca, { resubmitNote: body.resubmitNote });
       const resubmitTarget = resolveGeneralResubmitTarget(ca);
       const skipApproverIds = resubmitTarget.stage !== 'department';
       const approverIds = body.approverIds
@@ -1569,6 +1579,7 @@ router.put('/:id/submit', authMiddleware, asyncHandler(async (req, res) => {
   }
 
   if (isResubmit) {
+    setResubmitNote(ca, req.body);
     const previousStatus = ca.status;
     const target = await applyGeneralResubmit(ca, approverIds, getActorId(req), {
       buildChangeSummary: buildCAChangeSummary
@@ -1834,6 +1845,7 @@ router.put('/:id/send-to-audit', authMiddleware, asyncHandler(async (req, res) =
       });
     }
   }
+  setResubmitNote(ca, req.body);
   if (ca.status === 'Returned from Audit') {
     const snapshot = ca.auditSnapshotAtReturn;
     if (snapshot && (ca.items || []).length >= 0) {
@@ -1874,6 +1886,7 @@ router.put('/:id/resubmit-after-return', authMiddleware, asyncHandler(async (req
     });
   }
 
+  setResubmitNote(ca, req.body);
   if (isGeneralCashApproval(ca)) {
     if (!canManageGeneralCashApproval(req.user, ca)) {
       return res.status(403).json({ success: false, message: 'Not allowed to resubmit this cash approval' });
