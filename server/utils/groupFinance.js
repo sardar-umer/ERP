@@ -1,11 +1,13 @@
 /**
- * Group finance figures (all companies) shown on the President Dashboard and the CEO dashboard, so both always agree.
+ * Finance figures of the whole group, or of one company, shown on the President Dashboard and the CEO dashboard, so both
+ * always agree. One company is filtered as on the Finance dashboard.
  */
 const JournalEntry = require('../models/finance/JournalEntry');
 const Account = require('../models/finance/Account');
 const PlacementCompany = require('../models/hr/Company');
 const { payablePosition, openAmount } = require('./payablePosition');
 const { receivablePosition, overdueAmount } = require('./receivablePosition');
+const { companyQuery } = require('./financeCompanyContext');
 const { PK_TZ, pkParts, pkDate, pkDayEnd, pkFyStart } = require('./pakistanDay');
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -38,8 +40,10 @@ const CASH_ACCOUNT_FILTER = {
   ]
 };
 
-/** Group finance: cash & bank, P&L this month vs last, 12-month trend, receivables and payables — all companies */
-const groupFinance = async () => {
+/** Group finance: cash & bank, P&L this month vs last, 12-month trend, receivables and payables — all companies, or the given one */
+const groupFinance = async (company = null) => {
+  const q = (filters) => companyQuery(filters, company);
+  const jeMatch = (filters) => (company ? { ...filters, companyId: company._id } : filters);
   const months = lastMonths(12);
   const now = pkDayEnd(); // vouchers dated today count, as in the Finance reports
   const { y, m } = pkParts(now);
@@ -47,16 +51,16 @@ const groupFinance = async () => {
   const lastMonthStart = pkDate(y, m - 1, 1);
   const first = pkDate(months[0].y, months[0].m, 1);
 
-  const cashAccounts = await Account.find(CASH_ACCOUNT_FILTER).select('_id').lean();
+  const cashAccounts = await Account.find(q(CASH_ACCOUNT_FILTER)).select('name accountNumber').lean();
   const cashIds = cashAccounts.map((a) => a._id);
 
   // The days just before this month, as many as have passed in it: what the Finance dashboard compares "This month" with
   const previousTo = new Date(thisMonthStart.getTime() - 1);
   const previousFrom = new Date(previousTo.getTime() - (now.getTime() - thisMonthStart.getTime()));
 
-  const [plMonthly, plPrevious, cashMonthly, cashByCompany, payable, receivable, companies] = await Promise.all([
+  const [plMonthly, plPrevious, cashMonthly, cashSplit, payable, receivable, companies] = await Promise.all([
     JournalEntry.aggregate([
-      { $match: { status: 'posted', ...notClosingEntry, date: { $gte: first, $lte: now } } },
+      { $match: jeMatch({ status: 'posted', ...notClosingEntry, date: { $gte: first, $lte: now } }) },
       { $unwind: '$lines' },
       { $lookup: { from: 'accounts', localField: 'lines.account', foreignField: '_id', as: 'acc' } },
       { $unwind: '$acc' },
@@ -70,7 +74,7 @@ const groupFinance = async () => {
       }
     ]),
     JournalEntry.aggregate([
-      { $match: { status: 'posted', ...notClosingEntry, date: { $gte: previousFrom, $lte: previousTo } } },
+      { $match: jeMatch({ status: 'posted', ...notClosingEntry, date: { $gte: previousFrom, $lte: previousTo } }) },
       { $unwind: '$lines' },
       { $lookup: { from: 'accounts', localField: 'lines.account', foreignField: '_id', as: 'acc' } },
       { $unwind: '$acc' },
@@ -78,7 +82,7 @@ const groupFinance = async () => {
       { $group: { _id: '$acc.type', debit: { $sum: '$lines.debit' }, credit: { $sum: '$lines.credit' } } }
     ]),
     cashIds.length ? JournalEntry.aggregate([
-      { $match: { status: 'posted', date: { $lte: now } } },
+      { $match: jeMatch({ status: 'posted', date: { $lte: now } }) },
       { $unwind: '$lines' },
       { $match: { 'lines.account': { $in: cashIds } } },
       {
@@ -91,13 +95,14 @@ const groupFinance = async () => {
       }
     ]) : [],
     cashIds.length ? JournalEntry.aggregate([
-      { $match: { status: 'posted', date: { $lte: now } } },
+      { $match: jeMatch({ status: 'posted', date: { $lte: now } }) },
       { $unwind: '$lines' },
       { $match: { 'lines.account': { $in: cashIds } } },
-      { $group: { _id: '$companyId', balance: { $sum: { $subtract: ['$lines.debit', '$lines.credit'] } } } }
+      // One company: by bank and cash account instead
+      { $group: { _id: company ? '$lines.account' : '$companyId', balance: { $sum: { $subtract: ['$lines.debit', '$lines.credit'] } } } }
     ]) : [],
-    payablePosition({ q: (x) => x, jeMatch: (x) => x }, now),
-    receivablePosition({ q: (x) => x, jeMatch: (x) => x }, now),
+    payablePosition({ q, jeMatch }, now),
+    receivablePosition({ q, jeMatch }, now),
     PlacementCompany.find({}).select('name companyCode').lean()
   ]);
 
@@ -133,12 +138,15 @@ const groupFinance = async () => {
   const previousExpenses = r2(previousOf('Expense').debit - previousOf('Expense').credit);
 
   const companyName = new Map(companies.map((c) => [String(c._id), c.name]));
-  const cashCompanies = cashByCompany
-    .map((x) => ({ companyId: x._id || null, name: x._id ? (companyName.get(String(x._id)) || 'Unknown company') : 'No company set', balance: r2(x.balance) }))
+  const accountName = new Map(cashAccounts.map((a) => [String(a._id), a.name]));
+  const cashRows = cashSplit
+    .map((x) => (company
+      ? { accountId: x._id, name: accountName.get(String(x._id)) || 'Unknown account', balance: r2(x.balance) }
+      : { companyId: x._id || null, name: x._id ? (companyName.get(String(x._id)) || 'Unknown company') : 'No company set', balance: r2(x.balance) }))
     .filter((x) => Math.abs(x.balance) > 0.5)
     .sort((a, b) => b.balance - a.balance);
 
-  // Totals = the payable and receivable accounts of all companies, as in their Trial Balances; the bills and invoices
+  // Totals = the payable and receivable accounts, as in the Trial Balance; the bills and invoices
   // give what is overdue, as in the Aged reports
   // Payables: a bill not posted yet is not in the account, so it is not in "overdue" either but given on its own, and
   // advances booked on the account lower both. Overdue can then never be more than the total beside it.
@@ -148,10 +156,12 @@ const groupFinance = async () => {
   const apOverdue = overdueAmount(apPosted.map((b) => ({ dueDate: b.dueDate, balance: openAmount(b) })), now);
   const apOverdueCount = apUnpaid.filter((b) => overdueAmount([{ dueDate: b.dueDate, balance: openAmount(b) }], now) > 0).length;
   return {
+    company: company ? { _id: company._id, name: company.name } : null,
     cash: {
       total: current.cashBalance,
       previousMonthEnd: previous.cashBalance,
-      byCompany: cashCompanies
+      byCompany: company ? [] : cashRows,
+      byAccount: company ? cashRows : []
     },
     thisMonth: { revenue: current.revenue, expenses: current.expenses, netProfit: current.netProfit, cashIn: current.cashIn, cashOut: current.cashOut },
     lastMonth: { revenue: previous.revenue, expenses: previous.expenses, netProfit: previous.netProfit },
@@ -171,7 +181,8 @@ const groupFinance = async () => {
       notPosted: payable.notPosted,
       notPostedCount: payable.notPostedCount
     },
-    receivables: { total: receivable.ledger, count: receivable.count, overdue: receivable.overdue, overdueCount: receivable.overdueCount },
+    // Old invoices without a company count for the historical company while their vouchers do not: never more than the account
+    receivables: { total: receivable.ledger, count: receivable.count, overdue: Math.min(receivable.overdue, Math.max(0, receivable.ledger)), overdueCount: receivable.overdueCount },
     monthStart: thisMonthStart,
     lastMonthStart
   };

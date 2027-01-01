@@ -141,8 +141,8 @@ export const MoneyTooltip = ({ active, payload, label }) => {
 /** 12 months of revenue vs expenses with net profit, and cash at each month end */
 export const FinanceCard = ({ finance: f }) => (
   <Card
-    title="Group financial performance" icon={<ProfitIcon />} tone="#6366f1" delay={0.2}
-    subtitle="Last 12 months, all companies, from posted journals. YTD = financial year from 1 July"
+    title={f?.company ? 'Financial performance' : 'Group financial performance'} icon={<ProfitIcon />} tone="#6366f1" delay={0.2}
+    subtitle={`Last 12 months, ${f?.company?.name || 'all companies'}, from posted journals. YTD = financial year from 1 July`}
     action={<OpenLink to="/finance" label="Finance" />}
   >
     <PanelError panel={f} />
@@ -184,11 +184,12 @@ export const FinanceCard = ({ finance: f }) => (
 
 export const COMPANY_TONES = ['#0f766e', '#6366f1', '#0ea5e9', '#f59e0b', '#ec4899', '#a855f7', '#22c55e', '#ef4444'];
 
-/** Cash position: month-end trend, then where it sits by company */
+/** Cash position: month-end trend, then where it sits: by company, or by account when one company is chosen */
 export const CashCard = ({ finance: f }) => {
-  const total = f && !f.error ? f.cash.byCompany.reduce((t, c) => t + Math.max(0, c.balance), 0) : 0;
+  const rows = f && !f.error ? (f.company ? f.cash.byAccount : f.cash.byCompany) : [];
+  const total = rows.reduce((t, c) => t + Math.max(0, c.balance), 0);
   return (
-    <Card title="Cash position" icon={<CashIcon />} tone="#0f766e" delay={0.25} subtitle="Bank and cash at each month end, then by company" action={<OpenLink to="/finance/banking" label="Banking" />}>
+    <Card title="Cash position" icon={<CashIcon />} tone="#0f766e" delay={0.25} subtitle={f?.company ? `${f.company.name}: bank and cash at each month end, then by account` : 'Bank and cash at each month end, then by company'} action={<OpenLink to="/finance/banking" label="Banking" />}>
       <PanelError panel={f} />
       {f && !f.error && (
         <>
@@ -218,8 +219,8 @@ export const CashCard = ({ finance: f }) => {
             </Box>
           </Stack>
           <Stack gap={1.1}>
-            {f.cash.byCompany.map((c, i) => (
-              <Box key={c.companyId || c.name}>
+            {rows.map((c, i) => (
+              <Box key={c.accountId || c.companyId || c.name}>
                 <Stack direction="row" justifyContent="space-between" gap={1}>
                   <Typography sx={{ fontSize: 12.5, fontWeight: 600, color: INK }} noWrap title={c.name}>{c.name}</Typography>
                   <Typography sx={{ fontSize: 12.5, fontWeight: 800, color: c.balance < 0 ? 'accent.b91c1c' : INK, whiteSpace: 'nowrap' }}>{fmtCompact(c.balance)}</Typography>
@@ -229,7 +230,7 @@ export const CashCard = ({ finance: f }) => {
                 </Box>
               </Box>
             ))}
-            {f.cash.byCompany.length === 0 && <Typography sx={{ fontSize: 13, color: MUTED }}>No bank or cash balances posted yet.</Typography>}
+            {rows.length === 0 && <Typography sx={{ fontSize: 13, color: MUTED }}>No bank or cash balances posted yet.</Typography>}
           </Stack>
         </>
       )}

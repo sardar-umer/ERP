@@ -1,10 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Skeleton, Stack, TextField, Tooltip, Typography
+  Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, ListSubheader, MenuItem, Select, Skeleton, Stack, TextField, Tooltip, Typography
 } from '@mui/material';
 import { keyframes, alpha } from '@mui/material/styles';
 import {
-  AccountBalance as CashIcon, Event as EventIcon,
+  AccountBalance as CashIcon, Business as CompanyIcon, Event as EventIcon,
   Gavel as DecisionIcon, Groups as PeopleIcon, Groups2 as MeetingIcon, HomeWork as TajIcon, Engineering as ProjectIcon,
   Payments as PayIcon, Receipt as ReceivableIcon, Refresh as RefreshIcon, RequestQuote as PayableIcon, TaskAlt as OkIcon,
   TrendingUp as ProfitIcon, Place as PlaceIcon, ErrorOutline as AlertIcon, Schedule as ClockIcon
@@ -22,6 +22,7 @@ import {
   INK, MUTED, GRID, CHART_TOOLTIP, LINE, rise, grow, GLASS, fmtCompact, pct, change, Card, OpenLink, PanelError, Delta, HeroKpi, MoneyTooltip, FinanceCard, COMPANY_TONES, CashCard
 } from '../../components/Dashboard/groupFinanceCards';
 import { useAuth } from '../../contexts/AuthContext';
+import { useFinanceCompany } from '../../context/FinanceCompanyContext';
 import { isPresidentUser } from '../../utils/presidentAccess';
 import { PASTEL_BG, PASTEL_SHADOW, fmt, fmtShort, plural } from '../../components/ProjectManagement/mainProjectUi';
 import { useHealthStyle, ProgressRing } from '../../components/ProjectManagement/portfolioUi';
@@ -43,13 +44,54 @@ const greeting = () => {
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 };
 
-const Hero = ({ data, user, loading, onRefresh }) => {
+/** The President's portrait in a slowly turning teal-gold ring */
+const PresidentPortrait = () => (
+  <Box
+    sx={{
+      position: 'relative', flexShrink: 0, width: { xs: 84, sm: 112, md: 136 }, height: { xs: 84, sm: 112, md: 136 }, borderRadius: '50%', overflow: 'hidden',
+      boxShadow: (t) => (isDark(t) ? '0 12px 30px rgba(0,0,0,0.5)' : '0 12px 30px rgba(15,118,110,0.28)'), animation: `${rise} .6s both`
+    }}
+  >
+    <Box
+      sx={{
+        position: 'absolute', inset: 0, background: 'conic-gradient(#0f766e, #5eead4, #fbbf24, #b45309, #fbbf24, #5eead4, #0f766e)',
+        animation: `${spin} 14s linear infinite`, '@media (prefers-reduced-motion: reduce)': { animation: 'none' }
+      }}
+    />
+    {/* Cropped to head and shoulders */}
+    <Box
+      role="img" aria-label="President"
+      sx={{
+        position: 'absolute', inset: { xs: '3px', md: '4px' }, borderRadius: '50%', border: (t) => `3px solid ${isDark(t) ? '#13253b' : '#fff'}`,
+        background: `url(${process.env.PUBLIC_URL || ''}/images/president-image.jpg) 40% 12% / 145% no-repeat`, backgroundOrigin: 'border-box'
+      }}
+    />
+  </Box>
+);
+
+/** Whose finance figures are shown: the whole group or one company */
+const CompanySelect = ({ companies, value, onChange, busy }) => (
+  <Select
+    value={value} onChange={(e) => onChange(e.target.value)} displayEmpty size="small" inputProps={{ 'aria-label': 'Company for the finance figures' }}
+    startAdornment={busy ? <CircularProgress size={18} sx={{ mr: 1, flexShrink: 0 }} /> : <CompanyIcon sx={{ fontSize: 18, mr: 1, color: 'accent.0f766e' }} />}
+    renderValue={(id) => companies.find((c) => c._id === id)?.name || 'All companies'}
+    MenuProps={{ PaperProps: { sx: { maxHeight: 420, borderRadius: 3, mt: 0.5 } } }}
+    sx={{ ...GLASS, borderRadius: 3, width: { xs: '100%', sm: 280 }, minWidth: 0, fontSize: 13.5, fontWeight: 700, color: INK, '& fieldset': { border: 'none' } }}
+  >
+    <ListSubheader sx={{ lineHeight: '32px', fontSize: 11.5 }}>Show finance figures of</ListSubheader>
+    <MenuItem value="" sx={{ fontSize: 13.5, fontWeight: 800 }}>All companies</MenuItem>
+    {companies.map((c) => <MenuItem key={c._id} value={c._id} sx={{ fontSize: 13.5, whiteSpace: 'normal' }}>{c.name}</MenuItem>)}
+  </Select>
+);
+
+const Hero = ({ data, user, loading, onRefresh, companyId, onCompany, financeBusy }) => {
   const navigate = useNavigate();
   const f = data?.finance?.error ? null : data?.finance;
   const p = data?.people?.error ? null : data?.people;
   const a = data?.approvals?.error ? null : data?.approvals;
   const ag = data?.agenda?.error ? null : data?.agenda;
   const name = isPresidentUser(user) ? 'Honourable President' : (user?.firstName || 'President');
+  const scope = f?.company?.name || 'all companies';
   const todayCount = ag?.today?.length || 0;
   const atCeo = a?.totalAtCeo || 0;
 
@@ -66,28 +108,32 @@ const Hero = ({ data, user, loading, onRefresh }) => {
       ))}
       <Box sx={{ position: 'relative' }}>
         <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" alignItems={{ md: 'center' }} gap={1.5}>
-          <Box sx={{ minWidth: 0 }}>
-            <Stack direction="row" alignItems="center" gap={0.75}>
-              <Box sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: '#14b8a6', animation: `${livePulse} 2s infinite` }} />
-              <Typography sx={{ fontSize: 11, fontWeight: 800, letterSpacing: 1.5, textTransform: 'uppercase', color: 'accent.0f766e' }}>
-                President's Command Center · {dayjs().format('dddd, D MMMM YYYY')}
+          <Stack direction="row" alignItems="center" gap={{ xs: 1.5, sm: 2.5 }} sx={{ minWidth: 0 }}>
+            <PresidentPortrait />
+            <Box sx={{ minWidth: 0 }}>
+              <Stack direction="row" alignItems="center" gap={0.75}>
+                <Box sx={{ flexShrink: 0, width: 7, height: 7, borderRadius: '50%', bgcolor: '#14b8a6', animation: `${livePulse} 2s infinite` }} />
+                <Typography sx={{ fontSize: 11, fontWeight: 800, letterSpacing: 1.5, textTransform: 'uppercase', color: 'accent.0f766e' }}>
+                  President's Command Center · {dayjs().format('dddd, D MMMM YYYY')}
+                </Typography>
+              </Stack>
+              <Typography sx={{ fontSize: { xs: 24, md: 30 }, fontWeight: 900, color: INK, letterSpacing: -0.8, mt: 0.5 }}>
+                {greeting()}, {name}
               </Typography>
-            </Stack>
-            <Typography sx={{ fontSize: { xs: 24, md: 30 }, fontWeight: 900, color: INK, letterSpacing: -0.8, mt: 0.5 }}>
-              {greeting()}, {name}
-            </Typography>
-            <Typography sx={{ color: MUTED, fontSize: 14, mt: 0.25 }}>
-              {loading && !data ? 'Gathering the group\'s numbers…' : (
-                <>
-                  {todayCount ? `${plural(todayCount, 'engagement')} on your agenda today` : 'Nothing on your agenda today'}
-                  {' · '}
-                  {atCeo ? `${plural(atCeo, 'document')} waiting at the CEO office` : 'No documents waiting at the CEO office'}
-                  {p ? ` · ${p.headcount.toLocaleString('en-PK')} people across the group` : ''}
-                </>
-              )}
-            </Typography>
-          </Box>
-          <Stack direction="row" alignItems="center" gap={1} sx={{ flexShrink: 0 }}>
+              <Typography sx={{ color: MUTED, fontSize: 14, mt: 0.25 }}>
+                {loading && !data ? 'Gathering the group\'s numbers…' : (
+                  <>
+                    {todayCount ? `${plural(todayCount, 'engagement')} on your agenda today` : 'Nothing on your agenda today'}
+                    {' · '}
+                    {atCeo ? `${plural(atCeo, 'document')} waiting at the CEO office` : 'No documents waiting at the CEO office'}
+                    {p ? ` · ${p.headcount.toLocaleString('en-PK')} people across the group` : ''}
+                  </>
+                )}
+              </Typography>
+            </Box>
+          </Stack>
+          <Stack direction="row" alignItems="center" justifyContent="flex-end" flexWrap="wrap" gap={1} sx={{ flexShrink: 0 }}>
+            {data?.companies?.length > 0 && <CompanySelect companies={data.companies} value={companyId} onChange={onCompany} busy={financeBusy} />}
             {data?.generatedAt && (
               <Typography sx={{ fontSize: 12, color: MUTED }}>Updated {dayjs(data.generatedAt).format('h:mm A')}</Typography>
             )}
@@ -99,19 +145,19 @@ const Hero = ({ data, user, loading, onRefresh }) => {
           </Stack>
         </Stack>
 
-        <Box sx={{ mt: 2.25, display: 'grid', gap: 1.25, gridTemplateColumns: { xs: 'repeat(2, minmax(0,1fr))', sm: 'repeat(3, minmax(0,1fr))', lg: 'repeat(6, minmax(0,1fr))' } }}>
+        <Box sx={{ mt: 2.25, opacity: financeBusy ? 0.5 : 1, transition: 'opacity .2s', display: 'grid', gap: 1.25, gridTemplateColumns: { xs: 'repeat(2, minmax(0,1fr))', sm: 'repeat(3, minmax(0,1fr))', lg: 'repeat(6, minmax(0,1fr))' } }}>
           {!data ? Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} variant="rounded" height={96} sx={{ borderRadius: 3, bgcolor: 'var(--sgc-glass, rgba(255,255,255,0.5))' }} />) : (
             <>
               <HeroKpi
                 label="Cash & bank" value={f?.cash.total} tone="#0f766e" icon={<CashIcon />} delay={0}
                 delta={f && <Delta value={change(f.cash.total, f.cash.previousMonthEnd)} suffix="vs last month end" />}
-                hint="Balance of every bank and cash account, all companies, from posted journals"
+                hint={`Balance of every bank and cash account, ${scope}, from posted journals`}
                 onClick={() => navigate('/finance')}
               />
               <HeroKpi
                 label="Revenue MTD" value={f?.thisMonth.revenue} tone="#6366f1" icon={<ProfitIcon />} delay={0.05}
                 delta={f && <Delta value={change(f.thisMonth.revenue, f.previousPeriod.revenue)} suffix="vs previous period" />}
-                hint="Posted revenue this month, all companies. Compared with the same number of days just before this month"
+                hint={`Posted revenue this month, ${scope}. Compared with the same number of days just before this month`}
               />
               <HeroKpi
                 label="Profit MTD" value={f?.thisMonth.netProfit} tone={f?.thisMonth.netProfit < 0 ? '#ef4444' : '#22c55e'} icon={<PayIcon />} delay={0.1}
@@ -120,18 +166,18 @@ const Hero = ({ data, user, loading, onRefresh }) => {
               />
               <HeroKpi
                 label="Receivables" value={f?.receivables.total} tone="#0ea5e9" icon={<ReceivableIcon />} delay={0.15}
-                note={f && (f.receivables.overdue ? `${fmtCompact(f.receivables.overdue)} overdue` : `${plural(f.receivables.count, 'open invoice')}`)}
-                hint="What customers owe all companies: the receivable accounts, as in the Trial Balance"
+                note={f && (f.receivables.overdue ? `${fmtCompact(f.receivables.overdue)} overdue` : f.receivables.total > 0 ? plural(f.receivables.count, 'open invoice') : 'Nothing owed in the books')}
+                hint={`What customers owe ${scope}: the receivable accounts, as in the Trial Balance`}
                 onClick={() => navigate('/finance/aged-receivables')}
               />
               <HeroKpi
                 label="Payables" value={f?.payables.total} tone="#f59e0b" icon={<PayableIcon />} delay={0.2}
                 note={f && (f.payables.overdue ? `${fmtCompact(f.payables.overdue)} overdue` : `${plural(f.payables.count, 'open bill')}`)}
-                hint={`What all companies owe vendors: the Accounts Payable accounts, as in the Trial Balance${f?.payables.notPostedCount ? `. ${plural(f.payables.notPostedCount, 'more bill')} of ${fmtCompact(f.payables.notPosted)} not posted to the books yet` : ''}`}
+                hint={`What ${scope} ${f?.company ? 'owes' : 'owe'} vendors: the Accounts Payable accounts, as in the Trial Balance${f?.payables.notPostedCount ? `. ${plural(f.payables.notPostedCount, 'more bill')} of ${fmtCompact(f.payables.notPosted)} not posted to the books yet` : ''}`}
                 onClick={() => navigate('/finance/aged-payables')}
               />
               <HeroKpi
-                label="People" value={p?.headcount} money={false} tone="#ec4899" icon={<PeopleIcon />} delay={0.25}
+                label={f?.company ? 'People (group)' : 'People'} value={p?.headcount} money={false} tone="#ec4899" icon={<PeopleIcon />} delay={0.25}
                 note={p && `+${p.joinedThisMonth} joined · −${p.leftThisMonth} left this month`}
                 hint="Active employees across all companies"
                 onClick={() => navigate('/hr/employees')}
@@ -670,11 +716,12 @@ const buildAlerts = (d) => {
   if (!d) return [];
   const out = [];
   const f = d.finance?.error ? null : d.finance;
+  const who = f?.company?.name;
   const a = d.approvals?.error ? null : d.approvals;
   const pr = d.projects?.error ? null : d.projects;
-  if (f && f.thisMonth.netProfit < 0) out.push({ tone: 'error', text: `The group is running at a loss this month (${fmtCompact(f.thisMonth.netProfit)})` });
-  if (f && f.payables.overdueCount) out.push({ tone: 'warning', text: `${plural(f.payables.overdueCount, 'vendor bill')} past due — ${fmtCompact(f.payables.overdue)}` });
-  if (f && f.receivables.overdueCount) out.push({ tone: 'warning', text: `${fmtCompact(f.receivables.overdue)} owed by customers is overdue` });
+  if (f && f.thisMonth.netProfit < 0) out.push({ tone: 'error', text: `${who || 'The group'} is running at a loss this month (${fmtCompact(f.thisMonth.netProfit)})` });
+  if (f && f.payables.overdue > 0) out.push({ tone: 'warning', text: `${plural(f.payables.overdueCount, 'vendor bill')} past due — ${fmtCompact(f.payables.overdue)}${who ? ` · ${who}` : ''}` });
+  if (f && f.receivables.overdue > 0) out.push({ tone: 'warning', text: `${fmtCompact(f.receivables.overdue)} owed by customers is overdue${who ? ` · ${who}` : ''}` });
   const stale = a ? DECISION_KINDS.reduce((t, k) => t + (a[k.key]?.weekOld || 0), 0) : 0;
   if (stale) out.push({ tone: 'error', text: `${plural(stale, 'document')} waiting a week or more for approval` });
   const overBudget = pr?.overBudgetCount || 0;
@@ -689,6 +736,44 @@ const PresidentDashboard = () => {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  const { setSelectedCompanyId } = useFinanceCompany();
+  // '' = all companies. The chosen company's finance figures replace the group's in every finance card
+  const [companyId, setCompanyId] = useState('');
+  const [companyFinance, setCompanyFinance] = useState(null);
+  const [financeBusy, setFinanceBusy] = useState(false);
+  const financeCall = useRef(0);
+
+  const loadCompany = useCallback(async (id) => {
+    financeCall.current += 1;
+    const thisCall = financeCall.current;
+    if (!id) {
+      setFinanceBusy(false);
+      setCompanyFinance(null);
+      return;
+    }
+    setFinanceBusy(true);
+    setError('');
+    try {
+      const res = await api.get('/president-dashboard/finance', { params: { companyId: id } });
+      if (thisCall !== financeCall.current) return; // another company was chosen meanwhile
+      setCompanyFinance(res.data.data.finance);
+    } catch (err) {
+      if (thisCall !== financeCall.current) return;
+      // Back to all companies, so no figure is shown under the wrong name
+      setCompanyId('');
+      setCompanyFinance(null);
+      setSelectedCompanyId('all');
+      setError(err.response?.data?.message || 'Could not load the finance figures of this company');
+    }
+    setFinanceBusy(false);
+  }, [setSelectedCompanyId]);
+
+  const chooseCompany = (id) => {
+    setCompanyId(id);
+    setSelectedCompanyId(id || 'all'); // the Finance pages opened from here show the same company
+    loadCompany(id);
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -705,7 +790,9 @@ const PresidentDashboard = () => {
 
   useEffect(() => { load(); }, [load]);
 
-  const alerts = useMemo(() => buildAlerts(data), [data]);
+  const shown = useMemo(() => (data && companyFinance ? { ...data, finance: companyFinance } : data), [data, companyFinance]);
+  const alerts = useMemo(() => buildAlerts(shown), [shown]);
+  const refresh = () => { load(); loadCompany(companyId); };
 
   return (
     <Box
@@ -716,7 +803,7 @@ const PresidentDashboard = () => {
         '& .MuiTypography-noWrap': { whiteSpace: { xs: 'normal', sm: 'nowrap' } }
       }}
     >
-      <Hero data={data} user={user} loading={loading} onRefresh={load} />
+      <Hero data={shown} user={user} loading={loading} onRefresh={refresh} companyId={companyId} onCompany={chooseCompany} financeBusy={financeBusy} />
 
       {error && <Alert severity="error" sx={{ mb: 2, borderRadius: 3 }} action={<Button color="inherit" size="small" onClick={load}>Retry</Button>}>{error}</Alert>}
 
@@ -752,9 +839,9 @@ const PresidentDashboard = () => {
               <ExecutiveCeoPaymentsSection showIpcTab />
             </Stack>
           </Box>
-          <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: 'minmax(0,1fr)', lg: 'minmax(0,1.6fr) minmax(0,1fr)' } }}>
-            <FinanceCard finance={data.finance} />
-            <CashCard finance={data.finance} />
+          <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: 'minmax(0,1fr)', lg: 'minmax(0,1.6fr) minmax(0,1fr)' }, opacity: financeBusy ? 0.5 : 1, transition: 'opacity .2s' }}>
+            <FinanceCard finance={shown.finance} />
+            <CashCard finance={shown.finance} />
           </Box>
           <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: 'minmax(0,1fr)', lg: 'repeat(2, minmax(0,1fr))' } }}>
             <ProjectsCard projects={data.projects} />

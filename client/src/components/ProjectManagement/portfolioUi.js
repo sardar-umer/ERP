@@ -30,7 +30,7 @@ export const useCountUp = (value, duration = 1200) => {
     const begin = from.current;
     let raf;
     const tick = (t) => {
-      const p = Math.min(1, (t - start) / duration);
+      const p = Math.min(1, Math.max(0, (t - start) / duration)); // the first frame can carry a time before `start`
       const eased = 1 - (1 - p) ** 3;
       setN(begin + (value - begin) * eased);
       if (p < 1) raf = requestAnimationFrame(tick);
