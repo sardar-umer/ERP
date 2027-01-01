@@ -1496,6 +1496,8 @@ router.put('/journal-entries/:id/signed-document',
     await entry.save();
 
     // Cash-approval BPV/CPV: sync Advance Issued once posted and every finance authority has signed.
+    // Only from the step before it: a voucher marked late (settlement, settled, completed) must not move the approval back.
+    // Only general ones: a procurement approval's first voucher is the expense entry, its payment is made by Issue Advance.
     if (signedDocumentStatus === 'signed') {
       const linkedCashApproval = await CashApproval.findOne({
         $or: [
@@ -1505,11 +1507,20 @@ router.put('/journal-entries/:id/signed-document',
       });
       const freshEntry = await JournalEntry.findById(entry._id).select('status').lean();
       if (
-        linkedCashApproval &&
+        linkedCashApproval?.originatingModule === 'general' &&
         freshEntry?.status === 'posted' &&
-        linkedCashApproval.status !== 'Advance Issued' &&
+        (linkedCashApproval.status === 'Finance Authority Approved'
+          || (linkedCashApproval.status === 'Pending Finance' && !linkedCashApproval.advanceIssuedAt)) &&
         !pendingCashApprovalSignatures(linkedCashApproval).length
       ) {
+        linkedCashApproval.workflowHistory.push({
+          fromStatus: linkedCashApproval.status,
+          toStatus: 'Advance Issued',
+          changedBy: req.user._id,
+          changedAt: new Date(),
+          comments: `Voucher ${entry.entryNumber} marked as signed`,
+          module: 'Finance'
+        });
         linkedCashApproval.status = 'Advance Issued';
         if (!linkedCashApproval.advanceIssuedAt) linkedCashApproval.advanceIssuedAt = new Date();
         if (!linkedCashApproval.advanceIssuedBy) linkedCashApproval.advanceIssuedBy = req.user._id;
@@ -11452,6 +11463,7 @@ router.get('/vendor-payments',
       .select('billNumber vendor payments amountPaid totalAmount department')
       .sort({ 'payments.paymentDate': -1 })
       .lean();
+    const voucherByPayment = await require('../utils/apPaymentVouchers').findBillPaymentVouchers(records);
 
     const payments = [];
     for (const bill of records) {
@@ -11476,7 +11488,8 @@ router.get('/vendor-payments',
           paymentMethod: p.paymentMethod,
           reference: p.reference,
           department: bill.department,
-          billId: bill._id
+          billId: bill._id,
+          voucher: voucherByPayment.get(String(p._id)) || null
         });
       }
     }

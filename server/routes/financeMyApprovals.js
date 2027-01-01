@@ -24,6 +24,8 @@ const BankReconciliationStatement = require('../models/finance/BankReconciliatio
 require('../models/User');
 require('../models/hr/Supplier');
 require('../models/finance/AccountsPayable');
+const PurchaseOrder = require('../models/procurement/PurchaseOrder');
+const GoodsReceive = require('../models/procurement/GoodsReceive');
 
 const router = express.Router();
 
@@ -32,6 +34,35 @@ const idOf = (v) => String(v?._id || v || '');
 const userName = (u) => (u && typeof u === 'object'
   ? [u.firstName, u.lastName].filter(Boolean).join(' ').trim() || u.email || ''
   : '');
+
+/**
+ * PO numbers behind vendor bills: from the GRNs on the bill, or from the GRN / PO the bill was made from.
+ * Returns bill id → [PO numbers]; bills without a PO (utility, manual…) are left out.
+ */
+const poNumbersByBill = async (bills) => {
+  const grnIdsOf = (b) => [
+    ...(b.linkedGRNs || []).map((g) => idOf(g.grnId)),
+    b.referenceType === 'grn' ? idOf(b.referenceId) : ''
+  ].filter(Boolean);
+  const grnIds = [...new Set(bills.flatMap(grnIdsOf))];
+  const grns = grnIds.length
+    ? await GoodsReceive.find({ _id: { $in: grnIds } }).select('purchaseOrder poNumber').lean()
+    : [];
+  const grnById = new Map(grns.map((g) => [idOf(g), g]));
+  const poIdsOf = (b) => [
+    ...(b.linkedGRNs || []).map((g) => idOf(g.poId)),
+    ...grnIdsOf(b).map((id) => idOf(grnById.get(id)?.purchaseOrder)),
+    b.referenceType === 'purchase_order' ? idOf(b.referenceId) : ''
+  ].filter(Boolean);
+  const poIds = [...new Set(bills.flatMap(poIdsOf))];
+  const pos = poIds.length ? await PurchaseOrder.find({ _id: { $in: poIds } }).select('orderNumber').lean() : [];
+  const poById = new Map(pos.map((po) => [idOf(po), po.orderNumber]));
+  return new Map(bills.map((b) => [idOf(b), [...new Set([
+    ...poIdsOf(b).map((id) => poById.get(id)),
+    ...(b.linkedGRNs || []).map((g) => g.poNumber),
+    ...grnIdsOf(b).map((id) => grnById.get(id)?.poNumber)
+  ].filter(Boolean))]]).filter(([, numbers]) => numbers.length));
+};
 
 /**
  * Document types with finance authority signatures.
@@ -44,12 +75,18 @@ const TYPES = [
     model: ApPaymentApplication,
     pending: { workflowStatus: 'pending_authority' },
     populate: [
-      { path: 'accountsPayableId', select: 'billNumber vendor' },
-      { path: 'bills.billId', select: 'billNumber vendor' },
+      { path: 'accountsPayableId', select: 'billNumber vendor referenceType referenceId linkedGRNs' },
+      { path: 'bills.billId', select: 'billNumber vendor referenceType referenceId linkedGRNs' },
       { path: 'journalEntryId', select: 'entryNumber' }
     ],
     approve: (id) => `/finance/ap-payment-applications/${id}/finance-approve`,
     reject: (id) => `/finance/ap-payment-applications/${id}/finance-reject`,
+    // The POs the paid bills belong to
+    prepare: async (docs) => {
+      const billsOf = (d) => [d.accountsPayableId, ...(d.bills || []).map((b) => b.billId)].filter((b) => b?._id);
+      const numbers = await poNumbersByBill(docs.flatMap(billsOf));
+      docs.forEach((d) => { d.poNumbers = [...new Set(billsOf(d).flatMap((b) => numbers.get(idOf(b)) || []))]; });
+    },
     describe: (d) => ({
       // One bill (accountsPayableId) or several paid together (bills[])
       number: d.billNumber || d.accountsPayableId?.billNumber
@@ -57,6 +94,7 @@ const TYPES = [
       party: d.accountsPayableId?.vendor?.name
         || [...new Set((d.bills || []).map((b) => b.billId?.vendor?.name).filter(Boolean))].join(', '),
       amount: d.amount,
+      detail: (d.poNumbers || []).join(', '),
       voucherId: idOf(d.journalEntryId),
       voucherNumber: d.journalEntryId?.entryNumber || ''
     })
@@ -87,14 +125,18 @@ const TYPES = [
     label: 'Vendor advance',
     model: VendorAdvance,
     pending: { voucherWorkflowStatus: 'pending_authority' },
-    populate: [{ path: 'journalEntryId', select: 'entryNumber' }],
+    populate: [
+      { path: 'journalEntryId', select: 'entryNumber' },
+      // The PO being paid (stays empty when the advance is not for a PO)
+      { path: 'referenceId', model: 'PurchaseOrder', select: 'orderNumber' }
+    ],
     approve: (id) => `/finance/vendor-advances/${id}/finance-approve`,
     reject: (id) => `/finance/vendor-advances/${id}/finance-reject`,
     describe: (d) => ({
       number: d.journalEntryId?.entryNumber || d.reference || '',
       party: d.vendor?.name || '',
       amount: d.amount,
-      detail: d.reference || '',
+      detail: [d.referenceId?.orderNumber, d.reference].filter(Boolean).join(' · '),
       voucherId: idOf(d.journalEntryId),
       voucherNumber: d.journalEntryId?.entryNumber || ''
     })
@@ -249,6 +291,7 @@ const itemsForType = async (cfg, userId, { seeAll = false } = {}) => {
     .sort({ updatedAt: -1 });
   cfg.populate.forEach((p) => { query = query.populate(p); });
   const docs = await query.lean();
+  if (cfg.prepare) await cfg.prepare(docs);
 
   // Names of the assigned signers (shown as "Waiting on …" for documents that aren't this user's)
   const signerNames = new Map();

@@ -34,6 +34,7 @@ import { isGeneralModuleCashApproval, printGeneralCashApproval } from '../../com
 import CashApprovalAdvancePaymentDialog from '../../components/CashApprovals/CashApprovalAdvancePaymentDialog';
 import CashApprovalPaymentFieldsView from '../../components/CashApprovals/CashApprovalPaymentFieldsView';
 import { useCashApprovalPaymentFields } from '../../components/CashApprovals/useCashApprovalPaymentFields';
+import MarkVoucherSignedButton from '../../components/Finance/MarkVoucherSignedButton';
 import NarrationTableCell from '../../components/common/NarrationTableCell';
 import { getCashApprovalNarrationDisplay } from '../../utils/documentNarrationDisplay';
 import LineAttachmentCell from '../../components/common/LineAttachmentCell';
@@ -160,6 +161,24 @@ const EMPTY_FORM = {
   expectedPurchaseDate: '', deliveryAddress: '', priority: 'Urgent',
   items: [emptyCashApprovalLine()],
   shippingCost: 0, notes: '', costCenter: '', costCenterLock: ''
+};
+
+/**
+ * The approval's voucher can be marked signed: every finance authority has signed it and it is not marked yet.
+ * A procurement approval's first voucher is the expense entry, so there it waits for Issue Advance (the payment voucher).
+ */
+const canMarkCaVoucherSigned = (ca) => {
+  const voucher = ca?.voucherEntryId;
+  if (!voucher?._id || ['reversed', 'cancelled'].includes(voucher.status) || ['Cancelled', 'Rejected'].includes(ca.status)) return false;
+  if (voucher.signedDocumentStatus === 'signed' && voucher.signedDocumentAt) return false;
+  if (!isGeneralModuleCashApproval(ca) && !ca.advanceIssuedAt) return false;
+  const assigned = ['accountsOfficerUser', 'accountsManagerUser', 'financeControllerUser']
+    .filter((key) => ca.financeApprovalAuthorities?.[key]);
+  if (!assigned.length) return voucher.status === 'posted';
+  const approved = (ca.financeAuthorityApprovals || [])
+    .filter((a) => String(a?.decision || 'approved').trim() !== 'rejected')
+    .map((a) => String(a?.authorityKey || '').trim());
+  return assigned.every((key) => approved.includes(key));
 };
 
 // ─── Main Component ───────────────────────────────────────────────────────────
@@ -309,9 +328,10 @@ const CashApprovalsPage = ({ embedCaId = null, embedViewCaId = null, onEmbedClos
   }, []);
 
   // ─── Load data ──────────────────────────────────────────────────────────────
-  const loadCashApprovals = useCallback(async () => {
+  // quiet === true keeps the list (and its scroll position) on screen while it refreshes
+  const loadCashApprovals = useCallback(async (quiet) => {
     try {
-      setLoading(true);
+      if (quiet !== true) setLoading(true);
       const res = await procurementService.getCashApprovals({
         page: page + 1,
         limit: rowsPerPage,
@@ -1647,6 +1667,24 @@ const CashApprovalsPage = ({ embedCaId = null, embedViewCaId = null, onEmbedClos
                   <TableCell>{formatDate(ca.expectedPurchaseDate)}</TableCell>
                   <TableCell>
                     <Chip label={ca.status} size="small" color={getCaStatusChipColor(ca.status)} />
+                    {isFinanceModule && ca.voucherEntryId?.signedDocumentStatus === 'signed' && ca.voucherEntryId.signedDocumentAt && (
+                      <Tooltip title={[`Marked signed on ${formatDate(ca.voucherEntryId.signedDocumentAt)}`, ca.voucherEntryId.signedBySignatory].filter(Boolean).join(' · ')}>
+                        <Typography variant="caption" color="success.main" sx={{ display: 'block', mt: 0.25, whiteSpace: 'nowrap' }}>
+                          {ca.voucherEntryId.entryNumber} signed
+                        </Typography>
+                      </Tooltip>
+                    )}
+                    {isFinanceModule && canMarkCaVoucherSigned(ca) && (
+                      <Box>
+                        <MarkVoucherSignedButton
+                          vouchers={[ca.voucherEntryId]}
+                          details={`${ca.caNumber}, ${formatPKR(ca.voucherEntryId.totalDebits || ca.totalAmount)}.${ca.status === 'Finance Authority Approved'
+                            ? ' The cash approval then moves to Advance Issued.'
+                            : ''}`}
+                          onDone={() => { loadCashApprovals(true); loadStatistics(); }}
+                        />
+                      </Box>
+                    )}
                   </TableCell>
                   <TableCell>
                     <Chip label={ca.priority} size="small" color={getPriorityColor(ca.priority)} />

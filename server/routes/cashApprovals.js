@@ -813,7 +813,7 @@ const fullPopulate = (q) => q
   .populate('financeApprovalAuthorities.accountsManagerUser', 'firstName lastName email employeeId digitalSignature')
   .populate('financeApprovalAuthorities.financeControllerUser', 'firstName lastName email employeeId digitalSignature')
   .populate('financeAuthorityApprovals.approver', 'firstName lastName email employeeId digitalSignature')
-  .populate('voucherEntryId', 'entryNumber date status totalDebits totalCredits reference description')
+  .populate('voucherEntryId', 'entryNumber date status totalDebits totalCredits reference description signedDocumentStatus signedDocumentAt signedBySignatory')
   .populate('financeRejectedBy', 'firstName lastName email')
   .populate('financeAuthoritiesAssignedBy', 'firstName lastName email')
   .populate('authorityApprovedBy', 'firstName lastName email employeeId digitalSignature')

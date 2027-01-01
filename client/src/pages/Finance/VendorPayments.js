@@ -2,18 +2,20 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box, Typography, Paper, Table, TableBody, TableCell, TableContainer,
   TableHead, TableRow, Chip, CircularProgress, Alert, TextField, Grid,
-  InputAdornment, Card, CardContent, Button, Stack
+  InputAdornment, Card, CardContent, Button, Stack, Tooltip
 } from '@mui/material';
 import {
   Search as SearchIcon, AccountBalance as BankIcon,
   Refresh as RefreshIcon, Payment as PaymentIcon,
   Add as AddIcon
 } from '@mui/icons-material';
+import { Link as RouterLink } from 'react-router-dom';
 import api from '../../services/api';
 import FinanceCompanyPageHeader from '../../components/Finance/FinanceCompanyPageHeader';
 import { useFinanceCompanyReload } from '../../hooks/useFinanceCompanyReload';
 import { useFinanceCompany } from '../../context/FinanceCompanyContext';
 import QuickbooksPayBillsModal from '../../components/Finance/QuickbooksPayBillsModal';
+import MarkVoucherSignedButton from '../../components/Finance/MarkVoucherSignedButton';
 import useClientPagination from '../../hooks/useClientPagination';
 
 const METHOD_COLORS = {
@@ -29,8 +31,9 @@ export default function VendorPayments() {
   const [filters, setFilters] = useState({ fromDate: '', toDate: '', search: '' });
   const [payBillsModalOpen, setPayBillsModalOpen] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  // quiet === true keeps the list (and its scroll position) on screen while it refreshes
+  const load = useCallback(async (quiet) => {
+    if (quiet !== true) setLoading(true);
     setError('');
     try {
       const params = {};
@@ -128,7 +131,7 @@ export default function VendorPayments() {
           <Table size="small">
             <TableHead>
               <TableRow sx={{ bgcolor: 'secondary.main' }}>
-                {['Payment Date', 'Bill #', 'Vendor', 'Method', 'Reference', 'Amount Paid'].map(h => (
+                {['Payment Date', 'Bill #', 'Vendor', 'Method', 'Reference', 'Voucher', 'Signed', 'Amount Paid'].map(h => (
                   <TableCell key={h} sx={{ color: 'secondary.contrastText', fontWeight: 700 }}>{h}</TableCell>
                 ))}
               </TableRow>
@@ -136,7 +139,7 @@ export default function VendorPayments() {
             <TableBody>
               {data.payments.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} align="center" sx={{ py: 4, color: 'text.disabled' }}>
+                  <TableCell colSpan={8} align="center" sx={{ py: 4, color: 'text.disabled' }}>
                     No vendor payments found for selected criteria
                   </TableCell>
                 </TableRow>
@@ -157,6 +160,31 @@ export default function VendorPayments() {
                     </TableCell>
                     <TableCell><Typography variant="body2" color="text.secondary">{p.reference || '—'}</Typography></TableCell>
                     <TableCell>
+                      {p.voucher ? p.voucher.vouchers.map((v) => (
+                        <RouterLink key={v._id} to={`/finance/vouchers/${v._id}`} style={{ display: 'block', fontSize: 13, whiteSpace: 'nowrap' }}>
+                          {v.entryNumber}
+                        </RouterLink>
+                      )) : '—'}
+                    </TableCell>
+                    <TableCell>
+                      {!p.voucher ? '—' : p.voucher.unsignedVouchers.length === 0 ? (
+                        <Tooltip title={[`Marked signed on ${fmtDate(p.voucher.signedAt)}`, p.voucher.signedBy].filter(Boolean).join(' · ')}>
+                          <Chip label="Signed" size="small" color="success" />
+                        </Tooltip>
+                      ) : (
+                        <Stack alignItems="flex-start">
+                          <Chip label="Not signed" size="small" variant="outlined" />
+                          <MarkVoucherSignedButton
+                            vouchers={p.voucher.unsignedVouchers}
+                            details={`${p.vendorName}, ${fmt(p.voucher.amount)}.${p.voucher.billCount > 1
+                              ? ` This voucher pays ${p.voucher.billCount} bills; all of them will show as signed.`
+                              : ''}`}
+                            onDone={() => load(true)}
+                          />
+                        </Stack>
+                      )}
+                    </TableCell>
+                    <TableCell>
                       <Typography variant="body2" fontWeight={700} color="primary.dark">{fmt(p.amount)}</Typography>
                     </TableCell>
                   </TableRow>
@@ -164,7 +192,7 @@ export default function VendorPayments() {
               )}
               {data.payments.length > 0 && (
                 <TableRow sx={{ bgcolor: 'grey.100' }}>
-                  <TableCell colSpan={5} sx={{ fontWeight: 700 }}>Total Disbursed ({data.count} payments)</TableCell>
+                  <TableCell colSpan={7} sx={{ fontWeight: 700 }}>Total Disbursed ({data.count} payments)</TableCell>
                   <TableCell sx={{ fontWeight: 800, color: 'primary.dark' }}>{fmt(data.totalAmount)}</TableCell>
                 </TableRow>
               )}

@@ -52,7 +52,7 @@ import { useFinanceCompany } from '../../context/FinanceCompanyContext';
 import AddAccountDialog from '../../components/Finance/AddAccountDialog';
 import { formatPKR } from '../../utils/currency';
 import { formatPoPaymentTerms } from '../../utils/poAdvance';
-import { SIGNATORY_OPTIONS } from '../../utils/voucherSignatories';
+import MarkVoucherSignedButton from '../../components/Finance/MarkVoucherSignedButton';
 import { fetchPayFromAccounts, formatPayFromAccountLabel } from '../../utils/payFromAccounts';
 import ComparativeStatementView from '../../components/Procurement/ComparativeStatementView';
 import QuotationDetailView from '../../components/Procurement/QuotationDetailView';
@@ -100,9 +100,6 @@ const formatDateForPrint = (date) => {
   if (Number.isNaN(d.getTime())) return '—';
   return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 };
-
-/** Today in Pakistan as YYYY-MM-DD */
-const pkToday = () => new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
 /** Every finance authority has signed, and a voucher of this advance is not marked signed yet */
 const canMarkVoucherSigned = (a) =>
@@ -912,28 +909,6 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
     }
   };
 
-  // Mark the advance's voucher(s) signed here instead of in Bank Reconciliation; the server approves the PO when it is covered
-  const [signDialog, setSignDialog] = useState(null);
-  const saveVoucherSigned = async () => {
-    const { advance, signedOn, signatory } = signDialog;
-    setSignDialog((d) => ({ ...d, saving: true, error: '' }));
-    try {
-      for (const voucher of advance.unsignedVouchers) {
-        await api.put(`/finance/journal-entries/${voucher._id}/signed-document`, {
-          signedDocumentStatus: 'signed',
-          signedDocumentAt: `${signedOn}T12:00:00+05:00`,
-          signedBySignatory: signatory
-        });
-      }
-      toast.success(`${advance.unsignedVouchers.map((v) => v.entryNumber).join(' and ')} marked as signed`);
-      setSignDialog(null);
-    } catch (err) {
-      setSignDialog((d) => (d ? { ...d, saving: false, error: err.response?.data?.message || 'Could not mark the voucher as signed' } : d));
-    }
-    loadAdvancesForVendor(selectedVendor?._id || null);
-    loadPoQueue();
-  };
-
   const preparePaymentFromQueue = (row) => {
     setSelectedPo(null);
     const v = vendors.find((x) => String(x._id) === String(row.vendor?._id));
@@ -1554,39 +1529,6 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
       </Paper>
       )}
 
-      <Dialog open={Boolean(signDialog)} onClose={() => !signDialog?.saving && setSignDialog(null)} fullWidth maxWidth="xs">
-        <DialogTitle>Mark voucher as signed</DialogTitle>
-        <DialogContent>
-          <Typography variant="body2" sx={{ mb: 2 }}>
-            <strong>{(signDialog?.advance.unsignedVouchers || []).map((v) => v.entryNumber).join(' and ')}</strong>
-            {` — ${signDialog?.advance.vendor?.name || 'Vendor'}, ${formatPKR(signDialog?.advance.amount || 0)}.`}
-            {signDialog?.advance.linkedPoNumber
-              ? ` ${signDialog.advance.linkedPoNumber} is approved automatically once its signed advances cover the amount due.`
-              : ''}
-          </Typography>
-          {signDialog?.error && <Alert severity="error" sx={{ mb: 2 }}>{signDialog.error}</Alert>}
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField
-              label="Signed date" type="date" fullWidth value={signDialog?.signedOn || ''}
-              InputLabelProps={{ shrink: true }} inputProps={{ max: pkToday() }}
-              onChange={(e) => setSignDialog((d) => ({ ...d, signedOn: e.target.value }))}
-            />
-            <TextField
-              select label="Signed by" fullWidth value={signDialog?.signatory || ''}
-              onChange={(e) => setSignDialog((d) => ({ ...d, signatory: e.target.value }))}
-            >
-              {SIGNATORY_OPTIONS.map((o) => <MenuItem key={o.value} value={o.value}>{o.label}</MenuItem>)}
-            </TextField>
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setSignDialog(null)} disabled={signDialog?.saving}>Cancel</Button>
-          <Button variant="contained" color="success" onClick={saveVoucherSigned} disabled={signDialog?.saving || !signDialog?.signedOn}>
-            {signDialog?.saving ? 'Saving…' : 'Mark as signed'}
-          </Button>
-        </DialogActions>
-      </Dialog>
-
       <Dialog open={Boolean(agreedDialog)} onClose={() => !agreedDialog?.saving && setAgreedDialog(null)} fullWidth maxWidth="xs">
         <DialogTitle>Agreed advance — {agreedDialog?.row?.orderNumber}</DialogTitle>
         <DialogContent>
@@ -1856,16 +1798,13 @@ const VendorAdvance = ({ embedPrefill = null, onEmbedSubmitted = null } = {}) =>
                     <TableCell>
                       <Chip size="small" variant="outlined" {...getVoucherIssuanceChip(a)} />
                       {canMarkVoucherSigned(a) && (
-                        <Button
-                          size="small"
-                          variant="contained"
-                          color="success"
-                          startIcon={<AssignmentTurnedInIcon />}
-                          sx={{ mt: 0.5, whiteSpace: 'nowrap', textTransform: 'none' }}
-                          onClick={() => setSignDialog({ advance: a, signedOn: pkToday(), signatory: SIGNATORY_OPTIONS[0].value, saving: false, error: '' })}
-                        >
-                          Mark as signed
-                        </Button>
+                        <MarkVoucherSignedButton
+                          vouchers={a.unsignedVouchers}
+                          details={`${a.vendor?.name || 'Vendor'}, ${formatPKR(a.amount || 0)}.${a.linkedPoNumber
+                            ? ` ${a.linkedPoNumber} is approved automatically once its signed advances cover the amount due.`
+                            : ''}`}
+                          onDone={() => { loadAdvancesForVendor(selectedVendor?._id || null); loadPoQueue(); }}
+                        />
                       )}
                     </TableCell>
                     <TableCell align="right">{formatPKR(a.amount || 0)}</TableCell>
